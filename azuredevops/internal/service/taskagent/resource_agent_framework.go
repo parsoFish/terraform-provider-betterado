@@ -184,7 +184,7 @@ func (r *AgentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	created, err := r.client.TaskAgentClient.AddAgent(r.client.Ctx, taskagent.AddAgentArgs{PoolId: &poolID, Agent: body})
+	created, err := r.client.TaskAgentClient.AddAgent(ctx, taskagent.AddAgentArgs{PoolId: &poolID, Agent: body})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating agent",
 			fmt.Sprintf("registering agent %q in pool %d: %+v", plan.Name.ValueString(), poolID, err))
@@ -208,7 +208,7 @@ func (r *AgentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if created.Enabled != nil && poolAgentDiffers(plan.Enabled, types.BoolValue(*created.Enabled)) ||
 		created.MaxParallelism != nil && poolAgentDiffers(plan.MaxParallelism, types.Int64Value(int64(*created.MaxParallelism))) {
 		patch := &taskagent.TaskAgent{Id: &agentID, Enabled: poolAgentBoolPtr(plan.Enabled), MaxParallelism: poolAgentIntPtr(plan.MaxParallelism)}
-		if _, err := r.client.TaskAgentClient.UpdateAgent(r.client.Ctx, taskagent.UpdateAgentArgs{PoolId: &poolID, AgentId: &agentID, Agent: patch}); err != nil {
+		if _, err := r.client.TaskAgentClient.UpdateAgent(ctx, taskagent.UpdateAgentArgs{PoolId: &poolID, AgentId: &agentID, Agent: patch}); err != nil {
 			resp.Diagnostics.AddError("Error configuring agent after creation", err.Error())
 			return
 		}
@@ -218,7 +218,7 @@ func (r *AgentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		resp.Diagnostics.Append(d...)
 		return
 	} else if len(user) > 0 {
-		if _, err := r.client.AgentCapabilitiesClient.UpdateUserCapabilities(r.client.Ctx, poolID, agentID, user); err != nil {
+		if _, err := r.client.AgentCapabilitiesClient.UpdateUserCapabilities(ctx, poolID, agentID, user); err != nil {
 			resp.Diagnostics.AddError("Error setting agent user capabilities", err.Error())
 			return
 		}
@@ -270,7 +270,7 @@ func (r *AgentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 	// The user capabilities have their own route and the key cannot be changed.
 	body.UserCapabilities, body.Authorization = nil, nil
-	if _, err := r.client.TaskAgentClient.UpdateAgent(r.client.Ctx, taskagent.UpdateAgentArgs{PoolId: &poolID, AgentId: &agentID, Agent: body}); err != nil {
+	if _, err := r.client.TaskAgentClient.UpdateAgent(ctx, taskagent.UpdateAgentArgs{PoolId: &poolID, AgentId: &agentID, Agent: body}); err != nil {
 		resp.Diagnostics.AddError("Error updating agent",
 			fmt.Sprintf("updating agent %d in pool %d: %+v", agentID, poolID, err))
 		return
@@ -282,7 +282,7 @@ func (r *AgentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		if _, err := r.client.AgentCapabilitiesClient.UpdateUserCapabilities(r.client.Ctx, poolID, agentID, user); err != nil {
+		if _, err := r.client.AgentCapabilitiesClient.UpdateUserCapabilities(ctx, poolID, agentID, user); err != nil {
 			resp.Diagnostics.AddError("Error updating agent user capabilities", err.Error())
 			return
 		}
@@ -306,7 +306,7 @@ func (r *AgentResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		resp.Diagnostics.AddError("Invalid agent ID", err.Error())
 		return
 	}
-	err = r.client.TaskAgentClient.DeleteAgent(r.client.Ctx, taskagent.DeleteAgentArgs{PoolId: &poolID, AgentId: &agentID})
+	err = r.client.TaskAgentClient.DeleteAgent(ctx, taskagent.DeleteAgentArgs{PoolId: &poolID, AgentId: &agentID})
 	if err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting agent", err.Error())
 		return

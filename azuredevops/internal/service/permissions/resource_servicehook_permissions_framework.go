@@ -29,8 +29,8 @@ func servicehookPermissionsSpec() aclPermissionsSpec {
 			DataOf: "the token", DataNull: "the token", DataSetOn: "the token",
 		},
 		Scope: []aclScope{aclProjectIDScope(false, "The ID of the project. Without it the organisation-wide token is read.")},
-		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
-			return newServicehookPermissionsNamespace(c, scope["project_id"])
+		Namespace: func(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
+			return newServicehookPermissionsNamespace(ctx, c, scope["project_id"])
 		},
 		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			projectID, principal, err := servicehookPermissionsParseID(id)

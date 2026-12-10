@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -157,7 +158,7 @@ func diagnosticsEnabledFlags(subscriptionID string) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	d, err := clients.ServiceHooksClient.GetSubscriptionDiagnostics(clients.Ctx, servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subscriptionID})
+	d, err := clients.ServiceHooksClient.GetSubscriptionDiagnostics(context.Background(), servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subscriptionID})
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +195,7 @@ func checkServicehookDiagnosticsLive(node string, want map[string]bool) resource
 		}
 		clients, err := getDirectClient()
 		if err == nil {
-			if d, getErr := clients.ServiceHooksClient.GetSubscriptionDiagnostics(clients.Ctx, servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id}); getErr == nil {
+			if d, getErr := clients.ServiceHooksClient.GetSubscriptionDiagnostics(context.Background(), servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id}); getErr == nil {
 				orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 				url := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s/diagnostics?api-version=7.1-preview.1", orgURL, id)
 				_ = testutils.CaptureLiveEvidence("acceptance-resource-servicehook-subscription-diagnostics", url, d)
@@ -332,7 +333,7 @@ func checkServicehookDiagnosticsStateMatchesAPI(node string) resource.TestCheckF
 		if err != nil {
 			return err
 		}
-		d, err := clients.ServiceHooksClient.GetSubscriptionDiagnostics(clients.Ctx, servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id})
+		d, err := clients.ServiceHooksClient.GetSubscriptionDiagnostics(context.Background(), servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id})
 		if err != nil {
 			return fmt.Errorf("reading diagnostics of subscription %s: %w", id, err)
 		}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -75,7 +76,7 @@ func checkDataReleaseMatchesAPI(tfDataNode string, fixture releaseInstanceAccFix
 		if err != nil {
 			return err
 		}
-		rel, err := clients.ReleaseClient.GetRelease(clients.Ctx, releaseapi.GetReleaseArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
+		rel, err := clients.ReleaseClient.GetRelease(context.Background(), releaseapi.GetReleaseArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
 		if err != nil {
 			return err
 		}

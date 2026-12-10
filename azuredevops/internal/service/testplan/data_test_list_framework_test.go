@@ -79,7 +79,7 @@ func testListTestClient(t *testing.T) (*azdosdkmocks.MockTestClient, *client.Agg
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockTestClient(ctrl)
-	return mock, &client.AggregatedClient{TestClient: mock, Ctx: context.Background()}
+	return mock, &client.AggregatedClient{TestClient: mock}
 }
 
 // testListResultsClientStub implements only the log-store attachment listing of
@@ -627,7 +627,7 @@ func TestUnitTestRunLogAttachments_ReadFlattensAttachments(t *testing.T) {
 		{},
 	}}
 	ds := NewTestRunLogAttachmentsDataSource().(*TestRunLogAttachmentsDataSource)
-	ds.client = &client.AggregatedClient{TestResultsClient: stub, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{TestResultsClient: stub}
 	resp := testListRead(t, ds, map[string]tftypes.Value{"project_id": testListStr("proj"), "run_id": testListStr("4")})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
@@ -657,7 +657,7 @@ func TestUnitTestRunLogAttachments_ReadErrors(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ds := NewTestRunLogAttachmentsDataSource().(*TestRunLogAttachmentsDataSource)
-			ds.client = &client.AggregatedClient{TestResultsClient: &testListResultsClientStub{err: tc.err}, Ctx: context.Background()}
+			ds.client = &client.AggregatedClient{TestResultsClient: &testListResultsClientStub{err: tc.err}}
 			resp := testListRead(t, ds, map[string]tftypes.Value{"project_id": testListStr("p"), "run_id": testListStr("4")})
 			require.True(t, resp.Diagnostics.HasError())
 			assert.Equal(t, tc.summary, resp.Diagnostics.Errors()[0].Summary())
@@ -665,7 +665,7 @@ func TestUnitTestRunLogAttachments_ReadErrors(t *testing.T) {
 	}
 	t.Run("non-numeric run id", func(t *testing.T) {
 		ds := NewTestRunLogAttachmentsDataSource().(*TestRunLogAttachmentsDataSource)
-		ds.client = &client.AggregatedClient{TestResultsClient: &testListResultsClientStub{}, Ctx: context.Background()}
+		ds.client = &client.AggregatedClient{TestResultsClient: &testListResultsClientStub{}}
 		resp := testListRead(t, ds, map[string]tftypes.Value{"project_id": testListStr("p"), "run_id": testListStr("x")})
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "run_id must be a numeric string")

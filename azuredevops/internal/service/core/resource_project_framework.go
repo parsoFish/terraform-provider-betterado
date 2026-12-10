@@ -275,7 +275,7 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 		workItemTemplate = "Agile"
 	}
 
-	processTemplateID, err := lookupProcessTemplateID(r.client, workItemTemplate)
+	processTemplateID, err := lookupProcessTemplateID(ctx, r.client, workItemTemplate)
 	if err != nil {
 		resp.Diagnostics.AddError("lookup process template", err.Error())
 		return
@@ -301,7 +301,7 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	started := time.Now()
-	operationRef, err := r.client.CoreClient.QueueCreateProject(r.client.Ctx, core.QueueCreateProjectArgs{
+	operationRef, err := r.client.CoreClient.QueueCreateProject(ctx, core.QueueCreateProjectArgs{
 		ProjectToCreate: project,
 	})
 	if err != nil {
@@ -309,12 +309,12 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	if err := waitForProjectOperation(r.client, operationRef, createTimeout); err != nil {
+	if err := waitForProjectOperation(ctx, r.client, operationRef, createTimeout); err != nil {
 		resp.Diagnostics.AddError("creating project", err.Error())
 		return
 	}
 
-	created, err := getProject(r.client, "", name, remainingTimeout(createTimeout, started))
+	created, err := getProject(ctx, r.client, "", name, remainingTimeout(createTimeout, started))
 	if err != nil {
 		resp.Diagnostics.AddError("reading project after create", err.Error())
 		return
@@ -343,7 +343,7 @@ func (r *ProjectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	readCtx, cancel := context.WithTimeout(r.client.Ctx, readTimeout)
+	readCtx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
 	identifier := model.ID.ValueString()
@@ -417,7 +417,7 @@ func (r *ProjectResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	if needsUpdate {
-		if err := updateProject(r.client, update, updateTimeout); err != nil {
+		if err := updateProject(ctx, r.client, update, updateTimeout); err != nil {
 			resp.Diagnostics.AddError("updating project", err.Error())
 			return
 		}
@@ -425,7 +425,7 @@ func (r *ProjectResource) Update(ctx context.Context, req resource.UpdateRequest
 
 	// Re-read
 	idStr := state.ID.ValueString()
-	project, err := r.client.CoreClient.GetProject(r.client.Ctx, core.GetProjectArgs{
+	project, err := r.client.CoreClient.GetProject(ctx, core.GetProjectArgs{
 		ProjectId:           &idStr,
 		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),
@@ -457,7 +457,7 @@ func (r *ProjectResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	id := model.ID.ValueString()
-	if err := deleteProject(r.client, id, deleteTimeout); err != nil {
+	if err := deleteProject(ctx, r.client, id, deleteTimeout); err != nil {
 		resp.Diagnostics.AddError("deleting project", err.Error())
 		return
 	}
@@ -469,7 +469,7 @@ func (r *ProjectResource) Delete(ctx context.Context, req resource.DeleteRequest
 func (r *ProjectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	identifier := req.ID
 
-	project, err := r.client.CoreClient.GetProject(r.client.Ctx, core.GetProjectArgs{
+	project, err := r.client.CoreClient.GetProject(ctx, core.GetProjectArgs{
 		ProjectId:           &identifier,
 		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),
@@ -506,7 +506,7 @@ func remainingTimeout(total time.Duration, started time.Time) time.Duration {
 }
 
 // flattenIntoModel populates a projectModel from an ADO TeamProject.
-func (r *ProjectResource) flattenIntoModel(_ context.Context, project *core.TeamProject, model *projectModel, diags *diag.Diagnostics) {
+func (r *ProjectResource) flattenIntoModel(ctx context.Context, project *core.TeamProject, model *projectModel, diags *diag.Diagnostics) {
 	if project.Id != nil {
 		model.ID = types.StringValue(project.Id.String())
 	}
@@ -532,7 +532,7 @@ func (r *ProjectResource) flattenIntoModel(_ context.Context, project *core.Team
 			model.ProcessTemplateID = types.StringValue(ptID)
 			// resolve process template name
 			if ptID != "" {
-				name, err := lookupProcessTemplateName(r.client, ptID)
+				name, err := lookupProcessTemplateName(ctx, r.client, ptID)
 				if err != nil {
 					diags.AddWarning("resolving work_item_template", err.Error())
 				} else {
@@ -542,7 +542,7 @@ func (r *ProjectResource) flattenIntoModel(_ context.Context, project *core.Team
 		}
 	}
 
-	info, err := readProjectInfo(r.client, project)
+	info, err := readProjectInfo(ctx, r.client, project)
 	if err != nil {
 		diags.AddError("reading project details", err.Error())
 		return

@@ -221,7 +221,7 @@ func (d *identityGroupDataSource) Read(ctx context.Context, req datasource.ReadR
 		Recurse:    identityGroupBoolPtr(model.Recurse),
 		Properties: propertyFilter,
 	}
-	targetGroup, err := identityGroupFind(d.client, projectID, groupName, listArgs)
+	targetGroup, err := identityGroupFind(ctx, d.client, projectID, groupName, listArgs)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Failed to get groups for project with ID: %s. Error: %v", projectID, err))
@@ -230,7 +230,7 @@ func (d *identityGroupDataSource) Read(ctx context.Context, req datasource.ReadR
 	if targetGroup == nil && model.IncludeDeleted.ValueBool() {
 		deleted := true
 		listArgs.Deleted = &deleted
-		targetGroup, err = identityGroupFind(d.client, projectID, groupName, listArgs)
+		targetGroup, err = identityGroupFind(ctx, d.client, projectID, groupName, listArgs)
 		if err != nil {
 			resp.Diagnostics.AddError("Read error",
 				fmt.Sprintf("Failed to get deleted groups for project with ID: %s. Error: %v", projectID, err))
@@ -257,7 +257,7 @@ func (d *identityGroupDataSource) Read(ctx context.Context, req datasource.ReadR
 		membership := identity.QueryMembership(model.QueryMembership.ValueString())
 		readArgs.QueryMembership = &membership
 	}
-	identityGroup, err := d.client.IdentityClient.ReadIdentity(d.client.Ctx, readArgs)
+	identityGroup, err := d.client.IdentityClient.ReadIdentity(ctx, readArgs)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Failed to get Identity for group with ID: %s. Error: %v", groupID, err))

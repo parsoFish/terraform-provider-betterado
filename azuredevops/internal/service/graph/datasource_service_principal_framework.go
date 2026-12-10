@@ -166,13 +166,13 @@ func (d *servicePrincipalDataSource) Read(ctx context.Context, req datasource.Re
 		return
 	}
 
-	descriptor, err := d.resolveDescriptor(model)
+	descriptor, err := d.resolveDescriptor(ctx, model)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 
-	servicePrincipal, err := getServicePrincipal(d.client, &descriptor)
+	servicePrincipal, err := getServicePrincipal(ctx, d.client, &descriptor)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Finding service principal with descriptor %q: %v", descriptor, err))
@@ -184,7 +184,7 @@ func (d *servicePrincipalDataSource) Read(ctx context.Context, req datasource.Re
 		return
 	}
 
-	storageKey, err := servicePrincipalStorageKey(d.client, servicePrincipal.Descriptor)
+	storageKey, err := servicePrincipalStorageKey(ctx, d.client, servicePrincipal.Descriptor)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -196,13 +196,13 @@ func (d *servicePrincipalDataSource) Read(ctx context.Context, req datasource.Re
 // resolveDescriptor returns the descriptor of the service principal the
 // configuration names: the configured descriptor, or the one of the identity
 // whose display name matches display_name.
-func (d *servicePrincipalDataSource) resolveDescriptor(model servicePrincipalDataSourceModel) (string, error) {
+func (d *servicePrincipalDataSource) resolveDescriptor(ctx context.Context, model servicePrincipalDataSourceModel) (string, error) {
 	if isSet(model.Descriptor) {
 		return model.Descriptor.ValueString(), nil
 	}
 
 	displayName := model.DisplayName.ValueString()
-	identities, err := getIdentityServicePrincipalsWithFilterValue(d.client, converter.String("General"), displayName)
+	identities, err := getIdentityServicePrincipalsWithFilterValue(ctx, d.client, converter.String("General"), displayName)
 	if err != nil {
 		return "", fmt.Errorf("Finding service principal with display name %q: %w", displayName, err)
 	}

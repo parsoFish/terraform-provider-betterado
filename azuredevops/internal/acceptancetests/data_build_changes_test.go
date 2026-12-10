@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -148,7 +149,7 @@ func checkBuildChangesMatchAPI(tfNode string, run *build03AccRun) resource.TestC
 		if err != nil {
 			return err
 		}
-		list, err := clients.BuildClient.GetBuildChanges(clients.Ctx, build.GetBuildChangesArgs{
+		list, err := clients.BuildClient.GetBuildChanges(context.Background(), build.GetBuildChangesArgs{
 			Project: converter.String(SharedFixtureProjectName),
 			BuildId: converter.Int(run.BuildID),
 		})
@@ -169,7 +170,7 @@ func checkBuildChangesRangeMatchAPI(tfNode string, from, to *build03AccRun) reso
 		if err != nil {
 			return err
 		}
-		list, err := clients.BuildClient.GetChangesBetweenBuilds(clients.Ctx, build.GetChangesBetweenBuildsArgs{
+		list, err := clients.BuildClient.GetChangesBetweenBuilds(context.Background(), build.GetChangesBetweenBuildsArgs{
 			Project:     converter.String(SharedFixtureProjectName),
 			FromBuildId: converter.Int(from.BuildID),
 			ToBuildId:   converter.Int(to.BuildID),

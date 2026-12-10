@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -173,7 +174,7 @@ func captureAgentQueueEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		queue, err := clients.TaskAgentClient.GetAgentQueue(clients.Ctx, taskagent.GetAgentQueueArgs{
+		queue, err := clients.TaskAgentClient.GetAgentQueue(context.Background(), taskagent.GetAgentQueueArgs{
 			QueueId: &queueID,
 			Project: &projectID,
 		})

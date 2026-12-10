@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -55,7 +56,7 @@ func workItemQueryMoveOutOfBand(t *testing.T, queryID, folderID *string) func() 
 			t.Fatalf("query id %q: %v", *queryID, err)
 		}
 		project := SharedFixtureProjectName
-		_, err = clients.WorkItemTrackingClient.CreateQuery(clients.Ctx, workitemtracking.CreateQueryArgs{
+		_, err = clients.WorkItemTrackingClient.CreateQuery(context.Background(), workitemtracking.CreateQueryArgs{
 			Project:     &project,
 			Query:       folderID,
 			PostedQuery: &workitemtracking.QueryHierarchyItem{Id: &id},
@@ -186,7 +187,7 @@ func TestAccWorkItemQuery_DestroyAfterDeletedOutOfBand(t *testing.T) {
 						t.Fatalf("building client: %v", err)
 					}
 					project := SharedFixtureProjectName
-					if err := clients.WorkItemTrackingClient.DeleteQuery(clients.Ctx, workitemtracking.DeleteQueryArgs{
+					if err := clients.WorkItemTrackingClient.DeleteQuery(context.Background(), workitemtracking.DeleteQueryArgs{
 						Project: &project,
 						Query:   &id,
 					}); err != nil {

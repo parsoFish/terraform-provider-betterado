@@ -23,7 +23,7 @@ import (
 
 func readPoolDataSource(t *testing.T, mock *azdosdkmocks.MockTaskagentClient, cfg agentPoolDataModel) (*datasource.ReadResponse, agentPoolDataModel) {
 	t.Helper()
-	d := &AgentPoolDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
+	d := &AgentPoolDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
 	schemaResp := datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -131,11 +132,11 @@ func captureSystemControlsDataSourceEvidence(tfNode string) resource.TestCheckFu
 		processID := res.Primary.Attributes["process_id"]
 		witRefName := res.Primary.Attributes["work_item_type_id"]
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return err
 		}
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetSystemControls(agg.Ctx, workitemtrackingprocess.GetSystemControlsArgs{
+		apiResponse, err := agg.WorkItemTrackingProcessClient.GetSystemControls(context.Background(), workitemtrackingprocess.GetSystemControlsArgs{
 			ProcessId:  converter.UUID(processID),
 			WitRefName: converter.String(witRefName),
 		})

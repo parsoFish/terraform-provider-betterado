@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -23,7 +24,7 @@ func publisherIDsOnTheService() (map[string]bool, error) {
 	}
 	ids := map[string]bool{}
 	for _, hooks := range []servicehooks.Client{clients.ServiceHooksClient, clients.ServiceHooksReleaseClient} {
-		listed, err := hooks.ListPublishers(clients.Ctx, servicehooks.ListPublishersArgs{})
+		listed, err := hooks.ListPublishers(context.Background(), servicehooks.ListPublishersArgs{})
 		if err != nil {
 			return nil, err
 		}
@@ -132,7 +133,7 @@ func captureServicehookPublishersEvidence() resource.TestCheckFunc {
 		if err != nil {
 			return nil //nolint:nilerr // evidence is best effort
 		}
-		listed, err := clients.ServiceHooksClient.ListPublishers(clients.Ctx, servicehooks.ListPublishersArgs{})
+		listed, err := clients.ServiceHooksClient.ListPublishers(context.Background(), servicehooks.ListPublishersArgs{})
 		if err == nil && listed != nil {
 			apiURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/hooks/publishers?api-version=7.1"
 			_ = testutils.CaptureLiveEvidence("acceptance-data-servicehook-publishers", apiURL, listed)

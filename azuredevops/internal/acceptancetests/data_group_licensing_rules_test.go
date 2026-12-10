@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -55,7 +56,7 @@ func checkGroupLicensingRulesAgainstService(tf, descriptor string) resource.Test
 		if err != nil {
 			return fmt.Errorf("building the Azure DevOps client: %w", err)
 		}
-		rule, err := clients.LicensingRuleClient.GetGroupLicensingRule(clients.Ctx, licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: converter.String(descriptor)})
+		rule, err := clients.LicensingRuleClient.GetGroupLicensingRule(context.Background(), licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: converter.String(descriptor)})
 		if err != nil {
 			return fmt.Errorf("reading the licensing rule of %s: %w", descriptor, err)
 		}

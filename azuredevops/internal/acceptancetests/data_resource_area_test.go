@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -22,11 +23,11 @@ import (
 // service itself reports rather than constants.
 func dataResourceAreaLookupArea(t *testing.T) location.ResourceAreaInfo {
 	t.Helper()
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 	if err != nil {
 		t.Fatalf("creating client: %v", err)
 	}
-	areas, err := clients.LocationClient.GetResourceAreas(clients.Ctx, location.GetResourceAreasArgs{})
+	areas, err := clients.LocationClient.GetResourceAreas(context.Background(), location.GetResourceAreasArgs{})
 	if err != nil {
 		t.Fatalf("listing resource areas: %v", err)
 	}
@@ -58,11 +59,11 @@ func dataResourceAreaLookupCheck(dsNode string, want location.ResourceAreaInfo) 
 		if !ok {
 			return fmt.Errorf("%s not found in state", dsNode)
 		}
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		got, err := clients.LocationClient.GetResourceArea(clients.Ctx, location.GetResourceAreaArgs{AreaId: want.Id})
+		got, err := clients.LocationClient.GetResourceArea(context.Background(), location.GetResourceAreaArgs{AreaId: want.Id})
 		if err != nil {
 			return fmt.Errorf("reading resource area %s: %w", want.Id, err)
 		}

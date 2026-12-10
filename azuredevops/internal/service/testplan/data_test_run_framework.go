@@ -130,7 +130,7 @@ func (d *TestRunDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	run, err := d.client.TestClient.GetTestRunById(d.client.Ctx, test.GetTestRunByIdArgs{
+	run, err := d.client.TestClient.GetTestRunById(ctx, test.GetTestRunByIdArgs{
 		Project: &projectID,
 		RunId:   &runID,
 	})

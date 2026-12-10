@@ -174,7 +174,7 @@ func (r *feedNpmPackageDistTagResource) apply(ctx context.Context, plan feedNpmP
 	want := plan.Version.ValueString()
 	pc := r.client.FeedPackagesClient
 
-	if err := pc.SetNpmDistTag(r.client.Ctx, args, want); err != nil {
+	if err := pc.SetNpmDistTag(ctx, args, want); err != nil {
 		diags.AddError("Error setting the dist-tag", fmt.Sprintf("setting dist-tag %q of %s to %s: %s", args.Tag, args.PackageName, want, err))
 		return plan
 	}
@@ -225,7 +225,7 @@ func (r *feedNpmPackageDistTagResource) Read(ctx context.Context, req resource.R
 	}
 
 	args := feedNpmDistTagArgs(state)
-	tags, err := r.client.FeedPackagesClient.GetNpmDistTags(r.client.Ctx, args)
+	tags, err := r.client.FeedPackagesClient.GetNpmDistTags(ctx, args)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -255,7 +255,7 @@ func (r *feedNpmPackageDistTagResource) Delete(ctx context.Context, req resource
 		return
 	}
 	args := feedNpmDistTagArgs(state)
-	if err := r.client.FeedPackagesClient.DeleteNpmDistTag(r.client.Ctx, args); err != nil {
+	if err := r.client.FeedPackagesClient.DeleteNpmDistTag(ctx, args); err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return
 		}

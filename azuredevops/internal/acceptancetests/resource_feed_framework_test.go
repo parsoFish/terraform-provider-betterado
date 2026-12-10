@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -125,7 +126,7 @@ func checkFeedFrameworkDestroyedOnce(s *terraform.State) error {
 		// Primary check: use GetFeedChange by name to detect soft-delete.
 		// GetFeedChange returns ChangeType="delete" when DeleteFeed was called.
 		if name != "" {
-			change, changeErr := clients.FeedClient.GetFeedChange(clients.Ctx, feedapi.GetFeedChangeArgs{
+			change, changeErr := clients.FeedClient.GetFeedChange(context.Background(), feedapi.GetFeedChangeArgs{
 				FeedId:  &name,
 				Project: nilIfEmptyStr(projectID),
 			})
@@ -141,7 +142,7 @@ func checkFeedFrameworkDestroyedOnce(s *terraform.State) error {
 		}
 
 		// Fallback: GetFeed by GUID — a 404 means the feed is gone.
-		feedDetail, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+		feedDetail, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 			FeedId:  &id,
 			Project: nilIfEmptyStr(projectID),
 		})
@@ -178,7 +179,7 @@ func captureFeedFrameworkEvidence(tfNode string) resource.TestCheckFunc {
 			return nil // best-effort
 		}
 
-		feedDetail, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+		feedDetail, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 			FeedId:  &feedID,
 			Project: nilIfEmptyStr(projectID),
 		})
@@ -204,7 +205,7 @@ func captureFeedFrameworkEvidence(tfNode string) resource.TestCheckFunc {
 func getFeedDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 func hclFeedFrameworkBasic(name string) string {

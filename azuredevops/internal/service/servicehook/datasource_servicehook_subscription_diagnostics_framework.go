@@ -96,7 +96,7 @@ func (d *servicehookSubscriptionDiagnosticsDataSource) Read(ctx context.Context,
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading diagnostics of subscription %s: %s", id, err))
 		return
 	}
-	resp.Diagnostics.Append(flattenDiagnostics(id, got, &model)...)
+	resp.Diagnostics.Append(flattenDiagnostics(ctx, id, got, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

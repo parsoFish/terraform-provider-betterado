@@ -89,7 +89,7 @@ func (d *feedNpmPackageVersionDataSource) Read(ctx context.Context, req datasour
 		return
 	}
 
-	pkg, err := d.client.FeedPackagesClient.GetNpmPackageVersion(d.client.Ctx, feedpackages.NpmVersionArgs{
+	pkg, err := d.client.FeedPackagesClient.GetNpmPackageVersion(ctx, feedpackages.NpmVersionArgs{
 		Project:     state.ProjectID.ValueString(),
 		FeedID:      state.FeedID.ValueString(),
 		PackageName: state.PackageName.ValueString(),

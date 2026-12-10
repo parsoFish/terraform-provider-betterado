@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestAccEnvironments_dataSource(t *testing.T) {
 					taskagent23CaptureEvidence("acceptance-data-environments", "{project}/_apis/distributedtask/environments?api-version=7.1-preview.1",
 						func(c *client.AggregatedClient) (interface{}, error) {
 							project := SharedFixtureProjectName
-							return c.TaskAgentClient.GetEnvironments(c.Ctx, taskagent.GetEnvironmentsArgs{Project: &project, Top: converter.Int(10)})
+							return c.TaskAgentClient.GetEnvironments(context.Background(), taskagent.GetEnvironmentsArgs{Project: &project, Top: converter.Int(10)})
 						}),
 				),
 			},

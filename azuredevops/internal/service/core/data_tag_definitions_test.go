@@ -24,7 +24,7 @@ func tagDefinitionsRead(t *testing.T, projectID string, includeInactive *bool, s
 	t.Helper()
 	m := azdosdkmocks.NewMockTaggingClient(gomock.NewController(t))
 	setup(m)
-	d := &TagDefinitionsDataSource{client: &client.AggregatedClient{TaggingClient: m, Ctx: context.Background()}}
+	d := &TagDefinitionsDataSource{client: &client.AggregatedClient{TaggingClient: m}}
 
 	schemaResp := &datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)

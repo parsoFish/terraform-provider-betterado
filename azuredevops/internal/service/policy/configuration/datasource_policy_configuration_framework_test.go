@@ -60,7 +60,7 @@ func policyConfigurationTestRead(t *testing.T, ds datasource.DataSource, mock *a
 	require.True(t, ok)
 	cfgResp := &datasource.ConfigureResponse{}
 	configurable.Configure(context.Background(), datasource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()},
+		ProviderData: &client.AggregatedClient{PolicyClient: mock},
 	}, cfgResp)
 	require.False(t, cfgResp.Diagnostics.HasError())
 

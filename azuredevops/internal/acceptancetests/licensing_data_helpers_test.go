@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -29,7 +30,7 @@ func licensingAccGroupEntitlements() ([]memberentitlementmanagement.GroupEntitle
 	if err != nil {
 		return nil, fmt.Errorf("building the Azure DevOps client: %w", err)
 	}
-	found, err := clients.MemberEntitleManagementClient.GetGroupEntitlements(clients.Ctx, memberentitlementmanagement.GetGroupEntitlementsArgs{})
+	found, err := clients.MemberEntitleManagementClient.GetGroupEntitlements(context.Background(), memberentitlementmanagement.GetGroupEntitlementsArgs{})
 	if err != nil {
 		return nil, fmt.Errorf("listing group entitlements: %w", err)
 	}

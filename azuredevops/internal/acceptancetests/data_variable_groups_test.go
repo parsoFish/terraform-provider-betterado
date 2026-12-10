@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -137,7 +138,7 @@ func captureVariableGroupsEvidence(tfRes string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		groups, err := clients.TaskAgentClient.GetVariableGroups(clients.Ctx, taskagent.GetVariableGroupsArgs{Project: &projectID})
+		groups, err := clients.TaskAgentClient.GetVariableGroups(context.Background(), taskagent.GetVariableGroupsArgs{Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("reading the variable groups of project %s: %v", projectID, err)
 		}

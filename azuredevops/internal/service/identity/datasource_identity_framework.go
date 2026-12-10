@@ -172,7 +172,7 @@ func (d *identityDataSource) Read(ctx context.Context, req datasource.ReadReques
 	// a time, so a read straight after a write can miss it: read until two reads in a row agree.
 	// A wait that runs out is not an error: the last read is what the service serves.
 	rec, err := retry.UntilAgree(ctx, retry.Options{What: "the identity to read the same twice", Timeout: 30 * time.Second},
-		func(context.Context) (*identity.Identity, error) { return d.lookup(model) },
+		func(context.Context) (*identity.Identity, error) { return d.lookup(ctx, model) },
 		func(a, b *identity.Identity) bool { return reflect.DeepEqual(a, b) })
 	if retry.IsTimeout(err) && !retry.ContextEnded(err) {
 		err = nil
@@ -182,7 +182,7 @@ func (d *identityDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 
-	resp.Diagnostics.Append(identityDataSourceFlatten(rec, &model)...)
+	resp.Diagnostics.Append(identityDataSourceFlatten(ctx, rec, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -190,7 +190,7 @@ func (d *identityDataSource) Read(ctx context.Context, req datasource.ReadReques
 }
 
 // lookup reads the identity the configuration names.
-func (d *identityDataSource) lookup(model identityDataSourceModel) (*identity.Identity, error) {
+func (d *identityDataSource) lookup(ctx context.Context, model identityDataSourceModel) (*identity.Identity, error) {
 	var membership *identity.QueryMembership
 	if !model.QueryMembership.IsNull() {
 		q := identity.QueryMembership(model.QueryMembership.ValueString())
@@ -204,10 +204,10 @@ func (d *identityDataSource) lookup(model identityDataSourceModel) (*identity.Id
 
 	switch {
 	case !model.ID.IsNull() && !model.IsMasterID.IsNull():
-		return d.lookupViaDescriptor(model, membership, properties)
+		return d.lookupViaDescriptor(ctx, model, membership, properties)
 	case !model.ID.IsNull():
 		id := model.ID.ValueString()
-		rec, err := d.client.IdentityClient.ReadIdentity(d.client.Ctx, identity.ReadIdentityArgs{
+		rec, err := d.client.IdentityClient.ReadIdentity(ctx, identity.ReadIdentityArgs{
 			IdentityId:      &id,
 			QueryMembership: membership,
 			Properties:      properties,
@@ -220,13 +220,13 @@ func (d *identityDataSource) lookup(model identityDataSourceModel) (*identity.Id
 		}
 		return rec, nil
 	case !model.Descriptor.IsNull():
-		return d.readByKey(identity.ReadIdentitiesArgs{Descriptors: stringPtr(model.Descriptor), QueryMembership: membership, Properties: properties},
+		return d.readByKey(ctx, identity.ReadIdentitiesArgs{Descriptors: stringPtr(model.Descriptor), QueryMembership: membership, Properties: properties},
 			"descriptor "+model.Descriptor.ValueString())
 	case !model.SubjectDescriptor.IsNull():
-		return d.readByKey(identity.ReadIdentitiesArgs{SubjectDescriptors: stringPtr(model.SubjectDescriptor), QueryMembership: membership, Properties: properties},
+		return d.readByKey(ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: stringPtr(model.SubjectDescriptor), QueryMembership: membership, Properties: properties},
 			"subject descriptor "+model.SubjectDescriptor.ValueString())
 	case !model.SocialDescriptor.IsNull():
-		return d.readByKey(identity.ReadIdentitiesArgs{SocialDescriptors: stringPtr(model.SocialDescriptor), QueryMembership: membership, Properties: properties},
+		return d.readByKey(ctx, identity.ReadIdentitiesArgs{SocialDescriptors: stringPtr(model.SocialDescriptor), QueryMembership: membership, Properties: properties},
 			"social descriptor "+model.SocialDescriptor.ValueString())
 	default:
 		return nil, fmt.Errorf("no identity key given")
@@ -235,13 +235,13 @@ func (d *identityDataSource) lookup(model identityDataSourceModel) (*identity.Id
 
 // lookupViaDescriptor resolves an id to its legacy descriptor (as a master id or not) and
 // reads the identity by that descriptor.
-func (d *identityDataSource) lookupViaDescriptor(model identityDataSourceModel, membership *identity.QueryMembership, properties *string) (*identity.Identity, error) {
+func (d *identityDataSource) lookupViaDescriptor(ctx context.Context, model identityDataSourceModel, membership *identity.QueryMembership, properties *string) (*identity.Identity, error) {
 	id, err := uuid.Parse(model.ID.ValueString())
 	if err != nil {
 		return nil, fmt.Errorf("id %q is not a UUID: %w", model.ID.ValueString(), err)
 	}
 	isMaster := model.IsMasterID.ValueBool()
-	descriptor, err := d.client.IdentityClient.GetDescriptorById(d.client.Ctx, identity.GetDescriptorByIdArgs{
+	descriptor, err := d.client.IdentityClient.GetDescriptorById(ctx, identity.GetDescriptorByIdArgs{
 		Id:         &id,
 		IsMasterId: &isMaster,
 	})
@@ -251,11 +251,11 @@ func (d *identityDataSource) lookupViaDescriptor(model identityDataSourceModel, 
 	if descriptor == nil || *descriptor == "" {
 		return nil, fmt.Errorf(identityRecordNotFoundFmt, "id "+id.String())
 	}
-	return d.readByKey(identity.ReadIdentitiesArgs{Descriptors: descriptor, QueryMembership: membership, Properties: properties}, "id "+id.String())
+	return d.readByKey(ctx, identity.ReadIdentitiesArgs{Descriptors: descriptor, QueryMembership: membership, Properties: properties}, "id "+id.String())
 }
 
-func (d *identityDataSource) readByKey(args identity.ReadIdentitiesArgs, key string) (*identity.Identity, error) {
-	records, err := d.client.IdentityClient.ReadIdentities(d.client.Ctx, args)
+func (d *identityDataSource) readByKey(ctx context.Context, args identity.ReadIdentitiesArgs, key string) (*identity.Identity, error) {
+	records, err := d.client.IdentityClient.ReadIdentities(ctx, args)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +269,7 @@ func stringPtr(v types.String) *string {
 
 // identityDataSourceFlatten copies an identity record onto the model, leaving the
 // configured lookup inputs (is_master_id, query_membership, properties_filter) as given.
-func identityDataSourceFlatten(rec *identity.Identity, model *identityDataSourceModel) diag.Diagnostics {
+func identityDataSourceFlatten(ctx context.Context, rec *identity.Identity, model *identityDataSourceModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 
 	model.ID = identityRecordUUID(rec.Id)
@@ -287,11 +287,11 @@ func identityDataSourceFlatten(rec *identity.Identity, model *identityDataSource
 	model.UniqueUserID = identityRecordInt(rec.UniqueUserId)
 
 	var d diag.Diagnostics
-	model.MemberIDs, d = identityRecordUUIDList(rec.MemberIds)
+	model.MemberIDs, d = identityRecordUUIDList(ctx, rec.MemberIds)
 	diags.Append(d...)
-	model.MemberOf, d = identityRecordStringList(rec.MemberOf)
+	model.MemberOf, d = identityRecordStringList(ctx, rec.MemberOf)
 	diags.Append(d...)
-	model.Members, d = identityRecordStringList(rec.Members)
+	model.Members, d = identityRecordStringList(ctx, rec.Members)
 	diags.Append(d...)
 
 	props, err := identityRecordPropertiesToMap(rec.Properties)
@@ -299,7 +299,7 @@ func identityDataSourceFlatten(rec *identity.Identity, model *identityDataSource
 		diags.AddError("Read error", fmt.Sprintf("Reading identity properties: %v", err))
 		return diags
 	}
-	model.Properties, d = types.MapValueFrom(context.Background(), types.StringType, props)
+	model.Properties, d = types.MapValueFrom(ctx, types.StringType, props)
 	diags.Append(d...)
 	return diags
 }

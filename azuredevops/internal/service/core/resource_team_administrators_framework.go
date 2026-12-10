@@ -156,12 +156,12 @@ func (r *TeamAdministratorsResource) Create(ctx context.Context, req resource.Cr
 	model.Administrators.ElementsAs(ctx, &admins, false)
 
 	if strings.EqualFold(model.Mode.ValueString(), "overwrite") {
-		if err := updateTeamAdministrators(r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(ctx, r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("setting team administrators (overwrite)", err.Error())
 			return
 		}
 	} else {
-		if err := setTeamAdministratorsPermissions(r.client, team, linq.From(r.toIface(admins)), securityhelper.PermissionTypeValues.Allow); err != nil {
+		if err := setTeamAdministratorsPermissions(ctx, r.client, team, linq.From(r.toIface(admins)), securityhelper.PermissionTypeValues.Allow); err != nil {
 			resp.Diagnostics.AddError("setting team administrators (add)", err.Error())
 			return
 		}
@@ -258,7 +258,7 @@ func (r *TeamAdministratorsResource) Update(ctx context.Context, req resource.Up
 
 	var removed []string
 	if strings.EqualFold(plan.Mode.ValueString(), "overwrite") {
-		if err := updateTeamAdministrators(r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(ctx, r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("updating team administrators (overwrite)", err.Error())
 			return
 		}
@@ -269,13 +269,13 @@ func (r *TeamAdministratorsResource) Update(ctx context.Context, req resource.Up
 		toRemove := subtract(oldAdmins, admins)
 		removed = toRemove
 		if len(toAdd) > 0 {
-			if err := setTeamAdministratorsPermissions(r.client, team, linq.From(r.toIface(toAdd)), securityhelper.PermissionTypeValues.Allow); err != nil {
+			if err := setTeamAdministratorsPermissions(ctx, r.client, team, linq.From(r.toIface(toAdd)), securityhelper.PermissionTypeValues.Allow); err != nil {
 				resp.Diagnostics.AddError("adding team administrators", err.Error())
 				return
 			}
 		}
 		if len(toRemove) > 0 {
-			if err := setTeamAdministratorsPermissions(r.client, team, linq.From(r.toIface(toRemove)), securityhelper.PermissionTypeValues.NotSet); err != nil {
+			if err := setTeamAdministratorsPermissions(ctx, r.client, team, linq.From(r.toIface(toRemove)), securityhelper.PermissionTypeValues.NotSet); err != nil {
 				resp.Diagnostics.AddError("removing team administrators", err.Error())
 				return
 			}
@@ -314,7 +314,7 @@ func (r *TeamAdministratorsResource) Delete(ctx context.Context, req resource.De
 
 	var adminsToRemove []string
 	if strings.EqualFold("overwrite", model.Mode.ValueString()) {
-		allAdmins, err := getTeamAdministrators(r.client, team)
+		allAdmins, err := getTeamAdministrators(ctx, r.client, team)
 		if err != nil {
 			resp.Diagnostics.AddError("reading team administrators", err.Error())
 			return
@@ -325,7 +325,7 @@ func (r *TeamAdministratorsResource) Delete(ctx context.Context, req resource.De
 	}
 
 	if len(adminsToRemove) > 0 {
-		if err := setTeamAdministratorsPermissions(r.client, team, linq.From(r.toIface(adminsToRemove)), securityhelper.PermissionTypeValues.NotSet); err != nil {
+		if err := setTeamAdministratorsPermissions(ctx, r.client, team, linq.From(r.toIface(adminsToRemove)), securityhelper.PermissionTypeValues.NotSet); err != nil {
 			resp.Diagnostics.AddError("removing team administrators on delete", err.Error())
 		}
 	}
@@ -333,10 +333,10 @@ func (r *TeamAdministratorsResource) Delete(ctx context.Context, req resource.De
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-func (r *TeamAdministratorsResource) getTeam(_ context.Context, model teamAdministratorsModel) (*adocore.WebApiTeam, error) {
+func (r *TeamAdministratorsResource) getTeam(ctx context.Context, model teamAdministratorsModel) (*adocore.WebApiTeam, error) {
 	projectID := model.ProjectID.ValueString()
 	teamID := model.TeamID.ValueString()
-	return r.client.CoreClient.GetTeam(r.client.Ctx, adocore.GetTeamArgs{
+	return r.client.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{
 		ProjectId:      &projectID,
 		TeamId:         &teamID,
 		ExpandIdentity: converter.Bool(false),
@@ -344,7 +344,7 @@ func (r *TeamAdministratorsResource) getTeam(_ context.Context, model teamAdmini
 }
 
 func (r *TeamAdministratorsResource) readIntoModel(ctx context.Context, model *teamAdministratorsModel, team *adocore.WebApiTeam) error {
-	allAdmins, err := getTeamAdministrators(r.client, team)
+	allAdmins, err := getTeamAdministrators(ctx, r.client, team)
 	if err != nil {
 		return err
 	}
@@ -456,7 +456,7 @@ func waitForTeamAdministrators(ctx context.Context, mode string, want, removed [
 // settleAdministrators waits until the service lists the written administrators.
 func (r *TeamAdministratorsResource) settleAdministrators(ctx context.Context, team *adocore.WebApiTeam, mode string, want, removed []string) error {
 	return waitForTeamAdministrators(ctx, mode, want, removed, func() ([]string, error) {
-		listed, err := getTeamAdministrators(r.client, team)
+		listed, err := getTeamAdministrators(ctx, r.client, team)
 		if err != nil {
 			return nil, err
 		}

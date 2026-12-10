@@ -173,7 +173,7 @@ func (d *ProjectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	project, err := d.client.CoreClient.GetProject(d.client.Ctx, core.GetProjectArgs{
+	project, err := d.client.CoreClient.GetProject(ctx, core.GetProjectArgs{
 		ProjectId:           &identifier,
 		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),
@@ -210,7 +210,7 @@ func (d *ProjectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 			ptID := pt["templateTypeId"]
 			model.ProcessTemplateID = types.StringValue(ptID)
 			if ptID != "" {
-				name, err := lookupProcessTemplateName(d.client, ptID)
+				name, err := lookupProcessTemplateName(ctx, d.client, ptID)
 				if err != nil {
 					resp.Diagnostics.AddWarning("resolving work_item_template", err.Error())
 				} else {
@@ -220,7 +220,7 @@ func (d *ProjectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		}
 	}
 
-	info, err := readProjectInfo(d.client, project)
+	info, err := readProjectInfo(ctx, d.client, project)
 	if err != nil {
 		resp.Diagnostics.AddError("reading project details", err.Error())
 		return

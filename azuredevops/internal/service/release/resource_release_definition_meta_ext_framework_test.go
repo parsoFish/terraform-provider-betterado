@@ -78,7 +78,7 @@ func TestReleaseDefinitionRead_notFoundRemovesFromState(t *testing.T) {
 			defer ctrl.Finish()
 			mockRelease := azdosdkmocks.NewMockReleaseClient(ctrl)
 			mockRelease.EXPECT().GetReleaseDefinition(gomock.Any(), gomock.Any()).Return(nil, tc.err)
-			r.client = &client.AggregatedClient{ReleaseClient: mockRelease, Ctx: ctx}
+			r.client = &client.AggregatedClient{ReleaseClient: mockRelease}
 
 			state := releaseDefinitionMetaImportedState(t, r, schemaResp)
 			resp := resource.ReadResponse{State: state}
@@ -117,7 +117,7 @@ func TestReleaseDefinitionDelete_passesForceDeleteAndComment(t *testing.T) {
 					return nil
 				},
 			)
-			r.client = &client.AggregatedClient{ReleaseClient: mockRelease, Ctx: ctx}
+			r.client = &client.AggregatedClient{ReleaseClient: mockRelease}
 
 			state := releaseDefinitionMetaImportedState(t, r, schemaResp)
 			var model releaseDefinitionModel
@@ -249,7 +249,7 @@ func TestReleaseDefinitionCreate_metaAttributesSurviveStaleResponse(t *testing.T
 			return &[]string{"release", "nightly"}, nil
 		},
 	)
-	r.client = &client.AggregatedClient{ReleaseClient: mockRelease, Ctx: ctx}
+	r.client = &client.AggregatedClient{ReleaseClient: mockRelease}
 
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)}}
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &resp)
@@ -352,7 +352,7 @@ func TestReleaseDefinitionUpdate_metaAttributesSurviveStaleResponse(t *testing.T
 			return &[]string{"release", "stable"}, nil
 		},
 	)
-	r.client = &client.AggregatedClient{ReleaseClient: mockRelease, Ctx: ctx}
+	r.client = &client.AggregatedClient{ReleaseClient: mockRelease}
 
 	resp := resource.UpdateResponse{State: state}
 	r.Update(ctx, resource.UpdateRequest{Plan: plan, State: state}, &resp)
@@ -505,7 +505,7 @@ func TestReleaseDefinitionRead_tagsComeFromTheTagRoute(t *testing.T) {
 				&releaseapi.ReleaseDefinition{Id: &defID, Name: converter.String("def"), Revision: &rev, Tags: &[]string{}}, nil,
 			)
 			mockRelease.EXPECT().GetDefinitionTags(gomock.Any(), gomock.Any()).Return(&tc.held, nil)
-			r.client = &client.AggregatedClient{ReleaseClient: mockRelease, Ctx: ctx}
+			r.client = &client.AggregatedClient{ReleaseClient: mockRelease}
 
 			state := releaseDefinitionMetaImportedState(t, r, schemaResp)
 			var model releaseDefinitionModel
@@ -538,7 +538,7 @@ func TestReleaseDefinitionRead_tagsComeFromTheTagRoute(t *testing.T) {
 		mockRelease := azdosdkmocks.NewMockReleaseClient(ctrl)
 		mockRelease.EXPECT().GetReleaseDefinition(gomock.Any(), gomock.Any()).Return(&releaseapi.ReleaseDefinition{Id: &defID, Name: converter.String("def")}, nil)
 		mockRelease.EXPECT().GetDefinitionTags(gomock.Any(), gomock.Any()).Return(nil, assert.AnError)
-		r.client = &client.AggregatedClient{ReleaseClient: mockRelease, Ctx: ctx}
+		r.client = &client.AggregatedClient{ReleaseClient: mockRelease}
 		state := releaseDefinitionMetaImportedState(t, r, schemaResp)
 		resp := resource.ReadResponse{State: state}
 		r.Read(ctx, resource.ReadRequest{State: state}, &resp)
@@ -630,7 +630,7 @@ func TestReleaseDefinitionCreate_failedFollowUpKeepsTheDefinitionInState(t *test
 		Environments: &[]releaseapi.ReleaseDefinitionEnvironment{{Id: &envID, Name: converter.String("Prod"), Rank: converter.Int(1)}},
 	}, nil)
 	mockRelease.EXPECT().UpdateReleaseDefinition(gomock.Any(), gomock.Any()).Return(nil, assert.AnError)
-	r.client = &client.AggregatedClient{ReleaseClient: mockRelease, Ctx: ctx}
+	r.client = &client.AggregatedClient{ReleaseClient: mockRelease}
 
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)}}
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &resp)

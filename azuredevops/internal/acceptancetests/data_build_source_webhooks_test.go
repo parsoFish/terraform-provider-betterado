@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -27,7 +28,7 @@ func dataBuildSourceWebhooksCaptureEvidence(dsNode, provider string) resource.Te
 		if err != nil {
 			return nil
 		}
-		hooks, err := clients.BuildClient.ListWebhooks(clients.Ctx, build.ListWebhooksArgs{
+		hooks, err := clients.BuildClient.ListWebhooks(context.Background(), build.ListWebhooksArgs{
 			Project: converter.String(projectID), ProviderName: converter.String(provider),
 		})
 		if err != nil || hooks == nil {

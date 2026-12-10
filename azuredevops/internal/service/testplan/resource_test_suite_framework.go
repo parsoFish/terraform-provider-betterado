@@ -245,7 +245,7 @@ func (r *TestSuiteResource) Create(ctx context.Context, req resource.CreateReque
 		resp.Diagnostics.AddError("Invalid test suite configuration", err.Error())
 		return
 	}
-	created, err := r.client.TestPlanClient.CreateTestSuite(r.client.Ctx, testplan.CreateTestSuiteArgs{
+	created, err := r.client.TestPlanClient.CreateTestSuite(ctx, testplan.CreateTestSuiteArgs{
 		TestSuiteCreateParams: createParams,
 		Project:               &projectID,
 		PlanId:                &planID,
@@ -288,7 +288,7 @@ func (r *TestSuiteResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 
-	suite, err := testSuiteFetch(r.client.Ctx, r.client, projectID, planID, suiteID)
+	suite, err := testSuiteFetch(ctx, r.client, projectID, planID, suiteID)
 	if err != nil {
 		if isNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -336,7 +336,7 @@ func (r *TestSuiteResource) Update(ctx context.Context, req resource.UpdateReque
 		resp.Diagnostics.AddError("Invalid test suite configuration", err.Error())
 		return
 	}
-	updated, err := r.client.TestPlanClient.UpdateTestSuite(r.client.Ctx, testplan.UpdateTestSuiteArgs{
+	updated, err := r.client.TestPlanClient.UpdateTestSuite(ctx, testplan.UpdateTestSuiteArgs{
 		TestSuiteUpdateParams: updateParams,
 		Project:               &projectID,
 		PlanId:                &planID,
@@ -382,7 +382,7 @@ func (r *TestSuiteResource) Delete(ctx context.Context, req resource.DeleteReque
 		return
 	}
 
-	err = r.client.TestPlanClient.DeleteTestSuite(r.client.Ctx, testplan.DeleteTestSuiteArgs{
+	err = r.client.TestPlanClient.DeleteTestSuite(ctx, testplan.DeleteTestSuiteArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 		SuiteId: &suiteID,

@@ -249,7 +249,7 @@ func (r *servicehookWebhookTfsResource) Create(ctx context.Context, req resource
 		return
 	}
 
-	created, err := r.client.ServiceHooksClient.CreateSubscription(r.client.Ctx, servicehooks.CreateSubscriptionArgs{
+	created, err := r.client.ServiceHooksClient.CreateSubscription(ctx, servicehooks.CreateSubscriptionArgs{
 		Subscription: subscription,
 	})
 	if err != nil {
@@ -286,7 +286,7 @@ func (r *servicehookWebhookTfsResource) Read(ctx context.Context, req resource.R
 		return
 	}
 	subscriptionID := &subscriptionUUID
-	subscription, err := r.client.ServiceHooksClient.GetSubscription(r.client.Ctx, servicehooks.GetSubscriptionArgs{
+	subscription, err := r.client.ServiceHooksClient.GetSubscription(ctx, servicehooks.GetSubscriptionArgs{
 		SubscriptionId: subscriptionID,
 	})
 	if err != nil {
@@ -349,7 +349,7 @@ func (r *servicehookWebhookTfsResource) Update(ctx context.Context, req resource
 	}
 	subscription.Id = &parsedID
 
-	updated, err := r.client.ServiceHooksClient.ReplaceSubscription(r.client.Ctx, servicehooks.ReplaceSubscriptionArgs{
+	updated, err := r.client.ServiceHooksClient.ReplaceSubscription(ctx, servicehooks.ReplaceSubscriptionArgs{
 		Subscription:   subscription,
 		SubscriptionId: &parsedID,
 	})
@@ -362,7 +362,7 @@ func (r *servicehookWebhookTfsResource) Update(ctx context.Context, req resource
 	// subscriber_id): take it from the subscription itself, so that the state
 	// does not hold null until the next refresh. A failed read leaves it null.
 	if updated != nil && updated.Subscriber == nil {
-		if current, getErr := r.client.ServiceHooksClient.GetSubscription(r.client.Ctx, servicehooks.GetSubscriptionArgs{
+		if current, getErr := r.client.ServiceHooksClient.GetSubscription(ctx, servicehooks.GetSubscriptionArgs{
 			SubscriptionId: &parsedID,
 		}); getErr != nil {
 			resp.Diagnostics.AddWarning("Subscriber not read",
@@ -406,7 +406,7 @@ func (r *servicehookWebhookTfsResource) Delete(ctx context.Context, req resource
 		return
 	}
 	subscriptionID := &subscriptionUUID
-	if err := r.client.ServiceHooksClient.DeleteSubscription(r.client.Ctx, servicehooks.DeleteSubscriptionArgs{
+	if err := r.client.ServiceHooksClient.DeleteSubscription(ctx, servicehooks.DeleteSubscriptionArgs{
 		SubscriptionId: subscriptionID,
 	}); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting servicehook webhook tfs subscription: %s", err))

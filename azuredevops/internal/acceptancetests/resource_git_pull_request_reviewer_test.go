@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -300,7 +301,7 @@ func gitPullRequestReviewerFetch(attrs map[string]string) (*git.IdentityRefWithV
 	if err != nil {
 		return nil, fmt.Errorf("building direct client: %w", err)
 	}
-	return clients.GitReposClient.GetPullRequestReviewer(clients.Ctx, git.GetPullRequestReviewerArgs{
+	return clients.GitReposClient.GetPullRequestReviewer(context.Background(), git.GetPullRequestReviewerArgs{
 		Project:       converter.String(attrs["project_id"]),
 		RepositoryId:  converter.String(attrs["repository_id"]),
 		PullRequestId: converter.Int(id),

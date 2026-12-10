@@ -146,7 +146,7 @@ func (r *notificationSubscriptionUserSettingsResource) create(ctx context.Contex
 		diags.AddError("Provider not configured", "NotificationClient is nil; cannot write.")
 		return diags
 	}
-	current, err := r.currentChoice(plan)
+	current, err := r.currentChoice(ctx, plan)
 	if err != nil {
 		diags.AddError("Error reading the notification subscription user settings before adopting them", err.Error())
 		return diags
@@ -155,7 +155,7 @@ func (r *notificationSubscriptionUserSettingsResource) create(ctx context.Contex
 	if diags.HasError() {
 		return diags
 	}
-	written, writeDiags := r.write(plan, plan.OptedOut.ValueBool())
+	written, writeDiags := r.write(ctx, plan, plan.OptedOut.ValueBool())
 	diags.Append(writeDiags...)
 	if diags.HasError() {
 		return diags
@@ -165,12 +165,12 @@ func (r *notificationSubscriptionUserSettingsResource) create(ctx context.Contex
 }
 
 // currentChoice reads the choice the user has now from the user's subscription list.
-func (r *notificationSubscriptionUserSettingsResource) currentChoice(model notificationSubscriptionUserSettingsModel) (bool, error) {
+func (r *notificationSubscriptionUserSettingsResource) currentChoice(ctx context.Context, model notificationSubscriptionUserSettingsModel) (bool, error) {
 	userID, err := uuid.Parse(model.UserID.ValueString())
 	if err != nil {
 		return false, fmt.Errorf("invalid user_id: %w", err)
 	}
-	sub, err := notificationUserSettingsFind(r.client, model.SubscriptionID.ValueString(), userID)
+	sub, err := notificationUserSettingsFind(ctx, r.client, model.SubscriptionID.ValueString(), userID)
 	if err != nil {
 		return false, err
 	}
@@ -203,7 +203,7 @@ func (r *notificationSubscriptionUserSettingsResource) Read(ctx context.Context,
 
 	// A GET of the subscription serves the default view of its user settings, never
 	// one user's choice: the per-user view is the subscription list of that user.
-	sub, err := notificationUserSettingsFind(r.client, subscriptionID, userID)
+	sub, err := notificationUserSettingsFind(ctx, r.client, subscriptionID, userID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading notification subscription user settings", err.Error())
 		return
@@ -233,7 +233,7 @@ func (r *notificationSubscriptionUserSettingsResource) Update(ctx context.Contex
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, diags := r.write(plan, plan.OptedOut.ValueBool())
+	state, diags := r.write(ctx, plan, plan.OptedOut.ValueBool())
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -267,7 +267,7 @@ func (r *notificationSubscriptionUserSettingsResource) restore(ctx context.Conte
 				return fmt.Errorf("invalid user_id: %w", err)
 			}
 			subscriptionID, optedOut := state.SubscriptionID.ValueString(), want.OptedOut
-			_, err = r.client.NotificationClient.UpdateSubscriptionUserSettings(r.client.Ctx, notificationapi.UpdateSubscriptionUserSettingsArgs{
+			_, err = r.client.NotificationClient.UpdateSubscriptionUserSettings(ctx, notificationapi.UpdateSubscriptionUserSettingsArgs{
 				SubscriptionId: &subscriptionID,
 				UserId:         &userID,
 				UserSettings:   &notificationapi.SubscriptionUserSettings{OptedOut: &optedOut},
@@ -275,7 +275,7 @@ func (r *notificationSubscriptionUserSettingsResource) restore(ctx context.Conte
 			return err
 		},
 		Get: func(context.Context) (notificationUserSettingsPrior, error) {
-			choice, err := r.currentChoice(state)
+			choice, err := r.currentChoice(ctx, state)
 			return notificationUserSettingsPrior{OptedOut: choice}, err
 		},
 		Matches: func(want, got notificationUserSettingsPrior) bool { return want == got },
@@ -299,7 +299,7 @@ func (r *notificationSubscriptionUserSettingsResource) ImportState(ctx context.C
 // write PUTs the setting and builds the new state from the response of the
 // write itself; the subscription read that follows a write can still serve the
 // old value.
-func (r *notificationSubscriptionUserSettingsResource) write(model notificationSubscriptionUserSettingsModel, optedOut bool) (notificationSubscriptionUserSettingsModel, diag.Diagnostics) {
+func (r *notificationSubscriptionUserSettingsResource) write(ctx context.Context, model notificationSubscriptionUserSettingsModel, optedOut bool) (notificationSubscriptionUserSettingsModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	if r.client == nil {
 		diags.AddError("Provider not configured", "NotificationClient is nil; cannot write.")
@@ -311,7 +311,7 @@ func (r *notificationSubscriptionUserSettingsResource) write(model notificationS
 		diags.AddError("Invalid user_id", err.Error())
 		return model, diags
 	}
-	out, err := r.client.NotificationClient.UpdateSubscriptionUserSettings(r.client.Ctx, notificationapi.UpdateSubscriptionUserSettingsArgs{
+	out, err := r.client.NotificationClient.UpdateSubscriptionUserSettings(ctx, notificationapi.UpdateSubscriptionUserSettingsArgs{
 		SubscriptionId: &subscriptionID,
 		UserId:         &userID,
 		UserSettings:   &notificationapi.SubscriptionUserSettings{OptedOut: &optedOut},
@@ -353,8 +353,8 @@ func notificationUserSettingsParseID(id string) (subscriptionID, userID string, 
 
 // notificationUserSettingsFind returns the subscription as the list of one user serves it, which
 // carries that user's settings, or nil when the list does not hold it.
-func notificationUserSettingsFind(c *client.AggregatedClient, subscriptionID string, userID uuid.UUID) (*notificationapi.NotificationSubscription, error) {
-	subs, err := c.NotificationClient.ListSubscriptions(c.Ctx, notificationapi.ListSubscriptionsArgs{TargetId: &userID})
+func notificationUserSettingsFind(ctx context.Context, c *client.AggregatedClient, subscriptionID string, userID uuid.UUID) (*notificationapi.NotificationSubscription, error) {
+	subs, err := c.NotificationClient.ListSubscriptions(ctx, notificationapi.ListSubscriptionsArgs{TargetId: &userID})
 	if err != nil {
 		return nil, err
 	}

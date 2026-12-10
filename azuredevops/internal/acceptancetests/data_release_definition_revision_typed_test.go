@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -180,7 +181,7 @@ func captureReleaseDefinitionRevisionEvidence(node string) resource.TestCheckFun
 		if err != nil {
 			return nil // best-effort evidence
 		}
-		got, err := clients.ReleaseClient.GetDefinitionRevision(clients.Ctx, releaseapi.GetDefinitionRevisionArgs{Project: &projectID, DefinitionId: &defID, Revision: &rev})
+		got, err := clients.ReleaseClient.GetDefinitionRevision(context.Background(), releaseapi.GetDefinitionRevisionArgs{Project: &projectID, DefinitionId: &defID, Revision: &rev})
 		if err != nil {
 			return nil
 		}

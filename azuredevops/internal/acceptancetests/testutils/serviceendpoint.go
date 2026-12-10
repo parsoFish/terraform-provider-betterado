@@ -1,6 +1,7 @@
 package testutils
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -84,7 +85,7 @@ func getSvcEndpointFromState(resource *terraform.ResourceState) (*serviceendpoin
 
 	projectID := resource.Primary.Attributes["project_id"]
 	clients := GetCheckClient()
-	return clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
+	return clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(), serviceendpoint.GetServiceEndpointDetailsArgs{
 		Project:    &projectID,
 		EndpointId: &serviceEndpointDefID,
 	})

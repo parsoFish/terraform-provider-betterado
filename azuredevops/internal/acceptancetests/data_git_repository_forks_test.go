@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -148,7 +149,7 @@ func gitRepositoryForksEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		forks, err := clients.GitReposClient.GetForks(clients.Ctx, git.GetForksArgs{
+		forks, err := clients.GitReposClient.GetForks(context.Background(), git.GetForksArgs{
 			RepositoryNameOrId: converter.String(rs.Primary.Attributes["repository_id"]),
 			Project:            converter.String(rs.Primary.Attributes["project_id"]),
 			CollectionId:       &collection,

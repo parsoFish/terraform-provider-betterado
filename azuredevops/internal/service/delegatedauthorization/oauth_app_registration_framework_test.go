@@ -77,7 +77,7 @@ func TestOAuthAppRegistration_DataSourceReadsByIDAndReportsAMissingRegistration(
 
 	run := func(fake *oauthAppRegistrationFake, id string) *datasource.ReadResponse {
 		fake.t = t
-		ds.client = &client.AggregatedClient{OAuthAppRegistrationClient: fake, Ctx: ctx}
+		ds.client = &client.AggregatedClient{OAuthAppRegistrationClient: fake}
 		// A config that sets registration_id and leaves everything else null.
 		configured := oauthAppRegistrationModel{
 			RegistrationID: types.StringValue(id),

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -73,7 +74,7 @@ func feedNpmPackageVersionPublish(t *testing.T, ref *feedPackagesFeedRef, name, 
 	}
 	feedID, projectID := ref.get()
 	if err := feedPackagesWait(name+"@"+version, func() error {
-		_, getErr := clients.FeedPackagesClient.GetNpmPackageVersion(clients.Ctx, feedpackages.NpmVersionArgs{
+		_, getErr := clients.FeedPackagesClient.GetNpmPackageVersion(context.Background(), feedpackages.NpmVersionArgs{
 			Project: projectID, FeedID: feedID, PackageName: name, Version: version,
 		})
 		return getErr
@@ -91,7 +92,7 @@ func captureFeedNpmPackageVersionEvidence(ref *feedPackagesFeedRef, name, versio
 			return nil
 		}
 		feedID, projectID := ref.get()
-		pkg, err := clients.FeedPackagesClient.GetNpmPackageVersion(clients.Ctx, feedpackages.NpmVersionArgs{
+		pkg, err := clients.FeedPackagesClient.GetNpmPackageVersion(context.Background(), feedpackages.NpmVersionArgs{
 			Project: projectID, FeedID: feedID, PackageName: name, Version: version,
 		})
 		if err != nil {

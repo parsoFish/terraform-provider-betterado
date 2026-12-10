@@ -5,6 +5,7 @@ package core
 // time, default team, portal URL and the default team's image URL.
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"time"
@@ -94,10 +95,10 @@ func projectWebURL(links interface{}) types.String {
 
 // readProjectInfo builds the read-only values for a project, looking up the default
 // team image URL through the project list (GetProject does not return it).
-func readProjectInfo(clients *client.AggregatedClient, project *adocore.TeamProject) (projectInfo, error) {
+func readProjectInfo(ctx context.Context, clients *client.AggregatedClient, project *adocore.TeamProject) (projectInfo, error) {
 	imageURL := types.StringNull()
 	if project.Id != nil {
-		found, err := getDefaultTeamImageURL(clients, *project.Id)
+		found, err := getDefaultTeamImageURL(ctx, clients, *project.Id)
 		if err != nil {
 			return projectInfo{}, err
 		}
@@ -109,13 +110,13 @@ func readProjectInfo(clients *client.AggregatedClient, project *adocore.TeamProj
 // getDefaultTeamImageURL walks the project list with getDefaultTeamImageUrl=true until
 // it finds the project, and returns its default team image URL. It returns null when
 // the project is not in the list (it is not well formed) or has no image URL.
-func getDefaultTeamImageURL(clients *client.AggregatedClient, projectID uuid.UUID) (types.String, error) {
+func getDefaultTeamImageURL(ctx context.Context, clients *client.AggregatedClient, projectID uuid.UUID) (types.String, error) {
 	args := adocore.GetProjectsArgs{
 		Top:                    converter.Int(projectListPageSize),
 		GetDefaultTeamImageUrl: converter.Bool(true),
 	}
 	for {
-		page, err := clients.CoreClient.GetProjects(clients.Ctx, args)
+		page, err := clients.CoreClient.GetProjects(ctx, args)
 		if err != nil {
 			return types.StringNull(), fmt.Errorf("listing projects for the default team image URL: %w", err)
 		}

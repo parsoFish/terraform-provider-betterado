@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -22,7 +23,7 @@ import (
 func getQueryDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // checkQueryDestroyed verifies all betterado_workitemquery resources in state have
@@ -39,7 +40,7 @@ func checkQueryDestroyed(s *terraform.State) error {
 		id := res.Primary.ID
 		projectID := res.Primary.Attributes["project_id"]
 		err := testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+			_, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{
 				Project: &projectID,
 				Query:   &id,
 			})
@@ -72,7 +73,7 @@ func captureQueryEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil //nolint:nilerr // best-effort
 		}
-		q, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+		q, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{
 			Project: &projectID,
 			Query:   &id,
 		})

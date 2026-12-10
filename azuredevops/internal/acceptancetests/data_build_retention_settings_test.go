@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -46,7 +47,7 @@ func checkBuildRetentionSettingsDataSourceMatchesAPI(tfNode string) resource.Tes
 		if err != nil {
 			return err
 		}
-		got, err := clients.BuildClient.GetRetentionSettings(clients.Ctx, build.GetRetentionSettingsArgs{
+		got, err := clients.BuildClient.GetRetentionSettings(context.Background(), build.GetRetentionSettingsArgs{
 			Project: converter.String(SharedFixtureProjectName),
 		})
 		if err != nil {

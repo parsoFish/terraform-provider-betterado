@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -113,13 +114,14 @@ func checkNotificationEventTypeMatchesAPI(tfNode, eventType string, capture bool
 			return fmt.Errorf("data source %s not in state", tfNode)
 		}
 		clients, err := client.GetAzdoClient(
+			context.Background(),
 			azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 			os.Getenv("AZDO_ORG_SERVICE_URL"),
 		)
 		if err != nil {
 			return fmt.Errorf("building ADO client: %w", err)
 		}
-		et, err := clients.NotificationClient.GetEventType(clients.Ctx, notificationapi.GetEventTypeArgs{EventType: &eventType})
+		et, err := clients.NotificationClient.GetEventType(context.Background(), notificationapi.GetEventTypeArgs{EventType: &eventType})
 		if err != nil {
 			return fmt.Errorf("reading event type %s: %w", eventType, err)
 		}

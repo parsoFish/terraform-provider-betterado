@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -131,7 +132,7 @@ func captureExtensionDataEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		ext, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(clients.Ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
+		ext, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(), extensionmanagement.GetInstalledExtensionByNameArgs{
 			PublisherName: &publisherID, ExtensionName: &extensionID,
 		})
 		if err != nil {

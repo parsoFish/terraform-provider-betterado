@@ -111,7 +111,7 @@ func (d *TeamFieldValuesDataSource) Read(ctx context.Context, req datasource.Rea
 		resp.Diagnostics.AddError("Reading the area paths of the team", err.Error())
 		return
 	}
-	state, diags := teamFieldValuesFlattenDataSource(projectID, teamID, got)
+	state, diags := teamFieldValuesFlattenDataSource(ctx, projectID, teamID, got)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -36,7 +37,7 @@ func groupEntitlementMembersAccGroup(t *testing.T, clients *client.AggregatedCli
 		}
 		return parsed
 	}
-	groups, err := clients.MemberEntitleManagementClient.GetGroupEntitlements(clients.Ctx, memberentitlementmanagement.GetGroupEntitlementsArgs{})
+	groups, err := clients.MemberEntitleManagementClient.GetGroupEntitlements(context.Background(), memberentitlementmanagement.GetGroupEntitlementsArgs{})
 	if err != nil {
 		t.Fatalf("listing the group entitlements: %v", err)
 	}
@@ -75,7 +76,7 @@ data "betterado_group_entitlement_members" "test" {
 				Config: config,
 				Check: func(s *terraform.State) error {
 					maxResults := groupEntitlementMembersAccPageSize
-					want, err := clients.GroupEntitlementMembersClient.GetGroupMembers(clients.Ctx, groupentitlementmembers.GetGroupMembersArgs{GroupId: &group, MaxResults: &maxResults})
+					want, err := clients.GroupEntitlementMembersClient.GetGroupMembers(context.Background(), groupentitlementmembers.GetGroupMembersArgs{GroupId: &group, MaxResults: &maxResults})
 					if err != nil {
 						return fmt.Errorf("reading the group members from the API: %w", err)
 					}

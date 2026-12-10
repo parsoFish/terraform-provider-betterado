@@ -62,7 +62,7 @@ func taskboardColumnsTestNewResource(t *testing.T) (*TaskboardColumnsResource, *
 
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	return &TaskboardColumnsResource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}, work
+	return &TaskboardColumnsResource{client: &client.AggregatedClient{WorkClient: work}}, work
 }
 
 func taskboardColumnsTestList(t *testing.T, cols ...taskboardColumnsTestColumn) types.List {

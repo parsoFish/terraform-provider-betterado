@@ -284,7 +284,7 @@ func branchControlAfterWrite(ctx context.Context, c *client.AggregatedClient, pr
 		Timeout:  branchControlSettleTimeout,
 		Interval: branchControlSettleInterval,
 	}, func(context.Context) (*pipelineschecksextras.CheckConfiguration, bool, error) {
-		check, notFound, err := readCheckFromAPI(c, projectID, *written.Id)
+		check, notFound, err := readCheckFromAPI(ctx, c, projectID, *written.Id)
 		if err != nil {
 			return nil, false, err
 		}

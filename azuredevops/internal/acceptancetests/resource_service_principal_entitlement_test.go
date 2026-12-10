@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -184,7 +185,7 @@ func checkServicePrincipalEntitlementExists(expectedServicePrincipalId string) r
 			return fmt.Errorf("Parsing ServicePrincipalEntitlement ID, got %s: %v", res.Primary.ID, err)
 		}
 
-		servicePrincipalEntitlement, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(clients.Ctx, memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
+		servicePrincipalEntitlement, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(context.Background(), memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
 			ServicePrincipalId: &id,
 		})
 		if err != nil {
@@ -214,7 +215,7 @@ func checkServicePrincipalEntitlementLicense(expectedServicePrincipalId, expecte
 		if err != nil {
 			return fmt.Errorf("Parsing ServicePrincipalEntitlement ID, got %s: %v", res.Primary.ID, err)
 		}
-		got, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(clients.Ctx, memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
+		got, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(context.Background(), memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
 			ServicePrincipalId: &id,
 		})
 		if err != nil {
@@ -248,7 +249,7 @@ func checkServicePrincipalEntitlementDestroyed(s *terraform.State) error {
 		}
 
 		err = testutils.EventuallyGone(func() error {
-			servicePrincipalEntitlement, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(clients.Ctx, memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
+			servicePrincipalEntitlement, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(context.Background(), memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
 				ServicePrincipalId: &id,
 			})
 			if err != nil {
@@ -290,7 +291,7 @@ func captureServicePrincipalEntitlementEvidence(tfNode string) resource.TestChec
 		if err != nil {
 			return nil // best-effort: client build failure does not fail the test
 		}
-		spe, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(clients.Ctx,
+		spe, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(context.Background(),
 			memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
 				ServicePrincipalId: &id,
 			})

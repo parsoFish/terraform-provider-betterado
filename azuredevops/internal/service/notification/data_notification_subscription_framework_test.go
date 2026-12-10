@@ -228,7 +228,6 @@ func TestDataSource_404NotFound(t *testing.T) {
 	ds := &notificationSubscriptionDataSource{
 		client: &client.AggregatedClient{
 			NotificationClient: mockClient,
-			Ctx:                ctx,
 		},
 	}
 

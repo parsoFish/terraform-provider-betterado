@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -82,7 +83,7 @@ func checkOrganizationPolicyInformationMatchesTheAPI(node, policyName string) re
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		got, err := clients.OrgSettingsReadsClient.GetOrganizationPolicyInformation(clients.Ctx, policyName)
+		got, err := clients.OrgSettingsReadsClient.GetOrganizationPolicyInformation(context.Background(), policyName)
 		if err != nil {
 			return fmt.Errorf("reading the policy information of %q: %w", policyName, err)
 		}

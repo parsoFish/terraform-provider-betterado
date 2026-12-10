@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -108,7 +109,7 @@ func testExtensionFieldCheckListed(node, wantName string, wantType test.CustomTe
 		if err != nil {
 			return fmt.Errorf("building the direct client: %w", err)
 		}
-		list, err := clients.TestExtensionFieldsClient.List(clients.Ctx, projectID, test.CustomTestFieldScopeValues.All)
+		list, err := clients.TestExtensionFieldsClient.List(context.Background(), projectID, test.CustomTestFieldScopeValues.All)
 		if err != nil {
 			return fmt.Errorf("listing test extension fields: %w", err)
 		}
@@ -150,7 +151,7 @@ func testExtensionFieldCheckDestroyed(s *terraform.State) error {
 		}
 		projectID := rs.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			list, err := clients.TestExtensionFieldsClient.List(clients.Ctx, projectID, test.CustomTestFieldScopeValues.All)
+			list, err := clients.TestExtensionFieldsClient.List(context.Background(), projectID, test.CustomTestFieldScopeValues.All)
 			if err != nil {
 				return fmt.Errorf("listing test extension fields after destroy: %w", err)
 			}

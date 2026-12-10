@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -33,7 +34,7 @@ func notificationSettingsAccPreference(want string) resource.TestCheckFunc {
 		}
 		// The service can serve the old value for a few seconds after a write.
 		return testutils.EventuallyGone(func() error {
-			settings, err := clients.NotificationClient.GetSettings(clients.Ctx, notificationapi.GetSettingsArgs{})
+			settings, err := clients.NotificationClient.GetSettings(context.Background(), notificationapi.GetSettingsArgs{})
 			if err != nil {
 				return fmt.Errorf("reading the notification settings: %w", err)
 			}
@@ -63,13 +64,13 @@ func TestAccNotificationSettings_basic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	prior, err := clients.NotificationClient.GetSettings(clients.Ctx, notificationapi.GetSettingsArgs{})
+	prior, err := clients.NotificationClient.GetSettings(context.Background(), notificationapi.GetSettingsArgs{})
 	if err != nil || prior == nil || prior.DefaultGroupDeliveryPreference == nil {
 		t.Fatalf("reading the prior notification settings: %v", err)
 	}
 	priorPreference := *prior.DefaultGroupDeliveryPreference
 	t.Cleanup(func() {
-		_, restoreErr := clients.NotificationClient.UpdateSettings(clients.Ctx, notificationapi.UpdateSettingsArgs{
+		_, restoreErr := clients.NotificationClient.UpdateSettings(context.Background(), notificationapi.UpdateSettingsArgs{
 			UpdateParameters: &notificationapi.NotificationAdminSettingsUpdateParameters{DefaultGroupDeliveryPreference: &priorPreference},
 		})
 		if restoreErr != nil {

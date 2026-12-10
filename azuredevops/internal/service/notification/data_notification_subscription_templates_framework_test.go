@@ -227,7 +227,7 @@ func notificationSubscriptionTemplatesRead(t *testing.T, ds *notificationSubscri
 func notificationSubscriptionTemplatesDataSourceWith(ctrl *gomock.Controller, templates *[]notificationapi.NotificationSubscriptionTemplate, err error) *notificationSubscriptionTemplatesDataSource {
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
 	mock.EXPECT().GetSubscriptionTemplates(gomock.Any(), notificationapi.GetSubscriptionTemplatesArgs{}).Return(templates, err).Times(1)
-	return &notificationSubscriptionTemplatesDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}}
+	return &notificationSubscriptionTemplatesDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 }
 
 func TestNotificationSubscriptionTemplates_ReadSetsStateOrderedByID(t *testing.T) {

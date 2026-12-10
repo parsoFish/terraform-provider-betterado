@@ -191,7 +191,7 @@ func (r *TeamFieldValuesResource) write(ctx context.Context, plan teamFieldValue
 	if !teamFieldValuesMatches(source, patch) {
 		source = settled
 	}
-	state, diags := teamFieldValuesFlattenResource(projectID, teamID, source)
+	state, diags := teamFieldValuesFlattenResource(ctx, projectID, teamID, source)
 	if diags.HasError() {
 		return teamFieldValuesResourceModel{}, fmt.Errorf("building the state: %v", diags)
 	}
@@ -250,7 +250,7 @@ func (r *TeamFieldValuesResource) Read(ctx context.Context, req resource.ReadReq
 		resp.Diagnostics.AddError("Reading the area paths of the team", err.Error())
 		return
 	}
-	state, diags := teamFieldValuesFlattenResource(projectID, teamID, got)
+	state, diags := teamFieldValuesFlattenResource(ctx, projectID, teamID, got)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

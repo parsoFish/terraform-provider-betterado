@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -220,7 +221,7 @@ func servicehookPermissionsLiveACE(s *terraform.State, tfNode string) (*security
 	if err != nil {
 		return nil, "", "", err
 	}
-	ns, err := securityhelper.NewSecurityNamespace(clients, securityhelper.SecurityNamespaceIDValues.ServiceHooks,
+	ns, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.ServiceHooks,
 		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", "", err

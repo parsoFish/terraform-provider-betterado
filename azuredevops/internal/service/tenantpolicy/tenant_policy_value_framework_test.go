@@ -77,7 +77,7 @@ func tenantPolicyValueDataRead(t *testing.T, c *client.AggregatedClient, name st
 }
 
 func TestTenantPolicyDataSource_ReadsAValueAndANullPolicy(t *testing.T) {
-	resp := tenantPolicyValueDataRead(t, &client.AggregatedClient{TenantPolicyValuesClient: tenantPolicyValueFakeWith(true), Ctx: context.Background()}, tenantPolicyValueTestName)
+	resp := tenantPolicyValueDataRead(t, &client.AggregatedClient{TenantPolicyValuesClient: tenantPolicyValueFakeWith(true)}, tenantPolicyValueTestName)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var got tenantPolicyValueDataModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
@@ -85,7 +85,7 @@ func TestTenantPolicyDataSource_ReadsAValueAndANullPolicy(t *testing.T) {
 	assert.True(t, got.IsSet.ValueBool())
 	assert.True(t, got.Value.ValueBool())
 
-	resp = tenantPolicyValueDataRead(t, &client.AggregatedClient{TenantPolicyValuesClient: &tenantPolicyValueFake{}, Ctx: context.Background()}, tenantPolicyValueTestName)
+	resp = tenantPolicyValueDataRead(t, &client.AggregatedClient{TenantPolicyValuesClient: &tenantPolicyValueFake{}}, tenantPolicyValueTestName)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
 	assert.False(t, got.IsSet.ValueBool(), "a tenant with no value for the policy is reported, not an error")
@@ -95,9 +95,9 @@ func TestTenantPolicyDataSource_ReadsAValueAndANullPolicy(t *testing.T) {
 func TestTenantPolicyDataSource_Errors(t *testing.T) {
 	fake := tenantPolicyValueFakeWith(true)
 	fake.getErr = errors.New("boom")
-	resp := tenantPolicyValueDataRead(t, &client.AggregatedClient{TenantPolicyValuesClient: fake, Ctx: context.Background()}, tenantPolicyValueTestName)
+	resp := tenantPolicyValueDataRead(t, &client.AggregatedClient{TenantPolicyValuesClient: fake}, tenantPolicyValueTestName)
 	assert.True(t, resp.Diagnostics.HasError(), "a failed read is an error")
 
-	resp = tenantPolicyValueDataRead(t, &client.AggregatedClient{Ctx: context.Background()}, tenantPolicyValueTestName)
+	resp = tenantPolicyValueDataRead(t, &client.AggregatedClient{}, tenantPolicyValueTestName)
 	assert.True(t, resp.Diagnostics.HasError(), "an unconfigured provider is an error")
 }

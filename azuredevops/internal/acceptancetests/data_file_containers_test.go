@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -25,7 +26,7 @@ func fileContainersFixture(t *testing.T) (scope string, oldest filecontainers.Co
 		t.Fatalf("build client: %v", err)
 	}
 	scope = censusLongtail01SharedProjectID(t)
-	containers, err := clients.FileContainersClient.ListContainers(clients.Ctx, filecontainers.ListContainersArgs{Scope: scope})
+	containers, err := clients.FileContainersClient.ListContainers(context.Background(), filecontainers.ListContainersArgs{Scope: scope})
 	if err != nil {
 		t.Fatalf("listing the containers of the shared fixture project: %v", err)
 	}
@@ -96,7 +97,7 @@ func checkFileContainersMatchTheAPI(node, scope, artifactURI string) resource.Te
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.FileContainersClient.ListContainers(clients.Ctx, filecontainers.ListContainersArgs{Scope: scope, ArtifactURIs: artifactURI})
+		found, err := clients.FileContainersClient.ListContainers(context.Background(), filecontainers.ListContainersArgs{Scope: scope, ArtifactURIs: artifactURI})
 		if err != nil {
 			return fmt.Errorf("listing file containers: %w", err)
 		}

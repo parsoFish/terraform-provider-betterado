@@ -172,7 +172,7 @@ func (d *ProcessConfigurationDataSource) Read(ctx context.Context, req datasourc
 		return
 	}
 
-	pc, err := d.client.WorkClient.GetProcessConfiguration(d.client.Ctx, adowork.GetProcessConfigurationArgs{
+	pc, err := d.client.WorkClient.GetProcessConfiguration(ctx, adowork.GetProcessConfigurationArgs{
 		Project: converter.String(cfg.ProjectID.ValueString()),
 	})
 	if err != nil {

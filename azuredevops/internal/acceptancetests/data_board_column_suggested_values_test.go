@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -25,11 +26,11 @@ func checkBoardColumnSuggestedValuesLive(tfNode, project string) resource.TestCh
 		if !ok {
 			return fmt.Errorf("data source %s not found in state", tfNode)
 		}
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("building ADO client: %w", err)
 		}
-		live, err := clients.WorkClient.GetColumnSuggestedValues(clients.Ctx, work.GetColumnSuggestedValuesArgs{Project: converter.String(project)})
+		live, err := clients.WorkClient.GetColumnSuggestedValues(context.Background(), work.GetColumnSuggestedValuesArgs{Project: converter.String(project)})
 		if err != nil {
 			return fmt.Errorf("reading the suggested values: %w", err)
 		}

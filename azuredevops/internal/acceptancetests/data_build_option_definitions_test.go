@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -76,7 +77,7 @@ func checkBuildOptionDefinitionsMatchAPI(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		want, err := clients.BuildClient.GetBuildOptionDefinitions(clients.Ctx, build.GetBuildOptionDefinitionsArgs{
+		want, err := clients.BuildClient.GetBuildOptionDefinitions(context.Background(), build.GetBuildOptionDefinitionsArgs{
 			Project: converter.String(SharedFixtureProjectName),
 		})
 		if err != nil {

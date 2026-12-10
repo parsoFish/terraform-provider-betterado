@@ -65,7 +65,7 @@ func (f *dashboardGroupFake) ReplaceDashboardGroup(_ context.Context, args dashb
 
 func dashboardGroupTestResource(fake *dashboardGroupFake) *DashboardGroupResource {
 	return &DashboardGroupResource{
-		client:        &client.AggregatedClient{DashboardGroupClient: fake, Ctx: context.Background()},
+		client:        &client.AggregatedClient{DashboardGroupClient: fake},
 		awaitInterval: time.Millisecond,
 		awaitTimeout:  time.Second,
 	}
@@ -351,7 +351,7 @@ func TestDashboardGroupResource_ImportState(t *testing.T) {
 
 func TestDashboardGroupDataSource_ReadsTheGroup(t *testing.T) {
 	fake := dashboardGroupTestFake()
-	d := &DashboardGroupDataSource{client: &client.AggregatedClient{DashboardGroupClient: fake, Ctx: context.Background()}}
+	d := &DashboardGroupDataSource{client: &client.AggregatedClient{DashboardGroupClient: fake}}
 
 	var schemaResp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -23,7 +24,7 @@ import (
 
 // getTeamIterationDaysOffDirectClient builds an AggregatedClient from the AZDO env vars.
 func getTeamIterationDaysOffDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // hclTeamIterationDaysOffFixture names the iteration of the fixture project's default team that
@@ -59,7 +60,7 @@ func teamIterationDaysOffAccLive(projectID, teamID, iterationID string) ([]strin
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("iteration id %q: %w", iterationID, err)
 	}
-	got, err := clients.WorkClient.GetTeamDaysOff(clients.Ctx, work.GetTeamDaysOffArgs{
+	got, err := clients.WorkClient.GetTeamDaysOff(context.Background(), work.GetTeamDaysOffArgs{
 		Project: converter.String(projectID), Team: converter.String(teamID), IterationId: &iteration,
 	})
 	if err != nil {
@@ -153,7 +154,7 @@ func teamIterationDaysOffAccRecordPrior(t *testing.T, p *teamIterationDaysOffAcc
 				end, _ := time.Parse(time.RFC3339, parts[1])
 				list = append(list, work.DateRange{Start: &azuredevops.Time{Time: start}, End: &azuredevops.Time{Time: end}})
 			}
-			if _, err := clients.WorkClient.UpdateTeamDaysOff(clients.Ctx, work.UpdateTeamDaysOffArgs{
+			if _, err := clients.WorkClient.UpdateTeamDaysOff(context.Background(), work.UpdateTeamDaysOffArgs{
 				DaysOffPatch: &work.TeamSettingsDaysOffPatch{DaysOff: &list},
 				Project:      converter.String(p.project), Team: converter.String(p.team), IterationId: &iteration,
 			}); err != nil {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -73,7 +74,7 @@ func checkAgentPoolMaintenanceDefinitionsMatchTheService(tfNode string) resource
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		defs, err := clients.TaskAgentOrgExtrasClient.GetMaintenanceDefinitions(clients.Ctx, poolID)
+		defs, err := clients.TaskAgentOrgExtrasClient.GetMaintenanceDefinitions(context.Background(), poolID)
 		if err != nil {
 			return fmt.Errorf("reading the maintenance definitions of pool %d: %w", poolID, err)
 		}

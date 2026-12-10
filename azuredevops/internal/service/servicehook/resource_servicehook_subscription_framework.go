@@ -190,7 +190,7 @@ func (r *servicehookSubscriptionResource) Create(ctx context.Context, req resour
 		resp.Diagnostics.AddError("Create error", err.Error())
 		return
 	}
-	created, err := hooks.CreateSubscription(r.client.Ctx, servicehooks.CreateSubscriptionArgs{Subscription: body})
+	created, err := hooks.CreateSubscription(ctx, servicehooks.CreateSubscriptionArgs{Subscription: body})
 	if err != nil {
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("creating servicehook subscription: %s", err))
 		return
@@ -222,7 +222,7 @@ func (r *servicehookSubscriptionResource) Read(ctx context.Context, req resource
 	// Only an import leaves the publisher unset: that is when every returned
 	// input is kept and both hosts may have to be asked.
 	importing := model.PublisherID.IsNull()
-	sub, err := getSubscription(r.client.Ctx, r.client, id, model.PublisherID.ValueString())
+	sub, err := getSubscription(ctx, r.client, id, model.PublisherID.ValueString())
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -263,7 +263,7 @@ func (r *servicehookSubscriptionResource) Update(ctx context.Context, req resour
 		resp.Diagnostics.AddError("Update error", err.Error())
 		return
 	}
-	updated, err := hooks.ReplaceSubscription(r.client.Ctx, servicehooks.ReplaceSubscriptionArgs{
+	updated, err := hooks.ReplaceSubscription(ctx, servicehooks.ReplaceSubscriptionArgs{
 		Subscription:   body,
 		SubscriptionId: body.Id,
 	})
@@ -299,7 +299,7 @@ func (r *servicehookSubscriptionResource) Delete(ctx context.Context, req resour
 		resp.Diagnostics.AddError("Delete error", err.Error())
 		return
 	}
-	if err := hooks.DeleteSubscription(r.client.Ctx, servicehooks.DeleteSubscriptionArgs{SubscriptionId: &id}); err != nil {
+	if err := hooks.DeleteSubscription(ctx, servicehooks.DeleteSubscriptionArgs{SubscriptionId: &id}); err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return
 		}

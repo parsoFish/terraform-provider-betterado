@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -44,7 +45,7 @@ func witTemplatesCountFromAPI(projectID, teamID, typeName string) func() (int, e
 		if typeName != "" {
 			args.Workitemtypename = &typeName
 		}
-		templates, err := clients.WorkItemTrackingClient.GetTemplates(clients.Ctx, args)
+		templates, err := clients.WorkItemTrackingClient.GetTemplates(context.Background(), args)
 		if err != nil || templates == nil {
 			return 0, fmt.Errorf("GetTemplates: %v", err)
 		}
@@ -109,7 +110,7 @@ func captureWorkItemTemplatesEvidence(node string) resource.TestCheckFunc {
 			return nil //nolint:nilerr
 		}
 		projectID, teamID := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
-		templates, err := clients.WorkItemTrackingClient.GetTemplates(clients.Ctx, workitemtracking.GetTemplatesArgs{Project: &projectID, Team: &teamID})
+		templates, err := clients.WorkItemTrackingClient.GetTemplates(context.Background(), workitemtracking.GetTemplatesArgs{Project: &projectID, Team: &teamID})
 		if err != nil || templates == nil {
 			return nil //nolint:nilerr
 		}

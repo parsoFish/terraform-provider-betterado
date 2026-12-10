@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -116,7 +117,7 @@ func TestAccWorkitemtrackingprocessWorkItemTypes_DataSource_Expanded(t *testing.
 								return "", nil, err
 							}
 							expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.States
-							wits, err := c.WorkItemTrackingProcessClient.GetProcessWorkItemTypes(c.Ctx, workitemtrackingprocess.GetProcessWorkItemTypesArgs{
+							wits, err := c.WorkItemTrackingProcessClient.GetProcessWorkItemTypes(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypesArgs{
 								ProcessId: converter.UUID(processID),
 								Expand:    &expand,
 							})

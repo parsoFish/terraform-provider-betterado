@@ -140,7 +140,7 @@ func serviceEndpointAzureDevOpsWorkloadIdentitySpec() endpointSpec {
 				serviceEndpointWorkloadIdentityDataSubscriptionName:  plan.str("subscription_name").ValueString(),
 			}), nil
 		},
-		WriteState: func(_ context.Context, plan, _ endpointValues, written *serviceendpoint.ServiceEndpoint, _ endpointWire) (endpointValues, error) {
+		WriteState: func(ctx context.Context, plan, _ endpointValues, written *serviceendpoint.ServiceEndpoint, _ endpointWire) (endpointValues, error) {
 			state := plan
 			// Writable values the plan holds stand; an unknown takes the response's value.
 			v, ok := responseData(written, serviceEndpointWorkloadIdentityDataSubjectDescriptor)
@@ -149,9 +149,9 @@ func serviceEndpointAzureDevOpsWorkloadIdentitySpec() endpointSpec {
 			state = state.with("subscription_id", filledWhenUnknown(plan.str("subscription_id"), v, ok))
 			v, ok = responseData(written, serviceEndpointWorkloadIdentityDataSubscriptionName)
 			state = state.with("subscription_name", filledWhenUnknown(plan.str("subscription_name"), v, ok))
-			return serviceEndpointWorkloadIdentityApplyComputed(state, written)
+			return serviceEndpointWorkloadIdentityApplyComputed(ctx, state, written)
 		},
-		Refresh: func(_ context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+		Refresh: func(ctx context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
 			var diags diag.Diagnostics
 			v, ok := responseData(ep, serviceEndpointWorkloadIdentityDataObjectID)
 			state = state.with("object_id", keptUnlessReturned(state.str("object_id"), v, ok))
@@ -165,7 +165,7 @@ func serviceEndpointAzureDevOpsWorkloadIdentitySpec() endpointSpec {
 			state = state.with("service_principal_id", keptUnlessReturned(state.str("service_principal_id"), v, ok))
 			v, ok = responseParam(ep, serviceEndpointWorkloadIdentityParamTenantID)
 			state = state.with("tenant_id", keptUnlessReturned(state.str("tenant_id"), v, ok))
-			state, err := serviceEndpointWorkloadIdentityApplyComputed(state, ep)
+			state, err := serviceEndpointWorkloadIdentityApplyComputed(ctx, state, ep)
 			if err != nil {
 				diags.AddError("Error reading service endpoint", err.Error())
 			}
@@ -208,7 +208,7 @@ func serviceEndpointAzureDevOpsWorkloadIdentitySpec() endpointSpec {
 // serviceEndpointWorkloadIdentityApplyComputed sets the attributes only the
 // service controls from a response, a write's own or a read's: the response's
 // value wins, then the known value already held.
-func serviceEndpointWorkloadIdentityApplyComputed(state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, error) {
+func serviceEndpointWorkloadIdentityApplyComputed(ctx context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, error) {
 	data := func(prior types.String, key string) types.String {
 		v, ok := responseData(ep, key)
 		return computedFromResponse(prior, v, ok)
@@ -239,7 +239,7 @@ func serviceEndpointWorkloadIdentityApplyComputed(state endpointValues, ep *serv
 		with("workload_identity_federation_subject", param(state.str("workload_identity_federation_subject"), serviceEndpointWorkloadIdentityParamSubject)).
 		with("workload_identity_federation_issuer", param(state.str("workload_identity_federation_issuer"), serviceEndpointWorkloadIdentityParamIssuer)).
 		with("workload_identity_federation_issuer_type", param(state.str("workload_identity_federation_issuer_type"), serviceEndpointWorkloadIdentityParamIssuerType)).
-		with(attrEndpointAuth, authorizationMap(context.Background(), serviceEndpointWorkloadIdentityScheme)), nil
+		with(attrEndpointAuth, authorizationMap(ctx, serviceEndpointWorkloadIdentityScheme)), nil
 }
 
 // serviceEndpointWorkloadIdentityForceNew is the attribute shape of a value the

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -78,7 +79,7 @@ func feedPackagePublishTwoVersions(t *testing.T, ref *feedPackagesFeedRef, name 
 	feedID, projectID := ref.get()
 	protocol := "npm"
 	if err := feedPackagesWait(name+" in the package list", func() error {
-		listed, listErr := clients.FeedClient.GetPackages(clients.Ctx, feedapi.GetPackagesArgs{
+		listed, listErr := clients.FeedClient.GetPackages(context.Background(), feedapi.GetPackagesArgs{
 			FeedId: &feedID, Project: &projectID, ProtocolType: &protocol, PackageNameQuery: &name, IncludeAllVersions: boolPtrFeedPackage(true),
 		})
 		if listErr != nil {
@@ -130,7 +131,7 @@ func captureFeedPackageEvidence(ref *feedPackagesFeedRef, node string) resource.
 		}
 		feedID, projectID := ref.get()
 		packageID := ds.Primary.ID
-		pkg, err := clients.FeedClient.GetPackage(clients.Ctx, feedapi.GetPackageArgs{
+		pkg, err := clients.FeedClient.GetPackage(context.Background(), feedapi.GetPackageArgs{
 			FeedId: &feedID, Project: &projectID, PackageId: &packageID, IncludeAllVersions: boolPtrFeedPackage(true),
 		})
 		if err != nil {

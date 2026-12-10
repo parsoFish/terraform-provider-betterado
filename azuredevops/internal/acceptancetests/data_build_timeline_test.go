@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -114,7 +115,7 @@ func checkBuildTimelineMatchesAPI(tfNode string, buildID int) resource.TestCheck
 		if err != nil {
 			return err
 		}
-		timeline, err := clients.BuildClient.GetBuildTimeline(clients.Ctx, build.GetBuildTimelineArgs{
+		timeline, err := clients.BuildClient.GetBuildTimeline(context.Background(), build.GetBuildTimelineArgs{
 			Project: converter.String(SharedFixtureProjectName), BuildId: converter.Int(buildID),
 		})
 		if err != nil {
@@ -141,7 +142,7 @@ func checkBuildStageTimelineMatchesAPI(tfNode string, buildID int, stage string)
 		if err != nil {
 			return err
 		}
-		timeline, err := clients.BuildStageTimelineClient.GetStageTimeline(clients.Ctx, buildstagetimeline.GetStageTimelineArgs{
+		timeline, err := clients.BuildStageTimelineClient.GetStageTimeline(context.Background(), buildstagetimeline.GetStageTimelineArgs{
 			Project: converter.String(SharedFixtureProjectName), BuildID: converter.Int(buildID), StageName: converter.String(stage),
 		})
 		if err != nil {

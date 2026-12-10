@@ -74,7 +74,7 @@ func auditActionsFixture() []audit.AuditActionInfo {
 
 func TestAuditActionsDataSource_ListsActionsOrderedByID(t *testing.T) {
 	fake := &auditActionsFakeClient{actions: auditActionsFixture()}
-	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: fake, OrganizationURL: "https://dev.azure.com/contoso", Ctx: context.Background()}, nil)
+	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: fake, OrganizationURL: "https://dev.azure.com/contoso"}, nil)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var id string
@@ -96,7 +96,7 @@ func TestAuditActionsDataSource_ListsActionsOrderedByID(t *testing.T) {
 
 func TestAuditActionsDataSource_PassesTheAreaFilter(t *testing.T) {
 	fake := &auditActionsFakeClient{actions: auditActionsFixture()}
-	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: fake, OrganizationURL: "https://dev.azure.com/contoso", Ctx: context.Background()}, auditActionsStrPtr("Git"))
+	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: fake, OrganizationURL: "https://dev.azure.com/contoso"}, auditActionsStrPtr("Git"))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	require.Len(t, fake.gotArgs, 1)
@@ -114,7 +114,7 @@ func TestAuditActionsDataSource_PassesTheAreaFilter(t *testing.T) {
 
 func TestAuditActionsDataSource_MissingFieldsBecomeEmptyStrings(t *testing.T) {
 	fake := &auditActionsFakeClient{actions: []audit.AuditActionInfo{{ActionId: auditActionsStrPtr("Library.Odd")}}}
-	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: fake, Ctx: context.Background()}, nil)
+	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: fake}, nil)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var actions []auditActionEntry
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("actions"), &actions).HasError())
@@ -125,7 +125,7 @@ func TestAuditActionsDataSource_MissingFieldsBecomeEmptyStrings(t *testing.T) {
 }
 
 func TestAuditActionsDataSource_NoActionsIsAnEmptyList(t *testing.T) {
-	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: &auditActionsFakeClient{}, Ctx: context.Background()}, nil)
+	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: &auditActionsFakeClient{}}, nil)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var actions []auditActionEntry
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("actions"), &actions).HasError())
@@ -134,7 +134,7 @@ func TestAuditActionsDataSource_NoActionsIsAnEmptyList(t *testing.T) {
 }
 
 func TestAuditActionsDataSource_ReturnsTheClientError(t *testing.T) {
-	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: &auditActionsFakeClient{err: errors.New("kaboom")}, Ctx: context.Background()}, auditActionsStrPtr("Nope"))
+	resp := auditActionsRead(t, &client.AggregatedClient{AuditActionsClient: &auditActionsFakeClient{err: errors.New("kaboom")}}, auditActionsStrPtr("Nope"))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "kaboom")
 }

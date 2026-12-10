@@ -101,7 +101,7 @@ func newMergeTypesHarness(t *testing.T) mergeTypesHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := policytest.NewResource(mergeTypesSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	r := policytest.NewResource(mergeTypesSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := mergeTypesHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -451,7 +451,7 @@ func newMergeTypesDataHarness(t *testing.T) mergeTypesDataHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := policytest.NewDataSource(mergeTypesSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	d := policytest.NewDataSource(mergeTypesSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := mergeTypesDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)

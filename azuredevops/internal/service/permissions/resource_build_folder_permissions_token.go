@@ -103,11 +103,12 @@ func newBuildFolderPermissionsNamespace(ctx context.Context, c *client.Aggregate
 	if err != nil {
 		return nil, err
 	}
-	return newBuildFolderPermissionsNamespaceForToken(c, token)
+	return newBuildFolderPermissionsNamespaceForToken(ctx, c, token)
 }
 
-func newBuildFolderPermissionsNamespaceForToken(c *client.AggregatedClient, token string) (*securityhelper.SecurityNamespace, error) {
+func newBuildFolderPermissionsNamespaceForToken(ctx context.Context, c *client.AggregatedClient, token string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.Build,
 		func(_ *client.AggregatedClient) (string, error) {

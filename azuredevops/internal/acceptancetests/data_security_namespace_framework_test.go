@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -105,11 +106,11 @@ func checkSecurityNamespaceMatchesAPI(tfNode string) resource.TestCheckFunc {
 		attrs := rs.Primary.Attributes
 
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return fmt.Errorf("building client: %w", err)
 		}
-		all, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{})
+		all, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{})
 		if err != nil {
 			return fmt.Errorf("querying security namespaces: %w", err)
 		}

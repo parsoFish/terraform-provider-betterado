@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -112,7 +113,7 @@ func queueDataPipelineRunsRun(tfResNode string, runID *int) resource.TestCheckFu
 		if err != nil {
 			return fmt.Errorf("queueDataPipelineRunsRun: build client: %v", err)
 		}
-		run, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		run, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project:       &projectID,
 			PipelineId:    &pipelineID,
 			RunParameters: &adoPipelines.RunPipelineParameters{},
@@ -128,7 +129,7 @@ func queueDataPipelineRunsRun(tfResNode string, runID *int) resource.TestCheckFu
 		deadline := time.Now().Add(pipelineRunsDSRunTimeout)
 		for time.Now().Before(deadline) {
 			time.Sleep(10 * time.Second)
-			r, err := clients.PipelinesClient.GetRun(clients.Ctx, adoPipelines.GetRunArgs{
+			r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{
 				Project:    &projectID,
 				PipelineId: &pipelineID,
 				RunId:      run.Id,
@@ -161,7 +162,7 @@ func checkDataPipelineRunsListsRun(tfDataNode string, runID *int) resource.TestC
 		if err != nil {
 			return fmt.Errorf("checkDataPipelineRunsListsRun: build client: %v", err)
 		}
-		runs, err := clients.PipelinesClient.ListRuns(clients.Ctx, adoPipelines.ListRunsArgs{Project: &projectID, PipelineId: &pipelineID})
+		runs, err := clients.PipelinesClient.ListRuns(context.Background(), adoPipelines.ListRunsArgs{Project: &projectID, PipelineId: &pipelineID})
 		if err != nil {
 			return fmt.Errorf("checkDataPipelineRunsListsRun: ListRuns: %v", err)
 		}
@@ -194,7 +195,7 @@ func checkDataPipelineRunsPipelineGone(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
+			_, err := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
 				Project:    &projectID,
 				PipelineId: &pipelineID,
 			})

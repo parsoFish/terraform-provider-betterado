@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -30,7 +31,7 @@ func statusCheckFetchPolicy(projectID, id string) (*policy.PolicyConfiguration, 
 	if err != nil {
 		return nil, fmt.Errorf("policy id %q is not a number: %w", id, err)
 	}
-	return clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+	return clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 		Project: converter.String(projectID), ConfigurationId: &policyID,
 	})
 }

@@ -72,7 +72,7 @@ func testExtensionFieldDefinition(id int, name string) test.CustomTestFieldDefin
 
 func newTestExtensionFieldResourceFor(fake *testExtensionFieldFake) *TestExtensionFieldResource {
 	return &TestExtensionFieldResource{
-		client:         &client.AggregatedClient{TestExtensionFieldsClient: fake, Ctx: context.Background()},
+		client:         &client.AggregatedClient{TestExtensionFieldsClient: fake},
 		settleTimeout:  200 * time.Millisecond,
 		settleInterval: 10 * time.Millisecond,
 	}

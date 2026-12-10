@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -204,7 +205,7 @@ func featureDefinitionAPIClient(serviceHost string) (featuremanagementapi.Client
 	if serviceHost == "" || serviceHost == "dev" {
 		return clients.FeatureManagementClient, nil
 	}
-	return clients.FeatureManagementHostClient(serviceHost)
+	return clients.FeatureManagementHostClient(context.Background(), serviceHost)
 }
 
 // checkFeatureDefinitionMatchesAPI compares the data source with a direct GET of the
@@ -221,11 +222,11 @@ func checkFeatureDefinitionMatchesAPI(tfNode, featureID, serviceHost string) res
 		if err != nil {
 			return err
 		}
-		clients, err := getDirectClient()
+		_, err = getDirectClient()
 		if err != nil {
 			return err
 		}
-		feature, err := fm.GetFeature(clients.Ctx, featuremanagementapi.GetFeatureArgs{FeatureId: converter.String(featureID)})
+		feature, err := fm.GetFeature(context.Background(), featuremanagementapi.GetFeatureArgs{FeatureId: converter.String(featureID)})
 		if err != nil {
 			return fmt.Errorf("GetFeature(%s): %w", featureID, err)
 		}

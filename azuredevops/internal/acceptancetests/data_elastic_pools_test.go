@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -29,7 +30,7 @@ func TestAccElasticPools_dataSource(t *testing.T) {
 					taskagent23ElasticPoolsMatchApi(dsNode),
 					taskagent23CaptureEvidence("acceptance-data-elastic-pools", "_apis/distributedtask/elasticpools?api-version=7.1-preview.1",
 						func(c *client.AggregatedClient) (interface{}, error) {
-							return c.ElasticClient.GetElasticPools(c.Ctx, elastic.GetElasticPoolsArgs{})
+							return c.ElasticClient.GetElasticPools(context.Background(), elastic.GetElasticPoolsArgs{})
 						}),
 				),
 			},

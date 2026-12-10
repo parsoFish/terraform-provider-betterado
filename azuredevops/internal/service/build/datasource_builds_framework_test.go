@@ -28,7 +28,7 @@ import (
 func buildsDSTestRead(t *testing.T, bc build.Client, overrides map[string]tftypes.Value) (*datasource.ReadResponse, buildsDataModel) {
 	t.Helper()
 	ds := NewBuildsDataSource().(*BuildsDataSource)
-	ds.client = &client.AggregatedClient{BuildClient: bc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{BuildClient: bc}
 	resp := buildListDSTestRead(t, ds, overrides)
 	var model buildsDataModel
 	if !resp.Diagnostics.HasError() {

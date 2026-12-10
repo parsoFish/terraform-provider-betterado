@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -70,7 +71,7 @@ func checkElasticPoolDestroyedMux(s *terraform.State) error {
 		}
 
 		if err := testutils.EventuallyGone(func() error {
-			if _, err := clients.ElasticClient.GetElasticPool(clients.Ctx, elastic.GetElasticPoolArgs{PoolId: &id}); err == nil {
+			if _, err := clients.ElasticClient.GetElasticPool(context.Background(), elastic.GetElasticPoolArgs{PoolId: &id}); err == nil {
 				return fmt.Errorf("Elastic Pool ID %d should not exist", id)
 			}
 			return nil
@@ -102,7 +103,7 @@ func captureElasticPoolEvidence(tfNode string) resource.TestCheckFunc {
 			return nil //nolint:nilerr // best-effort: client failure must not fail the test
 		}
 
-		ep, readErr := clients.ElasticClient.GetElasticPool(clients.Ctx, elastic.GetElasticPoolArgs{PoolId: &poolID})
+		ep, readErr := clients.ElasticClient.GetElasticPool(context.Background(), elastic.GetElasticPoolArgs{PoolId: &poolID})
 		if readErr != nil || ep == nil {
 			return nil //nolint:nilerr // best-effort: API failure must not fail the test
 		}

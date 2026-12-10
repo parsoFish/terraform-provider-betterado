@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -22,7 +23,7 @@ func captureSubscriptionsEvidence() resource.TestCheckFunc {
 			return nil //nolint:nilerr // evidence is best effort
 		}
 		publisher := "tfs"
-		listed, err := clients.ServiceHooksClient.ListSubscriptions(clients.Ctx, servicehooks.ListSubscriptionsArgs{PublisherId: &publisher})
+		listed, err := clients.ServiceHooksClient.ListSubscriptions(context.Background(), servicehooks.ListSubscriptionsArgs{PublisherId: &publisher})
 		if err == nil && listed != nil {
 			apiURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/hooks/subscriptions?publisherId=tfs&api-version=7.1"
 			_ = testutils.CaptureLiveEvidence("acceptance-data-servicehook-subscriptions", apiURL, listed)

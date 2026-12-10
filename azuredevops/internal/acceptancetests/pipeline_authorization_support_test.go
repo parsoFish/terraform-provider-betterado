@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -41,7 +42,7 @@ func pipelineAuthorizationLive(attrs map[string]string) (*pipelinepermissions.Re
 		return nil, "", err
 	}
 	project, resourceType, resourceID := pipelineAuthorizationRequest(attrs)
-	got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx,
+	got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(context.Background(),
 		pipelinepermissions.GetPipelinePermissionsForResourceArgs{Project: &project, ResourceType: &resourceType, ResourceId: &resourceID})
 	url := fmt.Sprintf("%s/%s/_apis/pipelines/pipelinepermissions/%s/%s?api-version=7.1-preview.1",
 		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, resourceType, resourceID)

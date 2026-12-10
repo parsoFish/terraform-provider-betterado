@@ -67,7 +67,7 @@ func TestUserEntitlementsDataSource_Read_FollowsEveryPage(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
 
 	first := entitlementreads.SearchEntitlementsArgs{
 		Filter:  converter.String("licenseId eq 'Account-Express'"),
@@ -77,13 +77,13 @@ func TestUserEntitlementsDataSource_Read_FollowsEveryPage(t *testing.T) {
 	second := first
 	second.ContinuationToken = converter.String("page-2")
 	gomock.InOrder(
-		reads.EXPECT().SearchUserEntitlements(clients.Ctx, first).Return(&entitlementreads.EntitlementPage{
+		reads.EXPECT().SearchUserEntitlements(context.Background(), first).Return(&entitlementreads.EntitlementPage{
 			ContinuationToken: converter.String("page-2"),
 			TotalCount:        converter.Int(2),
 			Members:           &[]entitlementreads.Entitlement{entitlementSearchTestRow("u-1", "Ada")},
 			Items:             &[]entitlementreads.Entitlement{entitlementSearchTestRow("u-1", "Ada")},
 		}, nil),
-		reads.EXPECT().SearchUserEntitlements(clients.Ctx, second).Return(&entitlementreads.EntitlementPage{
+		reads.EXPECT().SearchUserEntitlements(context.Background(), second).Return(&entitlementreads.EntitlementPage{
 			Items: &[]entitlementreads.Entitlement{entitlementSearchTestRow("u-2", "Bob")},
 		}, nil),
 	)
@@ -125,8 +125,8 @@ func TestUserEntitlementsDataSource_Read_NoMatchYieldsEmptyList(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().SearchUserEntitlements(clients.Ctx, entitlementreads.SearchEntitlementsArgs{}).
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().SearchUserEntitlements(context.Background(), entitlementreads.SearchEntitlementsArgs{}).
 		Return(&entitlementreads.EntitlementPage{TotalCount: converter.Int(0)}, nil).Times(1)
 
 	var out userEntitlementsDataModel
@@ -141,8 +141,8 @@ func TestUserEntitlementsDataSource_Read_EmptyListsOfARow(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().SearchUserEntitlements(clients.Ctx, entitlementreads.SearchEntitlementsArgs{}).
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().SearchUserEntitlements(context.Background(), entitlementreads.SearchEntitlementsArgs{}).
 		Return(&entitlementreads.EntitlementPage{Items: &[]entitlementreads.Entitlement{{Id: converter.String("u-1")}}}, nil).Times(1)
 
 	var out userEntitlementsDataModel
@@ -161,8 +161,8 @@ func TestUserEntitlementsDataSource_Read_ServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().SearchUserEntitlements(clients.Ctx, gomock.Any()).Return(nil, errors.New("Invalid filter")).Times(1)
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().SearchUserEntitlements(context.Background(), gomock.Any()).Return(nil, errors.New("Invalid filter")).Times(1)
 
 	resp := entitlementReadsTestRead(t, NewUserEntitlementsDataSource(), clients, &userEntitlementsDataModel{
 		Filter: types.StringValue("nonsense"),
@@ -175,11 +175,11 @@ func TestMemberEntitlementsDataSource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
 
 	row := entitlementSearchTestRow("m-1", "Ada")
 	row.Member, row.User = row.User, nil // the member search names the subject "member"
-	reads.EXPECT().SearchMemberEntitlements(clients.Ctx, entitlementreads.SearchEntitlementsArgs{Filter: converter.String("name eq 'Ada'")}).
+	reads.EXPECT().SearchMemberEntitlements(context.Background(), entitlementreads.SearchEntitlementsArgs{Filter: converter.String("name eq 'Ada'")}).
 		Return(&entitlementreads.EntitlementPage{
 			TotalCount: converter.Int(1),
 			Items:      &[]entitlementreads.Entitlement{row},
@@ -203,8 +203,8 @@ func TestMemberEntitlementsDataSource_Read_ServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().SearchMemberEntitlements(clients.Ctx, gomock.Any()).Return(nil, errors.New("boom")).Times(1)
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().SearchMemberEntitlements(context.Background(), gomock.Any()).Return(nil, errors.New("boom")).Times(1)
 
 	resp := entitlementReadsTestRead(t, NewMemberEntitlementsDataSource(), clients, &memberEntitlementsDataModel{}, nil)
 	require.True(t, resp.Diagnostics.HasError())

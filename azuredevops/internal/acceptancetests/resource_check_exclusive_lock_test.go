@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -35,7 +36,7 @@ func checkExclusiveLockReadBack(tfNode string, check func(*pipelineschecksextras
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		got, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(clients.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+		got, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
 			Project: &projectID, Id: &id, Expand: converter.ToPtr(pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings),
 		})
 		if err != nil {

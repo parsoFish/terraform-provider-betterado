@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -152,7 +153,7 @@ func inheritedWitReadWithAPI(processNode, resourceNode string, inspect func(proc
 			return fmt.Errorf("building client: %w", err)
 		}
 		return testutils.EventuallyGone(func() error {
-			wit, err := c.WorkItemTrackingProcessClient.GetProcessWorkItemType(c.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+			wit, err := c.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 				ProcessId:  converter.UUID(res.Primary.ID),
 				WitRefName: converter.String(refName),
 			})

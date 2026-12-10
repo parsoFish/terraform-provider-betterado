@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -98,6 +99,7 @@ func TestAccProjectFeatures_roundtrip(t *testing.T) {
 // projectFeaturesAccClientsE builds an API client from the environment the live wrapper provides.
 func projectFeaturesAccClientsE() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -117,7 +119,7 @@ func projectFeaturesAccClients(t testing.TB) *client.AggregatedClient {
 // so any other prior value could not be put back.
 func projectFeaturesAccRequireRestorable(t *testing.T, projectID string) {
 	t.Helper()
-	states, err := core.GetProjectFeatureStatesForEvidence(projectFeaturesAccClients(t), projectID)
+	states, err := core.GetProjectFeatureStatesForEvidence(context.Background(), projectFeaturesAccClients(t), projectID)
 	if err != nil {
 		t.Fatalf("reading the prior feature states: %v", err)
 	}
@@ -134,7 +136,7 @@ func projectFeaturesAccRequireRestorable(t *testing.T, projectID string) {
 func projectFeaturesAccRecord(t *testing.T, projectID string) map[string]string {
 	t.Helper()
 	clients := projectFeaturesAccClients(t)
-	states, err := core.GetProjectFeatureStatesForEvidence(clients, projectID)
+	states, err := core.GetProjectFeatureStatesForEvidence(context.Background(), clients, projectID)
 	if err != nil {
 		t.Fatalf("reading the prior feature states: %v", err)
 	}
@@ -188,7 +190,7 @@ func projectFeaturesAccExpectStates(projectID string, want map[string]string) er
 	if err != nil {
 		return err
 	}
-	states, err := core.GetProjectFeatureStatesForEvidence(clients, projectID)
+	states, err := core.GetProjectFeatureStatesForEvidence(context.Background(), clients, projectID)
 	if err != nil {
 		return err
 	}
@@ -229,9 +231,9 @@ func captureProjectFeaturesEvidence(tfNode string) resource.TestCheckFunc {
 
 		// Build client. Best-effort: ignore errors so evidence capture never
 		// fails an assertion.
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 		if err == nil {
-			states, sErr := core.GetProjectFeatureStatesForEvidence(clients, projectID)
+			states, sErr := core.GetProjectFeatureStatesForEvidence(context.Background(), clients, projectID)
 			if sErr == nil {
 				apiURL := fmt.Sprintf(
 					"%s/_apis/FeatureManagement/FeatureStatesForScope/host/project/%s?api-version=7.1",
@@ -259,11 +261,11 @@ func resolveStandingDemoProjectID(t *testing.T) string {
 		// Caller override: look up the specified project and return its UUID.
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 		if err != nil {
 			t.Fatalf("resolveStandingDemoProjectID: GetAzdoClient: %v", err)
 		}
-		p, err := clients.CoreClient.GetProject(clients.Ctx, adocore.GetProjectArgs{
+		p, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{
 			ProjectId: &name,
 		})
 		if err != nil || p == nil || p.Id == nil {
@@ -276,12 +278,12 @@ func resolveStandingDemoProjectID(t *testing.T) string {
 	// Default: use the standing-demo shared fixture.
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Fatalf("resolveStandingDemoProjectID: GetAzdoClient: %v", err)
 	}
 	name := SharedFixtureProjectName
-	p, err := clients.CoreClient.GetProject(clients.Ctx, adocore.GetProjectArgs{
+	p, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{
 		ProjectId: &name,
 	})
 	if err != nil || p == nil || p.Id == nil {

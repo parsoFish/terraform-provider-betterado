@@ -127,7 +127,7 @@ func (r *ServicePrincipalEntitlementResource) Create(ctx context.Context, req re
 		return
 	}
 
-	added, err := addServicePrincipalEntitlementFramework(r.client, want)
+	added, err := addServicePrincipalEntitlementFramework(ctx, r.client, want)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating service principal entitlement", err.Error())
 		return
@@ -169,7 +169,7 @@ func (r *ServicePrincipalEntitlementResource) Read(ctx context.Context, req reso
 		return
 	}
 
-	spe, gone, err := servicePrincipalEntitlementFetch(r.client, id)
+	spe, gone, err := servicePrincipalEntitlementFetch(ctx, r.client, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading service principal entitlement", err.Error())
 		return
@@ -223,7 +223,7 @@ func (r *ServicePrincipalEntitlementResource) Update(ctx context.Context, req re
 
 	var written *memberentitlementmanagement.ServicePrincipalEntitlement
 	if len(ops) > 0 {
-		patchResponse, err := r.client.MemberEntitleManagementClient.UpdateServicePrincipalEntitlement(r.client.Ctx,
+		patchResponse, err := r.client.MemberEntitleManagementClient.UpdateServicePrincipalEntitlement(ctx,
 			memberentitlementmanagement.UpdateServicePrincipalEntitlementArgs{
 				ServicePrincipalId: &id,
 				Document:           &ops,
@@ -245,7 +245,7 @@ func (r *ServicePrincipalEntitlementResource) Update(ctx context.Context, req re
 	var settled *memberentitlementmanagement.ServicePrincipalEntitlement
 	if len(ops) == 0 {
 		// Nothing the API stores changed, so there is no write to wait for.
-		current, gone, fetchErr := servicePrincipalEntitlementFetch(r.client, id)
+		current, gone, fetchErr := servicePrincipalEntitlementFetch(ctx, r.client, id)
 		if fetchErr == nil && gone {
 			fetchErr = fmt.Errorf("service principal entitlement %s no longer exists", id)
 		}
@@ -288,7 +288,7 @@ func (r *ServicePrincipalEntitlementResource) Delete(ctx context.Context, req re
 		return
 	}
 
-	err = r.client.MemberEntitleManagementClient.DeleteServicePrincipalEntitlement(r.client.Ctx,
+	err = r.client.MemberEntitleManagementClient.DeleteServicePrincipalEntitlement(ctx,
 		memberentitlementmanagement.DeleteServicePrincipalEntitlementArgs{
 			ServicePrincipalId: &id,
 		})
@@ -316,7 +316,7 @@ func (r *ServicePrincipalEntitlementResource) ImportState(ctx context.Context, r
 		return
 	}
 
-	spe, gone, err := servicePrincipalEntitlementFetch(r.client, id)
+	spe, gone, err := servicePrincipalEntitlementFetch(ctx, r.client, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading service principal entitlement on import", err.Error())
 		return
@@ -337,8 +337,8 @@ func (r *ServicePrincipalEntitlementResource) ImportState(ctx context.Context, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-func addServicePrincipalEntitlementFramework(clients *client.AggregatedClient, spe *memberentitlementmanagement.ServicePrincipalEntitlement) (*memberentitlementmanagement.ServicePrincipalEntitlement, error) {
-	response, err := clients.MemberEntitleManagementClient.AddServicePrincipalEntitlement(clients.Ctx,
+func addServicePrincipalEntitlementFramework(ctx context.Context, clients *client.AggregatedClient, spe *memberentitlementmanagement.ServicePrincipalEntitlement) (*memberentitlementmanagement.ServicePrincipalEntitlement, error) {
+	response, err := clients.MemberEntitleManagementClient.AddServicePrincipalEntitlement(ctx,
 		memberentitlementmanagement.AddServicePrincipalEntitlementArgs{
 			ServicePrincipalEntitlement: spe,
 		})

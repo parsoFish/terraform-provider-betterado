@@ -187,7 +187,7 @@ func (r *TaskboardCardSettingsResource) write(ctx context.Context, plan taskboar
 	if diags.HasError() {
 		return diags
 	}
-	err := r.client.WorkClient.UpdateTaskboardCardSettings(r.client.Ctx, adowork.UpdateTaskboardCardSettingsArgs{
+	err := r.client.WorkClient.UpdateTaskboardCardSettings(ctx, adowork.UpdateTaskboardCardSettingsArgs{
 		BoardCardSettingsToSave: &adowork.BoardCardSettings{Cards: &cards},
 		Project:                 converter.String(plan.ProjectID.ValueString()),
 		Team:                    converter.String(plan.TeamID.ValueString()),

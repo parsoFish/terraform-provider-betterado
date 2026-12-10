@@ -31,7 +31,7 @@ const (
 )
 
 func boardColumnsTestResource(mock *azdosdkmocks.MockWorkClient) *BoardColumnsResource {
-	return &BoardColumnsResource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	return &BoardColumnsResource{client: &client.AggregatedClient{WorkClient: mock}}
 }
 
 func boardColumnsTestSchema(t *testing.T) resource.SchemaResponse {
@@ -291,7 +291,7 @@ func TestBoardColumnsDataSource_Read(t *testing.T) {
 		}
 		st := tfsdk.State{Schema: s, Raw: cfg.Raw}
 		require.False(t, st.Set(ctx, &model).HasError())
-		d := &BoardColumnsDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: ctx}}
+		d := &BoardColumnsDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 		resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: st.Raw}}
 		d.Read(ctx, datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: st.Raw}}, resp)
 		return resp, nil

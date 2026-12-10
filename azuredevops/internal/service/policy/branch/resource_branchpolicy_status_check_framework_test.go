@@ -173,7 +173,7 @@ func newStatusCheckTestHarness(t *testing.T) statusCheckTestHarness {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
 	return statusCheckTestHarness{
-		r:      policytest.NewResource(statusCheckSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
+		r:      policytest.NewResource(statusCheckSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: statusCheckTestSchema(t),
 	}

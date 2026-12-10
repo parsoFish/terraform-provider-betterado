@@ -124,7 +124,7 @@ func environmentVMPoolMissingError() error {
 }
 
 func environmentVMAggregated(fake *environmentVMFake) *client.AggregatedClient {
-	return &client.AggregatedClient{EnvironmentVMClient: fake, Ctx: context.Background()}
+	return &client.AggregatedClient{EnvironmentVMClient: fake}
 }
 
 // environmentVMResourcePlan builds a tfsdk.Plan (or State) of the schema holding model.

@@ -74,7 +74,7 @@ func graphAvatarResourceUnderTest(t *testing.T) (*graphAvatarResource, *azdosdkm
 	graphAvatarConvergeInterval, graphAvatarConvergeTimeout = time.Millisecond, 3*time.Second
 	t.Cleanup(func() { graphAvatarConvergeInterval, graphAvatarConvergeTimeout = interval, timeout })
 	mock := azdosdkmocks.NewMockGraphClient(gomock.NewController(t))
-	return &graphAvatarResource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}, mock
+	return &graphAvatarResource{client: &client.AggregatedClient{GraphClient: mock}}, mock
 }
 
 // graphAvatarServed is the avatar document the service returns.

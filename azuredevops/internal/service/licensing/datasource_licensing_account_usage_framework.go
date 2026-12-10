@@ -96,7 +96,7 @@ func (d *AccountUsageDataSource) Read(ctx context.Context, _ datasource.ReadRequ
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been properly configured with Azure DevOps credentials.")
 		return
 	}
-	rows, err := d.client.LicensingClient.GetAccountLicensesUsage(d.client.Ctx, licensing.GetAccountLicensesUsageArgs{})
+	rows, err := d.client.LicensingClient.GetAccountLicensesUsage(ctx, licensing.GetAccountLicensesUsageArgs{})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading licence usage", fmt.Sprintf("reading the licence usage of the organization: %s", err))
 		return

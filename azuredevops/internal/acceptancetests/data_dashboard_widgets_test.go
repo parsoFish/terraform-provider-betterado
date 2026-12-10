@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -90,7 +91,7 @@ func placeDashboardWidgetsAccWidget(dashboardNode, widgetName string) resource.T
 		}
 		row, column, rowSpan, columnSpan := 2, 3, 2, 4
 		major, minor, patch := 1, 0, 0
-		_, err = clients.DashboardClient.CreateWidget(clients.Ctx, azdodashboard.CreateWidgetArgs{
+		_, err = clients.DashboardClient.CreateWidget(context.Background(), azdodashboard.CreateWidgetArgs{
 			Project:     converter.String(rs.Primary.Attributes["project_id"]),
 			DashboardId: &dashboardID,
 			Widget: &azdodashboard.Widget{
@@ -126,7 +127,7 @@ func checkDashboardWidgetsAccMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("dashboard_id %q: %w", rs.Primary.Attributes["dashboard_id"], err)
 		}
 		project := rs.Primary.Attributes["project_id"]
-		got, err := clients.DashboardClient.GetWidgets(clients.Ctx, azdodashboard.GetWidgetsArgs{
+		got, err := clients.DashboardClient.GetWidgets(context.Background(), azdodashboard.GetWidgetsArgs{
 			Project:     converter.String(project),
 			DashboardId: &dashboardID,
 		})

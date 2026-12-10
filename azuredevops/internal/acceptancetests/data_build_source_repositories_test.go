@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -38,7 +39,7 @@ func checkBuildSourceRepositoryLive() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.BuildClient.ListRepositories(clients.Ctx, build.ListRepositoriesArgs{
+		got, err := clients.BuildClient.ListRepositories(context.Background(), build.ListRepositoriesArgs{
 			Project:      converter.String(SharedFixtureProjectName),
 			ProviderName: converter.String("TfsGit"),
 			Repository:   &repoID,

@@ -98,7 +98,7 @@ func storedEndpoint() *serviceendpoint.ServiceEndpoint {
 func envMocks(t *testing.T) (*azdosdkmocks.MockServiceendpointClient, *client.AggregatedClient) {
 	t.Helper()
 	se := azdosdkmocks.NewMockServiceendpointClient(gomock.NewController(t))
-	return se, &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()}
+	return se, &client.AggregatedClient{ServiceEndpointClient: se}
 }
 
 func wrapAws(t *testing.T, agg *client.AggregatedClient) *envelopeResource {

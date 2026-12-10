@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -205,7 +206,7 @@ func pageCheckDestroy(s *terraform.State) error {
 		witRefName := rs.Primary.Attributes["work_item_type_id"]
 
 		err = testutils.EventuallyGone(func() error {
-			wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx,
+			wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(),
 				workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 					ProcessId:  &processID,
 					WitRefName: &witRefName,
@@ -339,7 +340,7 @@ func capturePageEvidence(tfNode string) resource.TestCheckFunc {
 			return nil //nolint:nilerr // best-effort
 		}
 
-		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx,
+		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(),
 			workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 				ProcessId:  &processUUID,
 				WitRefName: &witRefName,

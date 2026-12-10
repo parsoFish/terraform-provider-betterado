@@ -219,13 +219,13 @@ func (d *gitRepositoryDataSource) lookupRepository(ctx context.Context, config g
 	var err error
 	if repoID != "" {
 		var repo *git.GitRepository
-		repo, err = gitRepositoryRead(d.client, repoID, "", projectID)
+		repo, err = gitRepositoryRead(ctx, d.client, repoID, "", projectID)
 		if err == nil && repo != nil {
 			repos = &[]git.GitRepository{*repo}
 		}
 		name = repoID
 	} else {
-		repos, err = getGitRepositoriesByNameAndProject(d.client, name, projectID, true, false)
+		repos, err = getGitRepositoriesByNameAndProject(ctx, d.client, name, projectID, true, false)
 	}
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {

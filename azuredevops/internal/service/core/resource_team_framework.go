@@ -215,7 +215,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 		teamData.Description = &desc
 	}
 
-	team, err := r.client.CoreClient.CreateTeam(r.client.Ctx, adocore.CreateTeamArgs{
+	team, err := r.client.CoreClient.CreateTeam(ctx, adocore.CreateTeamArgs{
 		ProjectId: &projectID,
 		Team:      &teamData,
 	})
@@ -230,7 +230,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if !model.Administrators.IsNull() && !model.Administrators.IsUnknown() {
 		var admins []string
 		model.Administrators.ElementsAs(ctx, &admins, false)
-		if err := updateTeamAdministrators(r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(ctx, r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("setting team administrators", err.Error())
 			return
 		}
@@ -240,7 +240,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if !model.Members.IsNull() && !model.Members.IsUnknown() {
 		var members []string
 		model.Members.ElementsAs(ctx, &members, false)
-		if err := setTeamMembers(r.client, team, &members); err != nil {
+		if err := setTeamMembers(ctx, r.client, team, &members); err != nil {
 			resp.Diagnostics.AddError("setting team members", err.Error())
 			return
 		}
@@ -303,7 +303,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	var team *adocore.WebApiTeam
 	var err error
 	if needsUpdate {
-		team, err = r.client.CoreClient.UpdateTeam(r.client.Ctx, adocore.UpdateTeamArgs{
+		team, err = r.client.CoreClient.UpdateTeam(ctx, adocore.UpdateTeamArgs{
 			ProjectId: &projectID,
 			TeamId:    &teamID,
 			TeamData:  &teamData,
@@ -313,7 +313,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 			return
 		}
 	} else {
-		team, err = r.client.CoreClient.GetTeam(r.client.Ctx, adocore.GetTeamArgs{
+		team, err = r.client.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{
 			ProjectId:      &projectID,
 			TeamId:         &teamID,
 			ExpandIdentity: converter.Bool(false),
@@ -327,7 +327,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if !plan.Administrators.Equal(state.Administrators) {
 		var admins []string
 		plan.Administrators.ElementsAs(ctx, &admins, false)
-		if err := updateTeamAdministrators(r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(ctx, r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("updating team administrators", err.Error())
 			return
 		}
@@ -336,7 +336,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if !plan.Members.Equal(state.Members) {
 		var members []string
 		plan.Members.ElementsAs(ctx, &members, false)
-		if err := setTeamMembers(r.client, team, &members); err != nil {
+		if err := setTeamMembers(ctx, r.client, team, &members); err != nil {
 			resp.Diagnostics.AddError("updating team members", err.Error())
 			return
 		}
@@ -355,7 +355,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 
 func (r *TeamResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var model teamModel
-	resp.Diagnostics.Append(req.State.Get(context.Background(), &model)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -363,7 +363,7 @@ func (r *TeamResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	projectID := model.ProjectID.ValueString()
 	teamID := model.ID.ValueString()
 
-	if err := r.client.CoreClient.DeleteTeam(r.client.Ctx, adocore.DeleteTeamArgs{
+	if err := r.client.CoreClient.DeleteTeam(ctx, adocore.DeleteTeamArgs{
 		ProjectId: &projectID,
 		TeamId:    &teamID,
 	}); err != nil {
@@ -393,7 +393,7 @@ func (r *TeamResource) settleTeamDeleted(ctx context.Context, projectID, teamID 
 		Interval: interval,
 		Stable:   2,
 	}, func(ctx context.Context) (bool, error) {
-		_, err := findListedTeam(r.client, projectID, teamID)
+		_, err := findListedTeam(ctx, r.client, projectID, teamID)
 		switch {
 		case err == nil:
 			return true, nil
@@ -459,7 +459,7 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	projectID := model.ProjectID.ValueString()
 	teamID := model.ID.ValueString()
 
-	team, err := r.client.CoreClient.GetTeam(r.client.Ctx, adocore.GetTeamArgs{
+	team, err := r.client.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{
 		ProjectId:      &projectID,
 		TeamId:         &teamID,
 		ExpandIdentity: converter.Bool(true),
@@ -473,14 +473,14 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 
 	// Name and description come from the team list: the GET above can still
 	// serve the previous ones for minutes after a rename.
-	listed, err := findListedTeam(r.client, projectID, teamID)
+	listed, err := findListedTeam(ctx, r.client, projectID, teamID)
 	if err != nil {
 		return err
 	}
 	applyListedTeam(model, listed)
 
 	// Members.
-	members, err := getTeamMembers(r.client, team)
+	members, err := getTeamMembers(ctx, r.client, team)
 	if err != nil {
 		return fmt.Errorf("reading team members: %w", err)
 	}
@@ -488,7 +488,7 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	model.Members = membersVal
 
 	// Administrators.
-	admins, err := getTeamAdministrators(r.client, team)
+	admins, err := getTeamAdministrators(ctx, r.client, team)
 	if err != nil {
 		return fmt.Errorf("reading team administrators: %w", err)
 	}
@@ -496,7 +496,7 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	model.Administrators = adminsVal
 
 	// Descriptor.
-	descriptor, err := r.client.GraphClient.GetDescriptor(r.client.Ctx, graph.GetDescriptorArgs{
+	descriptor, err := r.client.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{
 		StorageKey: team.Id,
 	})
 	if err != nil {

@@ -108,7 +108,7 @@ func (d *feedRecycleBinPackageVersionDataSource) Read(ctx context.Context, req d
 		resp.Diagnostics.AddError("Invalid package_version_id", err.Error())
 		return
 	}
-	version, err := d.client.FeedClient.GetRecycleBinPackageVersion(d.client.Ctx, feedapi.GetRecycleBinPackageVersionArgs{
+	version, err := d.client.FeedClient.GetRecycleBinPackageVersion(ctx, feedapi.GetRecycleBinPackageVersionArgs{
 		FeedId:           &feedID,
 		Project:          nilIfEmpty(state.ProjectID.ValueString()),
 		PackageId:        &packageID,

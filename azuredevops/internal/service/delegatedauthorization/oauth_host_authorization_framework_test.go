@@ -54,7 +54,7 @@ func oauthHostAuthorizationTestItem() delegatedauthorization.HostAuthorization {
 func oauthHostAuthorizationTestAggregated(t *testing.T, fake *oauthHostAuthorizationFake) *client.AggregatedClient {
 	t.Helper()
 	fake.t = t
-	return &client.AggregatedClient{OAuthHostAuthorizationClient: fake, Ctx: context.Background()}
+	return &client.AggregatedClient{OAuthHostAuthorizationClient: fake}
 }
 
 func oauthHostAuthorizationTestStoredModel() oauthHostAuthorizationModel {

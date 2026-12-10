@@ -170,7 +170,7 @@ func newRdpTestHarness(t *testing.T, fake *rdpTestFake) *rdpTestHarness {
 		SubjectDescriptor: converter.String(rdpTestPrincipal),
 	}}, nil).AnyTimes()
 
-	c := &client.AggregatedClient{SecurityClient: secMock, IdentityClient: idMock, Ctx: context.Background()}
+	c := &client.AggregatedClient{SecurityClient: secMock, IdentityClient: idMock}
 	h := &rdpTestHarness{
 		res:  &aclPermissionsResource{spec: releaseDefinitionPermissionsSpec(), client: c},
 		ds:   &aclPermissionsDataSource{spec: releaseDefinitionPermissionsSpec(), client: c},

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -30,7 +31,7 @@ const (
 // getBoardChartDirectClient builds an AggregatedClient from the AZDO env vars, for the
 // read-backs and the destroy check (the provider factories do not expose their client).
 func getBoardChartDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // hclBoardChartTeam is the fixture project's default team. A team created by a test has no
@@ -62,7 +63,7 @@ func boardChartAccLive(s *terraform.State, tfNode string) (*work.BoardChart, str
 	if err != nil {
 		return nil, "", fmt.Errorf("building ADO client: %w", err)
 	}
-	chart, err := clients.WorkClient.GetBoardChart(clients.Ctx, work.GetBoardChartArgs{
+	chart, err := clients.WorkClient.GetBoardChart(context.Background(), work.GetBoardChartArgs{
 		Project: converter.String(attrs["project_id"]),
 		Team:    converter.String(attrs["team_id"]),
 		Board:   converter.String(attrs["board"]),
@@ -117,7 +118,7 @@ func boardChartAccRecord(t *testing.T, board string) boardChartAccPrior {
 	}
 	projectID := ResolveFixtureProjectID(t)
 	teamID := boardAdoptionAccDefaultTeamID(t, projectID)
-	chart, err := clients.WorkClient.GetBoardChart(clients.Ctx, work.GetBoardChartArgs{
+	chart, err := clients.WorkClient.GetBoardChart(context.Background(), work.GetBoardChartArgs{
 		Project: converter.String(projectID), Team: converter.String(teamID),
 		Board: converter.String(board), Name: converter.String(boardChartAccName),
 	})
@@ -135,7 +136,7 @@ func boardChartAccRecord(t *testing.T, board string) boardChartAccPrior {
 			startValue = prior.start
 		}
 		settings := map[string]interface{}{"startDate": startValue, "hideIncomingColumn": prior.hideIn, "hideOutgoingColumn": prior.hideOut}
-		if _, err := clients.WorkClient.UpdateBoardChart(clients.Ctx, work.UpdateBoardChartArgs{
+		if _, err := clients.WorkClient.UpdateBoardChart(context.Background(), work.UpdateBoardChartArgs{
 			Chart:   &work.BoardChart{Settings: &settings},
 			Project: converter.String(projectID), Team: converter.String(teamID),
 			Board: converter.String(board), Name: converter.String(boardChartAccName),
@@ -155,7 +156,7 @@ func checkBoardChartRestored(prior boardChartAccPrior) resource.TestCheckFunc {
 			return fmt.Errorf("building ADO client: %w", err)
 		}
 		return testutils.EventuallyGone(func() error {
-			chart, getErr := clients.WorkClient.GetBoardChart(clients.Ctx, work.GetBoardChartArgs{
+			chart, getErr := clients.WorkClient.GetBoardChart(context.Background(), work.GetBoardChartArgs{
 				Project: converter.String(prior.projectID), Team: converter.String(prior.teamID),
 				Board: converter.String(prior.board), Name: converter.String(boardChartAccName),
 			})

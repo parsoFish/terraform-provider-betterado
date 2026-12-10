@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -24,7 +25,7 @@ func testFlakySettingsAccRead(projectID string) (*testflakysettings.FlakySetting
 	if err != nil {
 		return nil, err
 	}
-	return clients.TestFlakySettingsClient.GetFlakySettings(clients.Ctx, projectID)
+	return clients.TestFlakySettingsClient.GetFlakySettings(context.Background(), projectID)
 }
 
 // testFlakySettingsAccRecord reads the settings the shared fixture project holds now.

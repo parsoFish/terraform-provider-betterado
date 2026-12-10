@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -27,7 +28,7 @@ func checkBoardRowSuggestedValuesLive(tfNode, project string) resource.TestCheck
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		live, err := clients.WorkClient.GetRowSuggestedValues(clients.Ctx, adowork.GetRowSuggestedValuesArgs{Project: converter.String(project)})
+		live, err := clients.WorkClient.GetRowSuggestedValues(context.Background(), adowork.GetRowSuggestedValuesArgs{Project: converter.String(project)})
 		if err != nil {
 			return fmt.Errorf("reading the suggested values: %w", err)
 		}

@@ -231,7 +231,7 @@ func (d *feedDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 
 	projectID := state.ProjectID.ValueString()
 
-	getFeed, err := d.client.FeedClient.GetFeed(d.client.Ctx, feedapi.GetFeedArgs{
+	getFeed, err := d.client.FeedClient.GetFeed(ctx, feedapi.GetFeedArgs{
 		FeedId:  &identifier,
 		Project: nilIfEmpty(projectID),
 	})

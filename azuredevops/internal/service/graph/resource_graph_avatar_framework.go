@@ -126,7 +126,7 @@ func (r *graphAvatarResource) Create(ctx context.Context, req resource.CreateReq
 
 	// Every subject has an avatar (a generated one until a custom image is set):
 	// record it before the write so that destroy can put it back.
-	current, err := r.getPriorAvatar(descriptor)
+	current, err := r.getPriorAvatar(ctx, descriptor)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading the avatar before setting it", fmt.Sprintf("subject %q: %s", descriptor, err))
 		return
@@ -221,19 +221,19 @@ func (r *graphAvatarResource) Delete(ctx context.Context, req resource.DeleteReq
 	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, state.SubjectDescriptor.ValueString(), state.TimeStamp.ValueString())...)
 }
 
-func (r *graphAvatarResource) setAvatar(_ context.Context, descriptor, imageBase64 string) error {
+func (r *graphAvatarResource) setAvatar(ctx context.Context, descriptor, imageBase64 string) error {
 	image, err := base64.StdEncoding.DecodeString(imageBase64)
 	if err != nil {
 		return fmt.Errorf("image is not valid base64: %w", err)
 	}
-	return r.client.GraphClient.SetAvatar(r.client.Ctx, graphapi.SetAvatarArgs{
+	return r.client.GraphClient.SetAvatar(ctx, graphapi.SetAvatarArgs{
 		SubjectDescriptor: converter.String(descriptor),
 		Avatar:            &profile.Avatar{Value: &image},
 	})
 }
 
-func (r *graphAvatarResource) getAvatar(_ context.Context, descriptor string) (*profile.Avatar, error) {
-	avatar, err := r.client.GraphClient.GetAvatar(r.client.Ctx, graphapi.GetAvatarArgs{SubjectDescriptor: converter.String(descriptor)})
+func (r *graphAvatarResource) getAvatar(ctx context.Context, descriptor string) (*profile.Avatar, error) {
+	avatar, err := r.client.GraphClient.GetAvatar(ctx, graphapi.GetAvatarArgs{SubjectDescriptor: converter.String(descriptor)})
 	if err != nil {
 		return nil, err
 	}

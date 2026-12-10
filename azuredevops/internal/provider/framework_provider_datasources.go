@@ -58,9 +58,9 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtrackingprocess"
 )
 
-func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() datasource.DataSource {
+func (p *BetteradoFrameworkProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	// Every service endpoint data source carries the shared envelope attributes.
-	return serviceendpoint.WithEnvelopeDataSources(providerTypeName, p.dataSources())
+	return serviceendpoint.WithEnvelopeDataSources(ctx, providerTypeName, p.dataSources())
 }
 
 func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSource {

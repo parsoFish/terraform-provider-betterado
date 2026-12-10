@@ -42,8 +42,8 @@ func variableGroupPermissionsSpec() aclPermissionsSpec {
 				DataAttribute: datasourceschema.StringAttribute{Required: true, Description: "The ID of the variable group."},
 			},
 		},
-		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
-			return newVariableGroupPermissionsNamespace(c, scope["project_id"], scope["variable_group_id"])
+		Namespace: func(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
+			return newVariableGroupPermissionsNamespace(ctx, c, scope["project_id"], scope["variable_group_id"])
 		},
 		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			token, principal, err := parseVariableGroupPermissionsID(id)

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -27,7 +28,7 @@ func groupEntitlementFetch(res *terraform.ResourceState) (*memberentitlementmana
 	if err != nil {
 		return nil, fmt.Errorf("Parsing GroupEntitlement ID, got %s: %v", res.Primary.ID, err)
 	}
-	return clients.MemberEntitleManagementClient.GetGroupEntitlement(clients.Ctx,
+	return clients.MemberEntitleManagementClient.GetGroupEntitlement(context.Background(),
 		memberentitlementmanagement.GetGroupEntitlementArgs{GroupId: &id})
 }
 

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -107,12 +108,12 @@ func processFieldsCheckEntry(tfNode, referenceName string, want map[string]strin
 func captureProcessFieldsEvidence() resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return err
 		}
 		processID := uuid.MustParse(agileSystemProcessTypeId)
-		apiResponse, err := agg.WitProcessFieldClient.ListProcessFields(agg.Ctx, &witprocessfield.ListProcessFieldsArgs{ProcessId: &processID})
+		apiResponse, err := agg.WitProcessFieldClient.ListProcessFields(context.Background(), &witprocessfield.ListProcessFieldsArgs{ProcessId: &processID})
 		if err != nil {
 			return err
 		}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -52,7 +53,7 @@ func requiredTemplateCheckLive(s *terraform.State, node string) (*pipelinescheck
 		return nil, err
 	}
 	projectID := res.Primary.Attributes["project_id"]
-	return clients.PipelinesChecksClientExtras.GetCheckConfiguration(clients.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+	return clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 		Expand: converter.ToPtr(pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings),
 	})

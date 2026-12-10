@@ -168,7 +168,7 @@ func (f *advsecFakeClient) UpdateRepositoryEnablement(_ context.Context, _, _ st
 }
 
 func (f *advsecFakeClient) aggregated() *client.AggregatedClient {
-	return &client.AggregatedClient{AdvancedSecurityClient: f, OrganizationURL: advsecTestOrganizationURL, Ctx: context.Background()}
+	return &client.AggregatedClient{AdvancedSecurityClient: f, OrganizationURL: advsecTestOrganizationURL}
 }
 
 // advsecFastSettle shortens the wait for a write to show; the returned

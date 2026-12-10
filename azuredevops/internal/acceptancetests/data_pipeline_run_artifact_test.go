@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -46,7 +47,7 @@ data "betterado_pipeline_run_artifact" "test" {
 					return fmt.Errorf("building the direct client: %w", err)
 				}
 				name := pipelineRunFixtureArtifactName
-				artifact, err := clients.PipelinesClient.GetArtifact(clients.Ctx, adoPipelines.GetArtifactArgs{
+				artifact, err := clients.PipelinesClient.GetArtifact(context.Background(), adoPipelines.GetArtifactArgs{
 					Project: &fixture.projectID, PipelineId: &fixture.pipelineID, RunId: &fixture.runID, ArtifactName: &name,
 				})
 				if err != nil {

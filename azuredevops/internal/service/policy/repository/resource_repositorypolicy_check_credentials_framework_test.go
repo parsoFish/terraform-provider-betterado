@@ -104,7 +104,7 @@ func newCheckCredentialsTestHarness(t *testing.T) checkCredentialsTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return checkCredentialsTestHarness{
-		r:      policytest.NewResource(checkCredentialsSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
+		r:      policytest.NewResource(checkCredentialsSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: checkCredentialsTestSchema(t),
 	}

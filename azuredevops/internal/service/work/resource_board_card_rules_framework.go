@@ -223,7 +223,7 @@ func (r *BoardCardRulesResource) write(ctx context.Context, plan boardCardRulesR
 	}
 
 	project, team, board := plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString()
-	got, err := r.client.WorkClient.UpdateBoardCardRuleSettings(r.client.Ctx, adowork.UpdateBoardCardRuleSettingsArgs{
+	got, err := r.client.WorkClient.UpdateBoardCardRuleSettings(ctx, adowork.UpdateBoardCardRuleSettingsArgs{
 		Project:               converter.String(project),
 		Team:                  converter.String(team),
 		Board:                 converter.String(board),
@@ -272,7 +272,7 @@ func (r *BoardCardRulesResource) settle(ctx context.Context, project, team, boar
 	}
 	var last string
 	got, err := retry.UntilValue(ctx, o, func(context.Context) (*adowork.BoardCardRuleSettings, bool, error) {
-		got, err := r.client.WorkClient.GetBoardCardRuleSettings(r.client.Ctx, adowork.GetBoardCardRuleSettingsArgs{
+		got, err := r.client.WorkClient.GetBoardCardRuleSettings(ctx, adowork.GetBoardCardRuleSettingsArgs{
 			Project: converter.String(project),
 			Team:    converter.String(team),
 			Board:   converter.String(board),
@@ -307,7 +307,7 @@ func (r *BoardCardRulesResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 
-	got, err := r.client.WorkClient.GetBoardCardRuleSettings(r.client.Ctx, adowork.GetBoardCardRuleSettingsArgs{
+	got, err := r.client.WorkClient.GetBoardCardRuleSettings(ctx, adowork.GetBoardCardRuleSettingsArgs{
 		Project: converter.String(state.ProjectID.ValueString()),
 		Team:    converter.String(state.TeamID.ValueString()),
 		Board:   converter.String(state.Board.ValueString()),

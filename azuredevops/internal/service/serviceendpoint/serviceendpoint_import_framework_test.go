@@ -203,7 +203,7 @@ func newImportMocks(t *testing.T) (*azdosdkmocks.MockServiceendpointClient, *azd
 	ctrl := gomock.NewController(t)
 	se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
 	co := azdosdkmocks.NewMockCoreClient(ctrl)
-	return se, co, &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co, Ctx: context.Background()}
+	return se, co, &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co}
 }
 
 func TestTypedServiceEndpoint_ImplementsImportState(t *testing.T) {

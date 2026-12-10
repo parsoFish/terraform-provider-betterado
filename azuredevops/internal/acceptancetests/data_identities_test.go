@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -70,7 +71,7 @@ data "betterado_identities" "by_social" {
 func identitiesAccDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // identitiesAccCheckReadBack compares the by_id lookup with the same batch
@@ -90,7 +91,7 @@ func identitiesAccCheckReadBack(membership string) resource.TestCheckFunc {
 			return err
 		}
 		qm := identity.QueryMembership(membership)
-		live, err := clients.IdentityClient.ReadIdentityBatch(clients.Ctx, identity.ReadIdentityBatchArgs{
+		live, err := clients.IdentityClient.ReadIdentityBatch(context.Background(), identity.ReadIdentityBatchArgs{
 			BatchInfo: &identity.IdentityBatchInfo{IdentityIds: &[]uuid.UUID{id}, QueryMembership: &qm},
 		})
 		if err != nil {

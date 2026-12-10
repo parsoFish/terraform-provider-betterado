@@ -58,7 +58,7 @@ func auditStreamDataTestRead(t *testing.T, fake *auditStreamFake, streamID int64
 	}).HasError())
 	cfg := tfsdk.Config{Schema: schemaResp.Schema, Raw: configured.Raw}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: empty}}
-	d := &AuditStreamDataSource{client: &client.AggregatedClient{AuditStreamsClient: fake, Ctx: context.Background()}}
+	d := &AuditStreamDataSource{client: &client.AggregatedClient{AuditStreamsClient: fake}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)
 	return resp
 }

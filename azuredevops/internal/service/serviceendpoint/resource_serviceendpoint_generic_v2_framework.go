@@ -713,7 +713,7 @@ func seGenericV2ApplyReadBack(ctx context.Context, ep *serviceendpoint.ServiceEn
 		model.Parameters = dataMap
 	}
 
-	shared, diags := seGenericV2SharedProjectSet(ep, canonicalProjectID(model.ProjectID.ValueString()), model.SharedProjectIDs)
+	shared, diags := seGenericV2SharedProjectSet(ctx, ep, canonicalProjectID(model.ProjectID.ValueString()), model.SharedProjectIDs)
 	all.Append(diags...)
 	if !diags.HasError() {
 		model.SharedProjectIDs = shared

@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -197,7 +198,7 @@ func checkInheritedStateReverted(processIdStr *string, witRefName *string, state
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 		authProvider := azuredevops.NewAuthProviderPAT(pat)
-		clients, err := client.GetAzdoClient(authProvider, orgURL)
+		clients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 		if err != nil {
 			return fmt.Errorf("checkInheritedStateReverted: building client: %w", err)
 		}
@@ -212,7 +213,7 @@ func checkInheritedStateReverted(processIdStr *string, witRefName *string, state
 			return fmt.Errorf("invalid state_id: %w", err)
 		}
 
-		state, err := clients.WorkItemTrackingProcessClient.GetStateDefinition(clients.Ctx, workitemtrackingprocess.GetStateDefinitionArgs{
+		state, err := clients.WorkItemTrackingProcessClient.GetStateDefinition(context.Background(), workitemtrackingprocess.GetStateDefinitionArgs{
 			ProcessId:  &processId,
 			WitRefName: witRefName,
 			StateId:    &stateUUID,
@@ -255,7 +256,7 @@ func inheritedStateMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("resource not found: %s", tfNode)
 		}
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return fmt.Errorf("inheritedStateMatchesAPI: building client: %w", err)
 		}
@@ -268,7 +269,7 @@ func inheritedStateMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		witRefName := rs.Primary.Attributes["work_item_type_id"]
-		api, err := clients.WorkItemTrackingProcessClient.GetStateDefinition(clients.Ctx, workitemtrackingprocess.GetStateDefinitionArgs{
+		api, err := clients.WorkItemTrackingProcessClient.GetStateDefinition(context.Background(), workitemtrackingprocess.GetStateDefinitionArgs{
 			ProcessId: &processID, WitRefName: &witRefName, StateId: &stateID,
 		})
 		if err != nil {

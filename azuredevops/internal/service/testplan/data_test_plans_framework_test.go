@@ -87,7 +87,7 @@ func TestUnitTestPlansDataSource_ReadPassesFiltersAndPages(t *testing.T) {
 			},
 		),
 	)
-	ds := &TestPlansDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPlansDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PlansInput()
 	in.Owner = types.StringValue("ada")
@@ -127,7 +127,7 @@ func TestUnitTestPlansDataSource_ReadOmitsUnsetFilters(t *testing.T) {
 			return &testplan.GetTestPlansResponseValue{}, nil
 		},
 	)
-	ds := &TestPlansDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPlansDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PlansInput()
 	var out testPlansDataModel
@@ -141,7 +141,7 @@ func TestUnitTestPlansDataSource_ReadOmitsUnsetFilters(t *testing.T) {
 func TestUnitTestPlansDataSource_ReadReturnsTheAPIError(t *testing.T) {
 	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
 	m.EXPECT().GetTestPlans(gomock.Any(), gomock.Any()).Return(nil, errors.New("denied"))
-	ds := &TestPlansDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPlansDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PlansInput()
 	var out testPlansDataModel

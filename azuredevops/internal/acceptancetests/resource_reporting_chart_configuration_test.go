@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -22,7 +23,7 @@ import (
 const reportingChartQueryScope = "WorkItemTracking.Queries"
 
 func reportingChartClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // reportingChartLive reads a chart straight from the API. A chart whose query
@@ -36,7 +37,7 @@ func reportingChartLive(project, id string) (*reportingchart.ChartConfiguration,
 	if err != nil {
 		return nil, err
 	}
-	chart, err := clients.ReportingChartClient.GetChartConfiguration(clients.Ctx, reportingchart.GetArgs{Project: &project, ID: &chartID})
+	chart, err := clients.ReportingChartClient.GetChartConfiguration(context.Background(), reportingchart.GetArgs{Project: &project, ID: &chartID})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) || strings.Contains(err.Error(), "TF237179") {
 			return nil, nil

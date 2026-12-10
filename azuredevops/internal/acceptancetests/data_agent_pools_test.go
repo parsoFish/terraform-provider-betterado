@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -247,7 +248,7 @@ func agentPoolsDSCaptureEvidence(poolName string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		pools, err := clients.TaskAgentClient.GetAgentPools(clients.Ctx, taskagent.GetAgentPoolsArgs{PoolName: &poolName})
+		pools, err := clients.TaskAgentClient.GetAgentPools(context.Background(), taskagent.GetAgentPoolsArgs{PoolName: &poolName})
 		if err != nil || pools == nil {
 			return nil
 		}
@@ -273,7 +274,7 @@ func agentPoolsDSCheckDestroyed(s *terraform.State) error {
 		}
 		// the service can still serve a deleted pool for a few seconds
 		err = testutils.EventuallyGone(func() error {
-			_, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &id})
+			_, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &id})
 			if err == nil {
 				return fmt.Errorf("Agent Pool ID %d should not exist", id)
 			}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -89,7 +90,7 @@ func checkGitPullRequestIterationsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		iterations, err := clients.GitReposClient.GetPullRequestIterations(clients.Ctx, git.GetPullRequestIterationsArgs{
+		iterations, err := clients.GitReposClient.GetPullRequestIterations(context.Background(), git.GetPullRequestIterationsArgs{
 			Project:       converter.String(attrs["project_id"]),
 			RepositoryId:  converter.String(attrs["repository_id"]),
 			PullRequestId: converter.Int(id),

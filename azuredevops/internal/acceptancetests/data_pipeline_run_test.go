@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -195,7 +196,7 @@ func triggerAndWaitForRun(name string, pipelineIDStr, runIDStr, configFilePath *
 		}
 
 		// Trigger the pipeline run.
-		run, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		run, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project:       &projectID,
 			PipelineId:    &pipelineID,
 			RunParameters: &adoPipelines.RunPipelineParameters{},
@@ -213,7 +214,7 @@ func triggerAndWaitForRun(name string, pipelineIDStr, runIDStr, configFilePath *
 		deadline := time.Now().Add(3 * time.Minute)
 		for time.Now().Before(deadline) {
 			time.Sleep(10 * time.Second)
-			r, err := clients.PipelinesClient.GetRun(clients.Ctx, adoPipelines.GetRunArgs{
+			r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{
 				Project:    &projectID,
 				PipelineId: &pipelineID,
 				RunId:      &runID,
@@ -283,7 +284,7 @@ func capturePipelineRunEvidence(tfNode string, pipelineIDStr, runIDStr *string) 
 			return nil
 		}
 
-		r, err := clients.PipelinesClient.GetRun(clients.Ctx, adoPipelines.GetRunArgs{
+		r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{
 			Project:    &projectID,
 			PipelineId: &pipelineID,
 			RunId:      &runID,

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -68,7 +69,7 @@ func feedDataSourceFieldsMatchAPI(dsNode, feedNode string) resource.TestCheckFun
 		projectID := feedRes.Primary.Attributes["project_id"]
 		var lastFeed *feedapi.Feed
 		err = testutils.EventuallyGone(func() error {
-			f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+			f, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 				FeedId:  &identifier,
 				Project: nilIfEmptyStr(projectID),
 			})
@@ -324,7 +325,7 @@ func feedDataSourceFieldsUpdateVisible(feedNode string) resource.TestCheckFunc {
 		id := feedRes.Primary.ID
 		projectID := feedRes.Primary.Attributes["project_id"]
 		return testutils.EventuallyGone(func() error {
-			f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+			f, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 				FeedId:  &id,
 				Project: nilIfEmptyStr(projectID),
 			})

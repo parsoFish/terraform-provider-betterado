@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -95,7 +96,7 @@ func gitTemplatesEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		templates, err := clients.GitTemplatesClient.GetTemplates(clients.Ctx, gittemplates.GetTemplatesArgs{Project: converter.String(rs.Primary.Attributes["project_id"])})
+		templates, err := clients.GitTemplatesClient.GetTemplates(context.Background(), gittemplates.GetTemplatesArgs{Project: converter.String(rs.Primary.Attributes["project_id"])})
 		if err != nil {
 			return fmt.Errorf("reading templates for evidence: %w", err)
 		}

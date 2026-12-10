@@ -52,7 +52,7 @@ func deliveryPlanTestNewResource(t *testing.T) (*DeliveryPlanResource, *azdosdkm
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
 	coreClient := azdosdkmocks.NewMockCoreClient(ctrl)
-	return &DeliveryPlanResource{client: &client.AggregatedClient{WorkClient: work, CoreClient: coreClient, Ctx: context.Background()}}, work, coreClient
+	return &DeliveryPlanResource{client: &client.AggregatedClient{WorkClient: work, CoreClient: coreClient}}, work, coreClient
 }
 
 func deliveryPlanTestNullModel() deliveryPlanModel {

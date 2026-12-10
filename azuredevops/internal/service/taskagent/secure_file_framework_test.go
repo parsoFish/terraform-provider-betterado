@@ -138,7 +138,7 @@ func newSecureFileResource(t *testing.T, fake *secureFileFake) (*SecureFileResou
 	t.Cleanup(func() { secureFileAuthorizationPollInterval, secureFileSettlePollInterval = fastAuth, fastSettle })
 	perms := azdosdkmocks.NewMockPipelinepermissionsClient(gomock.NewController(t))
 	return &SecureFileResource{client: &client.AggregatedClient{
-		SecureFilesClient: fake, PipelinePermissionsClient: perms, Ctx: context.Background(),
+		SecureFilesClient: fake, PipelinePermissionsClient: perms,
 	}}, perms
 }
 
@@ -559,7 +559,7 @@ func newSecureFileDataSource(t *testing.T, fake *secureFileFake) (*SecureFileDat
 	t.Helper()
 	perms := azdosdkmocks.NewMockPipelinepermissionsClient(gomock.NewController(t))
 	return &SecureFileDataSource{client: &client.AggregatedClient{
-		SecureFilesClient: fake, PipelinePermissionsClient: perms, Ctx: context.Background(),
+		SecureFilesClient: fake, PipelinePermissionsClient: perms,
 	}}, perms
 }
 

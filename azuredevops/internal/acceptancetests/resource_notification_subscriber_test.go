@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -124,7 +125,7 @@ func notificationSubscriberFromState(s *terraform.State, tfNode string) (*notifi
 	if err != nil {
 		return nil, err
 	}
-	return clients.NotificationClient.GetSubscriber(clients.Ctx, notificationapi.GetSubscriberArgs{SubscriberId: &id})
+	return clients.NotificationClient.GetSubscriber(context.Background(), notificationapi.GetSubscriberArgs{SubscriberId: &id})
 }
 
 // notificationSubscriberAccEventuallyServes re-reads the subscriber behind the
@@ -201,7 +202,7 @@ func checkNotificationSubscriberRestored(s *terraform.State) error {
 			return fmt.Errorf("non-GUID subscriber id %q: %w", res.Primary.ID, err)
 		}
 		err = testutils.EventuallyGone(func() error {
-			sub, getErr := clients.NotificationClient.GetSubscriber(clients.Ctx, notificationapi.GetSubscriberArgs{SubscriberId: &id})
+			sub, getErr := clients.NotificationClient.GetSubscriber(context.Background(), notificationapi.GetSubscriberArgs{SubscriberId: &id})
 			if getErr != nil {
 				if utils.ResponseWasNotFound(getErr) || utils.ResponseWasTypeKey(getErr, "IdentityNotFoundException") {
 					return nil

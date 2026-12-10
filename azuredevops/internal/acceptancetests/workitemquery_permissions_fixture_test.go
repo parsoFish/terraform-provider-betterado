@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -136,7 +137,7 @@ func wiqPermsAccPermissionLines(perms map[string]string) string {
 }
 
 func wiqPermsAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // wiqPermsProbe remembers what a test created, so CheckDestroy can ask the service
@@ -165,7 +166,7 @@ func (p *wiqPermsProbe) capture(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		ids, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
+		ids, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
 		if err != nil || ids == nil || len(*ids) == 0 || (*ids)[0].Descriptor == nil {
 			return fmt.Errorf("reading the identity of %q: %v", principal, err)
 		}
@@ -190,7 +191,7 @@ func (p *wiqPermsProbe) capture(tfNode string) resource.TestCheckFunc {
 
 func (p *wiqPermsProbe) queryACL(clients *client.AggregatedClient) (*[]security.AccessControlList, error) {
 	namespaceID := wiqPermsAccNamespaceID()
-	return clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+	return clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &p.token,
 		Descriptors:         &p.descriptor,
@@ -208,7 +209,7 @@ func (p *wiqPermsProbe) checkDestroyed(_ *terraform.State) error {
 		return fmt.Errorf("building the ADO client: %w", err)
 	}
 	namespaceID := wiqPermsAccNamespaceID()
-	definitions, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
+	definitions, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
 	if err != nil || definitions == nil || len(*definitions) == 0 || (*definitions)[0].Actions == nil {
 		return fmt.Errorf("reading the query namespace: %v", err)
 	}

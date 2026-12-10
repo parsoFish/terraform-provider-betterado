@@ -100,7 +100,7 @@ func (d *feedMavenPackageVersionDataSource) Read(ctx context.Context, req dataso
 	}
 
 	feedID, group, artifact, version := state.FeedID.ValueString(), state.GroupID.ValueString(), state.ArtifactID.ValueString(), state.PackageVersion.ValueString()
-	pkg, err := d.client.FeedPackagesClient.GetMavenPackageVersion(d.client.Ctx, maven.GetPackageVersionArgs{
+	pkg, err := d.client.FeedPackagesClient.GetMavenPackageVersion(ctx, maven.GetPackageVersionArgs{
 		Feed:        &feedID,
 		GroupId:     &group,
 		ArtifactId:  &artifact,

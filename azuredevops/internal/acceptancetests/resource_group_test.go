@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -386,7 +387,7 @@ func getLiveGroup(s *terraform.State, tfNode string) (*graph.GraphGroup, error) 
 	if err != nil {
 		return nil, fmt.Errorf("building the API client: %w", err)
 	}
-	return clients.GraphClient.GetGroup(clients.Ctx, graph.GetGroupArgs{
+	return clients.GraphClient.GetGroup(context.Background(), graph.GetGroupArgs{
 		GroupDescriptor: converter.String(res.Primary.Attributes["descriptor"]),
 	})
 }
@@ -422,7 +423,7 @@ func checkGroupParents(tfNode string, present, absent []string) resource.TestChe
 			return err
 		}
 		descriptor := res.Primary.Attributes["descriptor"]
-		memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+		memberships, err := clients.GraphClient.ListMemberships(context.Background(), graph.ListMembershipsArgs{
 			SubjectDescriptor: &descriptor,
 			Direction:         &graph.GraphTraversalDirectionValues.Up,
 			Depth:             converter.Int(1),
@@ -477,7 +478,7 @@ func checkGroupStorageKey(tfNode, want string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		key, err := clients.GraphClient.GetStorageKey(clients.Ctx, graph.GetStorageKeyArgs{
+		key, err := clients.GraphClient.GetStorageKey(context.Background(), graph.GetStorageKeyArgs{
 			SubjectDescriptor: converter.String(res.Primary.Attributes["descriptor"]),
 		})
 		if err != nil {

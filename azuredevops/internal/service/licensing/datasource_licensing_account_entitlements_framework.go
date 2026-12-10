@@ -93,9 +93,9 @@ func (d *LicensingAccountEntitlementsDataSource) Read(ctx context.Context, req d
 		err error
 	)
 	if model.Filter.IsNull() || model.Filter.ValueString() == "" {
-		all, err = d.listAll()
+		all, err = d.listAll(ctx)
 	} else {
-		all, err = d.searchAll(model.Filter.ValueString())
+		all, err = d.searchAll(ctx, model.Filter.ValueString())
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading account entitlements", err.Error())
@@ -114,12 +114,12 @@ func (d *LicensingAccountEntitlementsDataSource) Read(ctx context.Context, req d
 }
 
 // listAll pages through the list route until a short page ends the listing.
-func (d *LicensingAccountEntitlementsDataSource) listAll() ([]licensingreads.AccountEntitlement, error) {
+func (d *LicensingAccountEntitlementsDataSource) listAll(ctx context.Context) ([]licensingreads.AccountEntitlement, error) {
 	var all []licensingreads.AccountEntitlement
 	top := licensingAccountEntitlementsPageSize
 	for page := 0; page < licensingAccountEntitlementsMaxPages; page++ {
 		skip := len(all)
-		got, err := d.client.LicensingReadsClient.ListAccountEntitlements(d.client.Ctx, licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip})
+		got, err := d.client.LicensingReadsClient.ListAccountEntitlements(ctx, licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip})
 		if err != nil {
 			return nil, err
 		}
@@ -135,13 +135,13 @@ func (d *LicensingAccountEntitlementsDataSource) listAll() ([]licensingreads.Acc
 }
 
 // searchAll follows the continuation token of the filtered search until it ends.
-func (d *LicensingAccountEntitlementsDataSource) searchAll(filter string) ([]licensingreads.AccountEntitlement, error) {
+func (d *LicensingAccountEntitlementsDataSource) searchAll(ctx context.Context, filter string) ([]licensingreads.AccountEntitlement, error) {
 	var (
 		all   []licensingreads.AccountEntitlement
 		token *string
 	)
 	for page := 0; page < licensingAccountEntitlementsMaxPages; page++ {
-		got, err := d.client.LicensingReadsClient.SearchAccountEntitlements(d.client.Ctx, licensingreads.SearchAccountEntitlementsArgs{Filter: &filter, ContinuationToken: token})
+		got, err := d.client.LicensingReadsClient.SearchAccountEntitlements(ctx, licensingreads.SearchAccountEntitlementsArgs{Filter: &filter, ContinuationToken: token})
 		if err != nil {
 			return nil, err
 		}

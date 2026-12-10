@@ -92,7 +92,7 @@ func (d *feedPyPiPackageVersionDataSource) Read(ctx context.Context, req datasou
 	}
 
 	feedID, name, version := state.FeedID.ValueString(), state.PackageName.ValueString(), state.PackageVersion.ValueString()
-	pkg, err := d.client.FeedPyPiClient.GetPackageVersion(d.client.Ctx, pypiapi.GetPackageVersionArgs{
+	pkg, err := d.client.FeedPyPiClient.GetPackageVersion(ctx, pypiapi.GetPackageVersionArgs{
 		FeedId:         &feedID,
 		PackageName:    &name,
 		PackageVersion: &version,

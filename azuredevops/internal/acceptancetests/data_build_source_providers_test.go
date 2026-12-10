@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -35,7 +36,7 @@ func checkBuildSourceProvidersLive(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		list, err := clients.BuildClient.ListSourceProviders(clients.Ctx, build.ListSourceProvidersArgs{
+		list, err := clients.BuildClient.ListSourceProviders(context.Background(), build.ListSourceProvidersArgs{
 			Project: converter.String(res.Primary.Attributes["project_id"]),
 		})
 		if err != nil {

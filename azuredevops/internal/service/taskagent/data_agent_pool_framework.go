@@ -182,7 +182,7 @@ func (d *AgentPoolDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 
-	pool := d.lookupPool(model, &resp.Diagnostics)
+	pool := d.lookupPool(ctx, model, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -200,7 +200,7 @@ func (d *AgentPoolDataSource) Read(ctx context.Context, req datasource.ReadReque
 		model.AutoUpdate = types.BoolValue(*pool.AutoUpdate)
 	}
 
-	autoSize, err := lookupAgentPoolAutoSize(d.client.Ctx, d.client.TaskAgentClient, *pool.Id, pool)
+	autoSize, err := lookupAgentPoolAutoSize(ctx, d.client.TaskAgentClient, *pool.Id, pool)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading agent pool",
 			fmt.Sprintf("looking up auto size of Agent Pool %d: %v", *pool.Id, err))
@@ -231,10 +231,10 @@ func (d *AgentPoolDataSource) Read(ctx context.Context, req datasource.ReadReque
 }
 
 // lookupPool finds the pool by id when pool_id is set, otherwise by name.
-func (d *AgentPoolDataSource) lookupPool(model agentPoolDataModel, diags *diag.Diagnostics) *taskagent.TaskAgentPool {
+func (d *AgentPoolDataSource) lookupPool(ctx context.Context, model agentPoolDataModel, diags *diag.Diagnostics) *taskagent.TaskAgentPool {
 	if !model.PoolID.IsNull() && !model.PoolID.IsUnknown() {
 		id := int(model.PoolID.ValueInt64())
-		pool, err := d.client.TaskAgentClient.GetAgentPool(d.client.Ctx, taskagent.GetAgentPoolArgs{PoolId: &id})
+		pool, err := d.client.TaskAgentClient.GetAgentPool(ctx, taskagent.GetAgentPoolArgs{PoolId: &id})
 		if err != nil {
 			if utils.ResponseWasNotFound(err) {
 				diags.AddError("Agent pool not found", fmt.Sprintf("Unable to find agent pool with id: %d", id))
@@ -251,7 +251,7 @@ func (d *AgentPoolDataSource) lookupPool(model agentPoolDataModel, diags *diag.D
 	}
 
 	poolName := model.Name.ValueString()
-	agentPools, err := d.client.TaskAgentClient.GetAgentPools(d.client.Ctx, taskagent.GetAgentPoolsArgs{
+	agentPools, err := d.client.TaskAgentClient.GetAgentPools(ctx, taskagent.GetAgentPoolsArgs{
 		PoolName: converter.String(poolName),
 	})
 	if err != nil {

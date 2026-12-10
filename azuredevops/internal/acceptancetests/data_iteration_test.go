@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -21,7 +22,7 @@ import (
 func getIterationDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // captureIterationEvidence performs a live API GET of the iteration classification node
@@ -40,7 +41,7 @@ func captureIterationEvidence(tfNode string) resource.TestCheckFunc {
 			return nil //nolint:nilerr
 		}
 		structureType := workitemtracking.TreeStructureGroupValues.Iterations
-		node, err := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+		node, err := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 			Project:        &projectID,
 			StructureGroup: &structureType,
 			Path:           &path,

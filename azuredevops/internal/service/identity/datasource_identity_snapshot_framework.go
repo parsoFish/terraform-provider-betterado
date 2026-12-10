@@ -150,7 +150,7 @@ func (d *identitySnapshotDataSource) Read(ctx context.Context, req datasource.Re
 	}
 
 	scopeID := config.ScopeID.ValueString()
-	snapshot, err := d.client.IdentityClient.GetIdentitySnapshot(d.client.Ctx, identity.GetIdentitySnapshotArgs{
+	snapshot, err := d.client.IdentityClient.GetIdentitySnapshot(ctx, identity.GetIdentitySnapshotArgs{
 		ScopeId: &scopeID,
 	})
 	if err != nil {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -70,7 +71,7 @@ func feedMavenPackageVersionPublish(t *testing.T, ref *feedPackagesFeedRef, grou
 	}
 	feedID, projectID := ref.get()
 	if err := feedPackagesWait(group+":"+artifact+" "+version, func() error {
-		_, getErr := clients.FeedPackagesClient.GetMavenPackageVersion(clients.Ctx, maven.GetPackageVersionArgs{
+		_, getErr := clients.FeedPackagesClient.GetMavenPackageVersion(context.Background(), maven.GetPackageVersionArgs{
 			Feed: &feedID, Project: &projectID, GroupId: &group, ArtifactId: &artifact, Version: &version,
 		})
 		return getErr
@@ -88,7 +89,7 @@ func captureFeedMavenPackageVersionEvidence(ref *feedPackagesFeedRef, group, art
 			return nil
 		}
 		feedID, projectID := ref.get()
-		pkg, err := clients.FeedPackagesClient.GetMavenPackageVersion(clients.Ctx, maven.GetPackageVersionArgs{
+		pkg, err := clients.FeedPackagesClient.GetMavenPackageVersion(context.Background(), maven.GetPackageVersionArgs{
 			Feed: &feedID, Project: &projectID, GroupId: &group, ArtifactId: &artifact, Version: &version,
 		})
 		if err != nil {

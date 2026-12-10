@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -45,10 +46,10 @@ func featureAvailabilityFlagAccGet(name, email string) (*featureavailabilityapi.
 		return nil, fmt.Errorf("building the Azure DevOps client: %w", err)
 	}
 	if email != "" {
-		return clients.FeatureAvailabilityClient.GetFeatureFlagByNameAndUserEmail(clients.Ctx,
+		return clients.FeatureAvailabilityClient.GetFeatureFlagByNameAndUserEmail(context.Background(),
 			featureavailabilityapi.GetFeatureFlagByNameAndUserEmailArgs{Name: converter.String(name), UserEmail: converter.String(email)})
 	}
-	return clients.FeatureAvailabilityClient.GetFeatureFlagByName(clients.Ctx,
+	return clients.FeatureAvailabilityClient.GetFeatureFlagByName(context.Background(),
 		featureavailabilityapi.GetFeatureFlagByNameArgs{Name: converter.String(name)})
 }
 
@@ -65,7 +66,7 @@ func featureAvailabilityFlagAccPatch(name, email, state string) error {
 	if email != "" {
 		args.UserEmail = converter.String(email)
 	}
-	_, err = clients.FeatureAvailabilityClient.UpdateFeatureFlag(clients.Ctx, args)
+	_, err = clients.FeatureAvailabilityClient.UpdateFeatureFlag(context.Background(), args)
 	return err
 }
 

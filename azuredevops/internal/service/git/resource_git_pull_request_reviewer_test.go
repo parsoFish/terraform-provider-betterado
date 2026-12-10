@@ -51,7 +51,7 @@ func newGitPullRequestReviewerTestResourceWithGraph(t *testing.T) (*gitPullReque
 	graphMock := azdosdkmocks.NewMockGraphClient(ctrl)
 	r, ok := NewGitPullRequestReviewerResource().(*gitPullRequestReviewerResource)
 	require.True(t, ok)
-	r.clients = &client.AggregatedClient{GitReposClient: gitMock, GraphClient: graphMock, Ctx: context.Background()}
+	r.clients = &client.AggregatedClient{GitReposClient: gitMock, GraphClient: graphMock}
 	r.pollInterval = time.Millisecond
 	r.settleTimeout = 50 * time.Millisecond
 	return r, gitMock, graphMock

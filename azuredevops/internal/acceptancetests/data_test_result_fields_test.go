@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -51,7 +52,7 @@ func testResultAccFieldsAdd(t *testing.T, base *testResultAccFixture) *testResul
 			SequenceId: converter.Int(2), StartedDate: &started, CompletedDate: &completed,
 		},
 	}
-	results, err := c.TestClient.AddTestResultsToTestRun(c.Ctx, test.AddTestResultsToTestRunArgs{
+	results, err := c.TestClient.AddTestResultsToTestRun(context.Background(), test.AddTestResultsToTestRunArgs{
 		Project: &f.project,
 		RunId:   &f.runID,
 		Results: &[]test.TestCaseResult{{
@@ -135,7 +136,7 @@ func TestAccTestResultDataSource_fields(t *testing.T) {
 func (f *testResultAccFixture) projectID(t *testing.T) string {
 	t.Helper()
 	details := testResultAccDetails
-	got, err := f.clients.TestClient.GetTestResultById(f.clients.Ctx, test.GetTestResultByIdArgs{
+	got, err := f.clients.TestClient.GetTestResultById(context.Background(), test.GetTestResultByIdArgs{
 		Project: &f.project, RunId: &f.runID, TestCaseResultId: &f.resultID, DetailsToInclude: &details,
 	})
 	if err != nil || got == nil || got.Project == nil || got.Project.Id == nil {
@@ -168,7 +169,7 @@ func testResultAccCheckFieldsAgainstService(tf string, fixture *testResultAccFix
 		}
 		attrs := rs.Primary.Attributes
 		details := testResultAccDetails
-		got, err := fixture.clients.TestClient.GetTestResultById(fixture.clients.Ctx, test.GetTestResultByIdArgs{
+		got, err := fixture.clients.TestClient.GetTestResultById(context.Background(), test.GetTestResultByIdArgs{
 			Project:          &fixture.project,
 			RunId:            &fixture.runID,
 			TestCaseResultId: &fixture.resultID,

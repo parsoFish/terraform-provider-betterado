@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -34,7 +35,7 @@ func dataLicensingExtensionStatusCheckAgainstAPI(dsNode string) resource.TestChe
 			return fmt.Errorf("creating client: %w", err)
 		}
 		extensionID := dataLicensingExtensionStatusExtension
-		users, err := clients.EntitlementReadsClient.GetExtensionStatusForUsers(clients.Ctx, entitlementreads.GetExtensionStatusForUsersArgs{ExtensionId: &extensionID})
+		users, err := clients.EntitlementReadsClient.GetExtensionStatusForUsers(context.Background(), entitlementreads.GetExtensionStatusForUsersArgs{ExtensionId: &extensionID})
 		if err != nil {
 			return fmt.Errorf("reading the extension status: %w", err)
 		}

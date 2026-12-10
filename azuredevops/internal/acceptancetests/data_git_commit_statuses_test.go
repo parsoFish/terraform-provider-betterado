@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -81,7 +82,7 @@ func postGitCommitStatuses(tfNode, contextName string) resource.TestCheckFunc {
 			return err
 		}
 		post := func(name string, state git.GitStatusState, description string) error {
-			_, postErr := clients.GitReposClient.CreateCommitStatus(clients.Ctx, git.CreateCommitStatusArgs{
+			_, postErr := clients.GitReposClient.CreateCommitStatus(context.Background(), git.CreateCommitStatusArgs{
 				RepositoryId: converter.String(repositoryID),
 				CommitId:     converter.String(commitID),
 				GitCommitStatusToCreate: &git.GitStatus{
@@ -107,7 +108,7 @@ func postGitCommitStatuses(tfNode, contextName string) resource.TestCheckFunc {
 		}
 		// The service is eventually consistent: wait until all three are listed.
 		return testutils.EventuallyGone(func() error {
-			got, listErr := clients.GitReposClient.GetStatuses(clients.Ctx, git.GetStatusesArgs{
+			got, listErr := clients.GitReposClient.GetStatuses(context.Background(), git.GetStatusesArgs{
 				RepositoryId: converter.String(repositoryID),
 				CommitId:     converter.String(commitID),
 			})
@@ -132,7 +133,7 @@ func checkGitCommitStatusesLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		got, err := clients.GitReposClient.GetStatuses(clients.Ctx, git.GetStatusesArgs{
+		got, err := clients.GitReposClient.GetStatuses(context.Background(), git.GetStatusesArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			CommitId:     converter.String(rs.Primary.Attributes["commit_id"]),
 		})

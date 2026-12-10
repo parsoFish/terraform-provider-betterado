@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -111,7 +112,7 @@ func checkDeploymentTargetTagsLive(groupID, targetID int, want []string) resourc
 			return fmt.Errorf("building direct client: %v", err)
 		}
 		project := SharedFixtureProjectName
-		machine, err := clients.TaskAgentClient.GetDeploymentTarget(clients.Ctx, taskagent.GetDeploymentTargetArgs{
+		machine, err := clients.TaskAgentClient.GetDeploymentTarget(context.Background(), taskagent.GetDeploymentTargetArgs{
 			Project: &project, DeploymentGroupId: &groupID, TargetId: &targetID,
 		})
 		if err != nil {
@@ -149,7 +150,7 @@ func checkDeploymentTargetDestroyed(groupID, targetID int) resource.TestCheckFun
 		}
 		return testutils.EventuallyGone(func() error {
 			project := SharedFixtureProjectName
-			_, err := clients.TaskAgentClient.GetDeploymentTarget(clients.Ctx, taskagent.GetDeploymentTargetArgs{
+			_, err := clients.TaskAgentClient.GetDeploymentTarget(context.Background(), taskagent.GetDeploymentTargetArgs{
 				Project: &project, DeploymentGroupId: &groupID, TargetId: &targetID,
 			})
 			if err == nil {

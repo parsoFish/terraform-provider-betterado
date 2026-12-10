@@ -48,7 +48,7 @@ func feedGlobalPermissionTestResource(t *testing.T) (*feedGlobalPermissionResour
 	feedGlobalPermissionPollInterval, feedGlobalPermissionPollTimeout = time.Millisecond, 50*time.Millisecond
 	t.Cleanup(func() { feedGlobalPermissionPollInterval, feedGlobalPermissionPollTimeout = fast, fastTimeout })
 	return &feedGlobalPermissionResource{client: &client.AggregatedClient{
-		FeedClient: m.feed, GraphClient: m.graph, IdentityClient: m.identity, Ctx: context.Background(),
+		FeedClient: m.feed, GraphClient: m.graph, IdentityClient: m.identity,
 	}}, m
 }
 

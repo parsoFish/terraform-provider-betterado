@@ -126,18 +126,18 @@ func (d *securityPermissionDataSource) Read(ctx context.Context, req datasource.
 	token := model.Token.ValueString()
 	principal := model.Principal.ValueString()
 
-	descriptor, err := resolveIdentityDescriptor(d.client, principal)
+	descriptor, err := resolveIdentityDescriptor(ctx, d.client, principal)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("resolving principal %q: %s", principal, err))
 		return
 	}
-	actions, err := securityACLActionMap(d.client, namespaceID)
+	actions, err := securityACLActionMap(ctx, d.client, namespaceID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 	withInfo := true
-	acls, err := d.client.SecurityClient.QueryAccessControlLists(d.client.Ctx, security.QueryAccessControlListsArgs{
+	acls, err := d.client.SecurityClient.QueryAccessControlLists(ctx, security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &token,
 		Descriptors:         &descriptor,

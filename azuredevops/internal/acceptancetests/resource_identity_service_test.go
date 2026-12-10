@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -24,6 +25,7 @@ const identityServiceOptInEnv = "AZDO_TEST_IDENTITY_SERVICE_CREATE"
 
 func identityServiceDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -90,7 +92,7 @@ func checkIdentityServiceLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		got, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{IdentityId: converter.String(res.Primary.ID)})
+		got, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{IdentityId: converter.String(res.Primary.ID)})
 		if err != nil {
 			return fmt.Errorf("reading identity %s: %w", res.Primary.ID, err)
 		}

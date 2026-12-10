@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -105,7 +106,7 @@ func testPlansCountMatchesLive(tfNode string, activeOnly bool) resource.TestChec
 		}
 		live := 0
 		for {
-			page, err := clients.TestPlanClient.GetTestPlans(clients.Ctx, args)
+			page, err := clients.TestPlanClient.GetTestPlans(context.Background(), args)
 			if err != nil {
 				return fmt.Errorf("testPlansCountMatchesLive: listing the plans: %w", err)
 			}
@@ -171,7 +172,7 @@ func testPlansCheckPlansGone(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			plan, err := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{Project: &projectID, PlanId: &planID})
+			plan, err := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{Project: &projectID, PlanId: &planID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

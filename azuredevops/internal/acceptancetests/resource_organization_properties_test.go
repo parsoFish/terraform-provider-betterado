@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -33,7 +34,7 @@ const organizationPropertiesAccSeedValue = "original"
 func organizationPropertiesAccSeed(t *testing.T, scope organization.Scope, name string) {
 	t.Helper()
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	c, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+	c, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 	if err != nil {
 		t.Fatalf("building the test client: %v", err)
 	}
@@ -41,12 +42,12 @@ func organizationPropertiesAccSeed(t *testing.T, scope organization.Scope, name 
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, err := c.OrganizationClient.GetRecord(c.Ctx, org, scope, []string{"*"})
+	rec, err := c.OrganizationClient.GetRecord(context.Background(), org, scope, []string{"*"})
 	if err != nil || rec.Id == nil {
 		t.Fatalf("reading the record of the %s scope: %v", scope, err)
 	}
 	patch := func(op string, value interface{}) error {
-		return c.OrganizationClient.UpdateProperties(c.Ctx, org, scope, *rec.Id, []organization.PropertyPatchOperation{{Op: op, Path: "/" + name, Value: value}})
+		return c.OrganizationClient.UpdateProperties(context.Background(), org, scope, *rec.Id, []organization.PropertyPatchOperation{{Op: op, Path: "/" + name, Value: value}})
 	}
 	if err := patch("add", organizationPropertiesAccSeedValue); err != nil {
 		t.Fatalf("seeding the property: %v", err)
@@ -74,7 +75,7 @@ func organizationPropertiesAccOrgName(orgURL string) (string, error) {
 // scope straight from the service, as the service wraps them.
 func organizationPropertiesAccBag(scope organization.Scope, names ...string) (map[string]string, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	c, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+	c, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +83,7 @@ func organizationPropertiesAccBag(scope organization.Scope, names ...string) (ma
 	if err != nil {
 		return nil, err
 	}
-	rec, err := c.OrganizationClient.GetRecord(c.Ctx, name, scope, names)
+	rec, err := c.OrganizationClient.GetRecord(context.Background(), name, scope, names)
 	if err != nil {
 		return nil, err
 	}

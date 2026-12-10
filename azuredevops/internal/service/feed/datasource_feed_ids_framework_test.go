@@ -21,7 +21,7 @@ import (
 )
 
 func feedIdsTestDataSource(fake *feedPackageFakeClient) *feedIdsDataSource {
-	return &feedIdsDataSource{client: &client.AggregatedClient{FeedPackagesClient: fake, Ctx: context.Background()}}
+	return &feedIdsDataSource{client: &client.AggregatedClient{FeedPackagesClient: fake}}
 }
 
 func TestUnitFeedIds_Read_ListsFeedsOrderedByName(t *testing.T) {

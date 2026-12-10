@@ -83,7 +83,7 @@ func newResource(t *testing.T) (*WikiResource, *azdosdkmocks.MockWikiClient) {
 	t.Cleanup(func() { wikiPollInterval = fast })
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWikiClient(ctrl)
-	return &WikiResource{client: &client.AggregatedClient{WikiClient: mock, Ctx: context.Background()}}, mock
+	return &WikiResource{client: &client.AggregatedClient{WikiClient: mock}}, mock
 }
 
 func codeWikiAPI(name string, versions ...string) *azwiki.WikiV2 {

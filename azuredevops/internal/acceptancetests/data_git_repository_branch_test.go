@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -63,7 +64,7 @@ func TestAccGitRepositoryBranchDataSource_basic(t *testing.T) {
 						if err != nil {
 							return err
 						}
-						branch, err := clients.GitReposClient.GetBranch(clients.Ctx, git.GetBranchArgs{RepositoryId: &repoID, Name: &name})
+						branch, err := clients.GitReposClient.GetBranch(context.Background(), git.GetBranchArgs{RepositoryId: &repoID, Name: &name})
 						if err != nil {
 							return fmt.Errorf("reading branch %s: %w", name, err)
 						}

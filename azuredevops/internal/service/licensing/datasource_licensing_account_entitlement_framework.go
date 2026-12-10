@@ -129,9 +129,9 @@ func (d *LicensingAccountEntitlementDataSource) Read(ctx context.Context, req da
 		err         error
 	)
 	if userID == nil {
-		entitlement, err = d.client.LicensingReadsClient.GetMyAccountEntitlement(d.client.Ctx)
+		entitlement, err = d.client.LicensingReadsClient.GetMyAccountEntitlement(ctx)
 	} else {
-		entitlement, err = d.client.LicensingReadsClient.GetAccountEntitlement(d.client.Ctx, licensingreads.GetAccountEntitlementArgs{UserId: userID})
+		entitlement, err = d.client.LicensingReadsClient.GetAccountEntitlement(ctx, licensingreads.GetAccountEntitlementArgs{UserId: userID})
 	}
 	if err != nil {
 		if userID != nil && utils.ResponseWasNotFound(err) {

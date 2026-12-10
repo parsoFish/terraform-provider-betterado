@@ -3,7 +3,6 @@
 package pipelines
 
 import (
-	"context"
 	"testing"
 
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
@@ -34,7 +33,7 @@ func pipelineUpgradeCase(t *testing.T, withRepoType bool) upgradetest.Case {
 	}, nil).AnyTimes()
 	return upgradetest.Case{
 		NewResource: NewPipelineResource,
-		Client:      &client.AggregatedClient{PipelinesClient: mock, Ctx: context.Background()},
+		Client:      &client.AggregatedClient{PipelinesClient: mock},
 		State: map[string]any{
 			"id": "3454", "project_id": "proj-guid", "name": "upgraded", "folder": `\upgraded-folder`,
 			"configuration_type": "yaml", "repo_id": "repo-guid", "yaml_path": "azure-pipelines.yml",

@@ -49,7 +49,7 @@ func notificationUserSettingsTestResource(t *testing.T) (*notificationSubscripti
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
 	r, schemaResp := notificationUserSettingsTestSchema(t)
-	r.client = &client.AggregatedClient{NotificationClient: mock, Ctx: notification07Ctx()}
+	r.client = &client.AggregatedClient{NotificationClient: mock}
 	return r, mock, schemaResp
 }
 

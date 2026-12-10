@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -78,7 +79,7 @@ func captureWorkitemTypeStatesEvidence(tfNode string) resource.TestCheckFunc {
 		}
 		project := res.Primary.Attributes["project_id"]
 		witName := res.Primary.Attributes["work_item_type"]
-		apiResponse, err := agg.WorkItemTrackingClient.GetWorkItemTypeStates(agg.Ctx, workitemtracking.GetWorkItemTypeStatesArgs{Project: &project, Type: &witName})
+		apiResponse, err := agg.WorkItemTrackingClient.GetWorkItemTypeStates(context.Background(), workitemtracking.GetWorkItemTypeStatesArgs{Project: &project, Type: &witName})
 		if err != nil {
 			return err
 		}

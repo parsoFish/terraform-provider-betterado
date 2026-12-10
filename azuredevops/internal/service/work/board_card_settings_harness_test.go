@@ -175,7 +175,7 @@ func newBoardCardSettingsHarness(t *testing.T) *boardCardSettingsHarness {
 		},
 	).AnyTimes()
 
-	server := providerserver.NewProtocol6(&boardCardSettingsTestProvider{agg: &client.AggregatedClient{WorkClient: mock, Ctx: ctx}})()
+	server := providerserver.NewProtocol6(&boardCardSettingsTestProvider{agg: &client.AggregatedClient{WorkClient: mock}})()
 	schemaResp, err := server.GetProviderSchema(ctx, &tfprotov6.GetProviderSchemaRequest{})
 	require.NoError(t, err)
 	require.Empty(t, schemaResp.Diagnostics)

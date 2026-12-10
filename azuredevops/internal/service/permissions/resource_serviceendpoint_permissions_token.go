@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -60,9 +61,10 @@ func parseServiceEndpointPermissionsID(id string) (token, principal string, err 
 
 // newServiceEndpointPermissionsNamespace builds the service endpoints security namespace for the
 // token of a project or of one service endpoint (a null or unknown value reads as "").
-func newServiceEndpointPermissionsNamespace(c *client.AggregatedClient, projectID, serviceEndpointID string) (*securityhelper.SecurityNamespace, error) {
+func newServiceEndpointPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, projectID, serviceEndpointID string) (*securityhelper.SecurityNamespace, error) {
 	token := buildServiceEndpointPermissionsToken(projectID, serviceEndpointID)
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.ServiceEndpoints,
 		func(_ *client.AggregatedClient) (string, error) {

@@ -330,8 +330,7 @@ func (r *ProjectFeaturesResource) readFeaturesIntoModel(ctx context.Context, mod
 // that need to capture live API evidence of project feature states.
 // Returns the raw feature-state map from ADO (keyed by feature short-name,
 // e.g. "testplans", "boards").
-func GetProjectFeatureStatesForEvidence(clients *client.AggregatedClient, projectID string) (map[ProjectFeatureType]featuremanagement.ContributedFeatureEnabledValue, error) {
-	ctx := clients.Ctx
+func GetProjectFeatureStatesForEvidence(ctx context.Context, clients *client.AggregatedClient, projectID string) (map[ProjectFeatureType]featuremanagement.ContributedFeatureEnabledValue, error) {
 	states, err := getProjectFeatureStates(ctx, clients.FeatureManagementClient, projectID)
 	if err != nil {
 		return nil, err

@@ -44,7 +44,7 @@ func projectsPropertiesEntry(id uuid.UUID, kv map[string]interface{}) core.Proje
 func projectsPropertiesRead(t *testing.T, fake *projectsPropertiesFakeClient, ids []string, keys []string) *datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()
-	ds := &ProjectsPropertiesDataSource{client: &client.AggregatedClient{ProjectPropertiesClient: fake, Ctx: ctx}}
+	ds := &ProjectsPropertiesDataSource{client: &client.AggregatedClient{ProjectPropertiesClient: fake}}
 
 	var schemaResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)

@@ -185,14 +185,14 @@ func (d *TestSuiteDataSource) Read(ctx context.Context, req datasource.ReadReque
 			return
 		}
 	} else {
-		suiteID, err = testSuiteFindByName(d.client, projectID, planID, model.Name.ValueString(), model.SuiteType.ValueString())
+		suiteID, err = testSuiteFindByName(ctx, d.client, projectID, planID, model.Name.ValueString(), model.SuiteType.ValueString())
 		if err != nil {
 			resp.Diagnostics.AddError("Error finding test suite", err.Error())
 			return
 		}
 	}
 
-	suite, err := testSuiteFetch(d.client.Ctx, d.client, projectID, planID, suiteID)
+	suite, err := testSuiteFetch(ctx, d.client, projectID, planID, suiteID)
 	if err != nil {
 		if isNotFound(err) {
 			resp.Diagnostics.AddError("Test suite not found",
@@ -216,7 +216,7 @@ func (d *TestSuiteDataSource) Read(ctx context.Context, req datasource.ReadReque
 
 // testSuiteFindByName lists the plan's suites and returns the ID of the one
 // named name (and of suiteType, when given). Zero or several matches are errors.
-func testSuiteFindByName(c *client.AggregatedClient, projectID string, planID int, name, suiteType string) (int, error) {
+func testSuiteFindByName(ctx context.Context, c *client.AggregatedClient, projectID string, planID int, name, suiteType string) (int, error) {
 	var matches []int
 	token := ""
 	for page := 0; page < testSuiteListMaxPages; page++ {
@@ -224,7 +224,7 @@ func testSuiteFindByName(c *client.AggregatedClient, projectID string, planID in
 		if token != "" {
 			args.ContinuationToken = &token
 		}
-		result, err := c.TestPlanClient.GetTestSuitesForPlan(c.Ctx, args)
+		result, err := c.TestPlanClient.GetTestSuitesForPlan(ctx, args)
 		if err != nil {
 			return 0, fmt.Errorf("listing the suites of plan %d: %w", planID, err)
 		}

@@ -95,7 +95,7 @@ func (d *feedNugetPackageVersionDataSource) Read(ctx context.Context, req dataso
 	}
 
 	feedID, name, version := state.FeedID.ValueString(), state.PackageName.ValueString(), state.PackageVersion.ValueString()
-	pkg, err := d.client.FeedPackagesClient.GetNugetPackageVersion(d.client.Ctx, nuget.GetPackageVersionArgs{
+	pkg, err := d.client.FeedPackagesClient.GetNugetPackageVersion(ctx, nuget.GetPackageVersionArgs{
 		FeedId:         &feedID,
 		PackageName:    &name,
 		PackageVersion: &version,

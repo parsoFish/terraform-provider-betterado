@@ -248,7 +248,7 @@ func TestUnitFeatureDataSource_ReadOtherServiceHost(t *testing.T) {
 	var askedHost string
 	agg := &client.AggregatedClient{
 		FeatureManagementClient: orgMock,
-		FeatureManagementHostClient: func(host string) (featuremanagementapi.Client, error) {
+		FeatureManagementHostClient: func(_ context.Context, host string) (featuremanagementapi.Client, error) {
 			askedHost = host
 			return hostMock, nil
 		},
@@ -266,7 +266,7 @@ func TestUnitFeatureDataSource_ReadOrgHostNamedExplicitly(t *testing.T) {
 	orgMock.EXPECT().GetFeature(gomock.Any(), gomock.Any()).Return(featureDefinitionFullAPI(), nil)
 	agg := &client.AggregatedClient{
 		FeatureManagementClient: orgMock,
-		FeatureManagementHostClient: func(string) (featuremanagementapi.Client, error) {
+		FeatureManagementHostClient: func(context.Context, string) (featuremanagementapi.Client, error) {
 			return nil, errors.New("the org host must not need a per-host client")
 		},
 	}
@@ -277,7 +277,7 @@ func TestUnitFeatureDataSource_ReadOrgHostNamedExplicitly(t *testing.T) {
 
 func TestUnitFeatureDataSource_ReadHostClientError(t *testing.T) {
 	agg := &client.AggregatedClient{
-		FeatureManagementHostClient: func(string) (featuremanagementapi.Client, error) {
+		FeatureManagementHostClient: func(context.Context, string) (featuremanagementapi.Client, error) {
 			return nil, errors.New("host unavailable")
 		},
 	}

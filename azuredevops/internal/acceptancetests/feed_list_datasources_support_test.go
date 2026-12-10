@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -88,7 +89,7 @@ func feedListSupportFeedDestroyed(s *terraform.State) error {
 		}
 		id, projectID := res.Primary.ID, res.Primary.Attributes["project_id"]
 		err := testutils.EventuallyGone(func() error {
-			got, getErr := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+			got, getErr := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 				FeedId: &id, Project: feedListSupportNilIfEmpty(projectID),
 			})
 			if getErr != nil {

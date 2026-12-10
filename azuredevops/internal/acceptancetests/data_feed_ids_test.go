@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -99,7 +100,7 @@ func captureFeedIdsEvidence(node string) resource.TestCheckFunc {
 			return nil
 		}
 		projectID := ds.Primary.ID
-		ids, err := clients.FeedPackagesClient.GetFeedIds(clients.Ctx, projectID)
+		ids, err := clients.FeedPackagesClient.GetFeedIds(context.Background(), projectID)
 		if err != nil {
 			return nil
 		}

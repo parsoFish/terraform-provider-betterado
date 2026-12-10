@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -32,11 +33,11 @@ func TestSharedReleaseFixture(t *testing.T) {
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Fatalf("TestSharedReleaseFixture: GetAzdoClient: %v", err)
 	}
-	def, apiErr := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, releaseapi.GetReleaseDefinitionArgs{
+	def, apiErr := clients.ReleaseClient.GetReleaseDefinition(context.Background(), releaseapi.GetReleaseDefinitionArgs{
 		Project:      &result.ProjectID,
 		DefinitionId: &result.ReleaseDefinitionID,
 	})

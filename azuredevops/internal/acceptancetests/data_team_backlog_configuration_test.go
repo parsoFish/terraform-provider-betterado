@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -123,7 +124,7 @@ func checkTeamBacklogConfigurationTeamDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, listErr := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(1000),
 			})
@@ -174,7 +175,7 @@ func checkTeamBacklogConfigurationMatchesService(tfNode string) resource.TestChe
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		conf, err := clients.WorkClient.GetBacklogConfigurations(clients.Ctx, adowork.GetBacklogConfigurationsArgs{
+		conf, err := clients.WorkClient.GetBacklogConfigurations(context.Background(), adowork.GetBacklogConfigurationsArgs{
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 		})

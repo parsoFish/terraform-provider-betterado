@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -50,7 +51,7 @@ resource "betterado_tagging_permissions" "test" {
 
 // taggingPermissionsNamespace builds the tagging namespace of the project the node is in.
 func taggingPermissionsNamespace(clients *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
-	return securityhelper.NewSecurityNamespace(clients, securityhelper.SecurityNamespaceIDValues.Tagging,
+	return securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.Tagging,
 		func(_ *client.AggregatedClient) (string, error) {
 			return "/" + projectID, nil
 		})
@@ -161,7 +162,7 @@ func (i *taggingPermissionsIdentity) remember(tfNode string) resource.TestCheckF
 			return err
 		}
 		subject := res.Primary.Attributes["principal"]
-		ids, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
+		ids, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
 		if err != nil {
 			return fmt.Errorf("resolving the principal: %w", err)
 		}

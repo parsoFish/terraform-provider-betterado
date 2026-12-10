@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -85,7 +86,7 @@ func captureFeedRecycleBinPackageEvidence(ref *feedBinFeedRef, node string) reso
 			return nil
 		}
 		feedID, projectID := ref.get()
-		pkg, err := clients.FeedClient.GetRecycleBinPackage(clients.Ctx, feedapi.GetRecycleBinPackageArgs{
+		pkg, err := clients.FeedClient.GetRecycleBinPackage(context.Background(), feedapi.GetRecycleBinPackageArgs{
 			FeedId: &feedID, Project: feedBinNilIfEmpty(projectID), PackageId: &packageID,
 		})
 		if err != nil {

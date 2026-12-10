@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -119,7 +120,7 @@ func checkTaskGroupsEvidence(groupNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		groups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{Project: &projectID})
+		groups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{Project: &projectID})
 		if err != nil || groups == nil {
 			return fmt.Errorf("listing the task groups of %s: %v", projectID, err)
 		}

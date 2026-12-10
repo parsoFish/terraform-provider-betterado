@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -204,7 +205,7 @@ func advancedSecurityRepositoryRead(s *terraform.State, repoNode string) (*advan
 	if err != nil {
 		return nil, fmt.Errorf("build client: %w", err)
 	}
-	got, err := clients.AdvancedSecurityClient.GetRepositoryEnablement(clients.Ctx, res.Primary.Attributes["project_id"], res.Primary.ID)
+	got, err := clients.AdvancedSecurityClient.GetRepositoryEnablement(context.Background(), res.Primary.Attributes["project_id"], res.Primary.ID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the settings of repository %s: %w", res.Primary.ID, err)
 	}
@@ -226,7 +227,7 @@ func checkAdvancedSecurityRepositoryEnablementDestroyed(s *terraform.State) erro
 		}
 		project, repository := res.Primary.Attributes["project_id"], res.Primary.Attributes["repository_id"]
 		err := testutils.EventuallyGone(func() error {
-			got, err := clients.AdvancedSecurityClient.GetRepositoryEnablement(clients.Ctx, project, repository)
+			got, err := clients.AdvancedSecurityClient.GetRepositoryEnablement(context.Background(), project, repository)
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

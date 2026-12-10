@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -89,7 +90,7 @@ func checkGitCommitsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		commits, err := clients.GitReposClient.GetCommits(clients.Ctx, git.GetCommitsArgs{
+		commits, err := clients.GitReposClient.GetCommits(context.Background(), git.GetCommitsArgs{
 			Project:      converter.String(attrs["project_id"]),
 			RepositoryId: converter.String(attrs["repository_id"]),
 			SearchCriteria: &git.GitQueryCommitsCriteria{

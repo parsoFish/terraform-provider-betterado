@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -66,11 +67,11 @@ func checkNotificationSubscriptionTemplatesMatchAPI(dsNode string) resource.Test
 		}
 		attrs := rs.Primary.Attributes
 
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		templates, err := clients.NotificationClient.GetSubscriptionTemplates(clients.Ctx, notificationapi.GetSubscriptionTemplatesArgs{})
+		templates, err := clients.NotificationClient.GetSubscriptionTemplates(context.Background(), notificationapi.GetSubscriptionTemplatesArgs{})
 		if err != nil {
 			return fmt.Errorf("reading templates: %w", err)
 		}

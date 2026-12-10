@@ -115,7 +115,7 @@ func (d *ProjectCollectionDataSource) Read(ctx context.Context, req datasource.R
 	if key == "" {
 		key = model.Name.ValueString()
 	}
-	collection, err := d.client.CoreClient.GetProjectCollection(d.client.Ctx, core.GetProjectCollectionArgs{
+	collection, err := d.client.CoreClient.GetProjectCollection(ctx, core.GetProjectCollectionArgs{
 		CollectionId: converter.String(key),
 	})
 	if err != nil {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"crypto/sha1" //nolint:gosec // a git object ID is a SHA-1, not a security measure
 	"encoding/hex"
 	"fmt"
@@ -66,7 +67,7 @@ func checkGitBlobAgainstTheService(sha string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		blob, err := clients.GitReposClient.GetBlob(clients.Ctx, git.GetBlobArgs{
+		blob, err := clients.GitReposClient.GetBlob(context.Background(), git.GetBlobArgs{
 			Project:      converter.String(attrs["project_id"]),
 			RepositoryId: converter.String(attrs["repository_id"]),
 			Sha1:         converter.String(sha),

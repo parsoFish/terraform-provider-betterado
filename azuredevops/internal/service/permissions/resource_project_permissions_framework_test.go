@@ -190,7 +190,7 @@ func ppNewClient(t *testing.T, srv *ppFakeServer) *client.AggregatedClient {
 		},
 	).AnyTimes()
 
-	return &client.AggregatedClient{Ctx: context.Background(), SecurityClient: sec, IdentityClient: idc}
+	return &client.AggregatedClient{SecurityClient: sec, IdentityClient: idc}
 }
 
 func ppTestSchema(t *testing.T) resource.SchemaResponse {

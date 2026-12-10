@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -109,7 +110,7 @@ func teamIterationsAccCheckMatchesService(tfNode, timeframe string) resource.Tes
 			args.Timeframe = converter.String(timeframe)
 			query = "$timeframe=" + timeframe + "&"
 		}
-		live, err := clients.WorkClient.GetTeamIterations(clients.Ctx, args)
+		live, err := clients.WorkClient.GetTeamIterations(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("reading the iterations: %w", err)
 		}

@@ -246,7 +246,7 @@ func enableClassicPipelinesForFixtureProject(t *testing.T) {
 
 	// ── 1. SDK-native PATCH (project level, combined flag) ────────────────────
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	azdoClients, err := client.GetAzdoClient(authProvider, orgURL)
+	azdoClients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 	if err != nil {
 		t.Fatalf("enableClassicPipelinesForFixtureProject: GetAzdoClient: %v", err)
 	}
@@ -364,7 +364,7 @@ func skipUnlessClassicDeploymentGroupsAllowed(t *testing.T, azdoClients *client.
 
 // readDeploymentGroup looks up a DeploymentGroup by project and ID.
 func readDeploymentGroup(clients *client.AggregatedClient, projectID string, deploymentGroupId int) (*taskagent.DeploymentGroup, error) {
-	return clients.TaskAgentClient.GetDeploymentGroup(clients.Ctx, taskagent.GetDeploymentGroupArgs{
+	return clients.TaskAgentClient.GetDeploymentGroup(context.Background(), taskagent.GetDeploymentGroupArgs{
 		Project:           &projectID,
 		DeploymentGroupId: &deploymentGroupId,
 	})

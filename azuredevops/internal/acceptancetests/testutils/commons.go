@@ -1,6 +1,7 @@
 package testutils
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -49,9 +50,10 @@ func ensureCheckClient(t *testing.T) {
 // Used by CheckDestroy and evidence helpers, which run outside the provider
 // process the framework test harness starts.
 func GetDirectClient() (*client.AggregatedClient, error) {
+	// A check helper runs outside any Terraform request: there is no request context.
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azdosdk.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azdosdk.NewAuthProviderPAT(pat), orgURL)
 }
 
 // GetMuxProviderFactories returns a ProtoV6ProviderFactories map that serves the

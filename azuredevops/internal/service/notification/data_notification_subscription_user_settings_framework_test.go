@@ -22,7 +22,7 @@ func notificationUserSettingsDataTestRead(t *testing.T, listed *[]notificationap
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	d := &notificationSubscriptionUserSettingsDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: notification07Ctx()}}
+	d := &notificationSubscriptionUserSettingsDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	var schemaResp datasource.SchemaResponse
 	d.Schema(notification07Ctx(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Schema.ValidateImplementation(notification07Ctx()).HasError())

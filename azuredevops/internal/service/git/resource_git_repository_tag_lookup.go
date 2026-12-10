@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -32,8 +33,8 @@ type gitTagSnapshot struct {
 
 // gitTagProjectID returns the ID of the project owning the repository (the annotated tag routes need one).
 // A repository that is gone yields gitTagNotFound.
-func gitTagProjectID(clients *client.AggregatedClient, repoID string) (string, error) {
-	repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{RepositoryId: converter.String(repoID)})
+func gitTagProjectID(ctx context.Context, clients *client.AggregatedClient, repoID string) (string, error) {
+	repo, err := clients.GitReposClient.GetRepository(ctx, git.GetRepositoryArgs{RepositoryId: converter.String(repoID)})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return "", gitTagNotFound
@@ -47,14 +48,14 @@ func gitTagProjectID(clients *client.AggregatedClient, repoID string) (string, e
 }
 
 // gitTagLookup reads the tag refs/tags/<name> of a repository. A missing repository or tag yields gitTagNotFound.
-func gitTagLookup(clients *client.AggregatedClient, repoID, name string) (*gitTagSnapshot, error) {
-	projectID, err := gitTagProjectID(clients, repoID)
+func gitTagLookup(ctx context.Context, clients *client.AggregatedClient, repoID, name string) (*gitTagSnapshot, error) {
+	projectID, err := gitTagProjectID(ctx, clients, repoID)
 	if err != nil {
 		return nil, err
 	}
 
 	refName := REF_TAG_PREFIX + name
-	refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+	refs, err := clients.GitReposClient.GetRefs(ctx, git.GetRefsArgs{
 		RepositoryId: converter.String(repoID),
 		Filter:       converter.String(strings.TrimPrefix(refName, "refs/")),
 		PeelTags:     converter.Bool(true),
@@ -82,7 +83,7 @@ func gitTagLookup(clients *client.AggregatedClient, repoID, name string) (*gitTa
 			return snap, nil
 		}
 		snap.PeeledObjectID = *ref.PeeledObjectId
-		tag, err := clients.GitReposClient.GetAnnotatedTag(clients.Ctx, git.GetAnnotatedTagArgs{
+		tag, err := clients.GitReposClient.GetAnnotatedTag(ctx, git.GetAnnotatedTagArgs{
 			Project:      converter.String(projectID),
 			RepositoryId: converter.String(repoID),
 			ObjectId:     converter.String(snap.ObjectID),

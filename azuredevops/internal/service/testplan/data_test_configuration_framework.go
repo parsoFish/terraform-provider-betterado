@@ -123,9 +123,9 @@ func (d *TestConfigurationDataSource) Read(ctx context.Context, req datasource.R
 	var cfg *testplan.TestConfiguration
 	var err error
 	if !model.ConfigurationID.IsNull() && !model.ConfigurationID.IsUnknown() {
-		cfg, err = d.testConfigurationByID(projectID, model.ConfigurationID.ValueString())
+		cfg, err = d.testConfigurationByID(ctx, projectID, model.ConfigurationID.ValueString())
 	} else {
-		cfg, err = d.testConfigurationByName(projectID, model.Name.ValueString())
+		cfg, err = d.testConfigurationByName(ctx, projectID, model.Name.ValueString())
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading test configuration", err.Error())
@@ -139,12 +139,12 @@ func (d *TestConfigurationDataSource) Read(ctx context.Context, req datasource.R
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-func (d *TestConfigurationDataSource) testConfigurationByID(projectID, rawID string) (*testplan.TestConfiguration, error) {
+func (d *TestConfigurationDataSource) testConfigurationByID(ctx context.Context, projectID, rawID string) (*testplan.TestConfiguration, error) {
 	configID, err := strconv.Atoi(rawID)
 	if err != nil || configID <= 0 {
 		return nil, fmt.Errorf("configuration_id must be a positive numeric string, got %q", rawID)
 	}
-	cfg, err := d.client.TestPlanClient.GetTestConfigurationById(d.client.Ctx, testplan.GetTestConfigurationByIdArgs{
+	cfg, err := d.client.TestPlanClient.GetTestConfigurationById(ctx, testplan.GetTestConfigurationByIdArgs{
 		Project:             &projectID,
 		TestConfigurationId: &configID,
 	})
@@ -162,10 +162,10 @@ func (d *TestConfigurationDataSource) testConfigurationByID(projectID, rawID str
 
 // testConfigurationByName pages through the project's configurations for an
 // exact (case-insensitive) name match; the service keeps names unique.
-func (d *TestConfigurationDataSource) testConfigurationByName(projectID, name string) (*testplan.TestConfiguration, error) {
+func (d *TestConfigurationDataSource) testConfigurationByName(ctx context.Context, projectID, name string) (*testplan.TestConfiguration, error) {
 	var token *string
 	for {
-		page, err := d.client.TestPlanClient.GetTestConfigurations(d.client.Ctx, testplan.GetTestConfigurationsArgs{
+		page, err := d.client.TestPlanClient.GetTestConfigurations(ctx, testplan.GetTestConfigurationsArgs{
 			Project:           &projectID,
 			ContinuationToken: token,
 		})

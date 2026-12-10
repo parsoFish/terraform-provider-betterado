@@ -49,7 +49,7 @@ const SharedFixtureProjectName = "betterado-standing-demo"
 func resolveOrCreateFixtureProject(t *testing.T, clients *client.AggregatedClient) *core.TeamProject {
 	t.Helper()
 
-	existing, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+	existing, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 		ProjectId: converter.String(SharedFixtureProjectName),
 	})
 	if err != nil || existing == nil || existing.Id == nil {
@@ -68,7 +68,7 @@ func deleteFixtureProject(clients *client.AggregatedClient, projectID string) er
 	}
 
 	var operationRef *operations.OperationReference
-	err = retry.Retry(clients.Ctx, retry.Options{
+	err = retry.Retry(context.Background(), retry.Options{
 		What:      "the project to accept the delete",
 		Timeout:   5 * time.Minute,
 		Retryable: func(error) bool { return true },
@@ -83,7 +83,7 @@ func deleteFixtureProject(clients *client.AggregatedClient, projectID string) er
 		return err
 	}
 
-	err = retry.UntilState(clients.Ctx, retry.Options{
+	err = retry.UntilState(context.Background(), retry.Options{
 		What:        "the project delete to finish",
 		Timeout:     10 * time.Minute,
 		Delay:       10 * time.Second,
@@ -130,7 +130,7 @@ func mustParseUUID(t *testing.T, s string) uuid.UUID {
 
 func createFixtureRepo(t *testing.T, clients *client.AggregatedClient, projectID, name string) *git.GitRepository {
 	t.Helper()
-	repo, err := clients.GitReposClient.CreateRepository(clients.Ctx, git.CreateRepositoryArgs{
+	repo, err := clients.GitReposClient.CreateRepository(context.Background(), git.CreateRepositoryArgs{
 		GitRepositoryToCreate: &git.GitRepositoryCreateOptions{
 			Name: converter.String(name + "-repo"),
 			Project: &core.TeamProjectReference{
@@ -171,7 +171,7 @@ func createFixtureBuildDefinition(t *testing.T, clients *client.AggregatedClient
 			YamlFilename: converter.String(ymlPath),
 		},
 	}
-	created, err := clients.BuildClient.CreateDefinition(clients.Ctx, build.CreateDefinitionArgs{
+	created, err := clients.BuildClient.CreateDefinition(context.Background(), build.CreateDefinitionArgs{
 		Definition: def,
 		Project:    &projectID,
 	})
@@ -205,7 +205,7 @@ func createFixtureVariableGroup(t *testing.T, clients *client.AggregatedClient, 
 			},
 		},
 	}
-	created, err := clients.TaskAgentClient.AddVariableGroup(clients.Ctx, taskagent.AddVariableGroupArgs{
+	created, err := clients.TaskAgentClient.AddVariableGroup(context.Background(), taskagent.AddVariableGroupArgs{
 		VariableGroupParameters: vgParams,
 	})
 	if err != nil {
@@ -229,7 +229,7 @@ func SharedFixtureProjectID(t *testing.T) string {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	clients, err := client.GetAzdoClient(authProvider, orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 	if err != nil {
 		t.Fatalf("SharedFixtureProjectID: GetAzdoClient: %v", err)
 	}
@@ -251,11 +251,11 @@ func ResolveFixtureProjectID(t *testing.T) string {
 		projectName = override
 	}
 
-	azdoClient, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	azdoClient, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Fatalf("ResolveFixtureProjectID: GetAzdoClient: %v", err)
 	}
-	p, err := azdoClient.CoreClient.GetProject(azdoClient.Ctx, core.GetProjectArgs{
+	p, err := azdoClient.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 		ProjectId: &projectName,
 	})
 	if err != nil || p == nil || p.Id == nil {

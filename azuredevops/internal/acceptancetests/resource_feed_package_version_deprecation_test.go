@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -153,7 +154,7 @@ func checkFeedPackageVersionDeprecationLive(tfNode, want string) resource.TestCh
 			return fmt.Errorf("getting direct client: %v", err)
 		}
 		ref := feedpackagestate.VersionRef{Project: a["project_id"], FeedID: a["feed_id"], PackageName: a["package_name"], Version: a["package_version"]}
-		got, err := clients.FeedPackageStateClient.GetNpmDeprecation(clients.Ctx, ref)
+		got, err := clients.FeedPackageStateClient.GetNpmDeprecation(context.Background(), ref)
 		if err != nil {
 			return fmt.Errorf("reading the deprecation of %s %s: %v", ref.PackageName, ref.Version, err)
 		}
@@ -195,7 +196,7 @@ func checkFeedPackageVersionDeprecationPriorSet(feedNode string, pkg feedPackage
 		if err != nil {
 			return fmt.Errorf("getting direct client: %v", err)
 		}
-		if err := clients.FeedPackageStateClient.SetNpmDeprecation(clients.Ctx, ref, feedPackageDeprecationPrior); err != nil {
+		if err := clients.FeedPackageStateClient.SetNpmDeprecation(context.Background(), ref, feedPackageDeprecationPrior); err != nil {
 			return fmt.Errorf("deprecating %s %s before the resource adopts it: %v", ref.PackageName, ref.Version, err)
 		}
 		return checkFeedPackageVersionDeprecationMessage(ref, feedPackageDeprecationPrior)
@@ -221,7 +222,7 @@ func checkFeedPackageVersionDeprecationMessage(ref feedpackagestate.VersionRef, 
 		return fmt.Errorf("getting direct client: %v", err)
 	}
 	return testutils.EventuallyGone(func() error {
-		got, err := clients.FeedPackageStateClient.GetNpmDeprecation(clients.Ctx, ref)
+		got, err := clients.FeedPackageStateClient.GetNpmDeprecation(context.Background(), ref)
 		if err != nil {
 			return fmt.Errorf("reading the deprecation of %s %s: %v", ref.PackageName, ref.Version, err)
 		}

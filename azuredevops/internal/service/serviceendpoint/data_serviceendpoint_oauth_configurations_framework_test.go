@@ -38,7 +38,7 @@ func (f *oauthConfigurationsFakeClient) ListOAuthConfigurations(_ context.Contex
 func oauthConfigurationsRead(t *testing.T, cfg map[string]string, fake *oauthConfigurationsFakeClient) *datasource.ReadResponse {
 	t.Helper()
 	ds := NewServiceEndpointOAuthConfigurationsDataSource().(*ServiceEndpointOAuthConfigurationsDataSource)
-	ds.client = &client.AggregatedClient{OAuthConfigurationListClient: fake, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{OAuthConfigurationListClient: fake}
 	return readDS(t, ds, cfg)
 }
 

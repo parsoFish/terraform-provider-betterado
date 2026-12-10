@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -104,7 +105,7 @@ func dataTestCasesCaptureEvidence(projectID *string, planID, suiteID *int) resou
 		if err != nil {
 			return fmt.Errorf("building the direct client: %w", err)
 		}
-		cases, err := clients.TestPlanClient.GetTestCaseList(clients.Ctx, testplan.GetTestCaseListArgs{Project: projectID, PlanId: planID, SuiteId: suiteID})
+		cases, err := clients.TestPlanClient.GetTestCaseList(context.Background(), testplan.GetTestCaseListArgs{Project: projectID, PlanId: planID, SuiteId: suiteID})
 		if err != nil {
 			return fmt.Errorf("listing the test cases of suite %d: %w", *suiteID, err)
 		}

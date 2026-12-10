@@ -155,7 +155,7 @@ func (d *UsersSummaryDataSource) Read(ctx context.Context, req datasource.ReadRe
 	if !model.Select.IsNull() && !model.Select.IsUnknown() {
 		args.Select = model.Select.ValueStringPointer()
 	}
-	summary, err := d.client.EntitlementReadsClient.GetUsersSummary(d.client.Ctx, args)
+	summary, err := d.client.EntitlementReadsClient.GetUsersSummary(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading the users summary", err.Error())
 		return

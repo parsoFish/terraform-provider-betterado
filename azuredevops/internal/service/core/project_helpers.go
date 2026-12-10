@@ -66,9 +66,9 @@ func projectBusyRetryable(error) bool { return true }
 // waitForProjectOperation polls a queued project operation until it reaches a terminal
 // status or timeout passes. A failed or cancelled operation is an error carrying the
 // service's detailed message.
-func waitForProjectOperation(clients *client.AggregatedClient, operationRef *operations.OperationReference, timeout time.Duration) error {
+func waitForProjectOperation(ctx context.Context, clients *client.AggregatedClient, operationRef *operations.OperationReference, timeout time.Duration) error {
 	var op *operations.Operation
-	err := retry.UntilState(clients.Ctx, retry.Options{
+	err := retry.UntilState(ctx, retry.Options{
 		What:        "the project operation to finish",
 		Timeout:     timeout,
 		Delay:       projectOperationPollDelay,
@@ -108,13 +108,13 @@ func waitForProjectOperation(clients *client.AggregatedClient, operationRef *ope
 
 // getProject polls the ADO API until a project with the given ID or name
 // becomes available, retrying up to timeout duration.
-func getProject(clients *client.AggregatedClient, projectID string, projectName string, timeout time.Duration) (*adocore.TeamProject, error) {
+func getProject(ctx context.Context, clients *client.AggregatedClient, projectID string, projectName string, timeout time.Duration) (*adocore.TeamProject, error) {
 	identifier := projectID
 	if identifier == "" {
 		identifier = projectName
 	}
 
-	project, err := retry.UntilValue(clients.Ctx, retry.Options{
+	project, err := retry.UntilValue(ctx, retry.Options{
 		What:      fmt.Sprintf("project %s to be served", identifier),
 		Timeout:   timeout,
 		Delay:     projectOperationPollDelay,
@@ -151,10 +151,10 @@ func getProject(clients *client.AggregatedClient, projectID string, projectName 
 
 // updateProject sends an UpdateProject request and waits for the operation to
 // complete, retrying on transient busy errors.
-func updateProject(clients *client.AggregatedClient, project *adocore.TeamProject, timeout time.Duration) error {
+func updateProject(ctx context.Context, clients *client.AggregatedClient, project *adocore.TeamProject, timeout time.Duration) error {
 	var operationRef *operations.OperationReference
 
-	err := retry.Retry(clients.Ctx, retry.Options{What: "the project to accept the update", Timeout: projectBusyTimeoutDuration, Retryable: projectBusyRetryable}, func(ctx context.Context) error {
+	err := retry.Retry(ctx, retry.Options{What: "the project to accept the update", Timeout: projectBusyTimeoutDuration, Retryable: projectBusyRetryable}, func(ctx context.Context) error {
 		var updateErr error
 		operationRef, updateErr = clients.CoreClient.UpdateProject(
 			ctx,
@@ -169,7 +169,7 @@ func updateProject(clients *client.AggregatedClient, project *adocore.TeamProjec
 		return err
 	}
 
-	if err := waitForProjectOperation(clients, operationRef, timeout); err != nil {
+	if err := waitForProjectOperation(ctx, clients, operationRef, timeout); err != nil {
 		return retry.Wrapf(err, "waiting for project ready")
 	}
 	return nil
@@ -177,7 +177,7 @@ func updateProject(clients *client.AggregatedClient, project *adocore.TeamProjec
 
 // deleteProject queues an ADO project deletion and waits for the operation to
 // complete, retrying on transient busy errors.
-func deleteProject(clients *client.AggregatedClient, id string, timeout time.Duration) error {
+func deleteProject(ctx context.Context, clients *client.AggregatedClient, id string, timeout time.Duration) error {
 	projectUUID, err := uuid.Parse(id)
 	if err != nil {
 		return fmt.Errorf("Invalid project UUID: %s", id)
@@ -185,7 +185,7 @@ func deleteProject(clients *client.AggregatedClient, id string, timeout time.Dur
 
 	var operationRef *operations.OperationReference
 
-	err = retry.Retry(clients.Ctx, retry.Options{What: "the project to accept the delete", Timeout: projectBusyTimeoutDuration, Retryable: projectBusyRetryable}, func(ctx context.Context) error {
+	err = retry.Retry(ctx, retry.Options{What: "the project to accept the delete", Timeout: projectBusyTimeoutDuration, Retryable: projectBusyRetryable}, func(ctx context.Context) error {
 		var deleteErr error
 		operationRef, deleteErr = clients.CoreClient.QueueDeleteProject(ctx, adocore.QueueDeleteProjectArgs{
 			ProjectId: &projectUUID,
@@ -196,7 +196,7 @@ func deleteProject(clients *client.AggregatedClient, id string, timeout time.Dur
 		return err
 	}
 
-	if err := waitForProjectOperation(clients, operationRef, timeout); err != nil {
+	if err := waitForProjectOperation(ctx, clients, operationRef, timeout); err != nil {
 		return retry.Wrapf(err, "waiting for project delete")
 	}
 	return nil
@@ -206,12 +206,12 @@ func deleteProject(clients *client.AggregatedClient, id string, timeout time.Dur
 
 // getProjectsForStateAndName returns all ADO projects matching the given state
 // and optionally filtered by name. It handles continuation-token pagination.
-func getProjectsForStateAndName(clients *client.AggregatedClient, projectState string, projectName string) ([]adocore.TeamProjectReference, error) {
+func getProjectsForStateAndName(ctx context.Context, clients *client.AggregatedClient, projectState string, projectName string) ([]adocore.TeamProjectReference, error) {
 	var projects []adocore.TeamProjectReference
 	var currentToken string
 
 	for hasMore := true; hasMore; {
-		newProjects, latestToken, err := getProjectsWithContinuationToken(clients, projectState, currentToken)
+		newProjects, latestToken, err := getProjectsWithContinuationToken(ctx, clients, projectState, currentToken)
 		currentToken = latestToken
 		if err != nil {
 			return nil, err
@@ -234,7 +234,7 @@ func getProjectsForStateAndName(clients *client.AggregatedClient, projectState s
 
 // getProjectsWithContinuationToken fetches a page of projects using the given
 // continuation token, returning the next token for pagination.
-func getProjectsWithContinuationToken(clients *client.AggregatedClient, projectState string, continuationToken string) ([]adocore.TeamProjectReference, string, error) {
+func getProjectsWithContinuationToken(ctx context.Context, clients *client.AggregatedClient, projectState string, continuationToken string) ([]adocore.TeamProjectReference, string, error) {
 	args := adocore.GetProjectsArgs{
 		StateFilter:            converter.ToPtr(adocore.ProjectState(projectState)),
 		GetDefaultTeamImageUrl: converter.Bool(true),
@@ -247,7 +247,7 @@ func getProjectsWithContinuationToken(clients *client.AggregatedClient, projectS
 		args.ContinuationToken = &token
 	}
 
-	response, err := clients.CoreClient.GetProjects(clients.Ctx, args)
+	response, err := clients.CoreClient.GetProjects(ctx, args)
 	if err != nil {
 		return nil, "", err
 	}
@@ -350,9 +350,9 @@ var projectProcessTemplateLookupTimeout = 2 * time.Minute
 // the given name (case-insensitive). A name that is not listed is retried until
 // projectProcessTemplateLookupTimeout, because the service lists a newly created
 // process after a delay; a failure of the list call is returned at once.
-func lookupProcessTemplateID(clients *client.AggregatedClient, templateName string) (string, error) {
+func lookupProcessTemplateID(ctx context.Context, clients *client.AggregatedClient, templateName string) (string, error) {
 	var id string
-	err := retry.Until(clients.Ctx, retry.Options{
+	err := retry.Until(ctx, retry.Options{
 		What:    fmt.Sprintf("process template %q to be listed", templateName),
 		Timeout: projectProcessTemplateLookupTimeout,
 	}, func(ctx context.Context) (bool, error) {
@@ -379,13 +379,13 @@ func lookupProcessTemplateID(clients *client.AggregatedClient, templateName stri
 
 // lookupProcessTemplateName returns the name of the process template with the
 // given UUID string.
-func lookupProcessTemplateName(clients *client.AggregatedClient, templateID string) (string, error) {
+func lookupProcessTemplateName(ctx context.Context, clients *client.AggregatedClient, templateID string) (string, error) {
 	id, err := uuid.Parse(templateID)
 	if err != nil {
 		return "", fmt.Errorf("Error parsing Work Item Template ID, got %s: %v", templateID, err)
 	}
 
-	process, err := clients.CoreClient.GetProcessById(clients.Ctx, adocore.GetProcessByIdArgs{
+	process, err := clients.CoreClient.GetProcessById(ctx, adocore.GetProcessByIdArgs{
 		ProcessId: &id,
 	})
 	if err != nil {
@@ -399,21 +399,21 @@ func lookupProcessTemplateName(clients *client.AggregatedClient, templateID stri
 
 // getTeamMembers returns the SubjectDescriptors of all members of the given
 // team: distinct, in sorted order.
-func getTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam) ([]string, error) {
-	members, err := clients.IdentityClient.ReadMembers(clients.Ctx, identity.ReadMembersArgs{
+func getTeamMembers(ctx context.Context, clients *client.AggregatedClient, team *adocore.WebApiTeam) ([]string, error) {
+	members, err := clients.IdentityClient.ReadMembers(ctx, identity.ReadMembersArgs{
 		ContainerId: converter.String(team.Id.String()),
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return getSubjectDescriptors(clients, members)
+	return getSubjectDescriptors(ctx, clients, members)
 }
 
 // setTeamMembers reconciles the team's member list to match subjectDescriptors
 // by adding and removing members as needed.
-func setTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors *[]string) error {
-	currentMembers, err := getTeamMembers(clients, team)
+func setTeamMembers(ctx context.Context, clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors *[]string) error {
+	currentMembers, err := getTeamMembers(ctx, clients, team)
 	if err != nil {
 		return err
 	}
@@ -424,11 +424,11 @@ func setTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam, 
 		subjectDescriptors = &[]string{}
 	}
 
-	if err := removeTeamMembers(clients, team, linq.From(currentMembers).Except(linq.From(*subjectDescriptors))); err != nil {
+	if err := removeTeamMembers(ctx, clients, team, linq.From(currentMembers).Except(linq.From(*subjectDescriptors))); err != nil {
 		return err
 	}
 
-	if err := addTeamMembers(clients, team, linq.From(*subjectDescriptors).Except(linq.From(currentMembers)), false); err != nil {
+	if err := addTeamMembers(ctx, clients, team, linq.From(*subjectDescriptors).Except(linq.From(currentMembers)), false); err != nil {
 		return err
 	}
 
@@ -437,8 +437,8 @@ func setTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam, 
 
 // removeTeamMembers removes the identities matching the given LINQ query from
 // the team's membership.
-func removeTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam, query linq.Query) error {
-	idList, err := getIdentitiesFromSubjects(clients, query)
+func removeTeamMembers(ctx context.Context, clients *client.AggregatedClient, team *adocore.WebApiTeam, query linq.Query) error {
+	idList, err := getIdentitiesFromSubjects(ctx, clients, query)
 	if err != nil {
 		return err
 	}
@@ -446,7 +446,7 @@ func removeTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTea
 	for _, id := range *idList {
 		log.Printf("[TRACE] Removing member %s from team %s", id.Id.String(), *team.Name)
 
-		_, err := clients.IdentityClient.RemoveMember(clients.Ctx, identity.RemoveMemberArgs{
+		_, err := clients.IdentityClient.RemoveMember(ctx, identity.RemoveMemberArgs{
 			ContainerId: converter.String(team.Id.String()),
 			MemberId:    converter.String(id.Id.String()),
 		})
@@ -459,8 +459,8 @@ func removeTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTea
 
 // addTeamMembers adds the identities matching the given LINQ query to the
 // team's membership.
-func addTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam, query linq.Query, isAddMode bool) error {
-	idList, err := getIdentitiesFromSubjects(clients, query)
+func addTeamMembers(ctx context.Context, clients *client.AggregatedClient, team *adocore.WebApiTeam, query linq.Query, isAddMode bool) error {
+	idList, err := getIdentitiesFromSubjects(ctx, clients, query)
 	if err != nil {
 		return err
 	}
@@ -471,7 +471,7 @@ func addTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam, 
 	for _, id := range *idList {
 		log.Printf("[TRACE] Adding member %s to team %s", id.Id.String(), *team.Name)
 
-		ok, err := clients.IdentityClient.AddMember(clients.Ctx, identity.AddMemberArgs{
+		ok, err := clients.IdentityClient.AddMember(ctx, identity.AddMemberArgs{
 			ContainerId: converter.String(team.Id.String()),
 			MemberId:    converter.String(id.Id.String()),
 		})
@@ -491,7 +491,7 @@ func addTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam, 
 
 // getIdentitiesFromSubjects resolves a LINQ query of SubjectDescriptor strings
 // to the corresponding Identity objects.
-func getIdentitiesFromSubjects(clients *client.AggregatedClient, query linq.Query) (*[]identity.Identity, error) {
+func getIdentitiesFromSubjects(ctx context.Context, clients *client.AggregatedClient, query linq.Query) (*[]identity.Identity, error) {
 	if !query.Any() {
 		return &[]identity.Identity{}, nil
 	}
@@ -504,7 +504,7 @@ func getIdentitiesFromSubjects(clients *client.AggregatedClient, query linq.Quer
 			return r.(string) + "," + i.(string)
 		}).(string)
 
-	idlist, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{
+	idlist, err := clients.IdentityClient.ReadIdentities(ctx, identity.ReadIdentitiesArgs{
 		SubjectDescriptors: converter.String(descriptors),
 	})
 	if err != nil {
@@ -516,8 +516,9 @@ func getIdentitiesFromSubjects(clients *client.AggregatedClient, query linq.Quer
 
 // getIdentitySecurityNamespace returns the SecurityNamespace for the given team
 // in its project.
-func getIdentitySecurityNamespace(clients *client.AggregatedClient, team *adocore.WebApiTeam) (*securityhelper.SecurityNamespace, error) {
+func getIdentitySecurityNamespace(ctx context.Context, clients *client.AggregatedClient, team *adocore.WebApiTeam) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		clients,
 		securityhelper.SecurityNamespaceIDValues.Identity,
 		func(_ *client.AggregatedClient) (string, error) {
@@ -528,8 +529,8 @@ func getIdentitySecurityNamespace(clients *client.AggregatedClient, team *adocor
 
 // getTeamAdministrators returns the current list of team administrators as a
 // list of SubjectDescriptors: distinct, in sorted order.
-func getTeamAdministrators(clients *client.AggregatedClient, team *adocore.WebApiTeam) ([]string, error) {
-	sn, err := getIdentitySecurityNamespace(clients, team)
+func getTeamAdministrators(ctx context.Context, clients *client.AggregatedClient, team *adocore.WebApiTeam) ([]string, error) {
+	sn, err := getIdentitySecurityNamespace(ctx, clients, team)
 	if err != nil {
 		return nil, err
 	}
@@ -553,13 +554,13 @@ func getTeamAdministrators(clients *client.AggregatedClient, team *adocore.WebAp
 			}
 		}
 	}
-	return getSubjectDescriptors(clients, &adminDescriptorList)
+	return getSubjectDescriptors(ctx, clients, &adminDescriptorList)
 }
 
 // updateTeamAdministrators reconciles the team's administrator list to match
 // subjectDescriptors by granting/revoking the admin permission set.
-func updateTeamAdministrators(clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors *[]string) error {
-	currentAdministrators, err := getTeamAdministrators(clients, team)
+func updateTeamAdministrators(ctx context.Context, clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors *[]string) error {
+	currentAdministrators, err := getTeamAdministrators(ctx, clients, team)
 	if err != nil {
 		return err
 	}
@@ -569,6 +570,7 @@ func updateTeamAdministrators(clients *client.AggregatedClient, team *adocore.We
 
 	log.Print("[DEBUG] updateTeamAdministrators::removing deleted administrators from team")
 	err = setTeamAdministratorsPermissions(
+		ctx,
 		clients,
 		team,
 		linq.From(currentAdministrators).Except(linq.From(*subjectDescriptors)),
@@ -580,6 +582,7 @@ func updateTeamAdministrators(clients *client.AggregatedClient, team *adocore.We
 
 	log.Print("[DEBUG] updateTeamAdministrators::adding missing administrators to team")
 	err = setTeamAdministratorsPermissions(
+		ctx,
 		clients,
 		team,
 		linq.From(*subjectDescriptors).Except(linq.From(currentAdministrators)),
@@ -594,13 +597,13 @@ func updateTeamAdministrators(clients *client.AggregatedClient, team *adocore.We
 
 // setTeamAdministratorsPermissions grants or revokes admin permissions for the
 // given set of SubjectDescriptors.
-func setTeamAdministratorsPermissions(clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors linq.Query, permission securityhelper.PermissionType) error {
+func setTeamAdministratorsPermissions(ctx context.Context, clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors linq.Query, permission securityhelper.PermissionType) error {
 	if !subjectDescriptors.Any() {
 		log.Print("[DEBUG] setTeamAdministratorsPermissions::list of subject descriptors is empty")
 		return nil
 	}
 
-	sn, err := getIdentitySecurityNamespace(clients, team)
+	sn, err := getIdentitySecurityNamespace(ctx, clients, team)
 	if err != nil {
 		return err
 	}
@@ -637,7 +640,7 @@ func setTeamAdministratorsPermissions(clients *client.AggregatedClient, team *ad
 
 // getSubjectDescriptors resolves a list of member identity strings (descriptors)
 // to the distinct SubjectDescriptor strings, sorted, batching in groups of 20.
-func getSubjectDescriptors(clients *client.AggregatedClient, members *[]string) ([]string, error) {
+func getSubjectDescriptors(ctx context.Context, clients *client.AggregatedClient, members *[]string) ([]string, error) {
 	seen := map[string]struct{}{}
 
 	if members == nil || len(*members) == 0 {
@@ -663,7 +666,7 @@ func getSubjectDescriptors(clients *client.AggregatedClient, members *[]string) 
 					return r.(string) + "," + i.(string)
 				}).(string)
 
-			memberIdentities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{
+			memberIdentities, err := clients.IdentityClient.ReadIdentities(ctx, identity.ReadIdentitiesArgs{
 				Descriptors: &descriptors,
 			})
 			if err != nil {

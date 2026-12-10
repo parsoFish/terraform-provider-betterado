@@ -38,6 +38,7 @@ var classificationPermissionsPathPattern = regexp.MustCompile(`^$|\S`)
 // node that was deleted outside Terraform surfaces as an error aclPermissionsNotFound recognises.
 func newClassificationPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, kind classificationPermissionsKind, projectID, path string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		kind.Namespace,
 		func(clients *client.AggregatedClient) (string, error) {

@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -155,7 +156,7 @@ func checkTaskDefinitionResourceMatchesTheService(tfNode string) resource.TestCh
 			return fmt.Errorf("building the client: %w", err)
 		}
 		version := res.Primary.Attributes["version"]
-		def, err := clients.TaskAgentOrgExtrasClient.GetTaskDefinition(clients.Ctx, taskID, version)
+		def, err := clients.TaskAgentOrgExtrasClient.GetTaskDefinition(context.Background(), taskID, version)
 		if err != nil {
 			return fmt.Errorf("reading version %s of task %s: %w", version, taskID, err)
 		}
@@ -181,7 +182,7 @@ func checkTaskDefinitionDestroyed(taskID uuid.UUID) resource.TestCheckFunc {
 			return fmt.Errorf("building the client: %w", err)
 		}
 		return testutils.EventuallyGone(func() error {
-			defs, err := clients.TaskAgentOrgExtrasClient.ListTaskDefinitions(clients.Ctx, taskID)
+			defs, err := clients.TaskAgentOrgExtrasClient.ListTaskDefinitions(context.Background(), taskID)
 			if err != nil {
 				if taskagentorgextras.IsNotFound(err) {
 					return nil

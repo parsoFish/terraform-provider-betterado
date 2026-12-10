@@ -57,7 +57,7 @@ func securityACLTestSetup(t *testing.T) securityACLTestMocks {
 		},
 	}}, nil).AnyTimes()
 	return securityACLTestMocks{
-		client:   &client.AggregatedClient{SecurityClient: sec, IdentityClient: idc, Ctx: context.Background()},
+		client:   &client.AggregatedClient{SecurityClient: sec, IdentityClient: idc},
 		security: sec,
 	}
 }

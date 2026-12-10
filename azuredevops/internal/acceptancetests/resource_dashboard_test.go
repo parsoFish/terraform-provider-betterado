@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -33,7 +34,7 @@ func preCheckDashboard(t *testing.T) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	clients, err := client.GetAzdoClient(authProvider, orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 	if err != nil {
 		t.Fatalf("preCheckDashboard: GetAzdoClient: %v", err)
 	}
@@ -50,7 +51,7 @@ func preCheckDashboard(t *testing.T) {
 func getDirectDashboardClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // captureDashboardEvidence fetches the live dashboard GET URL and writes forge live evidence.
@@ -94,7 +95,7 @@ func tryCaptureDashboardEvidence(tfNode string, s *terraform.State) error {
 		args.Team = converter.String(teamID)
 	}
 
-	resp, err := clients.DashboardClient.GetDashboard(clients.Ctx, args)
+	resp, err := clients.DashboardClient.GetDashboard(context.Background(), args)
 	if err != nil {
 		return err
 	}
@@ -419,7 +420,7 @@ func checkDashboardDestroyed(s *terraform.State) error {
 		// last dashboard goes with the team, whose deletion lags (see
 		// dashboardTeamGoneTimeout).
 		gone := func() error {
-			if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
+			if _, err := clients.DashboardClient.GetDashboard(context.Background(), args); err == nil {
 				return fmt.Errorf("Dashboard with ID %s should not exist", id)
 			}
 			return nil
@@ -445,10 +446,10 @@ func checkDashboardDestroyed(s *terraform.State) error {
 // dashboard of a team goes with the team). A dashboard that shares its team with
 // another one, or whose team is gone, was not deleted: the original error stands.
 func dashboardLeftToTeam(clients *client.AggregatedClient, args dashboard.GetDashboardArgs, id string, notGone error) error {
-	if _, err := clients.CoreClient.GetTeam(clients.Ctx, core.GetTeamArgs{ProjectId: args.Project, TeamId: args.Team}); err != nil {
+	if _, err := clients.CoreClient.GetTeam(context.Background(), core.GetTeamArgs{ProjectId: args.Project, TeamId: args.Team}); err != nil {
 		return notGone
 	}
-	held, err := clients.DashboardClient.GetDashboardsByProject(clients.Ctx, dashboard.GetDashboardsByProjectArgs{Project: args.Project, Team: args.Team})
+	held, err := clients.DashboardClient.GetDashboardsByProject(context.Background(), dashboard.GetDashboardsByProjectArgs{Project: args.Project, Team: args.Team})
 	if err != nil {
 		return fmt.Errorf("%w; listing the team's dashboards: %v", notGone, err)
 	}
@@ -498,7 +499,7 @@ func checkDashboardExist(expectedName string) resource.TestCheckFunc {
 			args.Team = converter.String(v)
 		}
 
-		resp, err := clients.DashboardClient.GetDashboard(clients.Ctx, args)
+		resp, err := clients.DashboardClient.GetDashboard(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("Dashboard with ID: %s cannot be found!. Error: %v", id, err)
 		}

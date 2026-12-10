@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -185,7 +186,7 @@ func checkGraphSubjectMatchesAPI(tfNode string) resource.TestCheckFunc {
 				keys = append(keys, graph.GraphSubjectLookupKey{Descriptor: converter.String(v)})
 			}
 		}
-		found, err := clients.GraphClient.LookupSubjects(clients.Ctx, graph.LookupSubjectsArgs{
+		found, err := clients.GraphClient.LookupSubjects(context.Background(), graph.LookupSubjectsArgs{
 			SubjectLookup: &graph.GraphSubjectLookup{LookupKeys: &keys},
 		})
 		if err != nil {

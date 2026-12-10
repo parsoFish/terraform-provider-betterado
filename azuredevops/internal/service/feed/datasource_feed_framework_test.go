@@ -39,7 +39,7 @@ func feedDataSourceTestRead(t *testing.T, mock *azdosdkmocks.MockFeedClient, con
 	require.False(t, state.Set(context.Background(), &config).HasError())
 	cfg.Raw = state.Raw
 
-	d := &feedDataSource{client: &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}}
+	d := &feedDataSource{client: &client.AggregatedClient{FeedClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: state.Raw}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)
 	return resp

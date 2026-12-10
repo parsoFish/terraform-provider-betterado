@@ -50,9 +50,9 @@ func (d *gitPullRequestDataSource) Configure(_ context.Context, req datasource.C
 
 // Schema defines the data source: the attributes of the resource, all read-only, found by the pull
 // request ID alone or together with the repository.
-func (d *gitPullRequestDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+func (d *gitPullRequestDataSource) Schema(ctx context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	var resourceSchema resource.SchemaResponse
-	(&gitPullRequestResource{}).Schema(context.Background(), resource.SchemaRequest{}, &resourceSchema)
+	(&gitPullRequestResource{}).Schema(ctx, resource.SchemaRequest{}, &resourceSchema)
 
 	attributes := make(map[string]dschema.Attribute, len(resourceSchema.Schema.Attributes))
 	for name, a := range resourceSchema.Schema.Attributes {
@@ -162,7 +162,7 @@ func (d *gitPullRequestDataSource) Read(ctx context.Context, req datasource.Read
 
 	// The configured spelling of the project and repository stays: the data source's result must match its configuration.
 	prev := gitPullRequestModel{ProjectID: cfg.ProjectID, RepositoryID: cfg.RepositoryID}
-	model, diags := flattenGitPullRequest(prev, pr, false)
+	model, diags := flattenGitPullRequest(ctx, prev, pr, false)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

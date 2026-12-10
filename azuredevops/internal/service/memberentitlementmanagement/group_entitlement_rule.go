@@ -1,6 +1,7 @@
 package memberentitlementmanagement
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"time"
@@ -19,7 +20,7 @@ import (
 // null. A token that may not read the rule (401 or 403) must not break a
 // resource it can otherwise manage: the refusal is added to diags as a warning
 // and last_updated is null. Any other failure is returned, never swallowed.
-func (r *GroupEntitlementResource) readGroupEntitlementRule(model *groupEntitlementModel, diags *diag.Diagnostics) error {
+func (r *GroupEntitlementResource) readGroupEntitlementRule(ctx context.Context, model *groupEntitlementModel, diags *diag.Diagnostics) error {
 	model.LastUpdated = types.StringNull()
 
 	descriptor := groupEntitlementKnownString(model.Descriptor)
@@ -30,7 +31,7 @@ func (r *GroupEntitlementResource) readGroupEntitlementRule(model *groupEntitlem
 		return fmt.Errorf("reading the licensing rule of group %s: the licensing rule client is not configured", descriptor)
 	}
 
-	rule, err := r.client.LicensingRuleClient.GetGroupLicensingRule(r.client.Ctx,
+	rule, err := r.client.LicensingRuleClient.GetGroupLicensingRule(ctx,
 		licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: &descriptor})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {

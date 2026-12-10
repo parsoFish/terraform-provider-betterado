@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -46,7 +47,7 @@ func featuresListAPI(target string) ([]featuremanagementapi.ContributedFeature, 
 	if target != "" {
 		args.TargetContributionId = converter.String(target)
 	}
-	features, err := clients.FeatureManagementClient.GetFeatures(clients.Ctx, args)
+	features, err := clients.FeatureManagementClient.GetFeatures(context.Background(), args)
 	if err != nil {
 		return nil, fmt.Errorf("GetFeatures(%q): %w", target, err)
 	}

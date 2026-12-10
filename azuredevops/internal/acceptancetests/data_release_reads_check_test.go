@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -96,7 +97,7 @@ func releaseReadsAccCheckDefinitionsGone(s *terraform.State) error {
 			return fmt.Errorf("release definition ID %q cannot be parsed: %w", res.Primary.ID, err)
 		}
 		if err := testutils.EventuallyGone(func() error {
-			def, err := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, releaseapi.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: &defID})
+			def, err := clients.ReleaseClient.GetReleaseDefinition(context.Background(), releaseapi.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: &defID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"regexp"
 	"testing"
 
@@ -93,7 +94,7 @@ func checkConsumerActionsMatchService(node, consumerID string) resource.TestChec
 		if err != nil {
 			return err
 		}
-		want, err := clients.ServiceHooksClient.ListConsumerActions(clients.Ctx, servicehooks.ListConsumerActionsArgs{ConsumerId: converter.String(consumerID)})
+		want, err := clients.ServiceHooksClient.ListConsumerActions(context.Background(), servicehooks.ListConsumerActionsArgs{ConsumerId: converter.String(consumerID)})
 		if err != nil {
 			return err
 		}

@@ -214,7 +214,7 @@ func (d *IterationDataSource) Read(ctx context.Context, req datasource.ReadReque
 		}
 	}
 
-	node, err := d.client.WorkItemTrackingClient.GetClassificationNode(d.client.Ctx, params)
+	node, err := d.client.WorkItemTrackingClient.GetClassificationNode(ctx, params)
 	if err != nil {
 		js, parseErr := json.Marshal(params)
 		if parseErr != nil {

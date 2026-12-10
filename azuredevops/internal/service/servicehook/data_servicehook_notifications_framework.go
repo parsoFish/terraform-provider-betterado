@@ -129,7 +129,7 @@ func (d *servicehookNotificationsDataSource) Read(ctx context.Context, req datas
 	}
 
 	found, err := onSubscriptionHosts(d.client, func(hooks servicehooks.Client) (*[]servicehooks.Notification, error) {
-		return hooks.GetNotifications(d.client.Ctx, args)
+		return hooks.GetNotifications(ctx, args)
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {

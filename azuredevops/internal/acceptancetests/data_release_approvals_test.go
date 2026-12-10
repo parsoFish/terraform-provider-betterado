@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -95,7 +96,7 @@ func captureReleaseApprovalsEvidence(node string, rel releaseReadsAccRelease) re
 		if err != nil {
 			return nil // best-effort evidence
 		}
-		got, err := clients.ReleaseClient.GetApprovals(clients.Ctx, releaseapi.GetApprovalsArgs{
+		got, err := clients.ReleaseClient.GetApprovals(context.Background(), releaseapi.GetApprovalsArgs{
 			Project:          &rel.ProjectID,
 			ReleaseIdsFilter: &[]int{rel.ReleaseID},
 		})

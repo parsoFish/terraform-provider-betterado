@@ -21,7 +21,7 @@ import (
 
 func newPagesDS(wc *azdosdkmocks.MockWikiClient) datasource.DataSource {
 	ds := NewWikiPagesDataSource().(*wikiPagesDataSource)
-	ds.client = &client.AggregatedClient{WikiClient: wc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{WikiClient: wc}
 	return ds
 }
 

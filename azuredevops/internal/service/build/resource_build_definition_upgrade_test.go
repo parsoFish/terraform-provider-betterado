@@ -111,7 +111,7 @@ func buildDefinitionUpgradeCase(t *testing.T) upgradetest.Case {
 	}
 	return upgradetest.Case{
 		NewResource: NewBuildDefinitionResource,
-		Client:      &client.AggregatedClient{BuildClient: buildMock, Ctx: context.Background()},
+		Client:      &client.AggregatedClient{BuildClient: buildMock},
 		State:       state,
 		Config:      config,
 	}
@@ -141,7 +141,7 @@ func TestBuildDefinitionUpgrade_createdDefinitionPlansNothing(t *testing.T) {
 	buildMock := azdosdkmocks.NewMockBuildClient(gomock.NewController(t))
 	buildMock.EXPECT().CreateDefinition(gomock.Any(), gomock.Any()).Return(buildDefinitionUpgradeAPI(), nil)
 	buildMock.EXPECT().GetDefinition(gomock.Any(), gomock.Any()).Return(buildDefinitionUpgradeAPI(), nil).AnyTimes()
-	c.Client = &client.AggregatedClient{BuildClient: buildMock, Ctx: context.Background()}
+	c.Client = &client.AggregatedClient{BuildClient: buildMock}
 	upgradetest.AssertCreateSettles(t, c)
 }
 

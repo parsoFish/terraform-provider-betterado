@@ -215,11 +215,11 @@ func TestUnitTestResultExtra_Read_setsTheRemainingAttributes(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	testClient := azdosdkmocks.NewMockTestClient(ctrl)
-	clients := &client.AggregatedClient{TestClient: testClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{TestClient: testClient}
 	ds := &TestResultDataSource{client: clients}
 
 	full := testResultExtraFullResult()
-	testClient.EXPECT().GetTestResultById(clients.Ctx, gomock.Any()).Return(full, nil).Times(1)
+	testClient.EXPECT().GetTestResultById(context.Background(), gomock.Any()).Return(full, nil).Times(1)
 
 	req, resp := testResultDetailReadConfig(t, ds)
 	ds.Read(context.Background(), req, &resp)

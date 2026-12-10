@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -62,11 +63,11 @@ func organizationPolicyDataMatchesTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		policy, err := clients.OrgPolicyValuesClient.GetPolicy(clients.Ctx, organizationPolicyDataPolicy)
+		policy, err := clients.OrgPolicyValuesClient.GetPolicy(context.Background(), organizationPolicyDataPolicy)
 		if err != nil {
 			return fmt.Errorf("reading policy %s: %w", organizationPolicyDataPolicy, err)
 		}
-		info, err := clients.OrgPolicyValuesClient.GetPolicyInformation(clients.Ctx, organizationPolicyDataPolicy)
+		info, err := clients.OrgPolicyValuesClient.GetPolicyInformation(context.Background(), organizationPolicyDataPolicy)
 		if err != nil {
 			return fmt.Errorf("reading the information of policy %s: %w", organizationPolicyDataPolicy, err)
 		}

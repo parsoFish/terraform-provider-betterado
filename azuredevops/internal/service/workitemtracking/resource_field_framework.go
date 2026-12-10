@@ -127,7 +127,7 @@ func (r *FieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 			FieldNameOrRefName: &referenceName,
 			Payload:            &workitemtracking.FieldUpdate{IsDeleted: converter.Bool(false)},
 		}
-		restored, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(r.client.Ctx, args)
+		restored, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(ctx, args)
 		if err != nil {
 			resp.Diagnostics.AddError("Error restoring field", err.Error())
 			return
@@ -143,7 +143,7 @@ func (r *FieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		created, err := r.client.WorkItemTrackingClient.CreateWorkItemField(r.client.Ctx, workitemtracking.CreateWorkItemFieldArgs{
+		created, err := r.client.WorkItemTrackingClient.CreateWorkItemField(ctx, workitemtracking.CreateWorkItemFieldArgs{
 			WorkItemField: field,
 			Project:       fieldProjectArg(plan.ProjectID),
 		})
@@ -255,7 +255,7 @@ func (r *FieldResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
-	field, err := r.fieldFetch(state.ID.ValueString())
+	field, err := r.fieldFetch(ctx, state.ID.ValueString())
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -304,7 +304,7 @@ func (r *FieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	var written *workitemtracking.WorkItemField2
 	if changed {
-		updated, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(r.client.Ctx, workitemtracking.UpdateWorkItemFieldArgs{
+		updated, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(ctx, workitemtracking.UpdateWorkItemFieldArgs{
 			FieldNameOrRefName: &referenceName,
 			Payload:            payload,
 		})
@@ -339,7 +339,7 @@ func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	}
 
 	err := utils.RetryOnCondition(ctx, fieldDeleteTimeout, func() error {
-		delErr := r.client.WorkItemTrackingClient.DeleteWorkItemField(r.client.Ctx, args)
+		delErr := r.client.WorkItemTrackingClient.DeleteWorkItemField(ctx, args)
 		if !fieldDeleteRetryable(delErr) && utils.ResponseWasStatusCode(delErr, http.StatusNotFound) {
 			return nil // already gone
 		}
@@ -382,7 +382,7 @@ func (r *FieldResource) ImportState(ctx context.Context, req resource.ImportStat
 		SupportedOperations: types.ListValueMust(types.ObjectType{AttrTypes: operationAttrTypes}, []attr.Value{}),
 	}
 
-	field, err := r.fieldFetch(referenceName)
+	field, err := r.fieldFetch(ctx, referenceName)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
 		return
@@ -400,8 +400,8 @@ func (r *FieldResource) ImportState(ctx context.Context, req resource.ImportStat
 // fieldFetch reads one field by reference name at organization scope. A project-scoped
 // lookup answers TF51535 (not found) for a field no process of the project uses yet, so
 // it cannot be the resource's read path.
-func (r *FieldResource) fieldFetch(referenceName string) (*workitemtracking.WorkItemField2, error) {
-	field, err := r.client.WorkItemTrackingClient.GetWorkItemField(r.client.Ctx, workitemtracking.GetWorkItemFieldArgs{
+func (r *FieldResource) fieldFetch(ctx context.Context, referenceName string) (*workitemtracking.WorkItemField2, error) {
+	field, err := r.client.WorkItemTrackingClient.GetWorkItemField(ctx, workitemtracking.GetWorkItemFieldArgs{
 		FieldNameOrRefName: &referenceName,
 	})
 	if err != nil {
@@ -432,7 +432,7 @@ func (r *FieldResource) fieldSettle(ctx context.Context, m *fieldModel, written 
 		Interval:  fieldSettleInterval,
 		Retryable: utils.ResponseWasNotFound,
 	}, func(context.Context) (bool, error) {
-		field, err := r.fieldFetch(referenceName)
+		field, err := r.fieldFetch(ctx, referenceName)
 		if err != nil {
 			return false, err
 		}

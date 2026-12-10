@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -38,7 +39,7 @@ func sp20AccLegacyDescriptor(s *terraform.State, tfNode, attr string) (string, e
 	if err != nil {
 		return "", err
 	}
-	identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
+	identities, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
 	if err != nil {
 		return "", fmt.Errorf("reading the identity of %s: %w", subject, err)
 	}
@@ -68,7 +69,7 @@ func sp20AccQueryACL(namespace, token string, withExtendedInfo bool) (*security.
 		return nil, err
 	}
 	nsID := uuid.MustParse(namespace)
-	acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+	acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &nsID,
 		Token:               &token,
 		IncludeExtendedInfo: &withExtendedInfo,
@@ -94,7 +95,7 @@ func sp20AccActionBits(namespace string) (map[string]int, error) {
 		return nil, err
 	}
 	nsID := uuid.MustParse(namespace)
-	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &nsID})
+	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &nsID})
 	if err != nil || namespaces == nil || len(*namespaces) == 0 || (*namespaces)[0].Actions == nil {
 		return nil, fmt.Errorf("reading namespace %s: %v", namespace, err)
 	}
@@ -142,7 +143,7 @@ func sp20AccServerPermissionsOnce(s *terraform.State, tfNode, namespace, evidenc
 		if err != nil {
 			return err
 		}
-		identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &principal})
+		identities, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &principal})
 		if err != nil || identities == nil || len(*identities) == 0 || (*identities)[0].Descriptor == nil {
 			return fmt.Errorf("resolving principal %s: %v", principal, err)
 		}

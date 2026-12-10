@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -89,7 +90,7 @@ func checkDataReleaseDefinitionTagsMatchAPI(tfDataNode string, fixture releaseTr
 		if err != nil {
 			return err
 		}
-		tags, err := clients.ReleaseTrackingClient.GetDefinitionTags(clients.Ctx, releasetracking.GetDefinitionTagsArgs{
+		tags, err := clients.ReleaseTrackingClient.GetDefinitionTags(context.Background(), releasetracking.GetDefinitionTagsArgs{
 			Project: &fixture.ProjectID, DefinitionID: &fixture.DefinitionID,
 		})
 		if err != nil {

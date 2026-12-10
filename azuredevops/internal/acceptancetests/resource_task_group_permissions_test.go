@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -196,7 +197,7 @@ type tgpACE struct {
 // alone, so the check does not depend on the code of the resource under test.
 func tgpReadACE(clients *client.AggregatedClient, token, identityDescriptor string) (tgpACE, error) {
 	namespaceID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.MetaTask)
-	acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+	acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &token,
 		Descriptors:         &identityDescriptor,
@@ -217,7 +218,7 @@ func tgpReadACE(clients *client.AggregatedClient, token, identityDescriptor stri
 // tgpActionBits maps the action names of the MetaTask namespace to their bits.
 func tgpActionBits(clients *client.AggregatedClient) (map[string]int, error) {
 	namespaceID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.MetaTask)
-	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
+	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +246,7 @@ func tgpCheckLive(tfNode string, want map[string]string, remember *tgpIdentity) 
 			return fmt.Errorf("building direct client: %v", err)
 		}
 		subject := res.Primary.Attributes["principal"]
-		identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
+		identities, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
 		if err != nil || identities == nil || len(*identities) != 1 || (*identities)[0].Descriptor == nil {
 			return fmt.Errorf("resolving the identity of %s: %v", subject, err)
 		}

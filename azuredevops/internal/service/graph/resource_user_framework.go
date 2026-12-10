@@ -202,7 +202,7 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 
-	created, err := r.createUser(plan, storageKey, parents)
+	created, err := r.createUser(ctx, plan, storageKey, parents)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create user", err.Error())
 		return
@@ -228,14 +228,14 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 }
 
 // createUser calls the create operation for the identity the plan names.
-func (r *userResource) createUser(plan userResourceModel, storageKey *uuid.UUID, parents *[]string) (*graph.GraphUser, error) {
+func (r *userResource) createUser(ctx context.Context, plan userResourceModel, storageKey *uuid.UUID, parents *[]string) (*graph.GraphUser, error) {
 	var (
 		user *graph.GraphUser
 		err  error
 	)
 	switch {
 	case knownString(plan.MailAddress) != nil:
-		user, err = r.client.GraphClient.CreateUserMailAddress(r.client.Ctx, graph.CreateUserMailAddressArgs{
+		user, err = r.client.GraphClient.CreateUserMailAddress(ctx, graph.CreateUserMailAddressArgs{
 			CreationContext: &graph.GraphUserMailAddressCreationContext{
 				StorageKey:  storageKey,
 				MailAddress: knownString(plan.MailAddress),
@@ -243,7 +243,7 @@ func (r *userResource) createUser(plan userResourceModel, storageKey *uuid.UUID,
 			GroupDescriptors: parents,
 		})
 	case knownString(plan.PrincipalName) != nil:
-		user, err = r.client.GraphClient.CreateUserUserPrincipalName(r.client.Ctx, graph.CreateUserUserPrincipalNameArgs{
+		user, err = r.client.GraphClient.CreateUserUserPrincipalName(ctx, graph.CreateUserUserPrincipalNameArgs{
 			CreationContext: &graph.GraphUserPrincipalNameCreationContext{
 				StorageKey:    storageKey,
 				PrincipalName: knownString(plan.PrincipalName),
@@ -251,7 +251,7 @@ func (r *userResource) createUser(plan userResourceModel, storageKey *uuid.UUID,
 			GroupDescriptors: parents,
 		})
 	case knownString(plan.OriginID) != nil:
-		user, err = r.client.GraphClient.CreateUserOriginId(r.client.Ctx, graph.CreateUserOriginIdArgs{
+		user, err = r.client.GraphClient.CreateUserOriginId(ctx, graph.CreateUserOriginIdArgs{
 			CreationContext: &graph.GraphUserOriginIdCreationContext{
 				StorageKey: storageKey,
 				Origin:     knownString(plan.Origin),
@@ -279,7 +279,7 @@ func (r *userResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 	descriptor := state.ID.ValueString()
 
-	user, err := r.client.GraphClient.GetUser(r.client.Ctx, graph.GetUserArgs{UserDescriptor: converter.String(descriptor)})
+	user, err := r.client.GraphClient.GetUser(ctx, graph.GetUserArgs{UserDescriptor: converter.String(descriptor)})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -301,7 +301,7 @@ func (r *userResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 	next.UserID = userKeepCase(state.UserID, key)
 
-	parents, err := groupReadParents(descriptor, r.client)
+	parents, err := groupReadParents(ctx, descriptor, r.client)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read the group memberships of the user", err.Error())
 		return
@@ -330,7 +330,7 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	next.ID, next.Descriptor, next.UserID = state.ID, state.Descriptor, state.UserID
 
 	if !plan.UpdateMapping.IsNull() && !plan.UpdateMapping.Equal(state.UpdateMapping) {
-		mapped, err := r.mapUser(descriptor, plan.UpdateMapping)
+		mapped, err := r.mapUser(ctx, descriptor, plan.UpdateMapping)
 		if err != nil {
 			resp.Diagnostics.AddError("Failed to map the user to another identity", err.Error())
 			return
@@ -355,7 +355,7 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 
 // mapUser maps the user to the identity update_mapping names and returns the
 // user the service answers with.
-func (r *userResource) mapUser(descriptor string, mapping types.Object) (*graph.GraphUser, error) {
+func (r *userResource) mapUser(ctx context.Context, descriptor string, mapping types.Object) (*graph.GraphUser, error) {
 	attrs := mapping.Attributes()
 	originID, _ := attrs["origin_id"].(types.String)
 	principalName, _ := attrs["principal_name"].(types.String)
@@ -369,7 +369,7 @@ func (r *userResource) mapUser(descriptor string, mapping types.Object) (*graph.
 	default:
 		return nil, fmt.Errorf("update_mapping must set origin_id or principal_name")
 	}
-	user, err := r.client.GraphClient.UpdateUser(r.client.Ctx, graph.UpdateUserArgs{
+	user, err := r.client.GraphClient.UpdateUser(ctx, graph.UpdateUserArgs{
 		UserDescriptor: converter.String(descriptor),
 		UpdateContext:  updateContext,
 	})
@@ -388,7 +388,7 @@ func (r *userResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	err := r.client.GraphClient.DeleteUser(r.client.Ctx, graph.DeleteUserArgs{
+	err := r.client.GraphClient.DeleteUser(ctx, graph.DeleteUserArgs{
 		UserDescriptor: converter.String(state.ID.ValueString()),
 	})
 	if err != nil && !utils.ResponseWasNotFound(err) {

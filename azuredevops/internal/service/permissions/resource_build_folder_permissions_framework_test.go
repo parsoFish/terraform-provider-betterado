@@ -101,7 +101,6 @@ func newBuildFolderPermissionsFakes(t *testing.T) *buildFolderPermissionsFakes {
 		security: sec,
 		build:    bld,
 		client: &client.AggregatedClient{
-			Ctx:            context.Background(),
 			SecurityClient: sec,
 			IdentityClient: ident,
 			BuildClient:    bld,
@@ -135,7 +134,7 @@ func buildFolderPermissionsACL(allow, deny int, ext *security.AceExtendedInforma
 
 func buildFolderPermissionsTestNamespace(t *testing.T, f *buildFolderPermissionsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newBuildFolderPermissionsNamespaceForToken(f.client, buildFolderPermissionsTestProject+"/dir1")
+	sn, err := newBuildFolderPermissionsNamespaceForToken(context.Background(), f.client, buildFolderPermissionsTestProject+"/dir1")
 	require.NoError(t, err)
 	return sn
 }

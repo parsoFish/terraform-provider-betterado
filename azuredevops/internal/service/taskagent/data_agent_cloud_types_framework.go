@@ -160,7 +160,7 @@ func (d *AgentCloudTypesDataSource) Configure(_ context.Context, req datasource.
 }
 
 func (d *AgentCloudTypesDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	cloudTypes, err := d.client.TaskAgentClient.GetAgentCloudTypes(d.client.Ctx, taskagent.GetAgentCloudTypesArgs{})
+	cloudTypes, err := d.client.TaskAgentClient.GetAgentCloudTypes(ctx, taskagent.GetAgentCloudTypesArgs{})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading agent cloud types", fmt.Sprintf("listing agent cloud types: %+v", err))
 		return

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -49,7 +50,7 @@ func checkAdvancedSecurityOrganizationMatchesTheAPI(node string) resource.TestCh
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		got, err := clients.AdvancedSecurityClient.GetOrganizationEnablement(clients.Ctx)
+		got, err := clients.AdvancedSecurityClient.GetOrganizationEnablement(context.Background())
 		if err != nil {
 			return fmt.Errorf("reading the organization enablement: %w", err)
 		}

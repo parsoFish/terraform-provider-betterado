@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -161,7 +162,7 @@ func checkRepositoryBranchExist(expectedName string) resource.TestCheckFunc {
 			return fmt.Errorf("Parse resource IDs: %w", err)
 		}
 
-		branch, err := clients.GitReposClient.GetBranch(clients.Ctx, git.GetBranchArgs{
+		branch, err := clients.GitReposClient.GetBranch(context.Background(), git.GetBranchArgs{
 			RepositoryId: &repoId,
 			Name:         &branchName,
 		})
@@ -195,7 +196,7 @@ func checkRepositoryBranchComputed(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("Parse resource IDs: %w", err)
 		}
-		branch, err := clients.GitReposClient.GetBranch(clients.Ctx, git.GetBranchArgs{RepositoryId: &repoId, Name: &branchName})
+		branch, err := clients.GitReposClient.GetBranch(context.Background(), git.GetBranchArgs{RepositoryId: &repoId, Name: &branchName})
 		if err != nil {
 			return fmt.Errorf("reading branch %s: %w", branchName, err)
 		}
@@ -212,7 +213,7 @@ func checkRepositoryBranchComputed(node string) resource.TestCheckFunc {
 		if branch.Commit.Committer == nil || branch.Commit.Committer.Name == nil || attrs["last_commit_committer.name"] != *branch.Commit.Committer.Name {
 			return fmt.Errorf("last_commit_committer.name = %q, the service serves %+v", attrs["last_commit_committer.name"], branch.Commit.Committer)
 		}
-		refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+		refs, err := clients.GitReposClient.GetRefs(context.Background(), git.GetRefsArgs{
 			RepositoryId: &repoId,
 			Filter:       converter.String("heads/" + branchName),
 			Top:          converter.Int(1),

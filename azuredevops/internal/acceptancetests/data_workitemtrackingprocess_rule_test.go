@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -134,11 +135,11 @@ func captureRuleDataSourceEvidence(tfNode string) resource.TestCheckFunc {
 		witRefName := res.Primary.Attributes["work_item_type_id"]
 		ruleID := res.Primary.Attributes["id"]
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return err
 		}
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(agg.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
+		apiResponse, err := agg.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
 			ProcessId:  converter.UUID(processID),
 			WitRefName: converter.String(witRefName),
 			RuleId:     converter.UUID(ruleID),

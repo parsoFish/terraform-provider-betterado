@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -121,7 +122,7 @@ func checkEnvironmentExists(expectedName string) resource.TestCheckFunc {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 
-		environment, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+		environment, err := clients.TaskAgentClient.GetEnvironmentById(context.Background(), taskagent.GetEnvironmentByIdArgs{
 			Project:       converter.String(projectID),
 			EnvironmentId: &id,
 		})
@@ -157,7 +158,7 @@ func checkEnvironmentDestroyed(s *terraform.State) error {
 
 		// indicates the environment still exists - this should fail the test
 		if err := testutils.EventuallyGone(func() error {
-			if _, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+			if _, err := clients.TaskAgentClient.GetEnvironmentById(context.Background(), taskagent.GetEnvironmentByIdArgs{
 				Project:       converter.String(projectID),
 				EnvironmentId: &id,
 			}); err == nil {
@@ -191,7 +192,7 @@ func captureEnvironmentEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		env, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+		env, err := clients.TaskAgentClient.GetEnvironmentById(context.Background(), taskagent.GetEnvironmentByIdArgs{
 			EnvironmentId: &envID,
 			Project:       &projectID,
 		})
@@ -221,7 +222,7 @@ func checkEnvironmentComputedFieldsMatchAPI(tfNode string) resource.TestCheckFun
 			return fmt.Errorf("parse ID error, ID: %v. Error= %v", res.Primary.ID, err)
 		}
 		expand := taskagent.EnvironmentExpandsValues.ResourceReferences
-		env, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+		env, err := clients.TaskAgentClient.GetEnvironmentById(context.Background(), taskagent.GetEnvironmentByIdArgs{
 			Project:       converter.String(res.Primary.Attributes["project_id"]),
 			EnvironmentId: &id,
 			Expands:       &expand,

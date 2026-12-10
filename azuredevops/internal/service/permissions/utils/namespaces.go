@@ -193,8 +193,8 @@ type SecurityNamespace struct {
 type TokenCreatorFunc func(clients *client.AggregatedClient) (string, error)
 
 // NewSecurityNamespace Creates a new instance of a security namespace
-func NewSecurityNamespace(clients *client.AggregatedClient, namespaceID SecurityNamespaceID, tokenCreator TokenCreatorFunc) (*SecurityNamespace, error) {
-	if nil == clients.Ctx {
+func NewSecurityNamespace(ctx context.Context, clients *client.AggregatedClient, namespaceID SecurityNamespaceID, tokenCreator TokenCreatorFunc) (*SecurityNamespace, error) {
+	if nil == ctx {
 		return nil, fmt.Errorf("context is nil")
 	}
 	if nil == clients.SecurityClient {
@@ -204,7 +204,7 @@ func NewSecurityNamespace(clients *client.AggregatedClient, namespaceID Security
 		return nil, fmt.Errorf("identityClient is nil")
 	}
 	sn := new(SecurityNamespace)
-	sn.context = clients.Ctx
+	sn.context = ctx
 	sn.namespaceID = uuid.UUID(namespaceID)
 	sn.securityClient = clients.SecurityClient
 	sn.identityClient = clients.IdentityClient

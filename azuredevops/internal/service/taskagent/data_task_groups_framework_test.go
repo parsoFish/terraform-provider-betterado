@@ -52,7 +52,7 @@ func taskGroupsTestAPI(id uuid.UUID, name string) taskagent.TaskGroup {
 }
 
 func newTaskGroupsDataSourceUnderTest(mock *azdosdkmocks.MockTaskagentClient) datasource.DataSource {
-	return &taskGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
+	return &taskGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
 }
 
 func TestUnitTaskGroupsDataSource_ListWithFilters(t *testing.T) {

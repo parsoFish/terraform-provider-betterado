@@ -3,7 +3,6 @@
 package taskagent
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -23,7 +22,7 @@ import (
 func elasticPoolsDataSourceFixture(t *testing.T) (*ElasticPoolsDataSource, *azdosdkmocks.MockElasticClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockElasticClient(gomock.NewController(t))
-	return &ElasticPoolsDataSource{client: &client.AggregatedClient{ElasticClient: m, Ctx: context.Background()}}, m
+	return &ElasticPoolsDataSource{client: &client.AggregatedClient{ElasticClient: m}}, m
 }
 
 func TestUnitElasticPoolsDataSource_Read_FlattensEveryPoolOrderedByPoolID(t *testing.T) {

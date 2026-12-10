@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -28,7 +29,7 @@ func dataBuildsCaptureEvidence(dsNode string) resource.TestCheckFunc {
 			return nil
 		}
 		top := 5
-		builds, err := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{Project: converter.String(projectID), Top: &top})
+		builds, err := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{Project: converter.String(projectID), Top: &top})
 		if err != nil || builds == nil {
 			return nil
 		}

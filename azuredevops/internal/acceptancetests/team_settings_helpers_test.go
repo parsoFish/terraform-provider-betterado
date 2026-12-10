@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -26,7 +27,7 @@ func teamSettingsAccLive(s *terraform.State, tfNode string) (*work.TeamSetting, 
 		return nil, "", fmt.Errorf("building the client: %w", err)
 	}
 	projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
-	got, err := clients.WorkClient.GetTeamSettings(clients.Ctx, work.GetTeamSettingsArgs{
+	got, err := clients.WorkClient.GetTeamSettings(context.Background(), work.GetTeamSettingsArgs{
 		Project: converter.String(projectID),
 		Team:    converter.String(teamID),
 	})
@@ -52,7 +53,7 @@ func checkTeamSettingsTeamDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, listErr := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(1000),
 			})

@@ -68,7 +68,7 @@ func (f *testFailureTypeFake) DeleteFailureType(_ context.Context, args testresu
 
 func newTestFailureTypeResourceFor(fake *testFailureTypeFake) *TestFailureTypeResource {
 	return &TestFailureTypeResource{
-		client:         &client.AggregatedClient{TestResultsClient: fake, Ctx: context.Background()},
+		client:         &client.AggregatedClient{TestResultsClient: fake},
 		settleTimeout:  200 * time.Millisecond,
 		settleInterval: 10 * time.Millisecond,
 	}

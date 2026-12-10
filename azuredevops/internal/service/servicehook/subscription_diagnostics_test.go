@@ -84,7 +84,7 @@ func configuredResource(t *testing.T, ctrl *gomock.Controller) (resource.Resourc
 	mock := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	var cresp resource.ConfigureResponse
 	r.(resource.ResourceWithConfigure).Configure(context.Background(), resource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{ServiceHooksClient: mock, Ctx: context.Background()},
+		ProviderData: &client.AggregatedClient{ServiceHooksClient: mock},
 	}, &cresp)
 	require.False(t, cresp.Diagnostics.HasError())
 	return r, mock, schemaResp
@@ -201,7 +201,7 @@ func TestSubscriptionDiagnostics_Expand(t *testing.T) {
 
 func TestSubscriptionDiagnostics_Flatten(t *testing.T) {
 	var m subscriptionDiagnosticsModel
-	diags := flattenDiagnostics(subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(false, true), &m)
+	diags := flattenDiagnostics(context.Background(), subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(false, true), &m)
 	require.False(t, diags.HasError())
 	assert.Equal(t, subscriptionDiagnosticsTestSubscriptionID, m.ID.ValueString())
 
@@ -228,7 +228,7 @@ func TestSubscriptionDiagnostics_Flatten(t *testing.T) {
 	assert.True(t, off.TracedEntries.IsNull())
 
 	var empty subscriptionDiagnosticsModel
-	require.False(t, flattenDiagnostics(subscriptionDiagnosticsTestSubscriptionID, nil, &empty).HasError())
+	require.False(t, flattenDiagnostics(context.Background(), subscriptionDiagnosticsTestSubscriptionID, nil, &empty).HasError())
 	assert.False(t, empty.DeliveryResults.IsNull())
 }
 
@@ -382,7 +382,7 @@ func TestSubscriptionDiagnostics_UpdateUsesWriteResponseNotStaleRead(t *testing.
 	)
 
 	var prior subscriptionDiagnosticsModel
-	require.False(t, flattenDiagnostics(subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(true, false), &prior).HasError())
+	require.False(t, flattenDiagnostics(context.Background(), subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(true, false), &prior).HasError())
 	resp := resource.UpdateResponse{State: stateFor(t, schemaResp, &prior)}
 	r.Update(context.Background(), resource.UpdateRequest{
 		Plan:  planFor(t, schemaResp, plannedModel(t, nil, boolPtr(true), boolPtr(true))),
@@ -415,7 +415,7 @@ func notFoundErr() error {
 
 func TestSubscriptionDiagnostics_Read(t *testing.T) {
 	var prior subscriptionDiagnosticsModel
-	require.False(t, flattenDiagnostics(subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(false, false), &prior).HasError())
+	require.False(t, flattenDiagnostics(context.Background(), subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(false, false), &prior).HasError())
 
 	t.Run("404 removes the resource", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
@@ -471,7 +471,7 @@ func TestSubscriptionDiagnosticsDataSource_Read(t *testing.T) {
 	mock := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	ds := NewServicehookSubscriptionDiagnosticsDataSource()
 	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{ServiceHooksClient: mock, Ctx: context.Background()},
+		ProviderData: &client.AggregatedClient{ServiceHooksClient: mock},
 	}, &datasource.ConfigureResponse{})
 
 	var schemaResp datasource.SchemaResponse

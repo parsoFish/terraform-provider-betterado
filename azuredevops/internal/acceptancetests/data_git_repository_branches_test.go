@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -106,7 +107,7 @@ func checkGitBranchesAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		branches, err := clients.GitReposClient.GetBranches(clients.Ctx, git.GetBranchesArgs{
+		branches, err := clients.GitReposClient.GetBranches(context.Background(), git.GetBranchesArgs{
 			Project:      converter.String(attrs["project_id"]),
 			RepositoryId: converter.String(attrs["repository_id"]),
 		})

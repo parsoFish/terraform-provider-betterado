@@ -92,7 +92,7 @@ func feedBinPyPiDeleteAndFind(ref *feedBinFeedRef, name, version string) (packag
 	}
 	feedID, projectID := ref.get()
 	err = feedBinWait(name+" "+version+" in the recycle bin", func() error {
-		pkgs, listErr := clients.FeedClient.GetRecycleBinPackages(clients.Ctx, feedapi.GetRecycleBinPackagesArgs{
+		pkgs, listErr := clients.FeedClient.GetRecycleBinPackages(context.Background(), feedapi.GetRecycleBinPackagesArgs{
 			FeedId: &feedID, Project: feedBinNilIfEmpty(projectID),
 		})
 		if listErr != nil {
@@ -102,7 +102,7 @@ func feedBinPyPiDeleteAndFind(ref *feedBinFeedRef, name, version string) (packag
 			if p.Name == nil || !strings.EqualFold(*p.Name, name) || p.Id == nil {
 				continue
 			}
-			vers, verErr := clients.FeedClient.GetRecycleBinPackageVersions(clients.Ctx, feedapi.GetRecycleBinPackageVersionsArgs{
+			vers, verErr := clients.FeedClient.GetRecycleBinPackageVersions(context.Background(), feedapi.GetRecycleBinPackageVersionsArgs{
 				FeedId: &feedID, Project: feedBinNilIfEmpty(projectID), PackageId: p.Id,
 			})
 			if verErr != nil {
@@ -269,7 +269,7 @@ func feedBinCheckFeedsGone(s *terraform.State) error {
 		}
 		id, projectID := rs.Primary.ID, rs.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			got, getErr := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{FeedId: &id, Project: feedBinNilIfEmpty(projectID)})
+			got, getErr := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{FeedId: &id, Project: feedBinNilIfEmpty(projectID)})
 			if getErr != nil {
 				return nil // a 404 (or any refusal) means the feed is gone
 			}

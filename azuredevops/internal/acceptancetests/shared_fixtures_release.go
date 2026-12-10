@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -326,7 +327,7 @@ func createFixtureReleaseDefinition(t *testing.T, clients *client.AggregatedClie
 		Tags:              &tags,
 	}
 
-	created, err := clients.ReleaseClient.CreateReleaseDefinition(clients.Ctx, releaseapi.CreateReleaseDefinitionArgs{
+	created, err := clients.ReleaseClient.CreateReleaseDefinition(context.Background(), releaseapi.CreateReleaseDefinitionArgs{
 		ReleaseDefinition: relDef,
 		Project:           &projectID,
 	})

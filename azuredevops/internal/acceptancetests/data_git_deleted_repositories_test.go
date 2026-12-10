@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -89,7 +90,7 @@ func waitForGitDeletedRepository(t *testing.T, name string) {
 	}
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		repos, err := clients.GitReposClient.GetRecycleBinRepositories(clients.Ctx, git.GetRecycleBinRepositoriesArgs{Project: converter.String(SharedFixtureProjectName)})
+		repos, err := clients.GitReposClient.GetRecycleBinRepositories(context.Background(), git.GetRecycleBinRepositoriesArgs{Project: converter.String(SharedFixtureProjectName)})
 		if err != nil {
 			t.Fatalf("reading the recycle bin: %v", err)
 		}
@@ -119,7 +120,7 @@ func checkGitDeletedRepositoriesAgainstTheService(name string) resource.TestChec
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		repos, err := clients.GitReposClient.GetRecycleBinRepositories(clients.Ctx, git.GetRecycleBinRepositoriesArgs{Project: converter.String(attrs["project_id"])})
+		repos, err := clients.GitReposClient.GetRecycleBinRepositories(context.Background(), git.GetRecycleBinRepositoriesArgs{Project: converter.String(attrs["project_id"])})
 		if err != nil {
 			return fmt.Errorf("reading the recycle bin: %w", err)
 		}

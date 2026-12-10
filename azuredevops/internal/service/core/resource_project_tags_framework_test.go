@@ -36,7 +36,7 @@ func projectTagsTestProps(names ...string) *[]adocore.ProjectProperty {
 func projectTagsTestResource(t *testing.T) (*ProjectTagsResource, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &ProjectTagsResource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}, mock
+	return &ProjectTagsResource{client: &client.AggregatedClient{CoreClient: mock}}, mock
 }
 
 func projectTagsTestState(t *testing.T, id uuid.UUID, tags ...string) (tfsdk.State, tftypes.Value) {
@@ -175,7 +175,7 @@ func TestProjectTagsDataSource_Read(t *testing.T) {
 
 	t.Run("returns the tags", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectTagsDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectTagsDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a adocore.GetProjectPropertiesArgs) (*[]adocore.ProjectProperty, error) {
 			assert.Equal(t, []string{projectTagsKeyPrefix + "*"}, *a.Keys)
 			return projectTagsTestProps(projectTagsKeyPrefix+"x", projectTagsKeyPrefix+"y"), nil
@@ -194,7 +194,7 @@ func TestProjectTagsDataSource_Read(t *testing.T) {
 
 	t.Run("a missing project is an error", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectTagsDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectTagsDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(nil, notFoundErr())
 		resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(rawType, nil)}}
 		ds.Read(context.Background(), datasource.ReadRequest{Config: config(testProjectID.String())}, resp)

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -162,7 +163,7 @@ func checkFeedPackageVersionListingLive(tfNode string, want bool) resource.TestC
 			return fmt.Errorf("getting direct client: %v", err)
 		}
 		ref := feedpackagestate.VersionRef{Project: a["project_id"], FeedID: a["feed_id"], PackageName: a["package_name"], Version: a["package_version"]}
-		got, err := clients.FeedPackageStateClient.GetNuGetListed(clients.Ctx, ref)
+		got, err := clients.FeedPackageStateClient.GetNuGetListed(context.Background(), ref)
 		if err != nil {
 			return fmt.Errorf("reading the listing of %s %s: %v", ref.PackageName, ref.Version, err)
 		}
@@ -204,7 +205,7 @@ func checkFeedPackageVersionListingPriorSet(feedNode string, pkg feedPackageStat
 		if err != nil {
 			return fmt.Errorf("getting direct client: %v", err)
 		}
-		if err := clients.FeedPackageStateClient.SetNuGetListed(clients.Ctx, ref, false); err != nil {
+		if err := clients.FeedPackageStateClient.SetNuGetListed(context.Background(), ref, false); err != nil {
 			return fmt.Errorf("unlisting %s %s before the resource adopts it: %v", ref.PackageName, ref.Version, err)
 		}
 		return checkFeedPackageVersionListingValue(ref, false)
@@ -230,7 +231,7 @@ func checkFeedPackageVersionListingValue(ref feedpackagestate.VersionRef, want b
 		return fmt.Errorf("getting direct client: %v", err)
 	}
 	return testutils.EventuallyGone(func() error {
-		got, err := clients.FeedPackageStateClient.GetNuGetListed(clients.Ctx, ref)
+		got, err := clients.FeedPackageStateClient.GetNuGetListed(context.Background(), ref)
 		if err != nil {
 			return fmt.Errorf("reading the listing of %s %s: %v", ref.PackageName, ref.Version, err)
 		}

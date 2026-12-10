@@ -144,7 +144,7 @@ func (d *HubLicenseDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		args.IncludeHostedAgentMinutes = &value
 	}
 
-	license, err := d.client.TaskAgentUsageClient.GetHubLicense(d.client.Ctx, args)
+	license, err := d.client.TaskAgentUsageClient.GetHubLicense(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading hub license",
 			fmt.Sprintf("reading the licence of hub %q: %+v", hubName, err))

@@ -41,7 +41,7 @@ func boardCardRulesTestSchema(t *testing.T) rschema.Schema {
 
 func boardCardRulesTestResource(mock *azdosdkmocks.MockWorkClient) *BoardCardRulesResource {
 	return &BoardCardRulesResource{
-		client:         &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()},
+		client:         &client.AggregatedClient{WorkClient: mock},
 		settleTimeout:  200 * time.Millisecond,
 		settleInterval: 5 * time.Millisecond,
 	}

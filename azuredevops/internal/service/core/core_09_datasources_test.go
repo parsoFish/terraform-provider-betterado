@@ -67,7 +67,7 @@ func core09StateString(t *testing.T, resp *datasource.ReadResponse, attr string)
 func core09CoreAgg(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &client.AggregatedClient{CoreClient: m, Ctx: context.Background()}, m
+	return &client.AggregatedClient{CoreClient: m}, m
 }
 
 // ── project collection ────────────────────────────────────────────────────────
@@ -265,7 +265,7 @@ func TestProjectSettingsDataSource_Read(t *testing.T) {
 					return tc.answer, nil
 				},
 			)
-			agg := &client.AggregatedClient{CoreExtrasClient: extras, Ctx: context.Background()}
+			agg := &client.AggregatedClient{CoreExtrasClient: extras}
 
 			resp := core09ReadDataSource(t, NewProjectSettingsDataSource(), agg, map[string]tftypes.Value{"project_id": core09Str("proj")})
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -278,7 +278,7 @@ func TestProjectSettingsDataSource_Read(t *testing.T) {
 func TestProjectSettingsDataSource_ReadErrorIsReturned(t *testing.T) {
 	extras := azdosdkmocks.NewMockCoreextrasClient(gomock.NewController(t))
 	extras.EXPECT().GetProjectSettings(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-	agg := &client.AggregatedClient{CoreExtrasClient: extras, Ctx: context.Background()}
+	agg := &client.AggregatedClient{CoreExtrasClient: extras}
 	resp := core09ReadDataSource(t, NewProjectSettingsDataSource(), agg, map[string]tftypes.Value{"project_id": core09Str("proj")})
 	assert.True(t, resp.Diagnostics.HasError())
 }

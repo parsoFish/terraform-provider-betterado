@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -175,7 +176,7 @@ func checkGroupDataMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		descriptor := res.Primary.Attributes["descriptor"]
-		grp, err := clients.GraphClient.GetGroup(clients.Ctx, graph.GetGroupArgs{
+		grp, err := clients.GraphClient.GetGroup(context.Background(), graph.GetGroupArgs{
 			GroupDescriptor: converter.String(descriptor),
 		})
 		if err != nil {

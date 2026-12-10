@@ -51,7 +51,7 @@ func buildDefinitionPermissionsSpec() aclPermissionsSpec {
 			if err != nil {
 				return nil, err
 			}
-			return newBuildDefinitionPermissionsNamespace(c, token)
+			return newBuildDefinitionPermissionsNamespace(ctx, c, token)
 		},
 		ResolveError: "getting build definition",
 		WriteNamespace: func(ctx context.Context, c *client.AggregatedClient, scope map[string]string, timeout time.Duration) (*securityhelper.SecurityNamespace, error) {
@@ -59,7 +59,7 @@ func buildDefinitionPermissionsSpec() aclPermissionsSpec {
 			if err != nil {
 				return nil, err
 			}
-			return newBuildDefinitionPermissionsNamespace(c, token)
+			return newBuildDefinitionPermissionsNamespace(ctx, c, token)
 		},
 		Gone: utils.ResponseWasNotFound,
 		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {

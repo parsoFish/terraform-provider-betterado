@@ -39,7 +39,7 @@ func newFeedRetentionHarness(t *testing.T) feedRetentionHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockFeedClient(gomock.NewController(t))
 	r := NewFeedRetentionPolicyResource().(*feedRetentionPolicyFrameworkResource)
-	r.client = &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}
+	r.client = &client.AggregatedClient{FeedClient: mock}
 	r.settleInterval = time.Millisecond
 	r.settleTimeout = 2 * time.Second
 	return feedRetentionHarness{r: r, mock: mock}
@@ -358,7 +358,7 @@ func TestUnitFeedRetentionPolicy_ImportState(t *testing.T) {
 func feedRetentionDataSourceRun(t *testing.T, mock *azdosdkmocks.MockFeedClient, feedID, projectID string) (*datasource.ReadResponse, feedRetentionPolicyDataSourceModel) {
 	t.Helper()
 	d := NewFeedRetentionPolicyDataSource().(*feedRetentionPolicyDataSource)
-	d.client = &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}
+	d.client = &client.AggregatedClient{FeedClient: mock}
 	var sch datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sch)
 	require.False(t, sch.Diagnostics.HasError())

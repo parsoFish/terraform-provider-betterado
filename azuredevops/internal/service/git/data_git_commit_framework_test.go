@@ -130,7 +130,7 @@ func TestGitCommitDataSource_readFlattensCommitAndStatuses(t *testing.T) {
 		return &[]git.GitStatus{}, nil
 	}).Times(2)
 
-	resp := gitCommitTestRead(t, NewGitCommitDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+	resp := gitCommitTestRead(t, NewGitCommitDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit, "project_id": "proj",
 	})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -188,7 +188,7 @@ func TestGitCommitDataSource_readCommitWithoutOptionalParts(t *testing.T) {
 	})
 	gitMock.EXPECT().GetStatuses(gomock.Any(), gomock.Any()).Return(&[]git.GitStatus{}, nil)
 
-	resp := gitCommitTestRead(t, NewGitCommitDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+	resp := gitCommitTestRead(t, NewGitCommitDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit,
 	})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -224,7 +224,7 @@ func TestGitCommitDataSource_readErrors(t *testing.T) {
 				gitMock.EXPECT().GetCommit(gomock.Any(), gomock.Any()).Return(&git.GitCommit{}, nil)
 				gitMock.EXPECT().GetStatuses(gomock.Any(), gomock.Any()).Return(nil, tc.statusErr)
 			}
-			resp := gitCommitTestRead(t, NewGitCommitDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+			resp := gitCommitTestRead(t, NewGitCommitDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 				"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit,
 			})
 			require.True(t, resp.Diagnostics.HasError())

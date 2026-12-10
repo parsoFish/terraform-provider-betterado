@@ -3,7 +3,6 @@
 package git
 
 import (
-	"context"
 	"testing"
 
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
@@ -57,7 +56,7 @@ func gitRepositoryUpgradeCase(t *testing.T, fork bool, initType, parentInState, 
 	}
 	return upgradetest.Case{
 		NewResource: NewGitRepositoryResource,
-		Client:      &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()},
+		Client:      &client.AggregatedClient{GitReposClient: gitMock},
 		State:       state,
 		Config:      config,
 	}

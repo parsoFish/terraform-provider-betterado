@@ -52,7 +52,7 @@ func TestTokenRevocationRulesDataSource_ListsOrderedByID(t *testing.T) {
 		{ID: "rule-b", Scopes: "vso.work", CreatedBefore: "2026-02-03T04:05:06Z"},
 		{ID: "rule-a", Scopes: "vso.code vso.build"},
 	}}
-	resp := tokenRevocationRulesRead(t, &client.AggregatedClient{TokenRevocationRulesClient: fake, OrganizationURL: "https://dev.azure.com/contoso", Ctx: context.Background()})
+	resp := tokenRevocationRulesRead(t, &client.AggregatedClient{TokenRevocationRulesClient: fake, OrganizationURL: "https://dev.azure.com/contoso"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var id string
@@ -70,7 +70,7 @@ func TestTokenRevocationRulesDataSource_ListsOrderedByID(t *testing.T) {
 }
 
 func TestTokenRevocationRulesDataSource_NoRulesIsAnEmptyList(t *testing.T) {
-	resp := tokenRevocationRulesRead(t, &client.AggregatedClient{TokenRevocationRulesClient: &tokenRevocationRulesFakeClient{}, Ctx: context.Background()})
+	resp := tokenRevocationRulesRead(t, &client.AggregatedClient{TokenRevocationRulesClient: &tokenRevocationRulesFakeClient{}})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var rules []tokenRevocationRuleEntry
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("rules"), &rules).HasError())
@@ -79,7 +79,7 @@ func TestTokenRevocationRulesDataSource_NoRulesIsAnEmptyList(t *testing.T) {
 }
 
 func TestTokenRevocationRulesDataSource_ReturnsTheClientError(t *testing.T) {
-	resp := tokenRevocationRulesRead(t, &client.AggregatedClient{TokenRevocationRulesClient: &tokenRevocationRulesFakeClient{err: errors.New("kaboom")}, Ctx: context.Background()})
+	resp := tokenRevocationRulesRead(t, &client.AggregatedClient{TokenRevocationRulesClient: &tokenRevocationRulesFakeClient{err: errors.New("kaboom")}})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "kaboom")
 }

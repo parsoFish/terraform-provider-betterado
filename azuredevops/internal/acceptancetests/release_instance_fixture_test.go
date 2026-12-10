@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -68,7 +69,7 @@ func releaseInstanceAccSetup(t *testing.T, startStage bool) releaseInstanceAccFi
 		ExecutionPolicy:     executionPolicy(1, 0),
 	}
 	definitionName := testutils.GenerateResourceName() + "-relinst"
-	definition, err := clients.ReleaseClient.CreateReleaseDefinition(clients.Ctx, releaseapi.CreateReleaseDefinitionArgs{
+	definition, err := clients.ReleaseClient.CreateReleaseDefinition(context.Background(), releaseapi.CreateReleaseDefinitionArgs{
 		Project: &projectID,
 		ReleaseDefinition: &releaseapi.ReleaseDefinition{
 			Name:         converter.String(definitionName),
@@ -81,7 +82,7 @@ func releaseInstanceAccSetup(t *testing.T, startStage bool) releaseInstanceAccFi
 	definitionID := *definition.Id
 	t.Cleanup(func() {
 		// ForceDelete also cancels what is in progress and removes the releases of the definition.
-		if err := clients.ReleaseClient.DeleteReleaseDefinition(clients.Ctx, releaseapi.DeleteReleaseDefinitionArgs{
+		if err := clients.ReleaseClient.DeleteReleaseDefinition(context.Background(), releaseapi.DeleteReleaseDefinitionArgs{
 			Project: &projectID, DefinitionId: &definitionID, ForceDelete: converter.Bool(true),
 		}); err != nil {
 			t.Logf("fixture cleanup: DeleteReleaseDefinition(%d): %v", definitionID, err)
@@ -89,7 +90,7 @@ func releaseInstanceAccSetup(t *testing.T, startStage bool) releaseInstanceAccFi
 	})
 
 	manual := releaseapi.ReleaseReasonValues.Manual
-	created, err := clients.ReleaseClient.CreateRelease(clients.Ctx, releaseapi.CreateReleaseArgs{
+	created, err := clients.ReleaseClient.CreateRelease(context.Background(), releaseapi.CreateReleaseArgs{
 		Project: &projectID,
 		ReleaseStartMetadata: &releaseapi.ReleaseStartMetadata{
 			DefinitionId:       &definitionID,
@@ -121,7 +122,7 @@ func releaseInstanceAccSetup(t *testing.T, startStage bool) releaseInstanceAccFi
 func releaseInstanceAccStartStage(t *testing.T, clients *client.AggregatedClient, fixture releaseInstanceAccFixture) int {
 	t.Helper()
 	inProgress := releaseapi.EnvironmentStatusValues.InProgress
-	if _, err := clients.ReleaseClient.UpdateReleaseEnvironment(clients.Ctx, releaseapi.UpdateReleaseEnvironmentArgs{
+	if _, err := clients.ReleaseClient.UpdateReleaseEnvironment(context.Background(), releaseapi.UpdateReleaseEnvironmentArgs{
 		Project:               &fixture.ProjectID,
 		ReleaseId:             &fixture.ReleaseID,
 		EnvironmentId:         &fixture.EnvironmentID,
@@ -131,7 +132,7 @@ func releaseInstanceAccStartStage(t *testing.T, clients *client.AggregatedClient
 	}
 	deadline := time.Now().Add(releaseInstanceAccApprovalWait)
 	for {
-		rel, err := clients.ReleaseClient.GetRelease(clients.Ctx, releaseapi.GetReleaseArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
+		rel, err := clients.ReleaseClient.GetRelease(context.Background(), releaseapi.GetReleaseArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
 		if err != nil {
 			t.Fatalf("releaseInstanceAccStartStage: GetRelease: %v", err)
 		}
@@ -166,7 +167,7 @@ func releaseInstanceAccCheckReleaseKept(fixture releaseInstanceAccFixture) func(
 		if err != nil {
 			return err
 		}
-		rel, err := clients.ReleaseClient.GetRelease(clients.Ctx, releaseapi.GetReleaseArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
+		rel, err := clients.ReleaseClient.GetRelease(context.Background(), releaseapi.GetReleaseArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
 		if err != nil {
 			return fmt.Errorf("the release %d was read by a data source and must survive the destroy: %w", fixture.ReleaseID, err)
 		}

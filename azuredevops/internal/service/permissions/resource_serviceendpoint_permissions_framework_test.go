@@ -95,7 +95,6 @@ func newServiceEndpointPermissionsFakes(t *testing.T) *serviceendpointPermission
 	return &serviceendpointPermissionsFakes{
 		security: sec,
 		client: &client.AggregatedClient{
-			Ctx:            context.Background(),
 			SecurityClient: sec,
 			IdentityClient: ident,
 		},
@@ -119,7 +118,7 @@ func serviceendpointPermissionsACL(allow, deny int, ext *security.AceExtendedInf
 
 func serviceendpointPermissionsTestNamespace(t *testing.T, f *serviceendpointPermissionsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newServiceEndpointPermissionsNamespace(f.client, serviceendpointPermissionsTestProject, serviceendpointPermissionsTestEndpoint)
+	sn, err := newServiceEndpointPermissionsNamespace(context.Background(), f.client, serviceendpointPermissionsTestProject, serviceendpointPermissionsTestEndpoint)
 	require.NoError(t, err)
 	return sn
 }

@@ -63,8 +63,8 @@ func releaseDefinitionPermissionsSpec() aclPermissionsSpec {
 				Number:        true,
 			},
 		},
-		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
-			return newReleaseDefinitionPermissionsNamespace(c, scope["project_id"], scope["release_definition_id"])
+		Namespace: func(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
+			return newReleaseDefinitionPermissionsNamespace(ctx, c, scope["project_id"], scope["release_definition_id"])
 		},
 		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			projectID, definitionID, principal, err := releaseDefinitionPermissionsParseID(id)

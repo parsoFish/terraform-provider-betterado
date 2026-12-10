@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -158,11 +159,11 @@ func captureGroupMembershipDataEvidence(groupNode string) resource.TestCheckFunc
 			return nil
 		}
 		descriptor := res.Primary.Attributes["descriptor"]
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return nil //nolint:nilerr // best-effort evidence capture
 		}
-		memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+		memberships, err := clients.GraphClient.ListMemberships(context.Background(), graph.ListMembershipsArgs{
 			SubjectDescriptor: converter.String(descriptor),
 			Direction:         &graph.GraphTraversalDirectionValues.Down,
 			Depth:             converter.Int(1),

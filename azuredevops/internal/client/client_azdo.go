@@ -116,9 +116,7 @@ import (
 )
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
-func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string) (*AggregatedClient, error) {
-	ctx := context.Background()
-
+func GetAzdoClient(ctx context.Context, authProvider azuredevops.AuthProvider, organizationURL string) (*AggregatedClient, error) {
 	if strings.EqualFold(organizationURL, "") {
 		return nil, fmt.Errorf("the url of the Azure DevOps is required")
 	}
@@ -645,7 +643,6 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestExtensionFieldsClient:     testExtensionFieldsClient,
 		OAuthAuthorizationsClient:     oauthAuthorizationsClient,
 		OrgSettingsReadsClient:        orgSettingsReadsClient,
-		Ctx:                           ctx,
 	}
 
 	log.Printf("getAzdoClient(): Created core, build, operations, and serviceendpoint clients successfully!")

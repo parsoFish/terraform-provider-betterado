@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -435,7 +436,7 @@ func gitPullRequestFetch(projectID, repositoryID, pullRequestID string) (*git.Gi
 	if err != nil {
 		return nil, fmt.Errorf("building direct client: %w", err)
 	}
-	return clients.GitReposClient.GetPullRequest(clients.Ctx, git.GetPullRequestArgs{
+	return clients.GitReposClient.GetPullRequest(context.Background(), git.GetPullRequestArgs{
 		Project:       converter.String(projectID),
 		RepositoryId:  converter.String(repositoryID),
 		PullRequestId: converter.Int(id),
@@ -465,7 +466,7 @@ func gitPullRequestRemoveLabelDefinitionsAfter(t *testing.T, names ...string) {
 			return
 		}
 		for _, name := range names {
-			err := clients.WorkItemTrackingClient.DeleteTag(clients.Ctx, workitemtracking.DeleteTagArgs{
+			err := clients.WorkItemTrackingClient.DeleteTag(context.Background(), workitemtracking.DeleteTagArgs{
 				Project:     converter.String(SharedFixtureProjectName),
 				TagIdOrName: converter.String(name),
 			})
@@ -474,7 +475,7 @@ func gitPullRequestRemoveLabelDefinitionsAfter(t *testing.T, names ...string) {
 				continue
 			}
 			goneErr := testutils.EventuallyGone(func() error {
-				_, getErr := clients.WorkItemTrackingClient.GetTag(clients.Ctx, workitemtracking.GetTagArgs{
+				_, getErr := clients.WorkItemTrackingClient.GetTag(context.Background(), workitemtracking.GetTagArgs{
 					Project:     converter.String(SharedFixtureProjectName),
 					TagIdOrName: converter.String(name),
 				})
@@ -508,7 +509,7 @@ func checkGitPullRequestLiveLabels(want ...string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		labels, err := clients.GitReposClient.GetPullRequestLabels(clients.Ctx, git.GetPullRequestLabelsArgs{
+		labels, err := clients.GitReposClient.GetPullRequestLabels(context.Background(), git.GetPullRequestLabelsArgs{
 			Project:       converter.String(res.Primary.Attributes["project_id"]),
 			RepositoryId:  converter.String(res.Primary.Attributes["repository_id"]),
 			PullRequestId: converter.Int(id),

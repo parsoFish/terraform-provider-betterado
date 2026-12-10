@@ -33,7 +33,7 @@ func newPublishersFixture(t *testing.T, withRelease bool) publishersFixture {
 	ctrl := gomock.NewController(t)
 	org := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	release := azdosdkmocks.NewMockServicehooksClient(ctrl)
-	c := &client.AggregatedClient{ServiceHooksClient: org, Ctx: context.Background()}
+	c := &client.AggregatedClient{ServiceHooksClient: org}
 	if withRelease {
 		c.ServiceHooksReleaseClient = release
 	}

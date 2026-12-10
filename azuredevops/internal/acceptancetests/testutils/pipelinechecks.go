@@ -70,7 +70,8 @@ func GetADOClientsFromEnv() (*client.AggregatedClient, error) {
 		return nil, fmt.Errorf("AZDO_ORG_SERVICE_URL and AZDO_PERSONAL_ACCESS_TOKEN must be set")
 	}
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	return client.GetAzdoClient(authProvider, orgURL)
+	// A check helper runs outside any Terraform request: there is no request context.
+	return client.GetAzdoClient(context.Background(), authProvider, orgURL)
 }
 
 // getADOClientsFromEnv is an unexported alias of GetADOClientsFromEnv for use within

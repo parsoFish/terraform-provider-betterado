@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -143,7 +144,7 @@ func gitRepositoryTreeEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		tree, err := clients.GitReposClient.GetTree(clients.Ctx, git.GetTreeArgs{
+		tree, err := clients.GitReposClient.GetTree(context.Background(), git.GetTreeArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			Project:      converter.String(rs.Primary.Attributes["project_id"]),
 			Sha1:         converter.String(rs.Primary.Attributes["object_id"]),

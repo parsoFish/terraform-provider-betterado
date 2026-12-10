@@ -24,7 +24,7 @@ import (
 // secureFileDirectClient builds an AggregatedClient from the AZDO env vars, for the
 // read-back and destroy checks.
 func secureFileDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // secureFileContent returns base64 content for a throwaway file.
@@ -133,7 +133,7 @@ func checkSecureFileDestroyed(s *terraform.State) error {
 		projectID, id := res.Primary.Attributes["project_id"], res.Primary.ID
 		fileID := uuid.MustParse(id)
 		if err := testutils.EventuallyGone(func() error {
-			file, getErr := clients.SecureFilesClient.GetSecureFile(clients.Ctx, &securefiles.GetSecureFileArgs{Project: &projectID, SecureFileID: &fileID})
+			file, getErr := clients.SecureFilesClient.GetSecureFile(context.Background(), &securefiles.GetSecureFileArgs{Project: &projectID, SecureFileID: &fileID})
 			if getErr != nil {
 				return nil // 404: gone
 			}

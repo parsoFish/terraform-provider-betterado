@@ -83,8 +83,8 @@ func gitPermissionsSpec() aclPermissionsSpec {
 				NullWhenEmpty: true,
 			},
 		},
-		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
-			return newGitPermissionsNamespace(c, scope["project_id"], scope["repository_id"], scope["branch_name"])
+		Namespace: func(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
+			return newGitPermissionsNamespace(ctx, c, scope["project_id"], scope["repository_id"], scope["branch_name"])
 		},
 		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			token, principal, err := parseGitPermissionsID(id)

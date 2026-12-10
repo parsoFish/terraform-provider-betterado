@@ -37,7 +37,6 @@ func clientConfigRead(t *testing.T, orgURL string, fake *clientConfigFakeOrganiz
 	ds := &ClientConfigDataSource{client: &client.AggregatedClient{
 		OrganizationURL:    orgURL,
 		OrganizationClient: fake,
-		Ctx:                ctx,
 	}}
 	schemaResp := &datasource.SchemaResponse{}
 	ds.Schema(ctx, datasource.SchemaRequest{}, schemaResp)

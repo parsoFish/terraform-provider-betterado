@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -190,7 +191,7 @@ func releaseFolderAccExists(projectID, path string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("build client: %w", err)
 	}
-	folders, err := clients.ReleaseClient.GetFolders(clients.Ctx,
+	folders, err := clients.ReleaseClient.GetFolders(context.Background(),
 		releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
@@ -248,7 +249,7 @@ func captureReleaseFolderFrameworkEvidence(tfNode string) resource.TestCheckFunc
 		if err != nil {
 			return nil // best-effort; do not fail the test on evidence capture
 		}
-		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx,
+		folders, err := clients.ReleaseClient.GetFolders(context.Background(),
 			releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
 		if err != nil || folders == nil || len(*folders) == 0 {
 			return nil

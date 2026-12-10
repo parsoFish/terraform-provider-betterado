@@ -27,7 +27,7 @@ import (
 
 func releasesRead(t *testing.T, mock *azdosdkmocks.MockReleaseClient, cfg releasesDataSourceModel) (*datasource.ReadResponse, releasesDataSourceModel) {
 	t.Helper()
-	d := &releasesDataSource{client: &client.AggregatedClient{ReleaseClient: mock, Ctx: context.Background()}}
+	d := &releasesDataSource{client: &client.AggregatedClient{ReleaseClient: mock}}
 	var sresp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

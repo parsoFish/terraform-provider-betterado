@@ -222,7 +222,6 @@ type AggregatedClient struct {
 	WitProcessTemplateClient      workitemtrackingprocesstemplate.Client
 	ServiceHooksClient            servicehooks.Client
 	ServiceHooksReleaseClient     servicehooks.Client // service hooks on the release (vsrm) host
-	Ctx                           context.Context
 	SecureFilesClient             securefiles.Client
 	ReleaseOrgSettingsClient      releaseorgsettings.Client // org release pipeline settings, on the release (vsrm) host
 	SecurityRolesClient           securityroles.Client

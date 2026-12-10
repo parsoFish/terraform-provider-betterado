@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -63,7 +64,7 @@ func checkDataReleaseAgentArtifactsMatchAPI(tfDataNode string, fixture releaseIn
 		if err != nil {
 			return err
 		}
-		artifacts, err := clients.ReleaseInstanceReadsClient.GetAgentArtifactDefinitions(clients.Ctx, releaseinstancereads.GetAgentArtifactDefinitionsArgs{
+		artifacts, err := clients.ReleaseInstanceReadsClient.GetAgentArtifactDefinitions(context.Background(), releaseinstancereads.GetAgentArtifactDefinitionsArgs{
 			Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID,
 		})
 		if err != nil {

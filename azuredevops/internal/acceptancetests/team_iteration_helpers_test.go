@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -74,7 +75,7 @@ func teamIterationAccLive(s *terraform.State, tfNode string) (*work.TeamSettings
 	if err != nil {
 		return nil, "", fmt.Errorf("iteration_id %q: %w", iterationID, err)
 	}
-	got, err := clients.WorkClient.GetTeamIteration(clients.Ctx, work.GetTeamIterationArgs{
+	got, err := clients.WorkClient.GetTeamIteration(context.Background(), work.GetTeamIterationArgs{
 		Project: converter.String(projectID),
 		Team:    converter.String(teamID),
 		Id:      &id,
@@ -103,7 +104,7 @@ func teamIterationAccCheckDestroyed(s *terraform.State) error {
 			return fmt.Errorf("iteration_id %q: %w", rs.Primary.Attributes["iteration_id"], parseErr)
 		}
 		err := testutils.EventuallyGone(func() error {
-			got, getErr := clients.WorkClient.GetTeamIteration(clients.Ctx, work.GetTeamIterationArgs{
+			got, getErr := clients.WorkClient.GetTeamIteration(context.Background(), work.GetTeamIterationArgs{
 				Project: converter.String(rs.Primary.Attributes["project_id"]),
 				Team:    converter.String(rs.Primary.Attributes["team_id"]),
 				Id:      &id,

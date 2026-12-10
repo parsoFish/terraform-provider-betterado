@@ -230,7 +230,7 @@ func (d *identitiesDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		return
 	}
 
-	found, err := d.client.IdentityClient.ReadIdentityBatch(d.client.Ctx, identity.ReadIdentityBatchArgs{BatchInfo: batch})
+	found, err := d.client.IdentityClient.ReadIdentityBatch(ctx, identity.ReadIdentityBatchArgs{BatchInfo: batch})
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("Failed to read identities: %v", err))
 		return

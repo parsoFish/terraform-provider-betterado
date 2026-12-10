@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -158,12 +159,12 @@ func captureListEvidence(tfNode string) resource.TestCheckFunc {
 
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 		if err != nil {
 			return nil //nolint:nilerr // best-effort: client build failure does not fail the test
 		}
 
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetList(agg.Ctx, workitemtrackingprocess.GetListArgs{
+		apiResponse, err := agg.WorkItemTrackingProcessClient.GetList(context.Background(), workitemtrackingprocess.GetListArgs{
 			ListId: &listID,
 		})
 		if err != nil {
@@ -183,7 +184,7 @@ func checkListDestroyed(s *terraform.State) error {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	clients, err := client.GetAzdoClient(authProvider, orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 	if err != nil {
 		return fmt.Errorf("checkListDestroyed: building client: %w", err)
 	}
@@ -199,8 +200,8 @@ func checkListDestroyed(s *terraform.State) error {
 			return err
 		}
 
-		err = retry.RetryContext(clients.Ctx, timeout, func() *retry.RetryError {
-			_, err := clients.WorkItemTrackingProcessClient.GetList(clients.Ctx, workitemtrackingprocess.GetListArgs{
+		err = retry.RetryContext(context.Background(), timeout, func() *retry.RetryError {
+			_, err := clients.WorkItemTrackingProcessClient.GetList(context.Background(), workitemtrackingprocess.GetListArgs{
 				ListId: &id,
 			})
 			if err == nil {

@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -62,7 +63,7 @@ func sfpUploadSecureFile(t *testing.T) (projectID, fileID string) {
 	if err != nil {
 		t.Fatalf("building client: %v", err)
 	}
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("reading the fixture project: %v", err)
 	}
@@ -231,7 +232,7 @@ type sfpACE struct {
 func sfpReadACE(clients *client.AggregatedClient, projectID, fileID, identityDescriptor string) (sfpACE, error) {
 	namespaceID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.Library)
 	token := fmt.Sprintf("Library/%s/SecureFile/%s", projectID, fileID)
-	acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+	acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &token,
 		Descriptors:         &identityDescriptor,
@@ -252,7 +253,7 @@ func sfpReadACE(clients *client.AggregatedClient, projectID, fileID, identityDes
 // sfpActionBits maps the action names of the Library namespace to their bits.
 func sfpActionBits(clients *client.AggregatedClient) (map[string]int, error) {
 	namespaceID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.Library)
-	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
+	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +311,7 @@ func sfpCheckLive(tfNode, projectID, fileID string, want map[string]string, reme
 			return fmt.Errorf("building direct client: %v", err)
 		}
 		subject := res.Primary.Attributes["principal"]
-		identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
+		identities, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
 		if err != nil || identities == nil || len(*identities) != 1 || (*identities)[0].Descriptor == nil {
 			return fmt.Errorf("resolving the identity of %s: %v", subject, err)
 		}

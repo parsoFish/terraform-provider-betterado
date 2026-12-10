@@ -142,7 +142,7 @@ func (d *StatusCheckDataSource) Read(ctx context.Context, req datasource.ReadReq
 
 	projectID := cfg.ProjectID.ValueString()
 	policyID := int(cfg.PolicyID.ValueInt64())
-	pc, err := d.client.PolicyClient.GetPolicyConfiguration(d.client.Ctx, policy.GetPolicyConfigurationArgs{
+	pc, err := d.client.PolicyClient.GetPolicyConfiguration(ctx, policy.GetPolicyConfigurationArgs{
 		Project: &projectID, ConfigurationId: &policyID,
 	})
 	if utils.ResponseWasNotFound(err) {

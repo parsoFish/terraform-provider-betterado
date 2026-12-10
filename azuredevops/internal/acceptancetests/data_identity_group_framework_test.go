@@ -4,6 +4,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -187,7 +188,7 @@ func captureIdentityGroupsEvidence(tfNode string) resource.TestCheckFunc {
 		if identityID == "" || err != nil {
 			return nil //nolint:nilerr // best-effort evidence capture
 		}
-		identityObj, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{
+		identityObj, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{
 			IdentityId: converter.String(identityID),
 		})
 		if err != nil || identityObj == nil {
@@ -216,7 +217,7 @@ func captureIdentityGroupEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil //nolint:nilerr // best-effort evidence capture: client failure never fails the test
 		}
-		identityObj, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{
+		identityObj, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{
 			IdentityId: converter.String(identityID),
 		})
 		if err != nil || identityObj == nil {
@@ -234,7 +235,7 @@ func captureIdentityGroupEvidence(tfNode string) resource.TestCheckFunc {
 func identityGetDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // hclIdentityGroupFrameworkRead looks up "Build Administrators" in the shared project.

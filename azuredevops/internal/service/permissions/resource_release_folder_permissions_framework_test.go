@@ -69,7 +69,6 @@ func newReleaseFolderPermsFixture(t *testing.T) *releaseFolderPermsFixture {
 		SecurityClient: f.security,
 		IdentityClient: f.identity,
 		ReleaseClient:  f.release,
-		Ctx:            context.Background(),
 	}
 	subject, descriptor := releaseFolderPermsTestPrincipal, releaseFolderPermsTestDescriptor
 	f.identity.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).

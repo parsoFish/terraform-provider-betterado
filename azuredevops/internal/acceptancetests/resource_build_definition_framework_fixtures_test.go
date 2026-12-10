@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -44,7 +45,7 @@ func newBuildDefinitionFixture(t *testing.T) buildDefinitionFixture {
 		t.Fatalf("newBuildDefinitionFixture: repo id: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := clients.GitReposClient.DeleteRepository(clients.Ctx, git.DeleteRepositoryArgs{RepositoryId: &repoUUID}); err != nil {
+		if err := clients.GitReposClient.DeleteRepository(context.Background(), git.DeleteRepositoryArgs{RepositoryId: &repoUUID}); err != nil {
 			t.Logf("fixture cleanup: DeleteRepository(%s): %v", repoUUID, err)
 		}
 	})
@@ -69,7 +70,7 @@ func checkBuildDefinitionsDestroyed(projectID string) resource.TestCheckFunc {
 				return fmt.Errorf("checkBuildDefinitionsDestroyed: bad id %q: %w", rs.Primary.Attributes["id"], err)
 			}
 			if err := testutils.EventuallyGone(func() error {
-				_, apiErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+				_, apiErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{
 					Project:      &projectID,
 					DefinitionId: &defID,
 				})
@@ -105,7 +106,7 @@ func captureBuildDefinitionEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		def, apiErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
+		def, apiErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
 		if apiErr != nil || def == nil {
 			return nil
 		}
@@ -132,7 +133,7 @@ func checkBuildDefinitionAPI(tfNode string, assert func(def *build.BuildDefiniti
 		if err != nil {
 			return err
 		}
-		def, apiErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
+		def, apiErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
 		if apiErr != nil {
 			return fmt.Errorf("reading definition %d: %w", defID, apiErr)
 		}

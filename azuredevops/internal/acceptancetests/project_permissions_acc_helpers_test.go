@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -53,7 +54,7 @@ resource "betterado_project_permissions" "test" {
 // entry of a principal on a project sets: every action of the Project namespace
 // as allow, deny or notset. found is false when the project has no entry for it.
 func projectPermissionsAccExplicit(c *client.AggregatedClient, projectID, principal string) (perms map[string]string, found bool, err error) {
-	sn, err := securityhelper.NewSecurityNamespace(c, securityhelper.SecurityNamespaceIDValues.Project,
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), c, securityhelper.SecurityNamespaceIDValues.Project,
 		projectPermissionsAccTokenCreator(projectID))
 	if err != nil {
 		return nil, false, err
@@ -62,7 +63,7 @@ func projectPermissionsAccExplicit(c *client.AggregatedClient, projectID, princi
 	if err != nil {
 		return nil, false, err
 	}
-	ids, err := c.IdentityClient.ReadIdentities(c.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
+	ids, err := c.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
 	if err != nil {
 		return nil, false, err
 	}
@@ -225,7 +226,7 @@ func projectPermissionsAccCheckDestroyed(s *terraform.State) error {
 }
 
 func projectPermissionsAccEntryGone(c *client.AggregatedClient, projectID, principal string, attrs map[string]string) error {
-	ids, err := c.IdentityClient.ReadIdentities(c.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
+	ids, err := c.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
 	if err != nil {
 		return err
 	}

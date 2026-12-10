@@ -35,7 +35,7 @@ func TestReleaseAgentArtifactsDataSource_ReadMapsEveryArtifact(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseinstancereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads}
 
 	projectID := uuid.NewString()
 	releaseID := 12
@@ -79,7 +79,7 @@ func TestReleaseAgentArtifactsDataSource_ReadOfAReleaseWithoutArtifactsIsAnEmpty
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseinstancereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads}
 	reads.EXPECT().GetAgentArtifactDefinitions(gomock.Any(), gomock.Any()).Return(&[]releaseapi.AgentArtifactDefinition{}, nil)
 
 	var out releaseAgentArtifactsDataModel
@@ -95,7 +95,7 @@ func TestReleaseAgentArtifactsDataSource_ReadSurfacesServiceError(t *testing.T) 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseinstancereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads}
 	reads.EXPECT().GetAgentArtifactDefinitions(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseDataSourceTestRead(t, NewReleaseAgentArtifactsDataSource(), clients, &releaseAgentArtifactsDataModel{

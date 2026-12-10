@@ -33,6 +33,7 @@ const teamIterationCapacityAccNode = "betterado_team_iteration_capacity.test"
 // (ProtoV6ProviderFactories does not expose the provider's own client).
 func teamIterationCapacityAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -112,7 +113,7 @@ func teamIterationCapacityAccLive(s *terraform.State, node string) (*azwork.Team
 	if err != nil {
 		return nil, err
 	}
-	return clients.WorkClient.GetCapacitiesWithIdentityRefAndTotals(clients.Ctx, azwork.GetCapacitiesWithIdentityRefAndTotalsArgs{
+	return clients.WorkClient.GetCapacitiesWithIdentityRefAndTotals(context.Background(), azwork.GetCapacitiesWithIdentityRefAndTotalsArgs{
 		Project:     converter.String(res.Primary.Attributes["project_id"]),
 		Team:        converter.String(res.Primary.Attributes["team_id"]),
 		IterationId: &iteration,
@@ -352,13 +353,13 @@ func teamIterationCapacityAccSeedPrior(p *teamIterationCapacityAccPrior) resourc
 			Activities: &[]azwork.Activity{{Name: converter.String("Development"), CapacityPerDay: &perDay}},
 			DaysOff:    &[]azwork.DateRange{{Start: &azuredevops.Time{Time: startTime}, End: &azuredevops.Time{Time: endTime}}},
 		}}
-		if _, err := clients.WorkClient.ReplaceCapacitiesWithIdentityRef(clients.Ctx, azwork.ReplaceCapacitiesWithIdentityRefArgs{
+		if _, err := clients.WorkClient.ReplaceCapacitiesWithIdentityRef(context.Background(), azwork.ReplaceCapacitiesWithIdentityRefArgs{
 			Capacities: &seeded, Project: &p.project, Team: &p.team, IterationId: &p.iteration,
 		}); err != nil {
 			return fmt.Errorf("giving the member a capacity before the test: %w", err)
 		}
 		return testutils.EventuallyGone(func() error {
-			got, err := clients.WorkClient.GetCapacitiesWithIdentityRefAndTotals(clients.Ctx, azwork.GetCapacitiesWithIdentityRefAndTotalsArgs{
+			got, err := clients.WorkClient.GetCapacitiesWithIdentityRefAndTotals(context.Background(), azwork.GetCapacitiesWithIdentityRefAndTotalsArgs{
 				Project: &p.project, Team: &p.team, IterationId: &p.iteration,
 			})
 			if err != nil {
@@ -389,7 +390,7 @@ func teamIterationCapacityAccCheckRestored(p *teamIterationCapacityAccPrior, spr
 			return fmt.Errorf("building the client: %w", err)
 		}
 		return testutils.EventuallyGone(func() error {
-			got, err := clients.WorkClient.GetCapacitiesWithIdentityRefAndTotals(clients.Ctx, azwork.GetCapacitiesWithIdentityRefAndTotalsArgs{
+			got, err := clients.WorkClient.GetCapacitiesWithIdentityRefAndTotals(context.Background(), azwork.GetCapacitiesWithIdentityRefAndTotalsArgs{
 				Project: &p.project, Team: &p.team, IterationId: &p.iteration,
 			})
 			if err != nil {

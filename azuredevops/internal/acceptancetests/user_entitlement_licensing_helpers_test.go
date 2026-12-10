@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -17,7 +18,7 @@ func checkUserEntitlementAccountMatchesLicensing(attrs map[string]string, id uui
 	if err != nil {
 		return fmt.Errorf("failed to build ADO client: %v", err)
 	}
-	ae, err := clients.LicensingClient.GetAccountEntitlement(clients.Ctx, licensing.GetAccountEntitlementArgs{UserId: &id})
+	ae, err := clients.LicensingClient.GetAccountEntitlement(context.Background(), licensing.GetAccountEntitlementArgs{UserId: &id})
 	if err != nil {
 		return fmt.Errorf("reading the licensing entitlement of %s: %v", id, err)
 	}

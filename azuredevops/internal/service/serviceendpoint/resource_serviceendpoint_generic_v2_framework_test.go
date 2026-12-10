@@ -44,7 +44,7 @@ func gv2Resource(t *testing.T) (*ServiceEndpointGenericV2Resource, *azdosdkmocks
 	se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
 	co := azdosdkmocks.NewMockCoreClient(ctrl)
 	r := &ServiceEndpointGenericV2Resource{
-		client:          &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co, Ctx: context.Background()},
+		client:          &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co},
 		sharingTimeout:  300 * time.Millisecond,
 		sharingInterval: 10 * time.Millisecond,
 	}

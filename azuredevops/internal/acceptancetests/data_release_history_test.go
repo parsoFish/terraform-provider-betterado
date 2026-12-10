@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -60,7 +61,7 @@ func checkDataReleaseHistoryMatchesAPI(tfDataNode string, fixture releaseRuntime
 		if err != nil {
 			return err
 		}
-		history, err := clients.ReleaseRuntimeReadsClient.GetReleaseHistory(clients.Ctx, releaseruntimereads.GetReleaseHistoryArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
+		history, err := clients.ReleaseRuntimeReadsClient.GetReleaseHistory(context.Background(), releaseruntimereads.GetReleaseHistoryArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
 		if err != nil {
 			return err
 		}

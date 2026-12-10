@@ -28,7 +28,7 @@ var LocationServiceHosts = []string{
 
 // LocationHostClientFactory builds a location service client bound to the named
 // service host of the organisation.
-type LocationHostClientFactory func(host string) (location.Client, error)
+type LocationHostClientFactory func(ctx context.Context, host string) (location.Client, error)
 
 // locationHostURL derives the base URL of a service host from the organisation
 // URL (https://dev.azure.com/<org> -> https://<host>.dev.azure.com/<org>).
@@ -65,7 +65,7 @@ func locationHostURL(organizationURL, host string) (string, error) {
 // credentials as the organisation connection) to a service host and binds a
 // location client to it. No request is sent until the client is used.
 func newLocationHostClientFactory(authProvider azuredevops.AuthProvider, organizationURL string) LocationHostClientFactory {
-	return func(host string) (location.Client, error) {
+	return func(ctx context.Context, host string) (location.Client, error) {
 		baseURL, err := locationHostURL(organizationURL, host)
 		if err != nil {
 			return nil, err
@@ -76,6 +76,6 @@ func newLocationHostClientFactory(authProvider azuredevops.AuthProvider, organiz
 			SuppressFedAuthRedirect: true,
 		}
 		setUserAgent(connection)
-		return location.NewClient(context.Background(), connection), nil
+		return location.NewClient(ctx, connection), nil
 	}
 }

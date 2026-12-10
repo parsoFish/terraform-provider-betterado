@@ -61,7 +61,7 @@ func buildFolderTestResource(t *testing.T) (*BuildFolderResource, *azdosdkmocks.
 	buildFolderSettleTimeout = 200 * time.Millisecond
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockBuildClient(ctrl)
-	return &BuildFolderResource{client: &client.AggregatedClient{BuildClient: mock, Ctx: context.Background()}}, mock
+	return &BuildFolderResource{client: &client.AggregatedClient{BuildClient: mock}}, mock
 }
 
 func buildFolderTestSchema(t *testing.T) resource.SchemaResponse {

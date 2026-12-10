@@ -226,7 +226,7 @@ func (r *scopedPermissionsResource) namespace(ctx context.Context, v scopedPermi
 	if err != nil {
 		return nil, "", err
 	}
-	sn, err := t.namespace(r.client)
+	sn, err := t.namespace(ctx, r.client)
 	if err != nil {
 		return nil, "", err
 	}

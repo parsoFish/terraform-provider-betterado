@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestAccWorkitemtrackingprocessState_DataSource(t *testing.T) {
 					resource.TestCheckResourceAttrPair(custom, "url", customResource, "url"),
 					witp13Evidence("acceptance-data-workitemtrackingprocess-state",
 						func(c *client.AggregatedClient, _ *terraform.State) (string, interface{}, error) {
-							states, err := c.WorkItemTrackingProcessClient.GetStateDefinitions(c.Ctx, workitemtrackingprocess.GetStateDefinitionsArgs{
+							states, err := c.WorkItemTrackingProcessClient.GetStateDefinitions(context.Background(), workitemtrackingprocess.GetStateDefinitionsArgs{
 								ProcessId:  converter.UUID(agileSystemProcessTypeId),
 								WitRefName: converter.String("Microsoft.VSTS.WorkItemTypes.Epic"),
 							})

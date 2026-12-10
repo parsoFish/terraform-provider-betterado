@@ -177,7 +177,7 @@ func newTagTestHarness(t *testing.T, fake *tagTestFake) *tagTestHarness {
 		SubjectDescriptor: converter.String(tagTestPrincipal),
 	}}, nil).AnyTimes()
 
-	c := &client.AggregatedClient{SecurityClient: secMock, IdentityClient: idMock, Ctx: context.Background()}
+	c := &client.AggregatedClient{SecurityClient: secMock, IdentityClient: idMock}
 	h := &tagTestHarness{
 		res:  &aclPermissionsResource{spec: taggingPermissionsSpec(), client: c},
 		ds:   &aclPermissionsDataSource{spec: taggingPermissionsSpec(), client: c},

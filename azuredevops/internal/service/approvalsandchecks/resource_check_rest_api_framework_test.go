@@ -180,7 +180,7 @@ func newRestAPITestHarness(t *testing.T) restAPITestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPipelineschecksextrasClient(gomock.NewController(t))
 	return restAPITestHarness{
-		r:      &RestAPIResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock, Ctx: context.Background()}},
+		r:      &RestAPIResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock}},
 		mock:   mock,
 		schema: restAPITestSchema(t),
 	}

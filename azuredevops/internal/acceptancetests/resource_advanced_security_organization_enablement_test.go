@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -29,7 +30,7 @@ func advancedSecurityOrganizationPreCheck(t *testing.T, prior *advancedSecurityP
 	if err != nil {
 		t.Fatalf("build client: %v", err)
 	}
-	got, err := clients.AdvancedSecurityClient.GetOrganizationEnablement(clients.Ctx)
+	got, err := clients.AdvancedSecurityClient.GetOrganizationEnablement(context.Background())
 	if err != nil {
 		t.Fatalf("reading the organization enablement: %v", err)
 	}
@@ -131,7 +132,7 @@ func checkAdvancedSecurityOrganizationSettingsMatchTheAPI(node string) resource.
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		got, err := clients.AdvancedSecurityClient.GetOrganizationEnablement(clients.Ctx)
+		got, err := clients.AdvancedSecurityClient.GetOrganizationEnablement(context.Background())
 		if err != nil {
 			return fmt.Errorf("reading the organization enablement: %w", err)
 		}

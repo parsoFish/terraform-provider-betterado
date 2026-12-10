@@ -73,7 +73,7 @@ func (r *gitRepositoryFileResource) Create(ctx context.Context, req resource.Cre
 	branch := plan.Branch.ValueString()
 	overwriteOnCreate := plan.OverwriteOnCreate.ValueBool()
 
-	ref, err := checkRepositoryBranchExists(r.clients, repoID, branch)
+	ref, err := checkRepositoryBranchExists(ctx, r.clients, repoID, branch)
 	if err != nil {
 		resp.Diagnostics.AddError("Error checking branch", err.Error())
 		return
@@ -187,7 +187,7 @@ func (r *gitRepositoryFileResource) Update(ctx context.Context, req resource.Upd
 	file := plan.File.ValueString()
 	branch := plan.Branch.ValueString()
 
-	_, err := checkRepositoryBranchExists(r.clients, repoID, branch)
+	_, err := checkRepositoryBranchExists(ctx, r.clients, repoID, branch)
 	if err != nil {
 		resp.Diagnostics.AddError("Error checking branch",
 			fmt.Sprintf("Updating Git file. Failed to get repository branch. Repository ID: %s. Branch Name: %s. Error: %+v", repoID, branch, err))
@@ -309,7 +309,7 @@ func (r *gitRepositoryFileResource) ImportState(ctx context.Context, req resourc
 
 	repoID, file := splitRepoFilePath(parts[0])
 
-	if err := checkRepositoryFileExists(r.clients, repoID, file, branch); err != nil {
+	if err := checkRepositoryFileExists(ctx, r.clients, repoID, file, branch); err != nil {
 		resp.Diagnostics.AddError("File not found",
 			fmt.Sprintf("Repository not found, repository ID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, err))
 		return
@@ -357,7 +357,7 @@ func (r *gitRepositoryFileResource) readIntoModelCheckGone(ctx context.Context, 
 		return
 	}
 
-	ref, err := checkRepositoryBranchExists(r.clients, repoID, branch)
+	ref, err := checkRepositoryBranchExists(ctx, r.clients, repoID, branch)
 	if err != nil {
 		diags.AddError("Error checking branch",
 			fmt.Sprintf("Get Git file. Failed to get repository branch. Repository ID: %s. Branch Name: %s. Error: %+v", repoID, branch, err))

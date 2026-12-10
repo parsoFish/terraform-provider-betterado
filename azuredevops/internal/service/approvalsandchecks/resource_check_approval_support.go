@@ -53,7 +53,7 @@ func (r *ApprovalResource) settleAfterWrite(ctx context.Context, projectID strin
 		Timeout:  approvalConverge.timeout,
 		Interval: approvalConverge.interval,
 	}, func(context.Context) (*pipelineschecksextras.CheckConfiguration, bool, error) {
-		check, notFound, err := readCheckFromAPI(r.client, projectID, id)
+		check, notFound, err := readCheckFromAPI(ctx, r.client, projectID, id)
 		switch {
 		case err != nil:
 			return nil, false, err

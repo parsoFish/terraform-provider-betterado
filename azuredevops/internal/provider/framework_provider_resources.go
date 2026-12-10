@@ -44,9 +44,9 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtrackingprocess"
 )
 
-func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resource.Resource {
+func (p *BetteradoFrameworkProvider) Resources(ctx context.Context) []func() resource.Resource {
 	// Every service endpoint resource carries the shared envelope attributes.
-	return serviceendpoint.WithEnvelopeResources(providerTypeName, p.resources())
+	return serviceendpoint.WithEnvelopeResources(ctx, providerTypeName, p.resources())
 }
 
 func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {

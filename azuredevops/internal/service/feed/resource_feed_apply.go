@@ -20,8 +20,8 @@ var (
 )
 
 // patchFeed sends one PATCH and returns the feed the service answered with.
-func (r *feedFrameworkResource) patchFeed(feedID string, projectID string, body *feedapi.FeedUpdate) (*feedapi.Feed, error) {
-	updated, err := r.client.FeedClient.UpdateFeed(r.client.Ctx, feedapi.UpdateFeedArgs{
+func (r *feedFrameworkResource) patchFeed(ctx context.Context, feedID string, projectID string, body *feedapi.FeedUpdate) (*feedapi.Feed, error) {
+	updated, err := r.client.FeedClient.UpdateFeed(ctx, feedapi.UpdateFeedArgs{
 		Feed:    body,
 		FeedId:  &feedID,
 		Project: nilIfEmpty(projectID),
@@ -49,7 +49,7 @@ func (r *feedFrameworkResource) applyUpdate(ctx context.Context, plan, current f
 
 	var last *feedapi.Feed
 	send := func(body *feedapi.FeedUpdate) bool {
-		f, err := r.patchFeed(feedID, projectID, body)
+		f, err := r.patchFeed(ctx, feedID, projectID, body)
 		if err != nil {
 			diags.AddError("Update error", fmt.Sprintf("updating feed %s: %s", feedID, err))
 			return false
@@ -81,7 +81,7 @@ func (r *feedFrameworkResource) applyUpdate(ctx context.Context, plan, current f
 	if last == nil {
 		// Nothing was written (only the features block changed): read the
 		// feed so every computed attribute is known.
-		got, err := r.client.FeedClient.GetFeed(r.client.Ctx, feedapi.GetFeedArgs{FeedId: &feedID, Project: nilIfEmpty(projectID)})
+		got, err := r.client.FeedClient.GetFeed(ctx, feedapi.GetFeedArgs{FeedId: &feedID, Project: nilIfEmpty(projectID)})
 		if err != nil || got == nil || got.Id == nil {
 			diags.AddError("Read error", fmt.Sprintf("reading feed %s after update: %v", feedID, err))
 			return current, diags
@@ -107,7 +107,7 @@ func (r *feedFrameworkResource) applyFollowUp(ctx context.Context, plan, current
 		return current, diags
 	}
 	if body != nil {
-		f, err := r.patchFeed(feedID, projectID, body)
+		f, err := r.patchFeed(ctx, feedID, projectID, body)
 		if err != nil {
 			diags.AddError("Update error", fmt.Sprintf("updating new feed %s: %s", feedID, err))
 			return current, diags
@@ -116,7 +116,7 @@ func (r *feedFrameworkResource) applyFollowUp(ctx context.Context, plan, current
 	}
 	if feedKnownBool(plan.IsEnabled) && !plan.IsEnabled.ValueBool() {
 		off := false
-		f, err := r.patchFeed(feedID, projectID, &feedapi.FeedUpdate{IsEnabled: &off})
+		f, err := r.patchFeed(ctx, feedID, projectID, &feedapi.FeedUpdate{IsEnabled: &off})
 		if err != nil {
 			diags.AddError("Update error", fmt.Sprintf("disabling new feed %s: %s", feedID, err))
 			return current, diags

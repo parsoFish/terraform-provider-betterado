@@ -33,7 +33,7 @@ func bddsDsFieldsRead(t *testing.T, config map[string]interface{}, expect func(m
 	m := azdosdkmocks.NewMockBuildClient(gomock.NewController(t))
 	expect(m)
 
-	ds := &BuildDefinitionDataSource{client: &client.AggregatedClient{BuildClient: m, Ctx: ctx}}
+	ds := &BuildDefinitionDataSource{client: &client.AggregatedClient{BuildClient: m}}
 	schemaResp := &datasource.SchemaResponse{}
 	ds.Schema(ctx, datasource.SchemaRequest{}, schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError(), "%s", schemaResp.Diagnostics)

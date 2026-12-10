@@ -46,7 +46,7 @@ func newNotificationFixture(t *testing.T) notificationFixture {
 	release := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	return notificationFixture{
 		org: org, release: release,
-		c: &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release, Ctx: context.Background()},
+		c: &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release},
 	}
 }
 

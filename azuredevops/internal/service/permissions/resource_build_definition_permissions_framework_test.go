@@ -101,7 +101,6 @@ func newBuildDefinitionPermissionsFakes(t *testing.T) *buildDefinitionPermission
 		security: sec,
 		build:    bld,
 		client: &client.AggregatedClient{
-			Ctx:            context.Background(),
 			SecurityClient: sec,
 			IdentityClient: ident,
 			BuildClient:    bld,
@@ -136,7 +135,7 @@ func buildDefinitionPermissionsACL(allow, deny int, ext *security.AceExtendedInf
 
 func buildDefinitionPermissionsTestNamespace(t *testing.T, f *buildDefinitionPermissionsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newBuildDefinitionPermissionsNamespace(f.client, buildDefinitionPermissionsTestProject+"/42")
+	sn, err := newBuildDefinitionPermissionsNamespace(context.Background(), f.client, buildDefinitionPermissionsTestProject+"/42")
 	require.NoError(t, err)
 	return sn
 }

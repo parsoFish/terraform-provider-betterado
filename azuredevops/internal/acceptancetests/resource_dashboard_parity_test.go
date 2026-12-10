@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -40,7 +41,7 @@ func dashboardParityGet(s *terraform.State, tfNode string) (*dashboard.Dashboard
 	if team := res.Primary.Attributes["team_id"]; team != "" {
 		args.Team = converter.String(team)
 	}
-	return clients.DashboardClient.GetDashboard(clients.Ctx, args)
+	return clients.DashboardClient.GetDashboard(context.Background(), args)
 }
 
 // dashboardParityCheckService asserts what the service holds for the dashboard.
@@ -99,7 +100,7 @@ func dashboardParityDeleteOutOfBand(t *testing.T, tfNode string, state **terrafo
 			t.Fatalf("getting client: %v", err)
 		}
 		id := uuid.MustParse(res.Primary.ID)
-		if err := clients.DashboardClient.DeleteDashboard(clients.Ctx, dashboard.DeleteDashboardArgs{
+		if err := clients.DashboardClient.DeleteDashboard(context.Background(), dashboard.DeleteDashboardArgs{
 			Project:     converter.String(res.Primary.Attributes["project_id"]),
 			DashboardId: &id,
 		}); err != nil {
@@ -306,7 +307,7 @@ func dashboardParityAddWidget(t *testing.T, tfNode string, state **terraform.Sta
 		}
 		id := uuid.MustParse(res.Primary.ID)
 		row, column, rowSpan, columnSpan := 1, 1, 1, 2
-		_, err = clients.DashboardClient.CreateWidget(clients.Ctx, dashboard.CreateWidgetArgs{
+		_, err = clients.DashboardClient.CreateWidget(context.Background(), dashboard.CreateWidgetArgs{
 			Project:     converter.String(res.Primary.Attributes["project_id"]),
 			DashboardId: &id,
 			Widget: &dashboard.Widget{

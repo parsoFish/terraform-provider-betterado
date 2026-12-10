@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -40,7 +41,7 @@ func se28CheckEndpointGone(resourceType string) resource.TestCheckFunc {
 			}
 			projectID := res.Primary.Attributes["project_id"]
 			if err := testutils.EventuallyGone(func() error {
-				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 					serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
 				if err != nil {
 					if utils.ResponseWasNotFound(err) {
@@ -78,7 +79,7 @@ func se28CaptureEndpointEvidence(label, tfNode string) resource.TestCheckFunc {
 			return nil
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 			serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
 		if err != nil || ep == nil {
 			return nil
@@ -122,7 +123,7 @@ func se28RequireEndpointType(t *testing.T, endpointType string) {
 	if err != nil {
 		t.Fatalf("se28RequireEndpointType: build client: %v", err)
 	}
-	types, err := clients.ServiceEndpointClient.GetServiceEndpointTypes(clients.Ctx, serviceendpoint.GetServiceEndpointTypesArgs{})
+	types, err := clients.ServiceEndpointClient.GetServiceEndpointTypes(context.Background(), serviceendpoint.GetServiceEndpointTypesArgs{})
 	if err != nil {
 		t.Fatalf("se28RequireEndpointType: list endpoint types: %v", err)
 	}
@@ -154,7 +155,7 @@ func se28CheckOAuthConfigurationGone(resourceType string) resource.TestCheckFunc
 				return fmt.Errorf("invalid OAuth configuration ID %q: %w", res.Primary.ID, err)
 			}
 			if err := testutils.EventuallyGone(func() error {
-				cfg, err := clients.OAuthConfigurationClient.GetOAuthConfiguration(clients.Ctx,
+				cfg, err := clients.OAuthConfigurationClient.GetOAuthConfiguration(context.Background(),
 					oauthconfiguration.GetOAuthConfigurationArgs{ConfigurationId: &id})
 				if err != nil {
 					if utils.ResponseWasNotFound(err) {
@@ -191,7 +192,7 @@ func se28CaptureOAuthConfigurationEvidence(label, tfNode string) resource.TestCh
 		if err != nil {
 			return nil
 		}
-		cfg, err := clients.OAuthConfigurationClient.GetOAuthConfiguration(clients.Ctx,
+		cfg, err := clients.OAuthConfigurationClient.GetOAuthConfiguration(context.Background(),
 			oauthconfiguration.GetOAuthConfigurationArgs{ConfigurationId: &id})
 		if err != nil || cfg == nil {
 			return nil

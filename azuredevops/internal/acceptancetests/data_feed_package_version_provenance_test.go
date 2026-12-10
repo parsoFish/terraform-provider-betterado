@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -60,7 +61,7 @@ func checkFeedPackageProvenanceDataLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("getting direct client: %v", err)
 		}
-		got, err := clients.FeedClient.GetPackageVersionProvenance(clients.Ctx, feedapi.GetPackageVersionProvenanceArgs{
+		got, err := clients.FeedClient.GetPackageVersionProvenance(context.Background(), feedapi.GetPackageVersionProvenanceArgs{
 			FeedId: &feedID, PackageId: &packageID, PackageVersionId: &versionID,
 		})
 		if err != nil {

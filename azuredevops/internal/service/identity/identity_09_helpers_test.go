@@ -24,7 +24,7 @@ const (
 )
 
 func identity09Client(mock *azdosdkmocks.MockIdentityClient) *client.AggregatedClient {
-	return &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}
+	return &client.AggregatedClient{IdentityClient: mock}
 }
 
 func identity09DataSourceSchema(t *testing.T, ds datasource.DataSource) dsschema.Schema {

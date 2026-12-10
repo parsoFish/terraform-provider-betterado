@@ -36,7 +36,7 @@ func listing(t *testing.T, groups ...graph.GraphGroup) (*client.AggregatedClient
 	t.Helper()
 	mock := azdosdkmocks.NewMockGraphClient(gomock.NewController(t))
 	mock.EXPECT().ListGroups(gomock.Any(), gomock.Any()).Return(&graph.PagedGraphGroups{GraphGroups: &groups}, nil)
-	return &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}, mock
+	return &client.AggregatedClient{GraphClient: mock}, mock
 }
 
 func names(groups *[]graph.GraphGroup) []string {
@@ -59,7 +59,7 @@ func TestGetGroupsForDescriptor_OrgScopeKeepsExternalGroups(t *testing.T) {
 		groupInDomain("project", converter.String(domainProjectGroup)),
 	)
 
-	groups, err := getGroupsForDescriptor(c, "")
+	groups, err := getGroupsForDescriptor(context.Background(), c, "")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"org", "generic", "entra", "ad"}, names(groups))
 }
@@ -72,7 +72,7 @@ func TestGetGroupsForDescriptor_ProjectScopeKeepsOnlyProjectGroups(t *testing.T)
 		groupInDomain("project", converter.String(domainProjectGroup)),
 	)
 
-	groups, err := getGroupsForDescriptor(c, "vssgp.project-scope")
+	groups, err := getGroupsForDescriptor(context.Background(), c, "vssgp.project-scope")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"project"}, names(groups))
 }
@@ -88,7 +88,7 @@ func TestGetGroupsForDescriptor_NilDomainIsSkipped(t *testing.T) {
 			groupInDomain("org", converter.String(domainOrgGroup)),
 		)
 		require.NotPanics(t, func() {
-			groups, err := getGroupsForDescriptor(c, scope)
+			groups, err := getGroupsForDescriptor(context.Background(), c, scope)
 			require.NoError(t, err)
 			assert.NotContains(t, names(groups), "no-domain", "scope %q", scope)
 		}, "scope %q", scope)
@@ -103,9 +103,9 @@ func TestGetGroupsForDescriptor_FollowsContinuationTokens(t *testing.T) {
 		mock.EXPECT().ListGroups(gomock.Any(), gomock.Any()).Return(&graph.PagedGraphGroups{GraphGroups: &first, ContinuationToken: &[]string{"next"}}, nil),
 		mock.EXPECT().ListGroups(gomock.Any(), graph.ListGroupsArgs{ContinuationToken: converter.String("next")}).Return(&graph.PagedGraphGroups{GraphGroups: &second}, nil),
 	)
-	c := &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}
+	c := &client.AggregatedClient{GraphClient: mock}
 
-	groups, err := getGroupsForDescriptor(c, "")
+	groups, err := getGroupsForDescriptor(context.Background(), c, "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a", "b"}, names(groups))
 }
@@ -113,9 +113,9 @@ func TestGetGroupsForDescriptor_FollowsContinuationTokens(t *testing.T) {
 func TestGetGroupsForDescriptor_ListErrorIsReturned(t *testing.T) {
 	mock := azdosdkmocks.NewMockGraphClient(gomock.NewController(t))
 	mock.EXPECT().ListGroups(gomock.Any(), gomock.Any()).Return(nil, errors.New("list failed"))
-	c := &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}
+	c := &client.AggregatedClient{GraphClient: mock}
 
-	_, err := getGroupsForDescriptor(c, "")
+	_, err := getGroupsForDescriptor(context.Background(), c, "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list failed")
 }
@@ -169,13 +169,13 @@ func TestGroupReadParents(t *testing.T) {
 			}, nil
 		},
 	)
-	c := &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}
+	c := &client.AggregatedClient{GraphClient: mock}
 
-	parents, err := groupReadParents("vssgp.child", c)
+	parents, err := groupReadParents(context.Background(), "vssgp.child", c)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"vssgp.a"}, parents)
 
 	mock.EXPECT().ListMemberships(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-	_, err = groupReadParents("vssgp.child", c)
+	_, err = groupReadParents(context.Background(), "vssgp.child", c)
 	require.Error(t, err)
 }

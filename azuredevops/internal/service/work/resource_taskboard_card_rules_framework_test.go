@@ -90,7 +90,7 @@ func taskboardCardRulesTestEmptyState(t *testing.T) tfsdk.State {
 }
 
 func taskboardCardRulesTestResource(mock *azdosdkmocks.MockWorkClient) *TaskboardCardRulesResource {
-	return &TaskboardCardRulesResource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	return &TaskboardCardRulesResource{client: &client.AggregatedClient{WorkClient: mock}}
 }
 
 func TestTaskboardCardRulesResource_Schema(t *testing.T) {

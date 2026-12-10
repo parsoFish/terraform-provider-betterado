@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -36,7 +37,7 @@ func TestAccWorkItemIconsDataSource_read(t *testing.T) {
 						if err != nil {
 							return 0, err
 						}
-						icons, err := clients.WorkItemTrackingClient.GetWorkItemIcons(clients.Ctx, workitemtracking.GetWorkItemIconsArgs{})
+						icons, err := clients.WorkItemTrackingClient.GetWorkItemIcons(context.Background(), workitemtracking.GetWorkItemIconsArgs{})
 						if err != nil || icons == nil {
 							return 0, fmt.Errorf("GetWorkItemIcons: %v", err)
 						}
@@ -60,7 +61,7 @@ func captureWorkItemIconsEvidence(_ *terraform.State) error {
 	if err != nil {
 		return nil //nolint:nilerr
 	}
-	icons, err := clients.WorkItemTrackingClient.GetWorkItemIcons(clients.Ctx, workitemtracking.GetWorkItemIconsArgs{})
+	icons, err := clients.WorkItemTrackingClient.GetWorkItemIcons(context.Background(), workitemtracking.GetWorkItemIconsArgs{})
 	if err != nil || icons == nil {
 		return nil //nolint:nilerr
 	}

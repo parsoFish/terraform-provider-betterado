@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -152,7 +153,7 @@ func checkReleaseEnvTemplateIDChanged(tfNode string, previous *string) resource.
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		_, err = clients.ReleaseEnvTemplateClient.GetTemplate(clients.Ctx, releaseenvtemplate.GetTemplateArgs{Project: &projectID, TemplateID: &oldID})
+		_, err = clients.ReleaseEnvTemplateClient.GetTemplate(context.Background(), releaseenvtemplate.GetTemplateArgs{Project: &projectID, TemplateID: &oldID})
 		if err == nil {
 			return fmt.Errorf("the replaced template %s still exists", oldID)
 		}

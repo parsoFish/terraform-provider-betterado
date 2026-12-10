@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -198,17 +199,17 @@ func getReleaseDefinitionFromResource(res *terraform.ResourceState) (*release.Re
 	if orgURL == "" || pat == "" {
 		// Fall back to the legacy path so non-mux tests still work.
 		clients := testutils.GetCheckClient()
-		return clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, release.GetReleaseDefinitionArgs{
+		return clients.ReleaseClient.GetReleaseDefinition(context.Background(), release.GetReleaseDefinitionArgs{
 			Project:      &projectID,
 			DefinitionId: &defID,
 		})
 	}
 	authProvider := azdoapi.NewAuthProviderPAT(pat)
-	clients, err := client.GetAzdoClient(authProvider, orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 	if err != nil {
 		return nil, fmt.Errorf("getReleaseDefinitionFromResource: GetAzdoClient: %w", err)
 	}
-	return clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, release.GetReleaseDefinitionArgs{
+	return clients.ReleaseClient.GetReleaseDefinition(context.Background(), release.GetReleaseDefinitionArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
 	})

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -23,12 +24,12 @@ func locationServiceDefinitionString(got *string) string {
 // holds for an API route (one that reports its versions), found at run time.
 func locationServiceDefinitionPlatformDefinition(t *testing.T) location.ServiceDefinition {
 	t.Helper()
-	c, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	c, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
 	serviceType := "Test"
-	defs, err := c.LocationClient.GetServiceDefinitions(c.Ctx, location.GetServiceDefinitionsArgs{ServiceType: &serviceType})
+	defs, err := c.LocationClient.GetServiceDefinitions(context.Background(), location.GetServiceDefinitionsArgs{ServiceType: &serviceType})
 	if err != nil {
 		t.Fatalf("listing the service definitions of type %q: %v", serviceType, err)
 	}

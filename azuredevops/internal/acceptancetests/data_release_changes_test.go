@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -73,7 +74,7 @@ func captureReleaseChangesEvidence(node string, rel releaseReadsAccRelease) reso
 		if err != nil {
 			return nil // best-effort evidence
 		}
-		got, err := clients.ReleaseReadsClient.GetReleaseChanges(clients.Ctx, releasereads.GetReleaseChangesArgs{Project: &rel.ProjectID, ReleaseID: &rel.ReleaseID})
+		got, err := clients.ReleaseReadsClient.GetReleaseChanges(context.Background(), releasereads.GetReleaseChangesArgs{Project: &rel.ProjectID, ReleaseID: &rel.ReleaseID})
 		if err != nil || got == nil {
 			return nil
 		}

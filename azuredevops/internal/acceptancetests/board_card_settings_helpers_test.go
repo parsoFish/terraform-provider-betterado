@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -46,7 +47,7 @@ func boardCardSettingsDefaultTeamID(t *testing.T, projectID string) string {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	team, err := clients.CoreClient.GetTeam(clients.Ctx, core.GetTeamArgs{
+	team, err := clients.CoreClient.GetTeam(context.Background(), core.GetTeamArgs{
 		ProjectId: converter.String(projectID),
 		TeamId:    converter.String(SharedFixtureProjectName + " Team"),
 	})
@@ -124,7 +125,7 @@ func getBoardCardSettingsLive(projectID, teamID, board string) (*adowork.BoardCa
 	if err != nil {
 		return nil, fmt.Errorf("building the client: %w", err)
 	}
-	got, err := clients.WorkClient.GetBoardCardSettings(clients.Ctx, adowork.GetBoardCardSettingsArgs{
+	got, err := clients.WorkClient.GetBoardCardSettings(context.Background(), adowork.GetBoardCardSettingsArgs{
 		Project: converter.String(projectID),
 		Team:    converter.String(teamID),
 		Board:   converter.String(board),

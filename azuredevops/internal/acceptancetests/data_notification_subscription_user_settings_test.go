@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -26,7 +27,7 @@ func TestAccDataNotificationSubscriptionUserSettings_basic(t *testing.T) {
 	}
 	caller := notificationUserSettingsAccCaller(t, clients)
 	user := uuid.MustParse(caller)
-	subs, err := clients.NotificationClient.ListSubscriptions(clients.Ctx, notificationapi.ListSubscriptionsArgs{TargetId: &user})
+	subs, err := clients.NotificationClient.ListSubscriptions(context.Background(), notificationapi.ListSubscriptionsArgs{TargetId: &user})
 	if err != nil {
 		t.Fatalf("listing subscriptions: %v", err)
 	}

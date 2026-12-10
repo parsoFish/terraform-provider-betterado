@@ -94,7 +94,7 @@ func (d *GroupLicensingRulesDataSource) Read(ctx context.Context, req datasource
 	for i := range descriptors {
 		keys = append(keys, licensingrule.GraphSubjectLookupKey{Descriptor: &descriptors[i]})
 	}
-	found, err := d.client.LicensingRuleClient.LookupGroupLicensingRules(d.client.Ctx, licensingrule.LookupGroupLicensingRulesArgs{
+	found, err := d.client.LicensingRuleClient.LookupGroupLicensingRules(ctx, licensingrule.LookupGroupLicensingRulesArgs{
 		Lookup: &licensingrule.GraphSubjectLookup{LookupKeys: &keys},
 	})
 	if err != nil {

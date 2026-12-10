@@ -49,7 +49,7 @@ func graphSubjectDSConfig(t *testing.T, descriptors ...string) tfsdk.Config {
 
 func runGraphSubjectDS(t *testing.T, mock *azdosdkmocks.MockGraphClient, descriptors ...string) (*datasource.ReadResponse, graphSubjectDataSourceModel) {
 	t.Helper()
-	d := &graphSubjectDataSource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}
+	d := &graphSubjectDataSource{client: &client.AggregatedClient{GraphClient: mock}}
 	s := graphSubjectDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: graphSubjectDSConfig(t, descriptors...)}, resp)

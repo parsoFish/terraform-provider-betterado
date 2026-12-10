@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -360,7 +361,7 @@ func userEntitlementExistingSubject(t *testing.T) userEntitlementResourceSubject
 	if err != nil {
 		t.Skipf("no client to look up an existing user entitlement: %v", err)
 	}
-	page, err := clients.MemberEntitleManagementClient.SearchUserEntitlements(clients.Ctx,
+	page, err := clients.MemberEntitleManagementClient.SearchUserEntitlements(context.Background(),
 		memberentitlementmanagement.SearchUserEntitlementsArgs{})
 	if err != nil {
 		t.Skipf("cannot search the organisation's user entitlements: %v", err)
@@ -461,7 +462,7 @@ func checkUserEntitlementExists(expectedPrincipalName string) resource.TestCheck
 			return fmt.Errorf("Parsing UserEntitlement ID, got %s: %v", res.Primary.ID, err)
 		}
 
-		userEntitlement, err := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+		userEntitlement, err := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
 			memberentitlementmanagement.GetUserEntitlementArgs{
 				UserId: &id,
 			})
@@ -494,7 +495,7 @@ func checkUserEntitlementImportedMatchesAPI(attrs map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("parsing the imported id %q: %v", attrs["id"], err)
 	}
-	ue, err := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+	ue, err := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
 		memberentitlementmanagement.GetUserEntitlementArgs{UserId: &id})
 	if err != nil {
 		return fmt.Errorf("reading user entitlement %s: %v", id, err)
@@ -533,7 +534,7 @@ func checkUserEntitlementMatchesAPI(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("parsing the user entitlement id %s: %v", res.Primary.ID, err)
 		}
-		ue, err := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+		ue, err := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
 			memberentitlementmanagement.GetUserEntitlementArgs{UserId: &id})
 		if err != nil {
 			return fmt.Errorf("reading user entitlement %s: %v", id, err)
@@ -613,7 +614,7 @@ func checkUserEntitlementDestroyed(s *terraform.State) error {
 		}
 
 		err = testutils.EventuallyGone(func() error {
-			userEntitlement, getErr := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+			userEntitlement, getErr := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
 				memberentitlementmanagement.GetUserEntitlementArgs{
 					UserId: &id,
 				})
@@ -654,7 +655,7 @@ func captureUserEntitlementEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort: client build failure does not fail the test
 		}
-		userEntitlement, err := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+		userEntitlement, err := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
 			memberentitlementmanagement.GetUserEntitlementArgs{
 				UserId: &id,
 			})

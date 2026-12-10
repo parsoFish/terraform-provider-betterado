@@ -134,7 +134,7 @@ func TestGroupEntitlementRule_ReadRefusedIsAWarningAndLeavesLastUpdatedNull(t *t
 
 func TestGroupEntitlementRule_ReadWithoutARuleClientIsAnError(t *testing.T) {
 	env := groupEntitlementNewRuleTestEnv(t)
-	env.res.client = &client.AggregatedClient{MemberEntitleManagementClient: env.mems, Ctx: context.Background()}
+	env.res.client = &client.AggregatedClient{MemberEntitleManagementClient: env.mems}
 	resp, _ := groupEntitlementReadRule(t, env)
 	require.True(t, resp.Diagnostics.HasError())
 	require.Contains(t, resp.Diagnostics[0].Detail(), "licensing rule client is not configured")

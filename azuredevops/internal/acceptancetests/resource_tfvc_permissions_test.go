@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -174,7 +175,7 @@ func tfvcPermissionsLiveACL(s *terraform.State, node string) (*security.AccessCo
 	}
 	nsID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.VersionControlItems)
 	includeExtended := true
-	acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+	acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &nsID,
 		Token:               &token,
 		IncludeExtendedInfo: &includeExtended,

@@ -3,6 +3,7 @@
 package core
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -33,7 +34,7 @@ func TestProjectProcessTemplateLookup_WaitsForANewProcess(t *testing.T) {
 			Return(&[]core.Process{{Id: &testProcessID, Name: &agile}, {Id: &testOperation, Name: &custom}}, nil),
 	)
 
-	id, err := lookupProcessTemplateID(r.client, "TEST-ACC-CUSTOM")
+	id, err := lookupProcessTemplateID(context.Background(), r.client, "TEST-ACC-CUSTOM")
 	require.NoError(t, err)
 	assert.Equal(t, testOperation.String(), id)
 }
@@ -47,7 +48,7 @@ func TestProjectProcessTemplateLookup_UnknownNameFailsAfterTheWindow(t *testing.
 	m.core.EXPECT().GetProcesses(gomock.Any(), gomock.Any()).
 		Return(&[]core.Process{{Id: &testProcessID, Name: &agile}}, nil).MinTimes(1)
 
-	_, err := lookupProcessTemplateID(r.client, "Missing")
+	_, err := lookupProcessTemplateID(context.Background(), r.client, "Missing")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "No process template found")
 }
@@ -59,6 +60,6 @@ func TestProjectProcessTemplateLookup_ListErrorIsNotRetried(t *testing.T) {
 
 	m.core.EXPECT().GetProcesses(gomock.Any(), gomock.Any()).Return(nil, assert.AnError).Times(1)
 
-	_, err := lookupProcessTemplateID(r.client, "Agile")
+	_, err := lookupProcessTemplateID(context.Background(), r.client, "Agile")
 	require.ErrorIs(t, err, assert.AnError)
 }

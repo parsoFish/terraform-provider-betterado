@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -29,7 +30,7 @@ func userEntitlementDataSourceExistingSubject(t *testing.T) userEntitlementDataS
 	if err != nil {
 		t.Skipf("no client to look up an existing user entitlement: %v", err)
 	}
-	page, err := clients.MemberEntitleManagementClient.SearchUserEntitlements(clients.Ctx,
+	page, err := clients.MemberEntitleManagementClient.SearchUserEntitlements(context.Background(),
 		memberentitlementmanagement.SearchUserEntitlementsArgs{})
 	if err != nil {
 		t.Skipf("cannot search the organisation's user entitlements: %v", err)
@@ -143,7 +144,7 @@ func checkUserEntitlementDataSourceMatchesAPI(tfNode string) resource.TestCheckF
 		if err != nil {
 			return fmt.Errorf("failed to build ADO client: %v", err)
 		}
-		page, err := clients.MemberEntitleManagementClient.SearchUserEntitlements(clients.Ctx,
+		page, err := clients.MemberEntitleManagementClient.SearchUserEntitlements(context.Background(),
 			memberentitlementmanagement.SearchUserEntitlementsArgs{})
 		if err != nil {
 			return fmt.Errorf("searching user entitlements: %v", err)

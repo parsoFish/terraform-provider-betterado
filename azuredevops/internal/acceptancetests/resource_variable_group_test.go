@@ -4,6 +4,7 @@ package acceptancetests
 // the Azure DevOps client operations.
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -243,7 +244,7 @@ func checkVariableGroupExistsMux(expectedName string, expectedAllowAccess bool) 
 		projectID := varGroup.Primary.Attributes["project_id"]
 
 		variableGroup, err := clients.TaskAgentClient.GetVariableGroup(
-			clients.Ctx,
+			context.Background(),
 			taskagent.GetVariableGroupArgs{
 				GroupId: &variableGroupID,
 				Project: &projectID,
@@ -259,7 +260,7 @@ func checkVariableGroupExistsMux(expectedName string, expectedAllowAccess bool) 
 
 		// testing Allow access with definition reference AzDo object
 		definitionReference, err := clients.BuildClient.GetProjectResources(
-			clients.Ctx,
+			context.Background(),
 			build.GetProjectResourcesArgs{
 				Project: &projectID,
 				Type:    converter.String("variablegroup"),
@@ -303,7 +304,7 @@ func checkVariableGroupDestroyedMux(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			vg, getErr := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
+			vg, getErr := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{
 				GroupId: &groupID,
 				Project: &projectID,
 			})
@@ -341,7 +342,7 @@ func checkVariableGroupAPIVariableReadOnly(tfNode, variableName string, expected
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		vg, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
+		vg, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
 		if err != nil {
 			return err
 		}
@@ -379,7 +380,7 @@ func captureVariableGroupEvidence(tfNode string) resource.TestCheckFunc {
 		if clientErr != nil {
 			return nil //nolint:nilerr // best-effort evidence capture
 		}
-		vg, getErr := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
+		vg, getErr := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{
 			GroupId: &vgID,
 			Project: &projectID,
 		})

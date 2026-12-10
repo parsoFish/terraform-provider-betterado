@@ -62,7 +62,7 @@ func gitLimitedRefTestResource(t *testing.T, fake *gitLimitedRefFakeClient, gitM
 	t.Cleanup(func() { gitLimitedRefRestoreTimeout, gitLimitedRefRestoreInterval = oldTimeout, oldInterval })
 	r, ok := NewGitRepositoryLimitedRefCriteriaResource().(*gitRepositoryLimitedRefCriteriaResource)
 	require.True(t, ok)
-	r.client = &client.AggregatedClient{GitExtrasClient: fake, GitReposClient: gitMock, Ctx: context.Background()}
+	r.client = &client.AggregatedClient{GitExtrasClient: fake, GitReposClient: gitMock}
 	return r
 }
 

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
@@ -101,7 +102,7 @@ func releaseDefinitionPermissionsLive(s *terraform.State, tfNode string) (*secur
 	if err != nil {
 		return nil, fmt.Errorf("building a client: %w", err)
 	}
-	sn, err := securityhelper.NewSecurityNamespace(clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
 		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, err

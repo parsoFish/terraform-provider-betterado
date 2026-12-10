@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -43,7 +44,7 @@ func TestAccWorkitemtrackingprocessFields_DataSource(t *testing.T) {
 					witp13NestedListHas(custom, "fields", "reference_name", "System.Title", map[string]string{"name": "Title"}),
 					witp13Evidence("acceptance-data-workitemtrackingprocess-fields",
 						func(c *client.AggregatedClient, _ *terraform.State) (string, interface{}, error) {
-							fields, err := c.WorkItemTrackingProcessClient.GetAllWorkItemTypeFields(c.Ctx, workitemtrackingprocess.GetAllWorkItemTypeFieldsArgs{
+							fields, err := c.WorkItemTrackingProcessClient.GetAllWorkItemTypeFields(context.Background(), workitemtrackingprocess.GetAllWorkItemTypeFieldsArgs{
 								ProcessId:  converter.UUID(agileSystemProcessTypeId),
 								WitRefName: converter.String("Microsoft.VSTS.WorkItemTypes.Epic"),
 							})

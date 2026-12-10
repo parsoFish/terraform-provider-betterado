@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -43,7 +44,7 @@ func witFieldsCaptureEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil //nolint:nilerr // best-effort
 		}
-		fields, err := clients.WorkItemTrackingClient.GetWorkItemFields(clients.Ctx, workitemtracking.GetWorkItemFieldsArgs{Project: &projectID})
+		fields, err := clients.WorkItemTrackingClient.GetWorkItemFields(context.Background(), workitemtracking.GetWorkItemFieldsArgs{Project: &projectID})
 		if err != nil || fields == nil {
 			return nil //nolint:nilerr // best-effort
 		}

@@ -54,7 +54,7 @@ func teamMemberCapacityTestNewResource(t *testing.T) (*TeamMemberCapacityResourc
 
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	return &TeamMemberCapacityResource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}, work
+	return &TeamMemberCapacityResource{client: &client.AggregatedClient{WorkClient: work}}, work
 }
 
 func teamMemberCapacityTestActivities(t *testing.T, perDay map[string]float64) types.Set {
@@ -522,7 +522,7 @@ func teamMemberCapacityTestDataSource(t *testing.T) (*TeamMemberCapacityDataSour
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	d := &TeamMemberCapacityDataSource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}
+	d := &TeamMemberCapacityDataSource{client: &client.AggregatedClient{WorkClient: work}}
 	var resp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

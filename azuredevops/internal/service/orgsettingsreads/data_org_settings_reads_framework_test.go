@@ -42,7 +42,7 @@ func (f *orgSettingsReadsFake) GetOrganizationPolicyInformation(_ context.Contex
 }
 
 func orgSettingsReadsAggregate(fake readsclient.Client) *client.AggregatedClient {
-	return &client.AggregatedClient{OrgSettingsReadsClient: fake, OrganizationURL: orgSettingsReadsTestOrg, Ctx: context.Background()}
+	return &client.AggregatedClient{OrgSettingsReadsClient: fake, OrganizationURL: orgSettingsReadsTestOrg}
 }
 
 // orgSettingsReadsRead configures the data source with c (when not nil), reads

@@ -48,7 +48,7 @@ func TestReleaseTaskAttachmentsDataSource_ReadMapsEveryAttachment(t *testing.T) 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 
 	plan, record, timeline := uuid.New(), uuid.New(), uuid.New()
 	project, releaseID, environmentID, attemptID, attachmentType := "Contoso Web", 12, 8, 1, "summary"
@@ -94,7 +94,7 @@ func TestReleaseTaskAttachmentsDataSource_ReadOfAnEmptyTypeIsAnEmptyList(t *test
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetReleaseTaskAttachments(gomock.Any(), gomock.Any()).Return(&[]releaseapi.ReleaseTaskAttachment{}, nil)
 
 	var out releaseTaskAttachmentsDataModel
@@ -108,7 +108,7 @@ func TestReleaseTaskAttachmentsDataSource_ReadRejectsAPlanIDThatIsNotAUUID(t *te
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl) // no call is expected
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 
 	resp := releaseRuntimeTestRead(t, NewReleaseTaskAttachmentsDataSource(), clients, releaseTaskAttachmentsTestInput("not-a-uuid"), nil)
 	require.True(t, resp.Diagnostics.HasError())
@@ -119,7 +119,7 @@ func TestReleaseTaskAttachmentsDataSource_ReadSurfacesServiceError(t *testing.T)
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetReleaseTaskAttachments(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseTaskAttachmentsDataSource(), clients, releaseTaskAttachmentsTestInput(uuid.NewString()), nil)

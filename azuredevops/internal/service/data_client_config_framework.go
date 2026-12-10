@@ -144,7 +144,7 @@ func (d *ClientConfigDataSource) Read(ctx context.Context, _ datasource.ReadRequ
 		return
 	}
 
-	orgMeta, err := d.client.OrganizationClient.GetOrganization(d.client.Ctx, orgName)
+	orgMeta, err := d.client.OrganizationClient.GetOrganization(ctx, orgName)
 	if err != nil {
 		resp.Diagnostics.AddError("reading organization metadata", err.Error())
 		return

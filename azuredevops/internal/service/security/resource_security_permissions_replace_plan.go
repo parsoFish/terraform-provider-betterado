@@ -60,11 +60,11 @@ func (r *securityPermissionsFrameworkResource) heldBy(ctx context.Context, names
 	if err != nil {
 		return replaceplan.Held{}, fmt.Errorf("invalid namespace_id: %w", err)
 	}
-	descriptor, err := resolveIdentityDescriptor(r.client, principal)
+	descriptor, err := resolveIdentityDescriptor(ctx, r.client, principal)
 	if err != nil {
 		return replaceplan.Held{}, err
 	}
-	actions, err := r.getActionMap(namespaceID)
+	actions, err := r.getActionMap(ctx, namespaceID)
 	if err != nil {
 		return replaceplan.Held{}, err
 	}

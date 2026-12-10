@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -23,7 +24,7 @@ import (
 func getWIDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // checkWorkItemDestroyed verifies all betterado_workitem resources in state have
@@ -45,7 +46,7 @@ func checkWorkItemDestroyed(s *terraform.State) error {
 		projectID := res.Primary.Attributes["project_id"]
 		// The service can still return a deleted work item for a few seconds.
 		err = testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{
+			_, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{
 				Project: &projectID,
 				Id:      &id,
 			})
@@ -83,7 +84,7 @@ func captureWorkItemEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort
 		}
-		workItem, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{
+		workItem, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{
 			Project: &projectID,
 			Id:      &id,
 		})

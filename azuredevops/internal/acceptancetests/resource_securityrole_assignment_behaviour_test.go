@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -45,7 +46,7 @@ func explicitAssignment(scope, resourceID, identityID string) (*sdkroles.Securit
 	if err != nil {
 		return nil, err
 	}
-	a, err := clients.SecurityRolesClient.GetSecurityRoleAssignment(clients.Ctx, &sdkroles.GetSecurityRoleAssignmentArgs{
+	a, err := clients.SecurityRolesClient.GetSecurityRoleAssignment(context.Background(), &sdkroles.GetSecurityRoleAssignmentArgs{
 		Scope: &scope, ResourceId: &resourceID, IdentityId: &id,
 	})
 	if err != nil {
@@ -264,7 +265,7 @@ resource "betterado_securityrole_assignment" "test" {
 		if err != nil {
 			return err
 		}
-		if err := clients.SecurityRolesClient.DeleteSecurityRoleAssignment(clients.Ctx, &sdkroles.DeleteSecurityRoleAssignmentArgs{
+		if err := clients.SecurityRolesClient.DeleteSecurityRoleAssignment(context.Background(), &sdkroles.DeleteSecurityRoleAssignmentArgs{
 			Scope: &scope, ResourceId: &resourceID, IdentityId: &id,
 		}); err != nil {
 			return err

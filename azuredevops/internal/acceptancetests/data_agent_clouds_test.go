@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -57,7 +58,7 @@ func checkAgentCloudsMatchTheService(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		clouds, err := clients.TaskAgentClient.GetAgentClouds(clients.Ctx, taskagent.GetAgentCloudsArgs{})
+		clouds, err := clients.TaskAgentClient.GetAgentClouds(context.Background(), taskagent.GetAgentCloudsArgs{})
 		if err != nil || clouds == nil {
 			return fmt.Errorf("reading the agent clouds: %v", err)
 		}

@@ -51,7 +51,7 @@ func deploymentGroupDataConfig(t *testing.T, m deploymentGroupDataModel) tfsdk.C
 
 func runDeploymentGroupDataSource(t *testing.T, agent *azdosdkmocks.MockTaskagentClient, cfg deploymentGroupDataModel) (*datasource.ReadResponse, deploymentGroupDataModel) {
 	t.Helper()
-	d := &DeploymentGroupDataSource{client: &client.AggregatedClient{TaskAgentClient: agent, Ctx: context.Background()}}
+	d := &DeploymentGroupDataSource{client: &client.AggregatedClient{TaskAgentClient: agent}}
 	s := deploymentGroupDataSchema(t).Schema
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: deploymentGroupDataConfig(t, cfg)}, resp)

@@ -54,7 +54,7 @@ func (f *taskAgentLibraryFake) ListVariableGroups(_ context.Context, args *taska
 
 // taskAgentLibraryClient wraps a fake in the aggregated client the data sources read from.
 func taskAgentLibraryClient(fake *taskAgentLibraryFake) *client.AggregatedClient {
-	return &client.AggregatedClient{TaskAgentLibraryClient: fake, Ctx: context.Background()}
+	return &client.AggregatedClient{TaskAgentLibraryClient: fake}
 }
 
 // taskAgentLibraryConfig builds a config for a data source schema with every attribute null

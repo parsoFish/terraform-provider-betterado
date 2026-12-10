@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -42,9 +43,10 @@ func servicehookPermissionsParseID(id string) (projectID, principal string, err 
 
 // newServicehookPermissionsNamespace builds the service hooks security namespace for the token of a
 // project, or of the organisation when projectID is empty.
-func newServicehookPermissionsNamespace(c *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
+func newServicehookPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
 	token := servicehookPermissionsToken(projectID)
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.ServiceHooks,
 		func(_ *client.AggregatedClient) (string, error) {

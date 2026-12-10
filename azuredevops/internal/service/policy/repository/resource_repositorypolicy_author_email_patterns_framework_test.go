@@ -119,7 +119,7 @@ func newAuthorEmailTestHarness(t *testing.T) authorEmailTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return authorEmailTestHarness{
-		r:      policytest.NewResource(authorEmailPatternsSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
+		r:      policytest.NewResource(authorEmailPatternsSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: authorEmailTestSchema(t),
 	}
@@ -278,7 +278,7 @@ func TestUnitAuthorEmailPatterns_Schema_NewAttributes(t *testing.T) {
 func authorEmailTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := policytest.NewDataSource(authorEmailPatternsSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	ds := policytest.NewDataSource(authorEmailPatternsSpec, &client.AggregatedClient{PolicyClient: mock})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

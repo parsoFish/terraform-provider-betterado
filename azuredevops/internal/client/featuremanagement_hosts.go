@@ -29,7 +29,7 @@ var FeatureManagementServiceHosts = []string{
 
 // FeatureManagementHostClientFactory builds a feature management client bound
 // to the named service host of the organisation.
-type FeatureManagementHostClientFactory func(host string) (featuremanagement.Client, error)
+type FeatureManagementHostClientFactory func(ctx context.Context, host string) (featuremanagement.Client, error)
 
 // featureManagementHostURL derives the base URL of a service host from the
 // organisation URL (https://dev.azure.com/<org> -> https://<host>.dev.azure.com/<org>).
@@ -65,7 +65,7 @@ func featureManagementHostURL(organizationURL, host string) (string, error) {
 // newFeatureManagementHostClientFactory returns a factory that opens a
 // connection (same credentials as the organisation connection) to a service host.
 func newFeatureManagementHostClientFactory(authProvider azuredevops.AuthProvider, organizationURL string) FeatureManagementHostClientFactory {
-	return func(host string) (featuremanagement.Client, error) {
+	return func(ctx context.Context, host string) (featuremanagement.Client, error) {
 		baseURL, err := featureManagementHostURL(organizationURL, host)
 		if err != nil {
 			return nil, err
@@ -76,6 +76,6 @@ func newFeatureManagementHostClientFactory(authProvider azuredevops.AuthProvider
 			SuppressFedAuthRedirect: true,
 		}
 		setUserAgent(connection)
-		return featuremanagement.NewClient(context.Background(), connection), nil
+		return featuremanagement.NewClient(ctx, connection), nil
 	}
 }

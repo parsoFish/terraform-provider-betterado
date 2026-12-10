@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -78,7 +79,7 @@ func checkSvcEpTypesMatchTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.ServiceEndpointClient.GetServiceEndpointTypes(clients.Ctx, serviceendpoint.GetServiceEndpointTypesArgs{})
+		found, err := clients.ServiceEndpointClient.GetServiceEndpointTypes(context.Background(), serviceendpoint.GetServiceEndpointTypesArgs{})
 		if err != nil {
 			return fmt.Errorf("listing service endpoint types: %w", err)
 		}

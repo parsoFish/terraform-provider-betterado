@@ -78,7 +78,7 @@ func (d *AccountAssignedExtensionsDataSource) Read(ctx context.Context, _ dataso
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been properly configured with Azure DevOps credentials.")
 		return
 	}
-	found, err := d.client.LicensingClient.GetAccountAssignedExtensions(d.client.Ctx, licensing.GetAccountAssignedExtensionsArgs{})
+	found, err := d.client.LicensingClient.GetAccountAssignedExtensions(ctx, licensing.GetAccountAssignedExtensionsArgs{})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading assigned extensions", fmt.Sprintf("reading the extensions assigned in the organization: %s", err))
 		return

@@ -104,7 +104,7 @@ func (d *LicensingExtensionStatusDataSource) Read(ctx context.Context, req datas
 	}
 
 	extensionID := model.ExtensionID.ValueString()
-	users, err := d.client.EntitlementReadsClient.GetExtensionStatusForUsers(d.client.Ctx, entitlementreads.GetExtensionStatusForUsersArgs{
+	users, err := d.client.EntitlementReadsClient.GetExtensionStatusForUsers(ctx, entitlementreads.GetExtensionStatusForUsersArgs{
 		ExtensionId: &extensionID,
 	})
 	if err != nil {

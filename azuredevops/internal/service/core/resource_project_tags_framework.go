@@ -127,7 +127,7 @@ func (r *ProjectTagsResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	tags := r.expandTags(ctx, model.Tags)
-	if err := r.client.CoreClient.SetProjectProperties(r.client.Ctx, adocore.SetProjectPropertiesArgs{
+	if err := r.client.CoreClient.SetProjectProperties(ctx, adocore.SetProjectPropertiesArgs{
 		PatchDocument: tags,
 		ProjectId:     &projectID,
 	}); err != nil {
@@ -203,7 +203,7 @@ func (r *ProjectTagsResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	if len(ops) > 0 {
-		if err := r.client.CoreClient.SetProjectProperties(r.client.Ctx, adocore.SetProjectPropertiesArgs{
+		if err := r.client.CoreClient.SetProjectProperties(ctx, adocore.SetProjectPropertiesArgs{
 			PatchDocument: &ops,
 			ProjectId:     &projectID,
 		}); err != nil {
@@ -239,7 +239,7 @@ func (r *ProjectTagsResource) Delete(ctx context.Context, req resource.DeleteReq
 	if tags == nil || len(*tags) == 0 {
 		return
 	}
-	if err := r.client.CoreClient.SetProjectProperties(r.client.Ctx, adocore.SetProjectPropertiesArgs{
+	if err := r.client.CoreClient.SetProjectProperties(ctx, adocore.SetProjectPropertiesArgs{
 		PatchDocument: tags,
 		ProjectId:     &projectID,
 	}); err != nil {
@@ -303,13 +303,13 @@ func (r *ProjectTagsResource) flattenTagsFromSet(ctx context.Context, s types.Se
 	return tagNames
 }
 
-func (r *ProjectTagsResource) readTags(_ context.Context, model *projectTagsModel) error {
+func (r *ProjectTagsResource) readTags(ctx context.Context, model *projectTagsModel) error {
 	projectID, err := uuid.Parse(model.ID.ValueString())
 	if err != nil {
 		return err
 	}
 
-	props, err := r.client.CoreClient.GetProjectProperties(r.client.Ctx, adocore.GetProjectPropertiesArgs{
+	props, err := r.client.CoreClient.GetProjectProperties(ctx, adocore.GetProjectPropertiesArgs{
 		ProjectId: &projectID,
 		Keys:      &[]string{projectTagsKeyPrefix + "*"},
 	})
@@ -317,7 +317,7 @@ func (r *ProjectTagsResource) readTags(_ context.Context, model *projectTagsMode
 		return err
 	}
 
-	tagsVal, diags := types.SetValueFrom(context.Background(), types.StringType, projectTagsFromProperties(props))
+	tagsVal, diags := types.SetValueFrom(ctx, types.StringType, projectTagsFromProperties(props))
 	if diags.HasError() {
 		return fmt.Errorf("building tags set: %v", diags)
 	}

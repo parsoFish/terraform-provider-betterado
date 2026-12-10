@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -260,7 +261,7 @@ func checkTestPlanDestroyed(s *terraform.State) error {
 
 		// The service can still return a deleted plan for a few seconds.
 		if err := testutils.EventuallyGone(func() error {
-			plan, apiErr := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
+			plan, apiErr := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
 				Project: &projectID,
 				PlanId:  &planID,
 			})
@@ -305,7 +306,7 @@ func checkTestSuiteDestroyed(s *terraform.State) error {
 
 		// The service can still return a deleted suite for a few seconds.
 		if err := testutils.EventuallyGone(func() error {
-			suite, apiErr := clients.TestPlanClient.GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+			suite, apiErr := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 				Project: &projectID,
 				PlanId:  &planID,
 				SuiteId: &suiteID,
@@ -344,7 +345,7 @@ func checkTestConfigurationDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 
-		cfg, err := clients.TestPlanClient.GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+		cfg, err := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 			Project:             &projectID,
 			TestConfigurationId: &cfgID,
 		})
@@ -378,7 +379,7 @@ func checkTestVariableDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 
-		v, err := clients.TestPlanClient.GetTestVariableById(clients.Ctx, testplan.GetTestVariableByIdArgs{
+		v, err := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
 			Project:        &projectID,
 			TestVariableId: &varID,
 		})
@@ -419,7 +420,7 @@ func captureTestPlanEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("captureTestPlanEvidence: get direct client: %w", err)
 		}
-		plan, err := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
+		plan, err := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 		})
@@ -463,7 +464,7 @@ func captureTestSuiteEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("captureTestSuiteEvidence: get direct client: %w", err)
 		}
-		suite, err := clients.TestPlanClient.GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+		suite, err := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 			SuiteId: &suiteID,
@@ -503,7 +504,7 @@ func captureTestConfigurationEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("captureTestConfigurationEvidence: get direct client: %w", err)
 		}
-		cfg, err := clients.TestPlanClient.GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+		cfg, err := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 			Project:             &projectID,
 			TestConfigurationId: &cfgID,
 		})
@@ -542,7 +543,7 @@ func captureTestVariableEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("captureTestVariableEvidence: get direct client: %w", err)
 		}
-		v, err := clients.TestPlanClient.GetTestVariableById(clients.Ctx, testplan.GetTestVariableByIdArgs{
+		v, err := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
 			Project:        &projectID,
 			TestVariableId: &varID,
 		})

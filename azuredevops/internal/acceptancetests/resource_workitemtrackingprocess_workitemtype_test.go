@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -26,7 +27,7 @@ import (
 func getWorkItemTypeDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // checkWorkItemTypeDestroyed verifies that all processes and work item types
@@ -46,8 +47,8 @@ func checkWorkItemTypeDestroyed(s *terraform.State) error {
 			if err2 != nil {
 				return err2
 			}
-			err3 := retry.RetryContext(clients.Ctx, timeout, func() *retry.RetryError {
-				_, err4 := clients.CoreClient.GetProcessById(clients.Ctx, core.GetProcessByIdArgs{
+			err3 := retry.RetryContext(context.Background(), timeout, func() *retry.RetryError {
+				_, err4 := clients.CoreClient.GetProcessById(context.Background(), core.GetProcessByIdArgs{
 					ProcessId: &processID,
 				})
 				if err4 == nil {
@@ -67,7 +68,7 @@ func checkWorkItemTypeDestroyed(s *terraform.State) error {
 			processID := res.Primary.Attributes["process_id"]
 
 			err2 := testutils.EventuallyGone(func() error {
-				_, getErr := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+				_, getErr := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 					ProcessId:  converter.UUID(processID),
 					WitRefName: &referenceName,
 					Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.None,
@@ -108,7 +109,7 @@ func captureWorkItemTypeEvidence(tfNode string) resource.TestCheckFunc {
 			return nil //nolint:nilerr // best-effort
 		}
 
-		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 			ProcessId:  converter.UUID(processID),
 			WitRefName: &referenceName,
 			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,

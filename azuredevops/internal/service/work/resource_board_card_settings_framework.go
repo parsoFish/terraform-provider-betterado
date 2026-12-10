@@ -142,16 +142,16 @@ func (r *BoardCardSettingsResource) Configure(_ context.Context, req resource.Co
 	r.client = agg
 }
 
-func (r *BoardCardSettingsResource) get(project, team, board string) (*adowork.BoardCardSettings, error) {
-	return r.client.WorkClient.GetBoardCardSettings(r.client.Ctx, adowork.GetBoardCardSettingsArgs{
+func (r *BoardCardSettingsResource) get(ctx context.Context, project, team, board string) (*adowork.BoardCardSettings, error) {
+	return r.client.WorkClient.GetBoardCardSettings(ctx, adowork.GetBoardCardSettingsArgs{
 		Project: converter.String(project),
 		Team:    converter.String(team),
 		Board:   converter.String(board),
 	})
 }
 
-func (r *BoardCardSettingsResource) put(project, team, board string, cards map[string][]adowork.FieldSetting) (*adowork.BoardCardSettings, error) {
-	return r.client.WorkClient.UpdateBoardCardSettings(r.client.Ctx, adowork.UpdateBoardCardSettingsArgs{
+func (r *BoardCardSettingsResource) put(ctx context.Context, project, team, board string, cards map[string][]adowork.FieldSetting) (*adowork.BoardCardSettings, error) {
+	return r.client.WorkClient.UpdateBoardCardSettings(ctx, adowork.UpdateBoardCardSettingsArgs{
 		Project:                 converter.String(project),
 		Team:                    converter.String(team),
 		Board:                   converter.String(board),
@@ -167,7 +167,7 @@ func (r *BoardCardSettingsResource) Create(ctx context.Context, req resource.Cre
 	}
 	project, team, board := plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString()
 
-	prior, err := r.get(project, team, board)
+	prior, err := r.get(ctx, project, team, board)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("creating board card settings", fmt.Sprintf("board %q of team %q in project %q does not exist", board, team, project))
@@ -215,7 +215,7 @@ func (r *BoardCardSettingsResource) write(ctx context.Context, plan boardCardSet
 	}
 
 	project, team, board := plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString()
-	got, err := r.put(project, team, board, cards)
+	got, err := r.put(ctx, project, team, board, cards)
 	if err != nil {
 		diags.AddError(title, fmt.Sprintf("Put card settings of board %q of team %q: %v", board, team, err))
 		return plan, false
@@ -259,7 +259,7 @@ func (r *BoardCardSettingsResource) settle(ctx context.Context, project, team, b
 	}
 	var last string
 	got, err := retry.UntilValue(ctx, o, func(context.Context) (*adowork.BoardCardSettings, bool, error) {
-		got, err := r.get(project, team, board)
+		got, err := r.get(ctx, project, team, board)
 		if err != nil {
 			return nil, false, fmt.Errorf("get card settings of board %q of team %q: %w", board, team, err)
 		}
@@ -282,7 +282,7 @@ func (r *BoardCardSettingsResource) Read(ctx context.Context, req resource.ReadR
 	}
 	project, team, board := state.ProjectID.ValueString(), state.TeamID.ValueString(), state.Board.ValueString()
 
-	got, err := r.get(project, team, board)
+	got, err := r.get(ctx, project, team, board)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -319,11 +319,11 @@ func (r *BoardCardSettingsResource) Delete(ctx context.Context, req resource.Del
 			if len(recorded) == 0 {
 				return nil
 			}
-			_, err := r.put(project, team, board, recorded)
+			_, err := r.put(ctx, project, team, board, recorded)
 			return err
 		},
 		Get: func(_ context.Context) (map[string][]adowork.FieldSetting, error) {
-			got, err := r.get(project, team, board)
+			got, err := r.get(ctx, project, team, board)
 			if err != nil {
 				return nil, err
 			}

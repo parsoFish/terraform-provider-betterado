@@ -39,7 +39,7 @@ func variableGroupProjectShareTestResource(t *testing.T, timeout time.Duration) 
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockTaskagentClient(ctrl)
 	return &VariableGroupProjectShareResource{
-		client:       &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()},
+		client:       &client.AggregatedClient{TaskAgentClient: mock},
 		pollInterval: variableGroupProjectShareTestPoll,
 		pollTimeout:  timeout,
 	}, mock

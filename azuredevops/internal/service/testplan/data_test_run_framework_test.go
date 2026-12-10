@@ -31,7 +31,6 @@ func TestUnitTestRun_Read(t *testing.T) {
 	testClient := azdosdkmocks.NewMockTestClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestClient: testClient,
-		Ctx:        context.Background(),
 	}
 
 	projectID := "my-project"
@@ -51,7 +50,7 @@ func TestUnitTestRun_Read(t *testing.T) {
 
 	testClient.
 		EXPECT().
-		GetTestRunById(clients.Ctx, test.GetTestRunByIdArgs{
+		GetTestRunById(context.Background(), test.GetTestRunByIdArgs{
 			Project: &projectID,
 			RunId:   &runID,
 		}).
@@ -66,7 +65,7 @@ func TestUnitTestRun_Read(t *testing.T) {
 		}, nil).
 		Times(1)
 
-	got, err := clients.TestClient.GetTestRunById(clients.Ctx, test.GetTestRunByIdArgs{
+	got, err := clients.TestClient.GetTestRunById(context.Background(), test.GetTestRunByIdArgs{
 		Project: &projectID,
 		RunId:   &runID,
 	})
@@ -98,7 +97,6 @@ func TestUnitTestRun_ReadNotFound(t *testing.T) {
 	testClient := azdosdkmocks.NewMockTestClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestClient: testClient,
-		Ctx:        context.Background(),
 	}
 
 	projectID := "my-project"
@@ -111,14 +109,14 @@ func TestUnitTestRun_ReadNotFound(t *testing.T) {
 
 	testClient.
 		EXPECT().
-		GetTestRunById(clients.Ctx, test.GetTestRunByIdArgs{
+		GetTestRunById(context.Background(), test.GetTestRunByIdArgs{
 			Project: &projectID,
 			RunId:   &runID,
 		}).
 		Return(nil, notFoundErr).
 		Times(1)
 
-	got, err := clients.TestClient.GetTestRunById(clients.Ctx, test.GetTestRunByIdArgs{
+	got, err := clients.TestClient.GetTestRunById(context.Background(), test.GetTestRunByIdArgs{
 		Project: &projectID,
 		RunId:   &runID,
 	})

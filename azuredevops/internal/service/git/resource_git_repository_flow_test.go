@@ -71,7 +71,7 @@ func newRepoResource(t *testing.T) (*gitRepositoryResource, *azdosdkmocks.MockGi
 	seMock := azdosdkmocks.NewMockServiceendpointClient(ctrl)
 	r, ok := NewGitRepositoryResource().(*gitRepositoryResource)
 	require.True(t, ok)
-	r.client = &client.AggregatedClient{GitReposClient: gitMock, ServiceEndpointClient: seMock, Ctx: context.Background()}
+	r.client = &client.AggregatedClient{GitReposClient: gitMock, ServiceEndpointClient: seMock}
 	return r, gitMock, seMock
 }
 
@@ -144,7 +144,7 @@ func TestFlattenGitRepository_forkWithoutReportedParentKeepsStoredID(t *testing.
 func TestImportParameters(t *testing.T) {
 	t.Run("git source carries the overwrite flag", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
-		p, err := r.importParameters(&repoInitializationMeta{
+		p, err := r.importParameters(context.Background(), &repoInitializationMeta{
 			sourceType: "Git", sourceURL: testSourceURL, sourceOverwrite: converter.Bool(true),
 		}, testProjectUUID.String())
 		require.NoError(t, err)
@@ -157,7 +157,7 @@ func TestImportParameters(t *testing.T) {
 
 	t.Run("overwrite is not sent unless configured", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
-		p, err := r.importParameters(&repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL}, testProjectUUID.String())
+		p, err := r.importParameters(context.Background(), &repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL}, testProjectUUID.String())
 		require.NoError(t, err)
 		assert.Nil(t, p.GitSource.Overwrite)
 	})
@@ -165,20 +165,20 @@ func TestImportParameters(t *testing.T) {
 	t.Run("a supplied service connection is kept by default and honours the flag", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
 		meta := &repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL, serviceConnectionID: testEndpointID.String()}
-		p, err := r.importParameters(meta, testProjectUUID.String())
+		p, err := r.importParameters(context.Background(), meta, testProjectUUID.String())
 		require.NoError(t, err)
 		assert.Equal(t, testEndpointID, *p.ServiceEndpointId)
 		assert.False(t, *p.DeleteServiceEndpointAfterImportIsDone)
 
 		meta.deleteServiceEndpointAfterImport = converter.Bool(true)
-		p, err = r.importParameters(meta, testProjectUUID.String())
+		p, err = r.importParameters(context.Background(), meta, testProjectUUID.String())
 		require.NoError(t, err)
 		assert.True(t, *p.DeleteServiceEndpointAfterImportIsDone)
 	})
 
 	t.Run("a malformed service connection id is an error, not a panic", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
-		_, err := r.importParameters(&repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL, serviceConnectionID: "nope"}, testProjectUUID.String())
+		_, err := r.importParameters(context.Background(), &repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL, serviceConnectionID: "nope"}, testProjectUUID.String())
 		require.Error(t, err)
 	})
 
@@ -194,7 +194,7 @@ func TestImportParameters(t *testing.T) {
 					created = args
 					return &serviceendpoint.ServiceEndpoint{Id: &testEndpointID}, nil
 				})
-			p, err := r.importParameters(&repoInitializationMeta{
+			p, err := r.importParameters(context.Background(), &repoInitializationMeta{
 				sourceType: "Git", sourceURL: testSourceURL, userName: "u", password: "p", deleteServiceEndpointAfterImport: tt.flag,
 			}, testProjectUUID.String())
 			require.NoError(t, err)
@@ -206,7 +206,7 @@ func TestImportParameters(t *testing.T) {
 
 	t.Run("tfvc source carries path and history settings", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
-		p, err := r.importParameters(&repoInitializationMeta{
+		p, err := r.importParameters(context.Background(), &repoInitializationMeta{
 			sourceType: "Tfvc", tfvcPath: "$/Project/Folder", tfvcImportHistory: converter.Bool(true), tfvcImportHistoryDurationInDays: converter.Int(45),
 		}, testProjectUUID.String())
 		require.NoError(t, err)
@@ -227,7 +227,7 @@ func TestInitializeRepository_tfvcImportRequest(t *testing.T) {
 			return &git.GitImportRequest{}, nil
 		})
 	repo := apiRepo("r", false)
-	err := r.initializeRepository(&repoInitializationMeta{
+	err := r.initializeRepository(context.Background(), &repoInitializationMeta{
 		initType: "Import", sourceType: "Tfvc", tfvcPath: "$/P", tfvcImportHistory: converter.Bool(false),
 	}, repo, testProjectUUID.String())
 	require.NoError(t, err)

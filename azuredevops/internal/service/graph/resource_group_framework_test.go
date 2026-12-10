@@ -80,7 +80,7 @@ func newGroupResource(t *testing.T) (*GroupResource, *azdosdkmocks.MockGraphClie
 	t.Cleanup(func() { groupConvergeInterval, groupConvergeTimeout = fastInterval, fastTimeout })
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockGraphClient(ctrl)
-	return &GroupResource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}, mock
+	return &GroupResource{client: &client.AggregatedClient{GraphClient: mock}}, mock
 }
 
 func notFoundErr() error {

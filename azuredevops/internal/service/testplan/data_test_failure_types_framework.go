@@ -105,7 +105,7 @@ func (d *TestFailureTypesDataSource) Read(ctx context.Context, req datasource.Re
 	}
 
 	projectID := model.ProjectID.ValueString()
-	found, err := d.client.TestLookupsClient.GetFailureTypes(d.client.Ctx, projectID)
+	found, err := d.client.TestLookupsClient.GetFailureTypes(ctx, projectID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading test failure types", err.Error())
 		return

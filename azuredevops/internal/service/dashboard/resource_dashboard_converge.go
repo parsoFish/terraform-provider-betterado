@@ -91,7 +91,7 @@ func (r *DashboardResource) dashboardAwaitWrite(ctx context.Context, model *dash
 		Interval:  cfg.interval,
 		Retryable: utils.ResponseWasNotFound,
 	}, func(context.Context) (*azdodashboard.Dashboard, bool, error) {
-		got, err := r.client.DashboardClient.GetDashboard(r.client.Ctx, args)
+		got, err := r.client.DashboardClient.GetDashboard(ctx, args)
 		switch {
 		case err != nil && utils.ResponseWasNotFound(err):
 			last = "not found"

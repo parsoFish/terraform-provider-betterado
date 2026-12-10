@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -294,7 +295,7 @@ func getTaskGroupFromAPI(s *terraform.State, tfNode string) (*taskagent.TaskGrou
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to build ADO client: %v", err)
 	}
-	groups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{
+	groups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{
 		Project:     &projectID,
 		TaskGroupId: &tgID,
 	})
@@ -550,7 +551,7 @@ func checkTaskGroupDestroyed(s *terraform.State) error {
 
 		// The service can still return a deleted task group for a few seconds.
 		if err := testutils.EventuallyGone(func() error {
-			taskGroups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{
+			taskGroups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{
 				Project:     &projectID,
 				TaskGroupId: &tgID,
 			})
@@ -591,7 +592,7 @@ func captureTaskGroupEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort: client build failure does not fail the test
 		}
-		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{
+		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{
 			Project:     &projectID,
 			TaskGroupId: &tgID,
 		})

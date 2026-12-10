@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -88,7 +89,7 @@ func checkDataReleaseDeploymentResourceMatchesAPI(tfDataNode string, resourceID 
 			return err
 		}
 		projectID := rs.Primary.Attributes["project_id"]
-		body, err := clients.ReleaseTrackingClient.GetDeploymentResource(clients.Ctx, releasetracking.GetDeploymentResourceArgs{
+		body, err := clients.ReleaseTrackingClient.GetDeploymentResource(context.Background(), releasetracking.GetDeploymentResourceArgs{
 			Project: &projectID, ResourceID: &resourceID,
 		})
 		if err != nil {

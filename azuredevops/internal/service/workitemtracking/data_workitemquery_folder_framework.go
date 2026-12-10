@@ -170,7 +170,7 @@ func (d *WorkItemQueryFolderDataSource) Read(ctx context.Context, req datasource
 		ref = model.Path.ValueString()
 	}
 
-	q, err := d.client.WorkItemTrackingClient.GetQuery(d.client.Ctx, workitemtracking.GetQueryArgs{
+	q, err := d.client.WorkItemTrackingClient.GetQuery(ctx, workitemtracking.GetQueryArgs{
 		Project: &projectID,
 		Query:   &ref,
 		Depth:   converter.Int(1),

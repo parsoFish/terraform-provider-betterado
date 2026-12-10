@@ -262,7 +262,7 @@ func (r *DashboardResource) Create(ctx context.Context, req resource.CreateReque
 		params.Team = converter.String(model.TeamID.ValueString())
 	}
 
-	created, err := r.client.DashboardClient.CreateDashboard(r.client.Ctx, params)
+	created, err := r.client.DashboardClient.CreateDashboard(ctx, params)
 	if err != nil {
 		resp.Diagnostics.AddError("Creating Dashboard in Azure DevOps", err.Error())
 		return
@@ -302,7 +302,7 @@ func (r *DashboardResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 
-	found, err := r.readIntoModel(&model)
+	found, err := r.readIntoModel(ctx, &model)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading Dashboard", err.Error())
 		return
@@ -378,7 +378,7 @@ func (r *DashboardResource) Update(ctx context.Context, req resource.UpdateReque
 		}
 	}
 
-	if _, err := r.client.DashboardClient.ReplaceDashboard(r.client.Ctx, updateArgs); err != nil {
+	if _, err := r.client.DashboardClient.ReplaceDashboard(ctx, updateArgs); err != nil {
 		resp.Diagnostics.AddError("Error updating Dashboard", err.Error())
 		return
 	}
@@ -427,7 +427,7 @@ func (r *DashboardResource) Delete(ctx context.Context, req resource.DeleteReque
 		params.Team = converter.String(model.TeamID.ValueString())
 	}
 
-	err = r.client.DashboardClient.DeleteDashboard(r.client.Ctx, params)
+	err = r.client.DashboardClient.DeleteDashboard(ctx, params)
 	if err == nil {
 		return
 	}
@@ -482,7 +482,7 @@ func (r *DashboardResource) ImportState(ctx context.Context, req resource.Import
 		model.ID = types.StringValue(idParts[2])
 	}
 
-	found, err := r.readIntoModel(&model)
+	found, err := r.readIntoModel(ctx, &model)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading Dashboard", err.Error())
 		return
@@ -509,7 +509,7 @@ func dashboardTeamSet(team types.String) bool {
 // readIntoModel fetches the dashboard by ID and populates model. It reports
 // false, with no error, only when the service answers that the dashboard does
 // not exist; any other failure is returned.
-func (r *DashboardResource) readIntoModel(model *dashboardModel) (bool, error) {
+func (r *DashboardResource) readIntoModel(ctx context.Context, model *dashboardModel) (bool, error) {
 	dashboardID, err := uuid.Parse(model.ID.ValueString())
 	if err != nil {
 		return false, fmt.Errorf("invalid dashboard id %q: %w", model.ID.ValueString(), err)
@@ -524,7 +524,7 @@ func (r *DashboardResource) readIntoModel(model *dashboardModel) (bool, error) {
 		params.Team = converter.String(model.TeamID.ValueString())
 	}
 
-	apiResp, err := r.client.DashboardClient.GetDashboard(r.client.Ctx, params)
+	apiResp, err := r.client.DashboardClient.GetDashboard(ctx, params)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return false, nil

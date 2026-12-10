@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -148,7 +149,7 @@ func checkBuildDefinitionsMatchAPI(tfNode, namePattern string) resource.TestChec
 			return err
 		}
 		order := build.DefinitionQueryOrderValues.DefinitionNameAscending
-		got, err := clients.BuildClient.GetDefinitions(clients.Ctx, build.GetDefinitionsArgs{
+		got, err := clients.BuildClient.GetDefinitions(context.Background(), build.GetDefinitionsArgs{
 			Project:    converter.String(SharedFixtureProjectName),
 			Name:       converter.String(namePattern),
 			QueryOrder: &order,
@@ -223,7 +224,7 @@ func checkBuildDefinitionsListDestroyed(s *terraform.State) error {
 		}
 		project := rs.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+			_, getErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{
 				Project:      converter.String(project),
 				DefinitionId: converter.Int(id),
 			})

@@ -162,7 +162,7 @@ func newScopeOnlyTestHarness(t *testing.T, kind scopeOnlyBranchPolicyKind) scope
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return scopeOnlyTestHarness{
 		kind:   kind,
-		r:      policytest.NewResource(kind.spec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
+		r:      policytest.NewResource(kind.spec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: scopeOnlyTestSchema(t, kind),
 	}
@@ -495,7 +495,7 @@ func TestUnitScopeOnlyBranchPolicy_TypeNames(t *testing.T) {
 func scopeOnlyTestDataSource(t *testing.T, kind scopeOnlyBranchPolicyKind) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := policytest.NewDataSource(kind.spec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	ds := policytest.NewDataSource(kind.spec, &client.AggregatedClient{PolicyClient: mock})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -194,7 +195,7 @@ func checkServicePrincipalMemberOfLive(tfNode, groupNode string, want bool) reso
 		if err != nil {
 			return fmt.Errorf("building client: %w", err)
 		}
-		memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+		memberships, err := clients.GraphClient.ListMemberships(context.Background(), graph.ListMembershipsArgs{
 			SubjectDescriptor: &descriptor,
 			Direction:         &graph.GraphTraversalDirectionValues.Up,
 			Depth:             converter.Int(1),
@@ -229,7 +230,7 @@ func checkServicePrincipalStorageKeyLive(tfNode, want string) resource.TestCheck
 		if err != nil {
 			return fmt.Errorf("building client: %w", err)
 		}
-		key, err := clients.GraphClient.GetStorageKey(clients.Ctx, graph.GetStorageKeyArgs{SubjectDescriptor: &descriptor})
+		key, err := clients.GraphClient.GetStorageKey(context.Background(), graph.GetStorageKeyArgs{SubjectDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("getting storage key of %s: %w", descriptor, err)
 		}
@@ -251,7 +252,7 @@ func captureServicePrincipalEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort: client build failure does not fail the test
 		}
-		sp, err := clients.GraphClient.GetServicePrincipal(clients.Ctx, graph.GetServicePrincipalArgs{ServicePrincipalDescriptor: &descriptor})
+		sp, err := clients.GraphClient.GetServicePrincipal(context.Background(), graph.GetServicePrincipalArgs{ServicePrincipalDescriptor: &descriptor})
 		if err != nil || sp == nil {
 			return nil
 		}
@@ -275,7 +276,7 @@ func checkServicePrincipalDestroyed(s *terraform.State) error {
 		}
 		descriptor := res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.GraphClient.GetServicePrincipal(clients.Ctx, graph.GetServicePrincipalArgs{ServicePrincipalDescriptor: &descriptor})
+			_, getErr := clients.GraphClient.GetServicePrincipal(context.Background(), graph.GetServicePrincipalArgs{ServicePrincipalDescriptor: &descriptor})
 			if getErr != nil {
 				if utils.ResponseWasNotFound(getErr) {
 					return nil

@@ -93,7 +93,7 @@ func testSuiteEntryOrderInitPrivate(response any) {
 
 func testSuiteEntryOrderCreate(t *testing.T, tp *azdosdkmocks.MockTestplanClient, m testSuiteEntryOrderModel) (*resource.CreateResponse, testSuiteEntryOrderModel) {
 	t.Helper()
-	r := &TestSuiteEntryOrderResource{client: &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()}}
+	r := &TestSuiteEntryOrderResource{client: &client.AggregatedClient{TestPlanClient: tp}}
 	resp := &resource.CreateResponse{State: testSuiteEntryOrderState(t, r, nil)}
 	testSuiteEntryOrderInitPrivate(resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: testSuiteEntryOrderPlan(t, r, m)}, resp)
@@ -243,7 +243,7 @@ func TestUnitTestSuiteEntryOrder_CreateSurfacesAReadError(t *testing.T) {
 
 func testSuiteEntryOrderRead(t *testing.T, tp *azdosdkmocks.MockTestplanClient, m testSuiteEntryOrderModel) (*resource.ReadResponse, testSuiteEntryOrderModel) {
 	t.Helper()
-	r := &TestSuiteEntryOrderResource{client: &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()}}
+	r := &TestSuiteEntryOrderResource{client: &client.AggregatedClient{TestPlanClient: tp}}
 	st := testSuiteEntryOrderState(t, r, &m)
 	resp := &resource.ReadResponse{State: st}
 	r.Read(context.Background(), resource.ReadRequest{State: st}, resp)
@@ -313,7 +313,7 @@ func TestUnitTestSuiteEntryOrder_ValidateConfig(t *testing.T) {
 
 func TestUnitTestSuiteEntryOrder_DeleteLeavesTheSuiteAlone(t *testing.T) {
 	// No mock is configured: any API call would fail the test.
-	r := &TestSuiteEntryOrderResource{client: &client.AggregatedClient{Ctx: context.Background()}}
+	r := &TestSuiteEntryOrderResource{client: &client.AggregatedClient{}}
 	m := testSuiteEntryOrderModelOf("Fabrikam", "10", testSuiteEntryOrderCase1)
 	resp := &resource.DeleteResponse{}
 	r.Delete(context.Background(), resource.DeleteRequest{State: testSuiteEntryOrderState(t, r, &m)}, resp)

@@ -141,7 +141,7 @@ func (d *groupEntitlementDataSource) Read(ctx context.Context, req datasource.Re
 		return
 	}
 
-	ge, err := d.client.MemberEntitleManagementClient.GetGroupEntitlement(d.client.Ctx,
+	ge, err := d.client.MemberEntitleManagementClient.GetGroupEntitlement(ctx,
 		memberentitlementmanagement.GetGroupEntitlementArgs{GroupId: &id})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {

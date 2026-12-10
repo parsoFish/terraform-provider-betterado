@@ -410,7 +410,7 @@ func (d *TaskGroupDataSource) Read(ctx context.Context, req datasource.ReadReque
 	projectID := model.ProjectID.ValueString()
 	tgIDStr := model.ID.ValueString()
 	if model.ID.IsNull() || model.ID.IsUnknown() {
-		found, err := d.idByName(projectID, model.Name.ValueString())
+		found, err := d.idByName(ctx, projectID, model.Name.ValueString())
 		if err != nil {
 			resp.Diagnostics.AddError("Error finding the task group by name", err.Error())
 			return
@@ -428,7 +428,7 @@ func (d *TaskGroupDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 
-	taskGroups, err := d.client.TaskAgentClient.GetTaskGroups(d.client.Ctx, taskagent.GetTaskGroupsArgs{
+	taskGroups, err := d.client.TaskAgentClient.GetTaskGroups(ctx, taskagent.GetTaskGroupsArgs{
 		Project:     &projectID,
 		TaskGroupId: &tgID,
 	})
@@ -500,8 +500,8 @@ func (d *TaskGroupDataSource) Read(ctx context.Context, req datasource.ReadReque
 // idByName returns the id of the one task group of the project that carries the
 // name. Drafts share the name of the group they were made from and are left out;
 // the versions of one task group share its id and count once.
-func (d *TaskGroupDataSource) idByName(projectID, name string) (string, error) {
-	groups, err := d.client.TaskAgentClient.GetTaskGroups(d.client.Ctx, taskagent.GetTaskGroupsArgs{Project: &projectID})
+func (d *TaskGroupDataSource) idByName(ctx context.Context, projectID, name string) (string, error) {
+	groups, err := d.client.TaskAgentClient.GetTaskGroups(ctx, taskagent.GetTaskGroupsArgs{Project: &projectID})
 	if err != nil {
 		return "", fmt.Errorf("listing the task groups of project %s: %w", projectID, err)
 	}

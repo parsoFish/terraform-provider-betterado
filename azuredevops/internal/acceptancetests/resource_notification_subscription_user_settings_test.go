@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -24,7 +25,7 @@ const notificationUserSettingsAccNode = "betterado_notification_subscription_use
 func notificationUserSettingsAccCaller(t *testing.T, clients *client.AggregatedClient) string {
 	t.Helper()
 	url := strings.TrimRight(clients.OrganizationURL, "/") + "/_apis/connectionData"
-	req, err := http.NewRequestWithContext(clients.Ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 	if err != nil {
 		t.Fatalf("building the connectionData request: %v", err)
 	}
@@ -59,7 +60,7 @@ func notificationUserSettingsAccOptedOutOf(clients *client.AggregatedClient, sub
 	if err != nil {
 		return nil, err
 	}
-	subs, err := clients.NotificationClient.ListSubscriptions(clients.Ctx, notificationapi.ListSubscriptionsArgs{TargetId: &user})
+	subs, err := clients.NotificationClient.ListSubscriptions(context.Background(), notificationapi.ListSubscriptionsArgs{TargetId: &user})
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +81,7 @@ func notificationUserSettingsAccOptedOutOf(clients *client.AggregatedClient, sub
 func notificationUserSettingsAccPick(t *testing.T, clients *client.AggregatedClient, caller string) (string, bool) {
 	t.Helper()
 	user := uuid.MustParse(caller)
-	subs, err := clients.NotificationClient.ListSubscriptions(clients.Ctx, notificationapi.ListSubscriptionsArgs{TargetId: &user})
+	subs, err := clients.NotificationClient.ListSubscriptions(context.Background(), notificationapi.ListSubscriptionsArgs{TargetId: &user})
 	if err != nil {
 		t.Fatalf("listing subscriptions: %v", err)
 	}
@@ -92,7 +93,7 @@ func notificationUserSettingsAccPick(t *testing.T, clients *client.AggregatedCli
 			subscriptionID, prior := *sub.Id, *sub.UserSettings.OptedOut
 			t.Cleanup(func() {
 				restore := prior
-				_, restoreErr := clients.NotificationClient.UpdateSubscriptionUserSettings(clients.Ctx, notificationapi.UpdateSubscriptionUserSettingsArgs{
+				_, restoreErr := clients.NotificationClient.UpdateSubscriptionUserSettings(context.Background(), notificationapi.UpdateSubscriptionUserSettingsArgs{
 					SubscriptionId: &subscriptionID,
 					UserId:         &user,
 					UserSettings:   &notificationapi.SubscriptionUserSettings{OptedOut: &restore},

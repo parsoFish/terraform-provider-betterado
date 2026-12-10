@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -75,7 +76,7 @@ func checkAuditActionsMatchTheAPI(node, area string) resource.TestCheckFunc {
 			args.AreaName = &area
 			url += "&areaName=" + area
 		}
-		found, err := clients.AuditActionsClient.GetActions(clients.Ctx, args)
+		found, err := clients.AuditActionsClient.GetActions(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("listing audit actions: %w", err)
 		}

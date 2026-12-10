@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -81,7 +82,7 @@ func dataTestConfigurationsCaptureEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the direct client: %w", err)
 		}
-		configs, err := clients.TestPlanClient.GetTestConfigurations(clients.Ctx, testplan.GetTestConfigurationsArgs{Project: &projectID})
+		configs, err := clients.TestPlanClient.GetTestConfigurations(context.Background(), testplan.GetTestConfigurationsArgs{Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("listing test configurations: %w", err)
 		}

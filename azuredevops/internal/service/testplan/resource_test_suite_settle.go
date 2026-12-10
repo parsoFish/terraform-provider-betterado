@@ -159,7 +159,7 @@ func testSuiteSettle(ctx context.Context, c *client.AggregatedClient, projectID 
 		Interval:  testSuiteSettleInterval,
 		Retryable: isNotFound, // a 404 straight after the write is the service not having caught up
 	}, func(context.Context) (*testplan.TestSuite, bool, error) {
-		read, err := testSuiteFetch(c.Ctx, c, projectID, planID, suiteID)
+		read, err := testSuiteFetch(ctx, c, projectID, planID, suiteID)
 		if err != nil {
 			return nil, false, err
 		}

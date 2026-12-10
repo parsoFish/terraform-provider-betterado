@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -111,7 +112,7 @@ func securityPermissionsReplaceAccSetOutside(t *testing.T, entry *securityPermis
 	if err != nil {
 		t.Fatalf("direct client: %v", err)
 	}
-	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &entry.namespaceID})
+	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &entry.namespaceID})
 	if err != nil || namespaces == nil || len(*namespaces) == 0 || (*namespaces)[0].Actions == nil {
 		t.Fatalf("reading the actions of namespace %s: %v", entry.namespaceID, err)
 	}
@@ -146,7 +147,7 @@ func securityPermissionsReplaceAccSetOutside(t *testing.T, entry *securityPermis
 		Merge:                &merge,
 		AccessControlEntries: &[]security.AccessControlEntry{{Descriptor: &descriptor, Allow: &allowBits, Deny: &denyBits}},
 	}
-	if _, err := clients.SecurityClient.SetAccessControlEntries(clients.Ctx, security.SetAccessControlEntriesArgs{
+	if _, err := clients.SecurityClient.SetAccessControlEntries(context.Background(), security.SetAccessControlEntriesArgs{
 		SecurityNamespaceId: &entry.namespaceID,
 		Container:           container,
 	}); err != nil {
@@ -155,7 +156,7 @@ func securityPermissionsReplaceAccSetOutside(t *testing.T, entry *securityPermis
 
 	// the service is eventually consistent after a write: wait until the entry shows what was written
 	err = testutils.EventuallyGone(func() error {
-		acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+		acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 			SecurityNamespaceId: &entry.namespaceID,
 			Token:               &token,
 			Descriptors:         &descriptor,

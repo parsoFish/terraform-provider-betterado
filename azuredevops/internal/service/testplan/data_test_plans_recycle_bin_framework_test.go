@@ -59,7 +59,7 @@ func TestUnitTestPlansRecycleBinDataSource_ReadPagesThroughDeletedPlans(t *testi
 		{Plans: []testplan.TestPlan{test09PlanFixture(31, "Gone one")}, ContinuationToken: "t2"},
 		{Plans: []testplan.TestPlan{test09PlanFixture(32, "Gone two")}},
 	}}
-	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake, Ctx: context.Background()}}
+	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake}}
 
 	in := test09RecycleBinInput()
 	var out testPlansRecycleBinDataModel
@@ -75,7 +75,7 @@ func TestUnitTestPlansRecycleBinDataSource_ReadPagesThroughDeletedPlans(t *testi
 
 func TestUnitTestPlansRecycleBinDataSource_ReadEmptyBinIsAnEmptyList(t *testing.T) {
 	fake := &test09RecycleBinFake{pages: []*testplanrecyclebin.Page{{}}}
-	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake, Ctx: context.Background()}}
+	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake}}
 
 	in := test09RecycleBinInput()
 	var out testPlansRecycleBinDataModel
@@ -88,7 +88,7 @@ func TestUnitTestPlansRecycleBinDataSource_ReadEmptyBinIsAnEmptyList(t *testing.
 
 func TestUnitTestPlansRecycleBinDataSource_ReadReturnsTheAPIError(t *testing.T) {
 	fake := &test09RecycleBinFake{err: errors.New("not served")}
-	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake, Ctx: context.Background()}}
+	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake}}
 
 	in := test09RecycleBinInput()
 	var out testPlansRecycleBinDataModel

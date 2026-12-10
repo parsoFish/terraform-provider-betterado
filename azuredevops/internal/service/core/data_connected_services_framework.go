@@ -129,7 +129,7 @@ func (d *ConnectedServicesDataSource) Read(ctx context.Context, req datasource.R
 		kind := core.ConnectedServiceKind(model.Kind.ValueString())
 		args.Kind = &kind
 	}
-	services, err := d.client.CoreClient.GetConnectedServices(d.client.Ctx, args)
+	services, err := d.client.CoreClient.GetConnectedServices(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("listing connected services", fmt.Sprintf("Error listing connected services of project %q: %v", model.ProjectID.ValueString(), err))
 		return

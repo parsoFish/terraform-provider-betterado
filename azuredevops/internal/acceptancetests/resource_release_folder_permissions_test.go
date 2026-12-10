@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -186,7 +187,7 @@ resource "betterado_release_folder_permissions" "test" {
 
 // releaseFolderPermissionsACLReadBack reads the principal's permissions on the folder's token straight from the ACL.
 func releaseFolderPermissionsACLReadBack(clients *client.AggregatedClient, projectID, principal, token string) (map[securityhelper.ActionName]securityhelper.PermissionType, error) {
-	sn, err := securityhelper.NewSecurityNamespace(clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
 		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, err
@@ -241,7 +242,7 @@ func checkReleaseFolderPermissionsACL(tfNode, name string, want map[string]strin
 			return err
 		}
 		namespaceUUID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.ReleaseManagement2)
-		acl, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+		acl, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 			SecurityNamespaceId: &namespaceUUID,
 			Token:               &token,
 		})

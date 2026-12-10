@@ -79,7 +79,7 @@ func taskboardCardSettingsTestPlan(t *testing.T, model taskboardCardSettingsMode
 }
 
 func taskboardCardSettingsTestResource(mock *azdosdkmocks.MockWorkClient) *TaskboardCardSettingsResource {
-	return &TaskboardCardSettingsResource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	return &TaskboardCardSettingsResource{client: &client.AggregatedClient{WorkClient: mock}}
 }
 
 func taskboardCardSettingsTestEmptyState(t *testing.T) tfsdk.State {

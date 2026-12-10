@@ -3,6 +3,7 @@
 package client
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -39,10 +40,10 @@ func TestLocationHostURL(t *testing.T) {
 
 func TestLocationHostClientFactory(t *testing.T) {
 	factory := newLocationHostClientFactory(nil, "https://dev.azure.com/contoso")
-	c, err := factory("vssps")
+	c, err := factory(context.Background(), "vssps")
 	require.NoError(t, err)
 	assert.NotNil(t, c)
 
-	_, err = factory("bogus")
+	_, err = factory(context.Background(), "bogus")
 	require.Error(t, err)
 }

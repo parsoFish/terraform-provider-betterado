@@ -52,6 +52,7 @@ func parseWitProcessPermissionsID(id string) (token, principal, processID string
 // the process is read; a process that does not exist yields errWitProcessPermissionsProcessGone.
 func newWitProcessPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, processIDStr string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.Process,
 		func(clients *client.AggregatedClient) (string, error) {

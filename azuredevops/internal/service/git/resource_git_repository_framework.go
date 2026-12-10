@@ -127,7 +127,7 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 	if strings.EqualFold(initMeta.initType, string(RepoInitTypeValues.Fork)) {
 		if !plan.ParentRepositoryID.IsNull() && !plan.ParentRepositoryID.IsUnknown() {
 			pID := plan.ParentRepositoryID.ValueString()
-			parentRepo, err := gitRepositoryRead(r.client, pID, "", "")
+			parentRepo, err := gitRepositoryRead(ctx, r.client, pID, "", "")
 			if err != nil {
 				resp.Diagnostics.AddError("Failed to read parent repository", fmt.Sprintf("ID: %s, Error: %+v", pID, err))
 				return
@@ -142,7 +142,7 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 			}
 		}
 	}
-	createdRepo, err := r.client.GitReposClient.CreateRepository(r.client.Ctx, createArgs)
+	createdRepo, err := r.client.GitReposClient.CreateRepository(ctx, createArgs)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create repository", err.Error())
 		return
@@ -150,7 +150,7 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 	if !plan.DefaultBranch.IsNull() && !plan.DefaultBranch.IsUnknown() && plan.DefaultBranch.ValueString() != "" {
 		createdRepo.DefaultBranch = converter.String(plan.DefaultBranch.ValueString())
 	}
-	if err = r.initializeRepository(initMeta, createdRepo, projectID.String()); err != nil {
+	if err = r.initializeRepository(ctx, initMeta, createdRepo, projectID.String()); err != nil {
 		resp.Diagnostics.AddError("Failed to initialize repository", err.Error())
 		return
 	}
@@ -161,7 +161,7 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 	switch {
 	case initMeta.sourceRef != "":
 		// A fork limited to one source branch has no default branch until one is chosen.
-		if err = waitForRef(r.client, createdRepo.Id.String(), initMeta.sourceRef, 10*time.Minute); err != nil {
+		if err = waitForRef(ctx, r.client, createdRepo.Id.String(), initMeta.sourceRef, 10*time.Minute); err != nil {
 			resp.Diagnostics.AddError("Waiting for the fork source branch", err.Error())
 			return
 		}
@@ -169,25 +169,25 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 			defaultBranch = initMeta.sourceRef
 		}
 	case !strings.EqualFold(initMeta.initType, string(RepoInitTypeValues.Uninitialized)):
-		if err = waitForBranch(r.client, createdRepo.Name, &projectID, 10*time.Minute); err != nil {
+		if err = waitForBranch(ctx, r.client, createdRepo.Name, &projectID, 10*time.Minute); err != nil {
 			resp.Diagnostics.AddError("Waiting for repository branch", err.Error())
 			return
 		}
 	}
 	if defaultBranch != "" {
 		createdRepo.DefaultBranch = converter.String(defaultBranch)
-		if _, err = updateGitRepository(r.client, createdRepo, &projectID); err != nil {
+		if _, err = updateGitRepository(ctx, r.client, createdRepo, &projectID); err != nil {
 			resp.Diagnostics.AddError("Failed to set default branch", err.Error())
 			return
 		}
 	}
 	if !plan.Disabled.IsNull() && !plan.Disabled.IsUnknown() && plan.Disabled.ValueBool() {
-		if _, err = updateIsDisabledGitRepository(r.client, createdRepo.Id.String(), projectID.String(), true); err != nil {
+		if _, err = updateIsDisabledGitRepository(ctx, r.client, createdRepo.Id.String(), projectID.String(), true); err != nil {
 			resp.Diagnostics.AddError("Failed to disable repository", err.Error())
 			return
 		}
 	}
-	repo, err := gitRepositoryRead(r.client, createdRepo.Id.String(), plan.Name.ValueString(), projectID.String())
+	repo, err := gitRepositoryRead(ctx, r.client, createdRepo.Id.String(), plan.Name.ValueString(), projectID.String())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read repository after create", err.Error())
 		return
@@ -208,7 +208,7 @@ func (r *gitRepositoryResource) Read(ctx context.Context, req resource.ReadReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	repo, err := gitRepositoryRead(r.client, state.ID.ValueString(), state.Name.ValueString(), state.ProjectID.ValueString())
+	repo, err := gitRepositoryRead(ctx, r.client, state.ID.ValueString(), state.Name.ValueString(), state.ProjectID.ValueString())
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			tflog.Warn(ctx, fmt.Sprintf("Git repository %s not found, removing from state", state.ID.ValueString()))
@@ -257,7 +257,7 @@ func (r *gitRepositoryResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 	disabled := plan.Disabled.ValueBool()
-	repoExist, err := gitRepositoryRead(r.client, repoID.String(), plan.Name.ValueString(), projectID.String())
+	repoExist, err := gitRepositoryRead(ctx, r.client, repoID.String(), plan.Name.ValueString(), projectID.String())
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -268,7 +268,7 @@ func (r *gitRepositoryResource) Update(ctx context.Context, req resource.UpdateR
 	}
 	// Enable before update: Disabled -> Enabled
 	if converter.ToBool(repoExist.IsDisabled, false) && !disabled {
-		repoExist, err = updateIsDisabledGitRepository(r.client, repoID.String(), projectID.String(), false)
+		repoExist, err = updateIsDisabledGitRepository(ctx, r.client, repoID.String(), projectID.String(), false)
 		if err != nil {
 			resp.Diagnostics.AddError("Failed to enable repository", err.Error())
 			return
@@ -288,7 +288,7 @@ func (r *gitRepositoryResource) Update(ctx context.Context, req resource.UpdateR
 			DefaultBranch: converter.String(plan.DefaultBranch.ValueString()),
 			Project:       repoExist.Project,
 		}
-		if err = r.initializeRepository(initMeta, repo, projectID.String()); err != nil {
+		if err = r.initializeRepository(ctx, initMeta, repo, projectID.String()); err != nil {
 			resp.Diagnostics.AddError("Failed to initialize repository", err.Error())
 			return
 		}
@@ -298,18 +298,18 @@ func (r *gitRepositoryResource) Update(ctx context.Context, req resource.UpdateR
 		Name:          converter.String(plan.Name.ValueString()),
 		DefaultBranch: converter.String(plan.DefaultBranch.ValueString()),
 	}
-	if _, err = updateGitRepository(r.client, updateRepo, &projectID); err != nil {
+	if _, err = updateGitRepository(ctx, r.client, updateRepo, &projectID); err != nil {
 		resp.Diagnostics.AddError("Failed to update repository", err.Error())
 		return
 	}
 	// Disable after update: Enabled -> Disabled
 	if !converter.ToBool(repoExist.IsDisabled, false) && disabled {
-		if _, err = updateIsDisabledGitRepository(r.client, repoID.String(), projectID.String(), true); err != nil {
+		if _, err = updateIsDisabledGitRepository(ctx, r.client, repoID.String(), projectID.String(), true); err != nil {
 			resp.Diagnostics.AddError("Failed to disable repository", err.Error())
 			return
 		}
 	}
-	repo, err := gitRepositoryRead(r.client, repoID.String(), plan.Name.ValueString(), projectID.String())
+	repo, err := gitRepositoryRead(ctx, r.client, repoID.String(), plan.Name.ValueString(), projectID.String())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read repository after update", err.Error())
 		return
@@ -330,7 +330,7 @@ func (r *gitRepositoryResource) Delete(ctx context.Context, req resource.DeleteR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	repoActual, err := gitRepositoryRead(r.client, state.ID.ValueString(), state.Name.ValueString(), state.ProjectID.ValueString())
+	repoActual, err := gitRepositoryRead(ctx, r.client, state.ID.ValueString(), state.Name.ValueString(), state.ProjectID.ValueString())
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return
@@ -352,7 +352,7 @@ func (r *gitRepositoryResource) Delete(ctx context.Context, req resource.DeleteR
 			fmt.Sprintf("Cannot parse %s as UUID: %+v", state.ID.ValueString(), err))
 		return
 	}
-	if err = r.client.GitReposClient.DeleteRepository(r.client.Ctx, git.DeleteRepositoryArgs{
+	if err = r.client.GitReposClient.DeleteRepository(ctx, git.DeleteRepositoryArgs{
 		RepositoryId: &repoUUID,
 	}); err != nil {
 		resp.Diagnostics.AddError("Failed to delete repository", err.Error())

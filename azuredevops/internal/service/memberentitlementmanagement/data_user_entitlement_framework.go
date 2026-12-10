@@ -89,18 +89,18 @@ func (d *UserEntitlementDataSource) Read(ctx context.Context, req datasource.Rea
 			return
 		}
 		lookup = "id " + id.String()
-		ue, gone, err = userEntitlementFetch(d.client, id)
+		ue, gone, err = userEntitlementFetch(ctx, d.client, id)
 	case userEntitlementIsKnown(model.PrincipalName):
-		id, findErr := userEntitlementIDByPrincipalName(d.client, model.PrincipalName.ValueString())
+		id, findErr := userEntitlementIDByPrincipalName(ctx, d.client, model.PrincipalName.ValueString())
 		if findErr != nil {
 			resp.Diagnostics.AddError("Error finding user entitlement", findErr.Error())
 			return
 		}
 		lookup = "id " + id.String()
-		ue, gone, err = userEntitlementFetch(d.client, id)
+		ue, gone, err = userEntitlementFetch(ctx, d.client, id)
 	case userEntitlementIsKnown(model.Descriptor):
 		lookup = "descriptor " + model.Descriptor.ValueString()
-		ue, gone, err = userEntitlementFetchByDescriptor(d.client, model.Descriptor.ValueString())
+		ue, gone, err = userEntitlementFetchByDescriptor(ctx, d.client, model.Descriptor.ValueString())
 	default:
 		resp.Diagnostics.AddError("Missing lookup", "Set exactly one of `id`, `principal_name` or `descriptor`.")
 		return
@@ -134,9 +134,9 @@ func userEntitlementFilterLiteral(value string) string {
 // an exact match; none or several is an error. The SDK's paged list carries no
 // continuation token, so only the first page is searched: an exact principal
 // name is unique and the filter keeps the page small.
-func userEntitlementIDByPrincipalName(c *client.AggregatedClient, name string) (uuid.UUID, error) {
+func userEntitlementIDByPrincipalName(ctx context.Context, c *client.AggregatedClient, name string) (uuid.UUID, error) {
 	filter := "name eq " + userEntitlementFilterLiteral(name)
-	page, err := c.MemberEntitleManagementClient.SearchUserEntitlements(c.Ctx,
+	page, err := c.MemberEntitleManagementClient.SearchUserEntitlements(ctx,
 		memberentitlementmanagement.SearchUserEntitlementsArgs{Filter: &filter})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("searching user entitlements for %q: %w", name, err)

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -118,7 +119,7 @@ func checkSecRoleAssignmentIdentity(tfNode, groupNode string) resource.TestCheck
 			return fmt.Errorf("building direct client: %w", err)
 		}
 		scope, resourceID := ds.Primary.Attributes["scope"], ds.Primary.Attributes["resource_id"]
-		live, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(clients.Ctx, &sdkroles.ListSecurityRoleAssignmentsArgs{
+		live, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(context.Background(), &sdkroles.ListSecurityRoleAssignmentsArgs{
 			Scope: &scope, ResourceId: &resourceID,
 		})
 		if err != nil {
@@ -168,7 +169,7 @@ func checkSecRoleEnvironmentDestroyed(s *terraform.State) error {
 		project := res.Primary.Attributes["project_id"]
 		// The service can keep serving a deleted environment for a few seconds.
 		if err := testutils.EventuallyGone(func() error {
-			if _, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+			if _, err := clients.TaskAgentClient.GetEnvironmentById(context.Background(), taskagent.GetEnvironmentByIdArgs{
 				Project:       converter.String(project),
 				EnvironmentId: &id,
 			}); err == nil {
@@ -195,7 +196,7 @@ func captureSecurityRoleAssignmentsEvidence(tfNode string) resource.TestCheckFun
 			return nil //nolint:nilerr
 		}
 		scope, resourceID := ds.Primary.Attributes["scope"], ds.Primary.Attributes["resource_id"]
-		live, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(clients.Ctx, &sdkroles.ListSecurityRoleAssignmentsArgs{
+		live, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(context.Background(), &sdkroles.ListSecurityRoleAssignmentsArgs{
 			Scope: &scope, ResourceId: &resourceID,
 		})
 		if err != nil || live == nil {

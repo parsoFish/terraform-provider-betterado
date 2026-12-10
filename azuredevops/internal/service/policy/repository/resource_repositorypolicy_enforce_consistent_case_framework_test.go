@@ -131,7 +131,7 @@ func newEnforceCaseTestHarness(t *testing.T) enforceCaseTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return enforceCaseTestHarness{
-		r:      policytest.NewResource(enforceConsistentCaseSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
+		r:      policytest.NewResource(enforceConsistentCaseSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: enforceCaseTestSchema(t),
 	}
@@ -302,7 +302,7 @@ func TestUnitEnforceConsistentCase_Schema_NewAttributes(t *testing.T) {
 func enforceCaseTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := policytest.NewDataSource(enforceConsistentCaseSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	ds := policytest.NewDataSource(enforceConsistentCaseSpec, &client.AggregatedClient{PolicyClient: mock})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

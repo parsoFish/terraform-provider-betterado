@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -319,7 +320,7 @@ func checkServiceEndpointGitHubDestroyed(resourceType string) resource.TestCheck
 			projectID := res.Primary.Attributes["project_id"]
 			// The service can still return a deleted endpoint for a few seconds.
 			if err := testutils.EventuallyGone(func() error {
-				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 					serviceendpoint.GetServiceEndpointDetailsArgs{
 						EndpointId: &id,
 						Project:    &projectID,
@@ -355,7 +356,7 @@ func captureServiceEndpointGitHubEvidence(tfNode string) resource.TestCheckFunc 
 		if err != nil {
 			return nil
 		}
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 			serviceendpoint.GetServiceEndpointDetailsArgs{
 				EndpointId: &id,
 				Project:    &projectID,

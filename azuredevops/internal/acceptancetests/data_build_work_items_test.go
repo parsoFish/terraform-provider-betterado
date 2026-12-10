@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -73,13 +74,13 @@ func checkBuildWorkItemsMatchAPI(run, between string, buildID, fromID, toID int)
 			return err
 		}
 		project := converter.String(SharedFixtureProjectName)
-		forRun, err := clients.BuildClient.GetBuildWorkItemsRefs(clients.Ctx, build.GetBuildWorkItemsRefsArgs{
+		forRun, err := clients.BuildClient.GetBuildWorkItemsRefs(context.Background(), build.GetBuildWorkItemsRefsArgs{
 			Project: project, BuildId: converter.Int(buildID), Top: converter.Int(10),
 		})
 		if err != nil {
 			return fmt.Errorf("reading the work items of build %d: %w", buildID, err)
 		}
-		forRange, err := clients.BuildClient.GetWorkItemsBetweenBuilds(clients.Ctx, build.GetWorkItemsBetweenBuildsArgs{
+		forRange, err := clients.BuildClient.GetWorkItemsBetweenBuilds(context.Background(), build.GetWorkItemsBetweenBuildsArgs{
 			Project: project, FromBuildId: converter.Int(fromID), ToBuildId: converter.Int(toID),
 		})
 		if err != nil {

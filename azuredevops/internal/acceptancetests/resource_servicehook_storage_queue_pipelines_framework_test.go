@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -367,7 +368,7 @@ func checkServicehookStorageQueuePipelinesFrameworkDestroyed(s *terraform.State)
 			return fmt.Errorf("invalid subscription ID %q: %w", res.Primary.ID, err)
 		}
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.ServiceHooksClient.GetSubscription(clients.Ctx, servicehooks.GetSubscriptionArgs{
+			_, err := clients.ServiceHooksClient.GetSubscription(context.Background(), servicehooks.GetSubscriptionArgs{
 				SubscriptionId: &subID,
 			})
 			if err == nil {
@@ -401,7 +402,7 @@ func captureServicehookStorageQueueEvidence(tfNode string) resource.TestCheckFun
 		if err != nil {
 			return nil // best-effort; do not fail the test
 		}
-		subscription, err := clients.ServiceHooksClient.GetSubscription(clients.Ctx, servicehooks.GetSubscriptionArgs{
+		subscription, err := clients.ServiceHooksClient.GetSubscription(context.Background(), servicehooks.GetSubscriptionArgs{
 			SubscriptionId: &subID,
 		})
 		if err != nil || subscription == nil {

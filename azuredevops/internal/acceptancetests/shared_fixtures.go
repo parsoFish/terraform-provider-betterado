@@ -15,6 +15,7 @@ package acceptancetests
 // AC3: if TF_ACC is not set the function calls t.Skip immediately, before any ADO API call.
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -83,7 +84,7 @@ func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	clients, err := client.GetAzdoClient(authProvider, orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 	if err != nil {
 		t.Fatalf("SharedReleaseFixture: GetAzdoClient: %v", err)
 	}
@@ -105,7 +106,7 @@ func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 		if err != nil {
 			return
 		}
-		if err := clients.GitReposClient.DeleteRepository(clients.Ctx, git.DeleteRepositoryArgs{
+		if err := clients.GitReposClient.DeleteRepository(context.Background(), git.DeleteRepositoryArgs{
 			RepositoryId: &repoUUID,
 		}); err != nil {
 			t.Logf("fixture cleanup: DeleteRepository(%s): %v", repoID, err)
@@ -117,7 +118,7 @@ func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 	buildDefID := *buildDef.Id
 
 	t.Cleanup(func() {
-		if err := clients.BuildClient.DeleteDefinition(clients.Ctx, build.DeleteDefinitionArgs{
+		if err := clients.BuildClient.DeleteDefinition(context.Background(), build.DeleteDefinitionArgs{
 			Project:      &projectID,
 			DefinitionId: &buildDefID,
 		}); err != nil {
@@ -130,7 +131,7 @@ func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 	vgID := *vg.Id
 
 	t.Cleanup(func() {
-		if err := clients.TaskAgentClient.DeleteVariableGroup(clients.Ctx, taskagent.DeleteVariableGroupArgs{
+		if err := clients.TaskAgentClient.DeleteVariableGroup(context.Background(), taskagent.DeleteVariableGroupArgs{
 			ProjectIds: &[]string{projectID},
 			GroupId:    &vgID,
 		}); err != nil {
@@ -142,7 +143,7 @@ func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 	vg2 := createFixtureVariableGroup(t, clients, projectID, name+"-2")
 	vg2ID := *vg2.Id
 	t.Cleanup(func() {
-		if err := clients.TaskAgentClient.DeleteVariableGroup(clients.Ctx, taskagent.DeleteVariableGroupArgs{
+		if err := clients.TaskAgentClient.DeleteVariableGroup(context.Background(), taskagent.DeleteVariableGroupArgs{
 			ProjectIds: &[]string{projectID},
 			GroupId:    &vg2ID,
 		}); err != nil {
@@ -164,7 +165,7 @@ func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 	relDefID := *relDef.Id
 
 	t.Cleanup(func() {
-		if err := clients.ReleaseClient.DeleteReleaseDefinition(clients.Ctx, releaseapi.DeleteReleaseDefinitionArgs{
+		if err := clients.ReleaseClient.DeleteReleaseDefinition(context.Background(), releaseapi.DeleteReleaseDefinitionArgs{
 			Project:      &projectID,
 			DefinitionId: &relDefID,
 		}); err != nil {
@@ -190,7 +191,7 @@ func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 // a PAT; GetSelf's location is not registered on this org's vssps host).
 func resolveApproverIdentity(t *testing.T, clients *client.AggregatedClient, projectID string) string {
 	t.Helper()
-	groups, err := clients.IdentityClient.ListGroups(clients.Ctx, identity.ListGroupsArgs{
+	groups, err := clients.IdentityClient.ListGroups(context.Background(), identity.ListGroupsArgs{
 		ScopeIds: &projectID,
 	})
 	if err != nil {
@@ -223,7 +224,7 @@ func resolveApproverIdentity(t *testing.T, clients *client.AggregatedClient, pro
 func resolveAgentQueueID(t *testing.T, clients *client.AggregatedClient, projectID string) int {
 	t.Helper()
 	const poolName = "Azure Pipelines"
-	queues, err := clients.TaskAgentClient.GetAgentQueues(clients.Ctx, taskagent.GetAgentQueuesArgs{
+	queues, err := clients.TaskAgentClient.GetAgentQueues(context.Background(), taskagent.GetAgentQueuesArgs{
 		Project:   &projectID,
 		QueueName: converter.String(poolName),
 	})
@@ -243,7 +244,7 @@ func resolveAgentQueueID(t *testing.T, clients *client.AggregatedClient, project
 func createFixtureWorkItemQuery(t *testing.T, clients *client.AggregatedClient, projectID, name string) string {
 	t.Helper()
 	parent := "Shared Queries"
-	q, err := clients.WorkItemTrackingClient.CreateQuery(clients.Ctx, workitemtracking.CreateQueryArgs{
+	q, err := clients.WorkItemTrackingClient.CreateQuery(context.Background(), workitemtracking.CreateQueryArgs{
 		Project: &projectID,
 		Query:   &parent,
 		PostedQuery: &workitemtracking.QueryHierarchyItem{
@@ -260,7 +261,7 @@ func createFixtureWorkItemQuery(t *testing.T, clients *client.AggregatedClient, 
 	}
 	queryID := q.Id.String()
 	t.Cleanup(func() {
-		if err := clients.WorkItemTrackingClient.DeleteQuery(clients.Ctx, workitemtracking.DeleteQueryArgs{
+		if err := clients.WorkItemTrackingClient.DeleteQuery(context.Background(), workitemtracking.DeleteQueryArgs{
 			Project: &projectID,
 			Query:   &queryID,
 		}); err != nil {

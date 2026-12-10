@@ -60,7 +60,7 @@ func groupEntitlementNewRuleTestEnv(t *testing.T) groupEntitlementTestEnv {
 	rules := azdosdkmocks.NewMockLicensingruleClient(ctrl)
 	return groupEntitlementTestEnv{
 		res: &GroupEntitlementResource{client: &client.AggregatedClient{
-			MemberEntitleManagementClient: mems, GraphClient: g, LicensingRuleClient: rules, Ctx: context.Background(),
+			MemberEntitleManagementClient: mems, GraphClient: g, LicensingRuleClient: rules,
 		}},
 		mems:  mems,
 		graph: g,

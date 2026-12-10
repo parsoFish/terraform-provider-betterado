@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -175,7 +176,7 @@ func captureTaskDefinitionsEvidence() resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		defs, err := clients.TaskAgentLibraryClient.ListTaskDefinitions(clients.Ctx, &taskagentlibrary.ListTaskDefinitionsArgs{})
+		defs, err := clients.TaskAgentLibraryClient.ListTaskDefinitions(context.Background(), &taskagentlibrary.ListTaskDefinitionsArgs{})
 		if err != nil {
 			return fmt.Errorf("reading the task definitions: %v", err)
 		}

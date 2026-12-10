@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -104,7 +105,7 @@ func checkSettingsEntriesMatchTheAPI(node, scopeName, scopeProjectNode, key stri
 			url   = os.Getenv("AZDO_ORG_SERVICE_URL") + "/_apis/settings/entries/host"
 		)
 		if scopeName == "" {
-			found, err = clients.SettingsClient.GetEntries(clients.Ctx, adosettings.GetEntriesArgs{
+			found, err = clients.SettingsClient.GetEntries(context.Background(), adosettings.GetEntriesArgs{
 				UserScope: converter.String("host"), Key: converter.String(key),
 			})
 		} else {
@@ -114,7 +115,7 @@ func checkSettingsEntriesMatchTheAPI(node, scopeName, scopeProjectNode, key stri
 			}
 			scopeValue := project.Primary.ID
 			url = os.Getenv("AZDO_ORG_SERVICE_URL") + "/_apis/settings/" + scopeName + "/" + scopeValue + "/entries/host"
-			found, err = clients.SettingsClient.GetEntriesForScope(clients.Ctx, adosettings.GetEntriesForScopeArgs{
+			found, err = clients.SettingsClient.GetEntriesForScope(context.Background(), adosettings.GetEntriesForScopeArgs{
 				UserScope: converter.String("host"), ScopeName: converter.String(scopeName), ScopeValue: converter.String(scopeValue), Key: converter.String(key),
 			})
 		}

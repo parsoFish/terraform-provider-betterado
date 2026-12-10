@@ -220,7 +220,7 @@ func (r *EnvironmentResourceKubernetes) Create(ctx context.Context, req resource
 	projectID := model.ProjectID.ValueString()
 	environmentID := int(model.EnvironmentID.ValueInt64())
 
-	created, err := r.client.TaskAgentClient.AddKubernetesResourcExistingEndpoint(r.client.Ctx,
+	created, err := r.client.TaskAgentClient.AddKubernetesResourcExistingEndpoint(ctx,
 		taskagent.AddKubernetesResourceArgsExistingEndpoint{
 			CreateParameters: &taskagent.KubernetesResourceCreateParametersExistingEndpoint{
 				ClusterName:       converter.String(model.ClusterName.ValueString()),
@@ -305,7 +305,7 @@ func (r *EnvironmentResourceKubernetes) Delete(ctx context.Context, req resource
 	projectID := model.ProjectID.ValueString()
 	environmentID := int(model.EnvironmentID.ValueInt64())
 
-	if err := r.client.TaskAgentClient.DeleteKubernetesResource(r.client.Ctx,
+	if err := r.client.TaskAgentClient.DeleteKubernetesResource(ctx,
 		taskagent.DeleteKubernetesResourceArgs{
 			Project:       &projectID,
 			EnvironmentId: &environmentID,
@@ -330,7 +330,7 @@ func (r *EnvironmentResourceKubernetes) readIntoModel(ctx context.Context, model
 	projectID := model.ProjectID.ValueString()
 	environmentID := int(model.EnvironmentID.ValueInt64())
 
-	fetched, err := r.client.TaskAgentClient.GetKubernetesResource(r.client.Ctx,
+	fetched, err := r.client.TaskAgentClient.GetKubernetesResource(ctx,
 		taskagent.GetKubernetesResourceArgs{
 			Project:       &projectID,
 			EnvironmentId: &environmentID,

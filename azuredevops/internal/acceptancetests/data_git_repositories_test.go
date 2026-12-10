@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -126,7 +127,7 @@ func gitRepositoriesAllUrlsReadBackCheck(tfNode, repoName string) resource.TestC
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		repos, err := clients.GitReposClient.GetRepositories(clients.Ctx, git.GetRepositoriesArgs{
+		repos, err := clients.GitReposClient.GetRepositories(context.Background(), git.GetRepositoriesArgs{
 			Project:        converter.String(rs.Primary.Attributes["project_id"]),
 			IncludeAllUrls: converter.Bool(true),
 		})
@@ -173,7 +174,7 @@ func gitRepositoriesLiveEvidenceCheck(tfNode string) resource.TestCheckFunc {
 		// Best-effort: build client and fetch repos; ignore errors (evidence is non-blocking).
 		clients, clientErr := getDirectClient()
 		if clientErr == nil {
-			repos, reposErr := clients.GitReposClient.GetRepositories(clients.Ctx, git.GetRepositoriesArgs{
+			repos, reposErr := clients.GitReposClient.GetRepositories(context.Background(), git.GetRepositoriesArgs{
 				Project: converter.String(projectID),
 			})
 			if reposErr == nil && repos != nil {

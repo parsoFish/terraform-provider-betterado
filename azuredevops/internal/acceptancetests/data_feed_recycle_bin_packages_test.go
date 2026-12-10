@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -150,7 +151,7 @@ func feedRecycleBinSupportWaitListed(projectID, feedID, name string, versions []
 	deadline := time.Now().Add(feedRecycleBinSupportVisible)
 	for {
 		all = true
-		got, listErr := clients.FeedClient.GetRecycleBinPackages(clients.Ctx, feedapi.GetRecycleBinPackagesArgs{
+		got, listErr := clients.FeedClient.GetRecycleBinPackages(context.Background(), feedapi.GetRecycleBinPackagesArgs{
 			FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID), PackageNameQuery: &name,
 			IncludeAllVersions: func() *bool { b := true; return &b }(),
 		})
@@ -278,7 +279,7 @@ func feedRecycleBinDataSourceEvidence(feedNode, pkgName string) resource.TestChe
 			return nil // best-effort
 		}
 		all := true
-		pkgs, err := clients.FeedClient.GetRecycleBinPackages(clients.Ctx, feedapi.GetRecycleBinPackagesArgs{
+		pkgs, err := clients.FeedClient.GetRecycleBinPackages(context.Background(), feedapi.GetRecycleBinPackagesArgs{
 			FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID), PackageNameQuery: &pkgName, IncludeAllVersions: &all,
 		})
 		if err != nil || pkgs == nil {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -36,7 +37,7 @@ func checkRestAPIDestroyed(s *terraform.State) error {
 				return fmt.Errorf("check id %q is not an integer: %w", res.Primary.ID, err)
 			}
 			projectID := res.Primary.Attributes["project_id"]
-			_, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(clients.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+			_, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
 				Project: &projectID, Id: &id,
 			})
 			if err == nil {
@@ -66,7 +67,7 @@ func checkRestAPICaptureEvidence(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		check, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(clients.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+		check, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
 			Project: &projectID, Id: &id, Expand: converter.ToPtr(pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings),
 		})
 		if err != nil {

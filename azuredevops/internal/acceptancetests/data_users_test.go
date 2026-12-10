@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -222,7 +223,7 @@ func usersDSCheckMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		scope := s.RootModule().Resources[tfNode].Primary.Attributes["scope_descriptor"]
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("building a direct client: %w", err)
 		}
@@ -234,7 +235,7 @@ func usersDSCheckMatchesAPI(tfNode string) resource.TestCheckFunc {
 			if token != "" {
 				args.ContinuationToken = &token
 			}
-			page, err := clients.GraphClient.ListUsers(clients.Ctx, args)
+			page, err := clients.GraphClient.ListUsers(context.Background(), args)
 			if err != nil {
 				return fmt.Errorf("listing users of scope %s: %w", scope, err)
 			}

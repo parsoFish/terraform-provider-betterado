@@ -70,7 +70,7 @@ func (r *AgentPoolResource) settle(ctx context.Context, model *agentPoolModel, w
 		observed := *model
 		// Read auto_size from the service only: the prior value would hide a stale list.
 		observed.AutoSize = types.BoolUnknown()
-		if diags := r.readIntoModel(&observed); diags.HasError() {
+		if diags := r.readIntoModel(ctx, &observed); diags.HasError() {
 			return "", fmt.Errorf("reading agent pool after the write: %s", diags.Errors()[0].Detail())
 		}
 		if observed.ID.IsNull() {

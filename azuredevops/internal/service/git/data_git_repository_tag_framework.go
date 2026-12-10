@@ -114,7 +114,7 @@ func (d *gitRepositoryTagDataSource) Read(ctx context.Context, req datasource.Re
 		return
 	}
 
-	snap, err := gitTagLookup(d.client, repoID, name)
+	snap, err := gitTagLookup(ctx, d.client, repoID, name)
 	if err != nil {
 		if errors.Is(err, gitTagNotFound) {
 			resp.Diagnostics.AddError("Tag not found", fmt.Sprintf("Repository %q has no tag %q", repoID, name))

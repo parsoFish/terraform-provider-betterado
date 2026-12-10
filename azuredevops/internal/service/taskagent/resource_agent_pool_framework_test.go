@@ -127,7 +127,7 @@ func newPoolHarness(t *testing.T) poolHarness {
 	md := newFakePoolMetadata()
 	return poolHarness{
 		r: &AgentPoolResource{client: &client.AggregatedClient{
-			TaskAgentClient: mock, PoolMetadataClient: md, Ctx: context.Background(),
+			TaskAgentClient: mock, PoolMetadataClient: md,
 		}},
 		mock: mock, metadata: md, schema: poolSchema(t),
 	}
@@ -347,11 +347,11 @@ func TestUnitAgentPool_Read_PoolTypeCase(t *testing.T) {
 	h.expectGet(apiPool(5, "x"), 2)
 
 	m := agentPoolModel{ID: types.StringValue("5"), PoolType: types.StringValue("AUTOMATION")}
-	require.False(t, h.r.readIntoModel(&m).HasError())
+	require.False(t, h.r.readIntoModel(context.Background(), &m).HasError())
 	assert.Equal(t, "AUTOMATION", m.PoolType.ValueString(), "case-only difference keeps the configured spelling")
 
 	imported := agentPoolModel{ID: types.StringValue("5")}
-	require.False(t, h.r.readIntoModel(&imported).HasError())
+	require.False(t, h.r.readIntoModel(context.Background(), &imported).HasError())
 	assert.Equal(t, "automation", imported.PoolType.ValueString(), "import takes the API value")
 }
 
@@ -442,7 +442,7 @@ func TestUnitAgentPool_Read_AutoSizeComesFromTheList(t *testing.T) {
 		h := newPoolHarness(t)
 		h.expectGet(pool, 1)
 		m := agentPoolModel{ID: types.StringValue("5"), AutoSize: types.BoolUnknown()}
-		require.False(t, h.r.readIntoModel(&m).HasError())
+		require.False(t, h.r.readIntoModel(context.Background(), &m).HasError())
 		assert.True(t, m.AutoSize.Equal(types.BoolValue(false)))
 	})
 
@@ -451,7 +451,7 @@ func TestUnitAgentPool_Read_AutoSizeComesFromTheList(t *testing.T) {
 		h.mock.EXPECT().GetAgentPool(gomock.Any(), gomock.Any()).Return(&single, nil)
 		h.mock.EXPECT().GetAgentPools(gomock.Any(), gomock.Any()).Return(&[]taskagent.TaskAgentPool{}, nil)
 		m := agentPoolModel{ID: types.StringValue("5"), AutoSize: types.BoolValue(true)}
-		require.False(t, h.r.readIntoModel(&m).HasError())
+		require.False(t, h.r.readIntoModel(context.Background(), &m).HasError())
 		assert.True(t, m.AutoSize.Equal(types.BoolValue(true)))
 	})
 
@@ -460,7 +460,7 @@ func TestUnitAgentPool_Read_AutoSizeComesFromTheList(t *testing.T) {
 		h.mock.EXPECT().GetAgentPool(gomock.Any(), gomock.Any()).Return(&single, nil)
 		h.mock.EXPECT().GetAgentPools(gomock.Any(), gomock.Any()).Return(&[]taskagent.TaskAgentPool{}, nil)
 		m := agentPoolModel{ID: types.StringValue("5"), AutoSize: types.BoolUnknown()}
-		require.False(t, h.r.readIntoModel(&m).HasError())
+		require.False(t, h.r.readIntoModel(context.Background(), &m).HasError())
 		assert.True(t, m.AutoSize.IsNull())
 	})
 
@@ -469,7 +469,7 @@ func TestUnitAgentPool_Read_AutoSizeComesFromTheList(t *testing.T) {
 		h.mock.EXPECT().GetAgentPool(gomock.Any(), gomock.Any()).Return(&single, nil)
 		h.mock.EXPECT().GetAgentPools(gomock.Any(), gomock.Any()).Return(nil, errors.New("list boom"))
 		m := agentPoolModel{ID: types.StringValue("5")}
-		diags := h.r.readIntoModel(&m)
+		diags := h.r.readIntoModel(context.Background(), &m)
 		require.True(t, diags.HasError())
 		assert.Contains(t, diags.Errors()[0].Detail(), "list boom")
 	})

@@ -61,7 +61,7 @@ func (f *releaseTrackingFake) GetEnvironmentTasks(_ context.Context, args releas
 }
 
 func releaseTrackingTestClient(fake releasetracking.Client, releaseClient releaseapi.Client) *client.AggregatedClient {
-	return &client.AggregatedClient{Ctx: context.Background(), ReleaseTrackingClient: fake, ReleaseClient: releaseClient}
+	return &client.AggregatedClient{ReleaseTrackingClient: fake, ReleaseClient: releaseClient}
 }
 
 // releaseTrackingNotFound is the error the service answers for a release that does not exist.

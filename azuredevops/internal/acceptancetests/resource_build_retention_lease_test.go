@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -124,7 +125,7 @@ func checkBuildRetentionLeaseLive(tfNode, owner string, days int, protect bool) 
 		if err != nil {
 			return err
 		}
-		lease, err := clients.BuildClient.GetRetentionLease(clients.Ctx, build.GetRetentionLeaseArgs{
+		lease, err := clients.BuildClient.GetRetentionLease(context.Background(), build.GetRetentionLeaseArgs{
 			Project: converter.String(SharedFixtureProjectName),
 			LeaseId: converter.Int(id),
 		})
@@ -169,7 +170,7 @@ func checkBuildRetentionLeaseDestroyed(s *terraform.State) error {
 			return fmt.Errorf("lease id %q is not a number", res.Primary.ID)
 		}
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.BuildClient.GetRetentionLease(clients.Ctx, build.GetRetentionLeaseArgs{
+			_, getErr := clients.BuildClient.GetRetentionLease(context.Background(), build.GetRetentionLeaseArgs{
 				Project: converter.String(SharedFixtureProjectName),
 				LeaseId: converter.Int(id),
 			})

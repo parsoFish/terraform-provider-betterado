@@ -40,7 +40,7 @@ func processConfigurationTestRead(t *testing.T, mock *azdosdkmocks.MockWorkClien
 	st := tfsdk.State{Schema: s, Raw: raw}
 	require.False(t, st.SetAttribute(context.Background(), path.Root("project_id"), projectID).HasError())
 
-	d := &ProcessConfigurationDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	d := &ProcessConfigurationDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: raw}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: st.Raw}}, resp)
 	return resp

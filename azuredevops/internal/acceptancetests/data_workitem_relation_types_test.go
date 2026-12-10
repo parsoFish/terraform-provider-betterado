@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -37,7 +38,7 @@ func TestAccWorkItemRelationTypesDataSource_read(t *testing.T) {
 						if err != nil {
 							return 0, err
 						}
-						types, err := clients.WorkItemTrackingClient.GetRelationTypes(clients.Ctx, workitemtracking.GetRelationTypesArgs{})
+						types, err := clients.WorkItemTrackingClient.GetRelationTypes(context.Background(), workitemtracking.GetRelationTypesArgs{})
 						if err != nil || types == nil {
 							return 0, fmt.Errorf("GetRelationTypes: %v", err)
 						}
@@ -72,7 +73,7 @@ func captureWorkItemRelationTypesEvidence(_ *terraform.State) error {
 	if err != nil {
 		return nil //nolint:nilerr
 	}
-	relationTypes, err := clients.WorkItemTrackingClient.GetRelationTypes(clients.Ctx, workitemtracking.GetRelationTypesArgs{})
+	relationTypes, err := clients.WorkItemTrackingClient.GetRelationTypes(context.Background(), workitemtracking.GetRelationTypesArgs{})
 	if err != nil || relationTypes == nil {
 		return nil //nolint:nilerr
 	}

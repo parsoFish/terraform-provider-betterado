@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -42,7 +43,7 @@ data "betterado_pipeline_run_logs" "test" {
 				if err != nil {
 					return fmt.Errorf("building the direct client: %w", err)
 				}
-				collection, err := clients.PipelinesClient.ListLogs(clients.Ctx, adoPipelines.ListLogsArgs{
+				collection, err := clients.PipelinesClient.ListLogs(context.Background(), adoPipelines.ListLogsArgs{
 					Project: &fixture.projectID, PipelineId: &fixture.pipelineID, RunId: &fixture.runID,
 				})
 				if err != nil {

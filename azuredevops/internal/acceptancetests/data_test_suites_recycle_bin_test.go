@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -151,7 +152,7 @@ func dataTestSuitesRecycleBinCaptureEvidence(ds string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the direct client: %w", err)
 		}
-		suites, err := clients.TestRecycleBinClient.ListDeletedTestSuites(clients.Ctx, testrecyclebin.ListArgs{Project: projectID})
+		suites, err := clients.TestRecycleBinClient.ListDeletedTestSuites(context.Background(), testrecyclebin.ListArgs{Project: projectID})
 		if err != nil {
 			return fmt.Errorf("listing deleted test suites: %w", err)
 		}

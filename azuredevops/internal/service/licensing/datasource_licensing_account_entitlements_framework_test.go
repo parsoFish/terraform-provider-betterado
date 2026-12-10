@@ -46,11 +46,11 @@ func TestLicensingAccountEntitlementsDataSource_Read_List(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
 	top, skip := licensingAccountEntitlementsPageSize, 0
 	batch := licensingAccountEntitlementsTestBatch(1, 2)
 	reads.EXPECT().
-		ListAccountEntitlements(clients.Ctx, licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip}).
+		ListAccountEntitlements(context.Background(), licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip}).
 		Return(&batch, nil).
 		Times(1)
 
@@ -69,14 +69,14 @@ func TestLicensingAccountEntitlementsDataSource_Read_ListPagesUntilShortPage(t *
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
 	top := licensingAccountEntitlementsPageSize
 	skip0, skip1 := 0, licensingAccountEntitlementsPageSize
 	full := licensingAccountEntitlementsTestBatch(1, top)
 	short := licensingAccountEntitlementsTestBatch(top+1, 3)
 	gomock.InOrder(
-		reads.EXPECT().ListAccountEntitlements(clients.Ctx, licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip0}).Return(&full, nil),
-		reads.EXPECT().ListAccountEntitlements(clients.Ctx, licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip1}).Return(&short, nil),
+		reads.EXPECT().ListAccountEntitlements(context.Background(), licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip0}).Return(&full, nil),
+		reads.EXPECT().ListAccountEntitlements(context.Background(), licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip1}).Return(&short, nil),
 	)
 
 	var out licensingAccountEntitlementsDataModel
@@ -90,16 +90,16 @@ func TestLicensingAccountEntitlementsDataSource_Read_SearchFollowsContinuationTo
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
 	filter, token := "name eq 'jane'", "page2"
 	first := licensingAccountEntitlementsTestBatch(1, 1)
 	second := licensingAccountEntitlementsTestBatch(2, 1)
 	gomock.InOrder(
 		reads.EXPECT().
-			SearchAccountEntitlements(clients.Ctx, licensingreads.SearchAccountEntitlementsArgs{Filter: &filter}).
+			SearchAccountEntitlements(context.Background(), licensingreads.SearchAccountEntitlementsArgs{Filter: &filter}).
 			Return(&licensingreads.SearchPage{AccountEntitlements: &first, ContinuationToken: &token}, nil),
 		reads.EXPECT().
-			SearchAccountEntitlements(clients.Ctx, licensingreads.SearchAccountEntitlementsArgs{Filter: &filter, ContinuationToken: &token}).
+			SearchAccountEntitlements(context.Background(), licensingreads.SearchAccountEntitlementsArgs{Filter: &filter, ContinuationToken: &token}).
 			Return(&licensingreads.SearchPage{AccountEntitlements: &second}, nil),
 	)
 
@@ -117,11 +117,11 @@ func TestLicensingAccountEntitlementsDataSource_Read_SearchTokenThatDoesNotAdvan
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
 	token := "same"
 	empty := []licensingreads.AccountEntitlement{}
 	reads.EXPECT().
-		SearchAccountEntitlements(clients.Ctx, gomock.Any()).
+		SearchAccountEntitlements(context.Background(), gomock.Any()).
 		Return(&licensingreads.SearchPage{AccountEntitlements: &empty, ContinuationToken: &token}, nil).
 		Times(2)
 
@@ -136,8 +136,8 @@ func TestLicensingAccountEntitlementsDataSource_Read_NoMatchIsAnEmptyList(t *tes
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().SearchAccountEntitlements(clients.Ctx, gomock.Any()).Return(&licensingreads.SearchPage{}, nil).Times(1)
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
+	reads.EXPECT().SearchAccountEntitlements(context.Background(), gomock.Any()).Return(&licensingreads.SearchPage{}, nil).Times(1)
 
 	var out licensingAccountEntitlementsDataModel
 	resp := licensingAccountEntitlementTestRead(t, NewLicensingAccountEntitlementsDataSource(), clients, &licensingAccountEntitlementsDataModel{
@@ -172,8 +172,8 @@ func TestLicensingAccountEntitlementsDataSource_Read_APIErrors(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 			reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-			clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
-			tc.expect(reads, clients.Ctx)
+			clients := &client.AggregatedClient{LicensingReadsClient: reads}
+			tc.expect(reads, context.Background())
 
 			resp := licensingAccountEntitlementTestRead(t, NewLicensingAccountEntitlementsDataSource(), clients, &tc.input, nil)
 			require.True(t, resp.Diagnostics.HasError())

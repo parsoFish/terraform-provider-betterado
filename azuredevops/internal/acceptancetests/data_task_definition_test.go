@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -82,7 +83,7 @@ func checkTaskDefinitionMatchesTheService(tfNode string) resource.TestCheckFunc 
 			return fmt.Errorf("building the client: %w", err)
 		}
 		version := res.Primary.Attributes["version"]
-		def, err := clients.TaskAgentOrgExtrasClient.GetTaskDefinition(clients.Ctx, uuid.MustParse(taskDefinitionDataPowerShellID), version)
+		def, err := clients.TaskAgentOrgExtrasClient.GetTaskDefinition(context.Background(), uuid.MustParse(taskDefinitionDataPowerShellID), version)
 		if err != nil {
 			return fmt.Errorf("reading version %s of the task: %w", version, err)
 		}

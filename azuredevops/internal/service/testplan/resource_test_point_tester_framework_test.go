@@ -32,7 +32,7 @@ const (
 )
 
 func test09TesterResource(m *azdosdkmocks.MockTestplanClient) *TestPointTesterResource {
-	return &TestPointTesterResource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	return &TestPointTesterResource{client: &client.AggregatedClient{TestPlanClient: m}}
 }
 
 func test09TesterPlan(testerID string) testPointTesterModel {

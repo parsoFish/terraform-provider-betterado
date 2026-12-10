@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -52,7 +53,7 @@ func checkOAuthAppRegistrationsListMatchesTheAPI(node string) resource.TestCheck
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.OrgSettingsReadsClient.ListOAuthAppRegistrations(clients.Ctx)
+		found, err := clients.OrgSettingsReadsClient.ListOAuthAppRegistrations(context.Background())
 		if err != nil {
 			return fmt.Errorf("listing OAuth application registrations: %w", err)
 		}

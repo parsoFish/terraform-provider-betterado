@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -107,7 +108,7 @@ func checkDataReleaseEnvironmentTasksMatchAPI(tfDataNode string, fixture release
 		if err != nil {
 			return err
 		}
-		tasks, err := clients.ReleaseTrackingClient.GetEnvironmentTasks(clients.Ctx, releasetracking.GetEnvironmentTasksArgs{
+		tasks, err := clients.ReleaseTrackingClient.GetEnvironmentTasks(context.Background(), releasetracking.GetEnvironmentTasksArgs{
 			Project: &fixture.ProjectID, ReleaseID: &fixture.ReleaseID, EnvironmentID: &fixture.EnvironmentID, DeployPhaseID: deployPhaseID,
 		})
 		if err != nil {

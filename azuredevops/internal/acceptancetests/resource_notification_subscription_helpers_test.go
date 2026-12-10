@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -54,7 +55,7 @@ func resolveNotificationSubscriberDirect(t *testing.T) (email, identityUUID stri
 		if contToken != "" {
 			args.ContinuationToken = &contToken
 		}
-		page, listErr := clients.GraphClient.ListUsers(clients.Ctx, args)
+		page, listErr := clients.GraphClient.ListUsers(context.Background(), args)
 		if listErr != nil {
 			t.Fatalf("resolveNotificationSubscriberDirect: GraphClient.ListUsers: %v", listErr)
 		}
@@ -89,7 +90,7 @@ func resolveNotificationSubscriberDirect(t *testing.T) (email, identityUUID stri
 func resolveIdentityUUIDByEmailDirect(t *testing.T, clients *client.AggregatedClient, email string) (string, error) {
 	t.Helper()
 	filter := "MailAddress"
-	identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{
+	identities, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{
 		SearchFilter: &filter,
 		FilterValue:  &email,
 	})
@@ -271,7 +272,7 @@ func resolveNotificationGroupIdentityDirect(t *testing.T) string {
 	}
 	filter := "General"
 	name := fmt.Sprintf("[%s]\\Contributors", SharedFixtureProjectName)
-	identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{
+	identities, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{
 		SearchFilter: &filter,
 		FilterValue:  &name,
 	})
@@ -323,7 +324,7 @@ func checkNotificationSubscriptionAPI(tfNode string, check func(*notificationapi
 			return fmt.Errorf("building ADO client: %w", err)
 		}
 		subID := res.Primary.ID
-		sub, err := clients.NotificationClient.GetSubscription(clients.Ctx, notificationapi.GetSubscriptionArgs{SubscriptionId: &subID})
+		sub, err := clients.NotificationClient.GetSubscription(context.Background(), notificationapi.GetSubscriptionArgs{SubscriptionId: &subID})
 		if err != nil {
 			return fmt.Errorf("reading notification subscription %s: %w", subID, err)
 		}
@@ -345,7 +346,7 @@ func deleteNotificationSubscriptionOutOfBand(t *testing.T, subID string) {
 	if subID == "" {
 		t.Fatalf("deleteNotificationSubscriptionOutOfBand: no subscription id was recorded")
 	}
-	if err := clients.NotificationClient.DeleteSubscription(clients.Ctx, notificationapi.DeleteSubscriptionArgs{SubscriptionId: &subID}); err != nil {
+	if err := clients.NotificationClient.DeleteSubscription(context.Background(), notificationapi.DeleteSubscriptionArgs{SubscriptionId: &subID}); err != nil {
 		t.Fatalf("deleteNotificationSubscriptionOutOfBand: DeleteSubscription(%s): %v", subID, err)
 	}
 }
@@ -371,7 +372,7 @@ func checkNotificationSubscriptionDestroyed(s *terraform.State) error {
 
 		subID := res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			sub, err := clients.NotificationClient.GetSubscription(clients.Ctx, notificationapi.GetSubscriptionArgs{
+			sub, err := clients.NotificationClient.GetSubscription(context.Background(), notificationapi.GetSubscriptionArgs{
 				SubscriptionId: &subID,
 			})
 			if err != nil {
@@ -418,7 +419,7 @@ func captureNotificationSubscriptionEvidence(tfNode string) resource.TestCheckFu
 			return nil // best-effort: client build failure does not fail the test
 		}
 
-		sub, err := clients.NotificationClient.GetSubscription(clients.Ctx, notificationapi.GetSubscriptionArgs{
+		sub, err := clients.NotificationClient.GetSubscription(context.Background(), notificationapi.GetSubscriptionArgs{
 			SubscriptionId: &subID,
 		})
 		if err != nil || sub == nil {

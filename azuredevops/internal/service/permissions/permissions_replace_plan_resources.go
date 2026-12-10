@@ -50,6 +50,6 @@ func (r *scopedPermissionsResource) ModifyPlan(ctx context.Context, req resource
 		if err != nil {
 			return nil, err
 		}
-		return scopedPermissionsTarget{Namespace: r.spec.Namespace, Token: token, Principal: target.Principal.ValueString()}.namespace(r.client)
+		return scopedPermissionsTarget{Namespace: r.spec.Namespace, Token: token, Principal: target.Principal.ValueString()}.namespace(ctx, r.client)
 	})...)
 }

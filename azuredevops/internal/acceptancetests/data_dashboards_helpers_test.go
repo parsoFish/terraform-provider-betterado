@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -28,7 +29,7 @@ func checkDashboardsAccDashboardGone(s *terraform.State) error {
 		}
 		projectID, id := rs.Primary.Attributes["project_id"], rs.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			got, listErr := clients.DashboardClient.GetDashboardsByProject(clients.Ctx, azdodashboard.GetDashboardsByProjectArgs{
+			got, listErr := clients.DashboardClient.GetDashboardsByProject(context.Background(), azdodashboard.GetDashboardsByProjectArgs{
 				Project: converter.String(projectID),
 			})
 			if listErr != nil {
@@ -61,7 +62,7 @@ func checkDashboardsAccTeamGone(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, listErr := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(dashboardsAccTeamTop),
 			})

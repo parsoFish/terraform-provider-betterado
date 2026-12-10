@@ -109,7 +109,7 @@ func newMinReviewersHarness(t *testing.T) minReviewersHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := policytest.NewResource(minReviewersSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	r := policytest.NewResource(minReviewersSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := minReviewersHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -501,7 +501,7 @@ func newMinReviewersDataHarness(t *testing.T) minReviewersDataHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := policytest.NewDataSource(minReviewersSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	d := policytest.NewDataSource(minReviewersSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := minReviewersDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)

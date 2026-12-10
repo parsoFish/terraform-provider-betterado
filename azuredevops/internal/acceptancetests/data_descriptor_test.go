@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -131,7 +132,7 @@ func checkDescriptorReadBack(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.GraphClient.GetDescriptor(clients.Ctx, graph.GetDescriptorArgs{StorageKey: &key})
+		got, err := clients.GraphClient.GetDescriptor(context.Background(), graph.GetDescriptorArgs{StorageKey: &key})
 		if err != nil {
 			return fmt.Errorf("reading the descriptor of %s: %w", key, err)
 		}

@@ -23,7 +23,7 @@ func EnsureExtensionInstalled(t *testing.T, publisherId, extensionId string) {
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Fatalf("EnsureExtensionInstalled: build client: %v", err)
 	}
@@ -66,7 +66,7 @@ func EnsureExtensionUninstalled(t *testing.T, publisherId, extensionId string) {
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Logf("EnsureExtensionUninstalled: build client: %v (skipping uninstall)", err)
 		return

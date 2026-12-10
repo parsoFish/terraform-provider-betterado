@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -220,7 +221,7 @@ func securityPermissionsFrameworkACL(s *terraform.State, node string, identityDe
 	}
 	if *identityDescriptor == "" {
 		subject := rs.Primary.Attributes["principal"]
-		identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
+		identities, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
 		if err != nil {
 			return nil, nil, "", fmt.Errorf("resolving principal %s: %w", subject, err)
 		}
@@ -235,7 +236,7 @@ func securityPermissionsFrameworkACL(s *terraform.State, node string, identityDe
 	}
 	token := rs.Primary.Attributes["token"]
 	withExtended := true
-	acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+	acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &token,
 		Descriptors:         identityDescriptor,
@@ -288,7 +289,7 @@ func checkSecurityPermissionsFrameworkBits(node string, identityDescriptor *stri
 		if err != nil {
 			return err
 		}
-		namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
+		namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
 		if err != nil || namespaces == nil || len(*namespaces) == 0 || (*namespaces)[0].Actions == nil {
 			return fmt.Errorf("reading the actions of namespace %s: %v", namespaceID, err)
 		}
@@ -355,7 +356,7 @@ func checkSecurityPermissionsFrameworkDestroyed(identityDescriptor *string) reso
 			return err
 		}
 		return testutils.EventuallyGone(func() error {
-			acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+			acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 				SecurityNamespaceId: &namespaceID,
 				Token:               &token,
 				Descriptors:         identityDescriptor,

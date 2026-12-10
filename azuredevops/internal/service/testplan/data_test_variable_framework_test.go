@@ -41,7 +41,7 @@ func testVariableDataRead(t *testing.T, m *azdosdkmocks.MockTestplanClient, in t
 	require.False(t, state.Set(ctx, &in).HasError())
 	cfg.Raw = state.Raw
 
-	d := &TestVariableDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: ctx}}
+	d := &TestVariableDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}}
 	d.Read(ctx, datasource.ReadRequest{Config: cfg}, resp)
 	var out testVariableDataModel

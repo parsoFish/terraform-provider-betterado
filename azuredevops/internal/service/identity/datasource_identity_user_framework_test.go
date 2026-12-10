@@ -57,7 +57,7 @@ func identityUserDSConfig(t *testing.T, m identityUserDataSourceModel) tfsdk.Con
 
 func runIdentityUserDS(t *testing.T, mock *azdosdkmocks.MockIdentityClient, cfg identityUserDataSourceModel) (*datasource.ReadResponse, identityUserDataSourceModel) {
 	t.Helper()
-	d := &identityUserDataSource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}
+	d := &identityUserDataSource{client: &client.AggregatedClient{IdentityClient: mock}}
 	s := identityUserDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: identityUserDSConfig(t, cfg)}, resp)

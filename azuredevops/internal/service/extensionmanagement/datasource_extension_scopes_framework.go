@@ -139,7 +139,7 @@ func (d *ExtensionScopesDataSource) Read(ctx context.Context, req datasource.Rea
 	)
 	if !model.ExtensionID.IsNull() {
 		id = model.ExtensionID.ValueString()
-		scopes, err = d.client.ExtensionMgmtReadsClient.GetExtensionScopes(d.client.Ctx, extensionmgmtreads.GetExtensionScopesArgs{
+		scopes, err = d.client.ExtensionMgmtReadsClient.GetExtensionScopes(ctx, extensionmgmtreads.GetExtensionScopesArgs{
 			ExtensionId: &id,
 		})
 	} else {
@@ -147,7 +147,7 @@ func (d *ExtensionScopesDataSource) Read(ctx context.Context, req datasource.Rea
 		extension := model.ExtensionName.ValueString()
 		version := model.Version.ValueString()
 		id = fmt.Sprintf("%s/%s/%s", publisher, extension, version)
-		scopes, err = d.client.ExtensionMgmtReadsClient.GetExtensionScopesByName(d.client.Ctx, extensionmgmtreads.GetExtensionScopesByNameArgs{
+		scopes, err = d.client.ExtensionMgmtReadsClient.GetExtensionScopesByName(ctx, extensionmgmtreads.GetExtensionScopesByNameArgs{
 			PublisherName: &publisher,
 			ExtensionName: &extension,
 			Version:       &version,

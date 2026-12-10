@@ -81,7 +81,7 @@ func TestBuildSourceWebhooksDataSource_ReadListsWebhooks(t *testing.T) {
 	}, nil)
 
 	ds := NewBuildSourceWebhooksDataSource().(*BuildSourceWebhooksDataSource)
-	ds.client = &client.AggregatedClient{BuildClient: bc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{BuildClient: bc}
 	resp := buildListDSTestRead(t, ds, map[string]tftypes.Value{
 		"project_id":          buildListDSTestString("proj-1"),
 		"provider_name":       buildListDSTestString("github"),
@@ -114,7 +114,7 @@ func TestBuildSourceWebhooksDataSource_ReadWithoutOptionalArguments(t *testing.T
 	}).Return(&[]build.RepositoryWebhook{}, nil)
 
 	ds := NewBuildSourceWebhooksDataSource().(*BuildSourceWebhooksDataSource)
-	ds.client = &client.AggregatedClient{BuildClient: bc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{BuildClient: bc}
 	resp := buildListDSTestRead(t, ds, map[string]tftypes.Value{
 		"project_id":    buildListDSTestString("p"),
 		"provider_name": buildListDSTestString("TfsGit"),
@@ -134,7 +134,7 @@ func TestBuildSourceWebhooksDataSource_ReadError(t *testing.T) {
 	bc.EXPECT().ListWebhooks(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	ds := NewBuildSourceWebhooksDataSource().(*BuildSourceWebhooksDataSource)
-	ds.client = &client.AggregatedClient{BuildClient: bc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{BuildClient: bc}
 	resp := buildListDSTestRead(t, ds, map[string]tftypes.Value{
 		"project_id":    buildListDSTestString("p"),
 		"provider_name": buildListDSTestString("github"),

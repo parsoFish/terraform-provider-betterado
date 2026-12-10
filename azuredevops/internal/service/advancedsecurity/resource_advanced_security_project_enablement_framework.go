@@ -107,9 +107,9 @@ func (r *ProjectEnablementResource) ops(project string) (advsecScopeOps, bool) {
 
 // projectEnablementFromAPI fills the model from a read. The project is kept as
 // configured, since the service accepts a name where the read answers with IDs.
-func projectEnablementFromAPI(project string, got *advancedsecurity.ScopeEnablement) (projectEnablementModel, error) {
+func projectEnablementFromAPI(ctx context.Context, project string, got *advancedsecurity.ScopeEnablement) (projectEnablementModel, error) {
 	onCreate := advsecOnCreateFromAPI(got.EnablementOnCreateSettings)
-	repositories, err := advsecRepositoriesList(got.ReposEnablementStatus)
+	repositories, err := advsecRepositoriesList(ctx, got.ReposEnablementStatus)
 	if err != nil {
 		return projectEnablementModel{}, err
 	}
@@ -135,7 +135,7 @@ func (r *ProjectEnablementResource) apply(ctx context.Context, plan projectEnabl
 	if err != nil {
 		return plan, err
 	}
-	state, err := projectEnablementFromAPI(project, settled)
+	state, err := projectEnablementFromAPI(ctx, project, settled)
 	if err != nil {
 		return plan, err
 	}
@@ -195,7 +195,7 @@ func (r *ProjectEnablementResource) Read(ctx context.Context, req resource.ReadR
 		resp.Diagnostics.AddError("Error reading Advanced Security project enablement", err.Error())
 		return
 	}
-	state, err := projectEnablementFromAPI(project, got)
+	state, err := projectEnablementFromAPI(ctx, project, got)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading Advanced Security project enablement", err.Error())
 		return

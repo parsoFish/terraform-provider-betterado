@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -107,7 +108,7 @@ func checkIdentityScopeDataLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building ADO client: %w", err)
 		}
-		scope, err := clients.IdentityClient.GetScopeById(clients.Ctx, identity.GetScopeByIdArgs{ScopeId: &id})
+		scope, err := clients.IdentityClient.GetScopeById(context.Background(), identity.GetScopeByIdArgs{ScopeId: &id})
 		if err != nil {
 			return fmt.Errorf("reading scope %s: %w", id, err)
 		}

@@ -38,7 +38,7 @@ func teamMembersDSMember(id, name, unique, descriptor string, admin *bool) webap
 func newTeamMembersDSClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &client.AggregatedClient{CoreClient: m, Ctx: context.Background()}, m
+	return &client.AggregatedClient{CoreClient: m}, m
 }
 
 func TestTeamMembersDataSource_Schema(t *testing.T) {

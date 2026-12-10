@@ -265,7 +265,7 @@ func (d *ServiceEndpointGenericV2DataSource) Read(ctx context.Context, req datas
 	config.Data = dataMap
 	config.Parameters = dataMap
 
-	shared, diags := seGenericV2SharedProjectSet(ep, projectID, types.SetValueMust(types.StringType, nil))
+	shared, diags := seGenericV2SharedProjectSet(ctx, ep, projectID, types.SetValueMust(types.StringType, nil))
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

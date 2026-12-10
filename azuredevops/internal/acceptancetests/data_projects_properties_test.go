@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -159,7 +160,7 @@ func checkProjectPropertiesMatchTheProjectRoute(tfNode string, keys []string) re
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		api, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{ProjectId: &projectID, Keys: &keys})
+		api, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{ProjectId: &projectID, Keys: &keys})
 		if err != nil {
 			return fmt.Errorf("reading project properties: %w", err)
 		}
@@ -213,7 +214,7 @@ func checkProjectPropertiesTagOfCreatedProject(tfNode, tagKey string) resource.T
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		api, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{ProjectId: &projectID, Keys: &[]string{tagKey}})
+		api, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{ProjectId: &projectID, Keys: &[]string{tagKey}})
 		if err != nil {
 			return fmt.Errorf("reading the created project's properties: %w", err)
 		}

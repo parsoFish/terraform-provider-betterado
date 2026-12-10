@@ -157,7 +157,7 @@ func (r *releaseFolderFrameworkResource) Create(ctx context.Context, req resourc
 		Description: converter.String(model.Description.ValueString()),
 	}
 
-	created, err := r.client.ReleaseClient.CreateFolder(r.client.Ctx, releaseapi.CreateFolderArgs{
+	created, err := r.client.ReleaseClient.CreateFolder(ctx, releaseapi.CreateFolderArgs{
 		Folder:  folder,
 		Project: &projectID,
 	})
@@ -201,7 +201,7 @@ func (r *releaseFolderFrameworkResource) Read(ctx context.Context, req resource.
 	path := model.ID.ValueString()
 	projectID := model.ProjectID.ValueString()
 
-	folders, err := r.client.ReleaseClient.GetFolders(r.client.Ctx, releaseapi.GetFoldersArgs{
+	folders, err := r.client.ReleaseClient.GetFolders(ctx, releaseapi.GetFoldersArgs{
 		Project: &projectID,
 		Path:    &path,
 	})
@@ -267,7 +267,7 @@ func (r *releaseFolderFrameworkResource) Update(ctx context.Context, req resourc
 		Description: converter.String(model.Description.ValueString()),
 	}
 
-	updated, err := r.client.ReleaseClient.UpdateFolder(r.client.Ctx, releaseapi.UpdateFolderArgs{
+	updated, err := r.client.ReleaseClient.UpdateFolder(ctx, releaseapi.UpdateFolderArgs{
 		Folder:  folder,
 		Project: &projectID,
 		Path:    &path,
@@ -314,7 +314,7 @@ func (r *releaseFolderFrameworkResource) Delete(ctx context.Context, req resourc
 	// The service deletes every release definition in a folder together with
 	// the folder: refuse while any exist unless force_destroy says so.
 	if !model.ForceDestroy.ValueBool() {
-		names, err := releaseFolderDefinitionsUnder(r.client.Ctx, r.client.ReleaseClient, projectID, path)
+		names, err := releaseFolderDefinitionsUnder(ctx, r.client.ReleaseClient, projectID, path)
 		if err != nil {
 			if utils.ResponseWasNotFound(err) {
 				return // project gone: nothing left to delete
@@ -331,7 +331,7 @@ func (r *releaseFolderFrameworkResource) Delete(ctx context.Context, req resourc
 		}
 	}
 
-	if err := r.client.ReleaseClient.DeleteFolder(r.client.Ctx, releaseapi.DeleteFolderArgs{
+	if err := r.client.ReleaseClient.DeleteFolder(ctx, releaseapi.DeleteFolderArgs{
 		Project: &projectID,
 		Path:    &path,
 	}); err != nil && !utils.ResponseWasNotFound(err) {

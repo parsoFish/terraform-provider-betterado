@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -23,7 +24,7 @@ import (
 // workItemTemplateAccClient builds an AggregatedClient from the AZDO env vars, for
 // the read-back and destroy checks (the provider factories do not expose Meta).
 func workItemTemplateAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // workItemTemplateAccTeamHCL reads the default team of the shared fixture project.
@@ -85,7 +86,7 @@ func workItemTemplateAccLive(s *terraform.State, node string) (*workitemtracking
 		return nil, err
 	}
 	project, team := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
-	return clients.WorkItemTrackingClient.GetTemplate(clients.Ctx, workitemtracking.GetTemplateArgs{Project: &project, Team: &team, TemplateId: &id})
+	return clients.WorkItemTrackingClient.GetTemplate(context.Background(), workitemtracking.GetTemplateArgs{Project: &project, Team: &team, TemplateId: &id})
 }
 
 // workItemTemplateAccCheckLive asserts the live template carries the name, description and the field values, and captures the evidence.
@@ -147,7 +148,7 @@ func workItemTemplateAccDestroyed(s *terraform.State) error {
 		}
 		project, team := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.WorkItemTrackingClient.GetTemplate(clients.Ctx, workitemtracking.GetTemplateArgs{Project: &project, Team: &team, TemplateId: &id})
+			_, getErr := clients.WorkItemTrackingClient.GetTemplate(context.Background(), workitemtracking.GetTemplateArgs{Project: &project, Team: &team, TemplateId: &id})
 			if getErr == nil {
 				return fmt.Errorf("template %s still exists after destroy", id)
 			}

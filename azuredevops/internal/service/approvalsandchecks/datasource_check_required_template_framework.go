@@ -136,7 +136,7 @@ func (d *RequiredTemplateDataSource) Read(ctx context.Context, req datasource.Re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	check, err := d.find(&model)
+	check, err := d.find(ctx, &model)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading required template check", err.Error())
 		return
@@ -152,14 +152,14 @@ func (d *RequiredTemplateDataSource) Read(ctx context.Context, req datasource.Re
 }
 
 // find fetches the check by id, or by its target resource when no id is given.
-func (d *RequiredTemplateDataSource) find(model *requiredTemplateDataModel) (*pipelineschecksextras.CheckConfiguration, error) {
+func (d *RequiredTemplateDataSource) find(ctx context.Context, model *requiredTemplateDataModel) (*pipelineschecksextras.CheckConfiguration, error) {
 	projectID := model.ProjectID.ValueString()
 	if !model.ID.IsNull() && !model.ID.IsUnknown() {
 		id, err := strconv.Atoi(model.ID.ValueString())
 		if err != nil {
 			return nil, fmt.Errorf("check id must be an integer, got %q", model.ID.ValueString())
 		}
-		check, notFound, err := readCheckFromAPI(d.client, projectID, id)
+		check, notFound, err := readCheckFromAPI(ctx, d.client, projectID, id)
 		if err != nil {
 			return nil, err
 		}
@@ -174,7 +174,7 @@ func (d *RequiredTemplateDataSource) find(model *requiredTemplateDataModel) (*pi
 
 	resourceID, resourceType := model.TargetResourceID.ValueString(), model.TargetResourceType.ValueString()
 	expand := pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings
-	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(d.client.Ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
+	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
 		Project: &projectID, ResourceType: &resourceType, ResourceId: &resourceID, Expand: &expand,
 	})
 	if err != nil {

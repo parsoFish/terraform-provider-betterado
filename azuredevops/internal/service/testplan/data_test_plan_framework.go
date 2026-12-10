@@ -192,7 +192,7 @@ func (d *TestPlanDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 
-	plan, err := d.client.TestPlanClient.GetTestPlanById(d.client.Ctx, testplan.GetTestPlanByIdArgs{
+	plan, err := d.client.TestPlanClient.GetTestPlanById(ctx, testplan.GetTestPlanByIdArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 	})

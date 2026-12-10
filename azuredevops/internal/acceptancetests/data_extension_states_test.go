@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -27,11 +28,11 @@ func dataExtensionStatesCheckAgainstAPI(dsNode string, args extensionmgmtreads.G
 		if !ok {
 			return fmt.Errorf("%s not found in state", dsNode)
 		}
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		states, err := clients.ExtensionMgmtReadsClient.GetExtensionStates(clients.Ctx, args)
+		states, err := clients.ExtensionMgmtReadsClient.GetExtensionStates(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("listing extension states: %w", err)
 		}

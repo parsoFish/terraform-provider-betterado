@@ -125,7 +125,7 @@ func (d *feedPermissionsDataSource) Read(ctx context.Context, req datasource.Rea
 		v := state.IdentityDescriptor.ValueString()
 		descriptor = &v
 	}
-	perms, err := d.client.FeedClient.GetFeedPermissions(d.client.Ctx, feedapi.GetFeedPermissionsArgs{
+	perms, err := d.client.FeedClient.GetFeedPermissions(ctx, feedapi.GetFeedPermissionsArgs{
 		FeedId:                      &feedID,
 		Project:                     nilIfEmpty(state.ProjectID.ValueString()),
 		IncludeIds:                  feedReadOnlyBoolPtr(state.IncludeIDs),

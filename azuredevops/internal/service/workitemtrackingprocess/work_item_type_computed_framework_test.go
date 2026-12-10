@@ -121,7 +121,7 @@ func newWitClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockWor
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	m := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
-	return &client.AggregatedClient{WorkItemTrackingProcessClient: m, Ctx: context.Background()}, m
+	return &client.AggregatedClient{WorkItemTrackingProcessClient: m}, m
 }
 
 // ── flatten ───────────────────────────────────────────────────────────────────

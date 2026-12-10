@@ -35,7 +35,7 @@ func build04NewEnv(t *testing.T) build04Env {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockBuildClient(ctrl)
-	return build04Env{mock: mock, client: &client.AggregatedClient{BuildClient: mock, Ctx: context.Background()}}
+	return build04Env{mock: mock, client: &client.AggregatedClient{BuildClient: mock}}
 }
 
 // build04Err builds the error the SDK returns for a failed call.

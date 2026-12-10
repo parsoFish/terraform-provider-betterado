@@ -132,7 +132,7 @@ func (d *WorkItemTemplatesDataSource) Read(ctx context.Context, req datasource.R
 		args.Workitemtypename = &typeName
 	}
 
-	templates, err := d.client.WorkItemTrackingClient.GetTemplates(d.client.Ctx, args)
+	templates, err := d.client.WorkItemTrackingClient.GetTemplates(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing work item templates of team %q in project %q: %+v", team, project, err))
 		return

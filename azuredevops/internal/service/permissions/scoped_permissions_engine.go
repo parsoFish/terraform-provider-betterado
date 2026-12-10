@@ -37,8 +37,9 @@ type scopedPermissionsTarget struct {
 	Principal string // subject descriptor of the user or group
 }
 
-func (t scopedPermissionsTarget) namespace(c *client.AggregatedClient) (*securityhelper.SecurityNamespace, error) {
+func (t scopedPermissionsTarget) namespace(ctx context.Context, c *client.AggregatedClient) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		t.Namespace,
 		func(_ *client.AggregatedClient) (string, error) { return t.Token, nil },

@@ -6,6 +6,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -38,7 +39,7 @@ func checkGroupDestroyed(s *terraform.State) error {
 		}
 		id := res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			g, err := clients.GraphClient.GetGroup(clients.Ctx, graph.GetGroupArgs{
+			g, err := clients.GraphClient.GetGroup(context.Background(), graph.GetGroupArgs{
 				GroupDescriptor: converter.String(id),
 			})
 			if err != nil {

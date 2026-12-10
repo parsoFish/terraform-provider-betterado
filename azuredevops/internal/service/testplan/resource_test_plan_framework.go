@@ -330,7 +330,7 @@ func (r *TestPlanResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	created, err := r.client.TestPlanClient.CreateTestPlan(r.client.Ctx, testplan.CreateTestPlanArgs{
+	created, err := r.client.TestPlanClient.CreateTestPlan(ctx, testplan.CreateTestPlanArgs{
 		TestPlanCreateParams: createParams,
 		Project:              &projectID,
 	})
@@ -363,7 +363,7 @@ func (r *TestPlanResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	plan, err := r.client.TestPlanClient.GetTestPlanById(r.client.Ctx, testplan.GetTestPlanByIdArgs{
+	plan, err := r.client.TestPlanClient.GetTestPlanById(ctx, testplan.GetTestPlanByIdArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 	})
@@ -410,7 +410,7 @@ func (r *TestPlanResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	updated, err := r.client.TestPlanClient.UpdateTestPlan(r.client.Ctx, testplan.UpdateTestPlanArgs{
+	updated, err := r.client.TestPlanClient.UpdateTestPlan(ctx, testplan.UpdateTestPlanArgs{
 		TestPlanUpdateParams: updateParams,
 		Project:              &projectID,
 		PlanId:               &planID,
@@ -445,7 +445,7 @@ func (r *TestPlanResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	err = r.client.TestPlanClient.DeleteTestPlan(r.client.Ctx, testplan.DeleteTestPlanArgs{
+	err = r.client.TestPlanClient.DeleteTestPlan(ctx, testplan.DeleteTestPlanArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 	})

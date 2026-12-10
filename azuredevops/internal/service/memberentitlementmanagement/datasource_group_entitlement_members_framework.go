@@ -158,7 +158,7 @@ func (d *GroupEntitlementMembersDataSource) Read(ctx context.Context, req dataso
 		return
 	}
 
-	members, err := d.readAll(groupID)
+	members, err := d.readAll(ctx, groupID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading group entitlement members", fmt.Sprintf("Group entitlement %s: %s", groupID, err))
 		return
@@ -170,14 +170,14 @@ func (d *GroupEntitlementMembersDataSource) Read(ctx context.Context, req dataso
 }
 
 // readAll follows the continuation token until the service has no further page.
-func (d *GroupEntitlementMembersDataSource) readAll(groupID uuid.UUID) ([]memberentitlementmanagement.UserEntitlement, error) {
+func (d *GroupEntitlementMembersDataSource) readAll(ctx context.Context, groupID uuid.UUID) ([]memberentitlementmanagement.UserEntitlement, error) {
 	var (
 		all   []memberentitlementmanagement.UserEntitlement
 		token *string
 	)
 	maxResults := groupEntitlementMembersPageSize
 	for page := 0; page < groupEntitlementMembersMaxPages; page++ {
-		got, err := d.client.GroupEntitlementMembersClient.GetGroupMembers(d.client.Ctx, groupentitlementmembers.GetGroupMembersArgs{
+		got, err := d.client.GroupEntitlementMembersClient.GetGroupMembers(ctx, groupentitlementmembers.GetGroupMembersArgs{
 			GroupId:     &groupID,
 			MaxResults:  &maxResults,
 			PagingToken: token,

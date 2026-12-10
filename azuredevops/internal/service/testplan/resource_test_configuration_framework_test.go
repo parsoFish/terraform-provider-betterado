@@ -108,7 +108,6 @@ func TestUnitTestConfiguration_Read404(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	notFoundErr := azuredevops.WrappedError{
@@ -121,7 +120,7 @@ func TestUnitTestConfiguration_Read404(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+		GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 			Project:             &projectID,
 			TestConfigurationId: &configID,
 		}).
@@ -132,7 +131,7 @@ func TestUnitTestConfiguration_Read404(t *testing.T) {
 	assert.True(t, isNotFound(notFoundErr), "isNotFound must return true for 404 WrappedError")
 
 	// Validate the mock is callable and returns 404.
-	gotCfg, gotErr := clients.TestPlanClient.GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+	gotCfg, gotErr := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 		Project:             &projectID,
 		TestConfigurationId: &configID,
 	})
@@ -227,7 +226,6 @@ func TestUnitTestConfiguration_Variable_Read404(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	notFoundErr := azuredevops.WrappedError{
@@ -240,7 +238,7 @@ func TestUnitTestConfiguration_Variable_Read404(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		GetTestVariableById(clients.Ctx, testplan.GetTestVariableByIdArgs{
+		GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
 			Project:        &projectID,
 			TestVariableId: &varID,
 		}).
@@ -251,7 +249,7 @@ func TestUnitTestConfiguration_Variable_Read404(t *testing.T) {
 	assert.True(t, isNotFound(notFoundErr), "isNotFound must return true for 404 WrappedError")
 
 	// Validate the mock is callable and returns 404.
-	gotVar, gotErr := clients.TestPlanClient.GetTestVariableById(clients.Ctx, testplan.GetTestVariableByIdArgs{
+	gotVar, gotErr := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
 		Project:        &projectID,
 		TestVariableId: &varID,
 	})

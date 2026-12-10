@@ -26,8 +26,8 @@ var (
 // servicePrincipalEntitlementFetch reads one entitlement for the resource. gone
 // is true when the service has no such entitlement, reports it deleted, or the
 // principal was deleted in its origin directory; err is any other failure.
-func servicePrincipalEntitlementFetch(c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
-	got, gone, err := servicePrincipalEntitlementFetchAny(c, id)
+func servicePrincipalEntitlementFetch(ctx context.Context, c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
+	got, gone, err := servicePrincipalEntitlementFetchAny(ctx, c, id)
 	if err != nil || gone {
 		return nil, gone, err
 	}
@@ -41,8 +41,8 @@ func servicePrincipalEntitlementFetch(c *client.AggregatedClient, id uuid.UUID) 
 // deleted-in-origin rule: an entitlement whose principal no longer exists in its
 // origin directory is returned, so the data source can report it. gone is true
 // only when the service has no such entitlement or reports it deleted or none.
-func servicePrincipalEntitlementFetchAny(c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
-	got, err := c.MemberEntitleManagementClient.GetServicePrincipalEntitlement(c.Ctx,
+func servicePrincipalEntitlementFetchAny(ctx context.Context, c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
+	got, err := c.MemberEntitleManagementClient.GetServicePrincipalEntitlement(ctx,
 		memberentitlementmanagement.GetServicePrincipalEntitlementArgs{ServicePrincipalId: &id})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
@@ -151,7 +151,7 @@ func servicePrincipalEntitlementSettle(ctx context.Context, c *client.Aggregated
 		Interval: servicePrincipalEntitlementPollInterval,
 		Stable:   2,
 	}, func(context.Context) (*memberentitlementmanagement.ServicePrincipalEntitlement, bool, error) {
-		got, gone, err := servicePrincipalEntitlementFetch(c, id)
+		got, gone, err := servicePrincipalEntitlementFetch(ctx, c, id)
 		if err != nil {
 			return nil, false, err
 		}

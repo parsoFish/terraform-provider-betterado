@@ -77,7 +77,7 @@ func newServicePrincipalResource(t *testing.T) (*ServicePrincipalResource, *azdo
 	servicePrincipalConvergeInterval, servicePrincipalConvergeTimeout = time.Millisecond, 5*time.Second
 	t.Cleanup(func() { servicePrincipalConvergeInterval, servicePrincipalConvergeTimeout = fastInterval, fastTimeout })
 	mock := azdosdkmocks.NewMockGraphClient(gomock.NewController(t))
-	return &ServicePrincipalResource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}, mock
+	return &ServicePrincipalResource{client: &client.AggregatedClient{GraphClient: mock}}, mock
 }
 
 func servicePrincipalCreate(t *testing.T, r *ServicePrincipalResource, plan servicePrincipalResourceModel) (*resource.CreateResponse, servicePrincipalResourceModel) {

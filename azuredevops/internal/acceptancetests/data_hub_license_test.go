@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -59,7 +60,7 @@ data "betterado_hub_license" "release" {
 					taskagent23CaptureEvidence("acceptance-data-hub-license", "_apis/distributedtask/hublicense/Build?api-version=7.1-preview.3",
 						func(c *client.AggregatedClient) (interface{}, error) {
 							hub := "Build"
-							return c.TaskAgentUsageClient.GetHubLicense(c.Ctx, taskagentusage.GetHubLicenseArgs{HubName: &hub})
+							return c.TaskAgentUsageClient.GetHubLicense(context.Background(), taskagentusage.GetHubLicenseArgs{HubName: &hub})
 						}),
 				),
 			},
@@ -79,7 +80,7 @@ func taskagent23HubLicenseMatchesApi(dsNode, hub string) resource.TestCheckFunc 
 		if err != nil {
 			return fmt.Errorf("building direct client: %v", err)
 		}
-		license, err := clients.TaskAgentUsageClient.GetHubLicense(clients.Ctx, taskagentusage.GetHubLicenseArgs{HubName: &hub})
+		license, err := clients.TaskAgentUsageClient.GetHubLicense(context.Background(), taskagentusage.GetHubLicenseArgs{HubName: &hub})
 		if err != nil {
 			return fmt.Errorf("reading the licence of hub %s: %v", hub, err)
 		}

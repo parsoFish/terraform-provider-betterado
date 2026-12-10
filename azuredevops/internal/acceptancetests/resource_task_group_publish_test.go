@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -165,7 +166,7 @@ func taskGroupPublishAsPreview(t *testing.T, ids *taskGroupPublishIDs) func() {
 		name, category := ids.name+"-draft", "Build"
 		taskID := uuid.MustParse("d9bafed4-0b18-4f58-968d-86655b4d2ce9")
 		versionSpec, definitionType, enabled, condition := "2.*", "task", true, "succeeded()"
-		draft, err := clients.TaskAgentClient.AddTaskGroup(clients.Ctx, taskagent.AddTaskGroupArgs{
+		draft, err := clients.TaskAgentClient.AddTaskGroup(context.Background(), taskagent.AddTaskGroupArgs{
 			Project: &ids.project,
 			TaskGroup: &taskagent.TaskGroupCreateParameter{
 				Name: &name, FriendlyName: &name, Category: &category, ParentDefinitionId: &parent,
@@ -192,7 +193,7 @@ func taskGroupPublishAsPreview(t *testing.T, ids *taskGroupPublishIDs) func() {
 			t.Fatalf("the task agent client is a %T", clients.TaskAgentClient)
 		}
 		location := uuid.MustParse(taskGroupPublishTaskGroupLocation)
-		resp, err := impl.Client.Send(clients.Ctx, http.MethodPut, location, "7.1-preview.1",
+		resp, err := impl.Client.Send(context.Background(), http.MethodPut, location, "7.1-preview.1",
 			map[string]string{"project": ids.project}, url.Values{"parentTaskGroupId": {ids.id}},
 			bytes.NewReader(body), "application/json", "application/json", nil)
 		if err != nil {

@@ -35,11 +35,11 @@ func TestLicensingAccountEntitlementDataSource_Read_ByUserID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
 	id := uuid.MustParse(licensingAccountEntitlementTestUser)
 	entitlement := licensingAccountEntitlementTestEntitlement(licensingAccountEntitlementTestUser)
 	reads.EXPECT().
-		GetAccountEntitlement(clients.Ctx, licensingreads.GetAccountEntitlementArgs{UserId: &id}).
+		GetAccountEntitlement(context.Background(), licensingreads.GetAccountEntitlementArgs{UserId: &id}).
 		Return(&entitlement, nil).
 		Times(1)
 
@@ -72,10 +72,10 @@ func TestLicensingAccountEntitlementDataSource_Read_Me(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
 	entitlement := licensingAccountEntitlementTestEntitlement(licensingAccountEntitlementTestUser)
 	entitlement.Rights = &licensingreads.AccountRights{Level: licensingAccountEntitlementTestStr("express"), Reason: licensingAccountEntitlementTestStr("")}
-	reads.EXPECT().GetMyAccountEntitlement(clients.Ctx).Return(&entitlement, nil).Times(1)
+	reads.EXPECT().GetMyAccountEntitlement(context.Background()).Return(&entitlement, nil).Times(1)
 
 	var out licensingAccountEntitlementDataModel
 	resp := licensingAccountEntitlementTestRead(t, NewLicensingAccountEntitlementDataSource(), clients, &licensingAccountEntitlementDataModel{
@@ -93,8 +93,8 @@ func TestLicensingAccountEntitlementDataSource_Read_SparseEntitlement(t *testing
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetAccountEntitlement(clients.Ctx, gomock.Any()).Return(&licensingreads.AccountEntitlement{}, nil).Times(1)
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
+	reads.EXPECT().GetAccountEntitlement(context.Background(), gomock.Any()).Return(&licensingreads.AccountEntitlement{}, nil).Times(1)
 
 	var out licensingAccountEntitlementDataModel
 	resp := licensingAccountEntitlementTestRead(t, NewLicensingAccountEntitlementDataSource(), clients, &licensingAccountEntitlementDataModel{
@@ -109,7 +109,7 @@ func TestLicensingAccountEntitlementDataSource_Read_SparseEntitlement(t *testing
 func TestLicensingAccountEntitlementDataSource_Read_Selector(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	clients := &client.AggregatedClient{LicensingReadsClient: azdosdkmocks.NewMockLicensingreadsClient(ctrl), Ctx: context.Background()}
+	clients := &client.AggregatedClient{LicensingReadsClient: azdosdkmocks.NewMockLicensingreadsClient(ctrl)}
 
 	for name, input := range map[string]licensingAccountEntitlementDataModel{
 		"neither":              {},
@@ -128,9 +128,9 @@ func TestLicensingAccountEntitlementDataSource_Read_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
 	status := http.StatusNotFound
-	reads.EXPECT().GetAccountEntitlement(clients.Ctx, gomock.Any()).
+	reads.EXPECT().GetAccountEntitlement(context.Background(), gomock.Any()).
 		Return(nil, azuredevops.WrappedError{StatusCode: &status, Message: licensingAccountEntitlementTestStr("gone")}).Times(1)
 
 	resp := licensingAccountEntitlementTestRead(t, NewLicensingAccountEntitlementDataSource(), clients, &licensingAccountEntitlementDataModel{
@@ -144,9 +144,9 @@ func TestLicensingAccountEntitlementDataSource_Read_APIError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockLicensingreadsClient(ctrl)
-	clients := &client.AggregatedClient{LicensingReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{LicensingReadsClient: reads}
 	status := http.StatusUnauthorized
-	reads.EXPECT().GetMyAccountEntitlement(clients.Ctx).
+	reads.EXPECT().GetMyAccountEntitlement(context.Background()).
 		Return(nil, azuredevops.WrappedError{StatusCode: &status, Message: licensingAccountEntitlementTestStr("denied")}).Times(1)
 
 	resp := licensingAccountEntitlementTestRead(t, NewLicensingAccountEntitlementDataSource(), clients, &licensingAccountEntitlementDataModel{

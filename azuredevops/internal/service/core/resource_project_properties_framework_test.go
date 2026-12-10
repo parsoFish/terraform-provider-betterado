@@ -28,7 +28,7 @@ import (
 func projectPropertiesTestResource(t *testing.T) (*ProjectPropertiesResource, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &ProjectPropertiesResource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}, mock
+	return &ProjectPropertiesResource{client: &client.AggregatedClient{CoreClient: mock}}, mock
 }
 
 func projectPropertiesTestSchema(t *testing.T) tfsdk.State {
@@ -277,7 +277,7 @@ func TestProjectPropertiesDataSource_Read(t *testing.T) {
 
 	t.Run("reads every property, rendering non-strings as text", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a adocore.GetProjectPropertiesArgs) (*[]adocore.ProjectProperty, error) {
 			assert.Nil(t, a.Keys, "no filter unless keys is set")
 			return projectPropertiesTestList(map[string]interface{}{"System.Microsoft.TeamFoundation.Team.Count": float64(9), "owner": "a"}), nil
@@ -295,7 +295,7 @@ func TestProjectPropertiesDataSource_Read(t *testing.T) {
 
 	t.Run("keys filter the request", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a adocore.GetProjectPropertiesArgs) (*[]adocore.ProjectProperty, error) {
 			require.NotNil(t, a.Keys)
 			assert.Equal(t, []string{"owner*"}, *a.Keys)
@@ -309,7 +309,7 @@ func TestProjectPropertiesDataSource_Read(t *testing.T) {
 
 	t.Run("a missing project is an error", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(nil, notFoundErr())
 		resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(rawType, nil)}}
 		ds.Read(context.Background(), datasource.ReadRequest{Config: configWith(types.SetNull(types.StringType))}, resp)

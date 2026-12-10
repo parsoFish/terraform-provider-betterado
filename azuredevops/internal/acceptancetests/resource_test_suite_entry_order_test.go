@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -164,7 +165,7 @@ func testSuiteEntryOrderAccLiveOrder(s *terraform.State) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := clients.TestPlanClient.GetSuiteEntries(clients.Ctx, testplan.GetSuiteEntriesArgs{Project: &projectID, SuiteId: &suiteID})
+	entries, err := clients.TestPlanClient.GetSuiteEntries(context.Background(), testplan.GetSuiteEntriesArgs{Project: &projectID, SuiteId: &suiteID})
 	if err != nil {
 		return nil, fmt.Errorf("GetSuiteEntries: %w", err)
 	}
@@ -229,7 +230,7 @@ func testSuiteEntryOrderAccCheckLive(node string, order []string) resource.TestC
 		if err != nil {
 			return err
 		}
-		entries, err := clients.TestPlanClient.GetSuiteEntries(clients.Ctx, testplan.GetSuiteEntriesArgs{Project: &projectID, SuiteId: &suiteID})
+		entries, err := clients.TestPlanClient.GetSuiteEntries(context.Background(), testplan.GetSuiteEntriesArgs{Project: &projectID, SuiteId: &suiteID})
 		if err != nil {
 			return fmt.Errorf("GetSuiteEntries: %w", err)
 		}
@@ -268,7 +269,7 @@ func testSuiteEntryOrderAccCheckDestroyed(s *terraform.State) error {
 		}
 		// Destroying the order leaves the suite alone; the suite goes with its plan.
 		if err := testutils.EventuallyGone(func() error {
-			entries, err := clients.TestPlanClient.GetSuiteEntries(clients.Ctx, testplan.GetSuiteEntriesArgs{Project: &projectID, SuiteId: &suiteID})
+			entries, err := clients.TestPlanClient.GetSuiteEntries(context.Background(), testplan.GetSuiteEntriesArgs{Project: &projectID, SuiteId: &suiteID})
 			if err != nil {
 				if strings.Contains(err.Error(), "404") || strings.Contains(strings.ToLower(err.Error()), "not found") {
 					return nil

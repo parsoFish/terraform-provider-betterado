@@ -83,7 +83,7 @@ func (d *servicehookConsumersDataSource) Read(ctx context.Context, req datasourc
 		state.ID = types.StringValue("consumers/" + state.PublisherID.ValueString())
 	}
 
-	consumers, err := d.client.ServiceHooksClient.ListConsumers(d.client.Ctx, args)
+	consumers, err := d.client.ServiceHooksClient.ListConsumers(ctx, args)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) && !state.PublisherID.IsNull() {
 			resp.Diagnostics.AddError("Publisher not found", "no service hooks publisher with id "+state.PublisherID.ValueString()+": "+err.Error())

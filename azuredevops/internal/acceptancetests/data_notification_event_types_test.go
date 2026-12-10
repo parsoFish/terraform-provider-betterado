@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -28,12 +29,12 @@ func TestAccDataNotificationEventTypes_basic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	all, err := clients.NotificationClient.ListEventTypes(clients.Ctx, notificationapi.ListEventTypesArgs{})
+	all, err := clients.NotificationClient.ListEventTypes(context.Background(), notificationapi.ListEventTypesArgs{})
 	if err != nil || all == nil || len(*all) == 0 {
 		t.Fatalf("listing the event types: %v", err)
 	}
 	publisher := notificationEventTypesAccPublisher
-	filtered, err := clients.NotificationClient.ListEventTypes(clients.Ctx, notificationapi.ListEventTypesArgs{PublisherId: &publisher})
+	filtered, err := clients.NotificationClient.ListEventTypes(context.Background(), notificationapi.ListEventTypesArgs{PublisherId: &publisher})
 	if err != nil || filtered == nil || len(*filtered) == 0 {
 		t.Fatalf("listing the event types of %s: %v", publisher, err)
 	}

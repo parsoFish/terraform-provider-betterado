@@ -181,7 +181,7 @@ func (d *groupsDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 
 	projectID := model.ProjectID.ValueString()
 
-	projectDescriptor, err := getProjectDescriptor(d.client, projectID)
+	projectDescriptor, err := getProjectDescriptor(ctx, d.client, projectID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("getting descriptor for project %q: %s", projectID, err))
@@ -194,7 +194,7 @@ func (d *groupsDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		return
 	}
 
-	groups, err := getGroupsForDescriptorOfTypes(d.client, projectDescriptor, subjectTypes)
+	groups, err := getGroupsForDescriptorOfTypes(ctx, d.client, projectDescriptor, subjectTypes)
 	if err != nil {
 		errMsg := "finding groups"
 		if projectID != "" {
@@ -211,7 +211,7 @@ func (d *groupsDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 				continue
 			}
 
-			storageKey, err := d.client.GraphClient.GetStorageKey(d.client.Ctx, graphapi.GetStorageKeyArgs{
+			storageKey, err := d.client.GraphClient.GetStorageKey(ctx, graphapi.GetStorageKeyArgs{
 				SubjectDescriptor: converter.String(*grp.Descriptor),
 			})
 			if err != nil {

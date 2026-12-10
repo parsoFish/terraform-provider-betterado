@@ -71,7 +71,7 @@ func personalAccessTokensFromAPI(descriptor string, isPublic *bool) ([]string, e
 	var ids []string
 	var continuation *string
 	for page := 0; page < 100; page++ {
-		res, err := clients.TokenAdminClient.ListPersonalAccessTokens(clients.Ctx, tokenadmin.ListPersonalAccessTokensArgs{
+		res, err := clients.TokenAdminClient.ListPersonalAccessTokens(context.Background(), tokenadmin.ListPersonalAccessTokensArgs{
 			SubjectDescriptor: &descriptor, IsPublic: isPublic, ContinuationToken: continuation,
 		})
 		if err != nil {

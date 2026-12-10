@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -163,7 +164,7 @@ func connectionDataMatchesLive(options webapi.ConnectOptions) resource.TestCheck
 		if options != "" {
 			args.ConnectOptions = &options
 		}
-		live, err := clients.LocationClient.GetConnectionData(clients.Ctx, args)
+		live, err := clients.LocationClient.GetConnectionData(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("reading connection data directly: %w", err)
 		}

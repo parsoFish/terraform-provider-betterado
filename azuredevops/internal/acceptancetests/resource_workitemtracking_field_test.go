@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -21,7 +22,7 @@ import (
 func getFieldDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // captureFieldEvidence performs a live API GET of the created field and persists
@@ -37,7 +38,7 @@ func captureFieldEvidence(tfNode string) resource.TestCheckFunc {
 		if clientErr != nil {
 			return nil //nolint:nilerr // best-effort: evidence capture never fails the test
 		}
-		field, fieldErr := clients.WorkItemTrackingClient.GetWorkItemField(clients.Ctx, workitemtracking.GetWorkItemFieldArgs{
+		field, fieldErr := clients.WorkItemTrackingClient.GetWorkItemField(context.Background(), workitemtracking.GetWorkItemFieldArgs{
 			FieldNameOrRefName: &referenceName,
 		})
 		if fieldErr != nil || field == nil {
@@ -653,7 +654,7 @@ func checkFieldDestroyed(s *terraform.State) error {
 		referenceName := res.Primary.ID
 
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.WorkItemTrackingClient.GetWorkItemField(clients.Ctx, workitemtracking.GetWorkItemFieldArgs{
+			_, getErr := clients.WorkItemTrackingClient.GetWorkItemField(context.Background(), workitemtracking.GetWorkItemFieldArgs{
 				FieldNameOrRefName: &referenceName,
 			})
 			if utils.ResponseWasNotFound(getErr) {

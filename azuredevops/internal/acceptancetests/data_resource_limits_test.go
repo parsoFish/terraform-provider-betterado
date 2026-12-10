@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -53,7 +54,7 @@ func checkResourceLimitsMatchTheService(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		limits, err := clients.TaskAgentOrgExtrasClient.GetResourceLimits(clients.Ctx)
+		limits, err := clients.TaskAgentOrgExtrasClient.GetResourceLimits(context.Background())
 		if err != nil {
 			return fmt.Errorf("reading the resource limits: %w", err)
 		}

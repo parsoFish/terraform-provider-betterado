@@ -106,7 +106,6 @@ func newIterationPermissionsFakes(t *testing.T) *iterationPermissionsFakes {
 		security: sec,
 		wit:      wit,
 		client: &client.AggregatedClient{
-			Ctx:                    context.Background(),
 			SecurityClient:         sec,
 			IdentityClient:         ident,
 			WorkItemTrackingClient: wit,

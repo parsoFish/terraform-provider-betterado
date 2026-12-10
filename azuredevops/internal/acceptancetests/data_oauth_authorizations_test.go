@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -70,11 +71,11 @@ func checkOAuthAuthorizationsMatchTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		user, err := clients.OAuthAuthorizationsClient.CurrentUserID(clients.Ctx)
+		user, err := clients.OAuthAuthorizationsClient.CurrentUserID(context.Background())
 		if err != nil {
 			return fmt.Errorf("resolving the user: %w", err)
 		}
-		found, err := clients.OAuthAuthorizationsClient.ListAuthorizations(clients.Ctx, user)
+		found, err := clients.OAuthAuthorizationsClient.ListAuthorizations(context.Background(), user)
 		if err != nil {
 			return fmt.Errorf("listing OAuth authorizations: %w", err)
 		}

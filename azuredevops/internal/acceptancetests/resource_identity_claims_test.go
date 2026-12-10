@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -98,7 +99,7 @@ func checkIdentityClaimsBound(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %v", err)
 		}
-		found, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{IdentityId: converter.String(res.Primary.ID)})
+		found, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{IdentityId: converter.String(res.Primary.ID)})
 		if err != nil {
 			return fmt.Errorf("reading identity %s: %v", res.Primary.ID, err)
 		}

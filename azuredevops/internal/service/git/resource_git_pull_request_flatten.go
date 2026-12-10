@@ -73,7 +73,7 @@ type gitPullRequestFromWrite bool
 
 // flattenGitPullRequest builds the state model from an API pull request. prev supplies the spelling
 // of what the practitioner configured and, for a write response, the values the response omits.
-func flattenGitPullRequest(prev gitPullRequestModel, pr *git.GitPullRequest, fromWrite gitPullRequestFromWrite) (gitPullRequestModel, diag.Diagnostics) {
+func flattenGitPullRequest(ctx context.Context, prev gitPullRequestModel, pr *git.GitPullRequest, fromWrite gitPullRequestFromWrite) (gitPullRequestModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	m := prev
 
@@ -122,7 +122,7 @@ func flattenGitPullRequest(prev gitPullRequestModel, pr *git.GitPullRequest, fro
 	}
 
 	var d diag.Diagnostics
-	m.CompletionOptions, d = flattenGitPullRequestCompletionOptions(prev.CompletionOptions, pr.CompletionOptions, bool(fromWrite))
+	m.CompletionOptions, d = flattenGitPullRequestCompletionOptions(ctx, prev.CompletionOptions, pr.CompletionOptions, bool(fromWrite))
 	diags.Append(d...)
 
 	switch {
@@ -133,7 +133,7 @@ func flattenGitPullRequest(prev gitPullRequestModel, pr *git.GitPullRequest, fro
 	}
 
 	m = gitPullRequestWithMergeState(m, pr)
-	m.MergeOptions, d = flattenGitPullRequestMergeOptions(prev.MergeOptions, pr.MergeOptions, bool(fromWrite))
+	m.MergeOptions, d = flattenGitPullRequestMergeOptions(ctx, prev.MergeOptions, pr.MergeOptions, bool(fromWrite))
 	diags.Append(d...)
 	m.SourceRepositoryID = gitPullRequestSourceRepository(prev.SourceRepositoryID, pr.ForkSource, bool(fromWrite))
 	m.WorkItemIDs = gitPullRequestWorkItemSet(prev.WorkItemIDs, pr.WorkItemRefs)
@@ -212,7 +212,7 @@ func gitPullRequestCommitList(prev types.List, commits *[]git.GitCommitRef) type
 
 // flattenGitPullRequestCompletionOptions maps the completion options. A write response without them
 // keeps the planned object; a read without them has none.
-func flattenGitPullRequestCompletionOptions(prev types.Object, api *git.GitPullRequestCompletionOptions, fromWrite bool) (types.Object, diag.Diagnostics) {
+func flattenGitPullRequestCompletionOptions(ctx context.Context, prev types.Object, api *git.GitPullRequestCompletionOptions, fromWrite bool) (types.Object, diag.Diagnostics) {
 	null := types.ObjectNull(gitPullRequestCompletionAttrTypes)
 	if api == nil {
 		if fromWrite && gitPullRequestKnown(prev) {
@@ -223,7 +223,7 @@ func flattenGitPullRequestCompletionOptions(prev types.Object, api *git.GitPullR
 
 	var prevModel gitPullRequestCompletionModel
 	if gitPullRequestKnown(prev) {
-		if diags := prev.As(context.Background(), &prevModel, basetypes.ObjectAsOptions{}); diags.HasError() {
+		if diags := prev.As(ctx, &prevModel, basetypes.ObjectAsOptions{}); diags.HasError() {
 			return null, diags
 		}
 	}

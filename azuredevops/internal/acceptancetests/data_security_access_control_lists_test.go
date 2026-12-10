@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -208,7 +209,7 @@ func captureSecurityACLState(tfNode string, namespaceID, token, descriptor *stri
 			return nil
 		}
 		includeExtended := true
-		acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+		acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 			SecurityNamespaceId: &nsUUID,
 			Token:               token,
 			Descriptors:         descriptor,
@@ -260,7 +261,7 @@ func checkSecurityACLEntryGone(namespaceID, token, descriptor string) error {
 		return err
 	}
 	return testutils.EventuallyGone(func() error {
-		acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+		acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 			SecurityNamespaceId: &nsUUID,
 			Token:               &token,
 			Descriptors:         &descriptor,

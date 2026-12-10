@@ -121,7 +121,7 @@ func (d *ApprovalDataSource) Read(ctx context.Context, req datasource.ReadReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	check, notFound, err := readCheckFromAPI(d.client, projectID, id)
+	check, notFound, err := readCheckFromAPI(ctx, d.client, projectID, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading approval check", err.Error())
 		return
@@ -162,13 +162,13 @@ func (d *ApprovalDataSource) resolveCheckID(ctx context.Context, model *approval
 	return 0, diags
 }
 
-func (d *ApprovalDataSource) findOnResource(_ context.Context, model *approvalModel) (int, diag.Diagnostics) {
+func (d *ApprovalDataSource) findOnResource(ctx context.Context, model *approvalModel) (int, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	projectID := model.ProjectID.ValueString()
 	resourceType := model.TargetResourceType.ValueString()
 	resourceID := model.TargetResourceID.ValueString()
 	expand := pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings
-	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(d.client.Ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
+	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
 		Project: &projectID, ResourceType: &resourceType, ResourceId: &resourceID, Expand: &expand,
 	})
 	if err != nil {

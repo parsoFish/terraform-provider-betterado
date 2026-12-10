@@ -195,7 +195,7 @@ func pipelinePermissionsAuthoriseOutside(t *testing.T, projectID, endpointID str
 	}
 	resourceType := "endpoint"
 	authorized := true
-	if _, err := clients.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(clients.Ctx, pipelinepermissions.UpdatePipelinePermisionsForResourceArgs{
+	if _, err := clients.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(context.Background(), pipelinepermissions.UpdatePipelinePermisionsForResourceArgs{
 		Project: &projectID, ResourceType: &resourceType, ResourceId: &endpointID,
 		ResourceAuthorization: &pipelinepermissions.ResourcePipelinePermissions{
 			Pipelines: &[]pipelinepermissions.PipelinePermission{{Id: &pipelineID, Authorized: &authorized}},
@@ -204,7 +204,7 @@ func pipelinePermissionsAuthoriseOutside(t *testing.T, projectID, endpointID str
 		t.Fatalf("authorising pipeline %d outside Terraform: %v", pipelineID, err)
 	}
 	err = retry.RetryContext(context.Background(), 45*time.Second, func() *retry.RetryError {
-		got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx, pipelinepermissions.GetPipelinePermissionsForResourceArgs{
+		got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(context.Background(), pipelinepermissions.GetPipelinePermissionsForResourceArgs{
 			Project: &projectID, ResourceType: &resourceType, ResourceId: &endpointID,
 		})
 		if err != nil {
@@ -237,7 +237,7 @@ func pipelinePermissionsLiveGet(s *terraform.State, node string) (*pipelinepermi
 	if err != nil {
 		return nil, "", "", err
 	}
-	got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx, pipelinepermissions.GetPipelinePermissionsForResourceArgs{
+	got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(context.Background(), pipelinepermissions.GetPipelinePermissionsForResourceArgs{
 		Project: &projectID, ResourceType: &resourceType, ResourceId: &resourceID,
 	})
 	url := fmt.Sprintf("%s/%s/_apis/pipelines/pipelinePermissions/%s/%s?api-version=7.1-preview.1",
@@ -312,7 +312,7 @@ func pipelinePermissionsLiveDestroyed(resourceType string) resource.TestCheckFun
 				projectID := res.Primary.Attributes["project_id"]
 				rt := res.Primary.Attributes["resource_type"]
 				rid := res.Primary.Attributes["resource_id"]
-				got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx, pipelinepermissions.GetPipelinePermissionsForResourceArgs{
+				got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(context.Background(), pipelinepermissions.GetPipelinePermissionsForResourceArgs{
 					Project: &projectID, ResourceType: &rt, ResourceId: &rid,
 				})
 				if err != nil {

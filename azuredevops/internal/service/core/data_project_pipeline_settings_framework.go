@@ -85,7 +85,7 @@ func (d *ProjectPipelineSettingsDataSource) Read(ctx context.Context, req dataso
 	}
 	projectID := model.ProjectID.ValueString()
 
-	settings, err := d.client.BuildClient.GetBuildGeneralSettings(d.client.Ctx, build.GetBuildGeneralSettingsArgs{
+	settings, err := d.client.BuildClient.GetBuildGeneralSettings(ctx, build.GetBuildGeneralSettingsArgs{
 		Project: converter.String(projectID),
 	})
 	if err != nil {

@@ -55,7 +55,7 @@ func notificationSubscriberTestClient(t *testing.T) (*client.AggregatedClient, *
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	return &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}, mock
+	return &client.AggregatedClient{NotificationClient: mock}, mock
 }
 
 func notificationSubscriberTestPlan(pref, email types.String) *notificationSubscriberModel {

@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -103,7 +104,7 @@ func sweepFixtureProjects(string) error {
 		return fmt.Errorf("sweep requires AZDO_ORG_SERVICE_URL and AZDO_PERSONAL_ACCESS_TOKEN")
 	}
 
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		return fmt.Errorf("sweep: build client: %w", err)
 	}
@@ -117,7 +118,7 @@ func sweepFixtureProjects(string) error {
 		poolOn: testutils.ProjectPoolEnabled(),
 		remove: func(id string) error { return deleteFixtureProject(clients, id) },
 		release: func(id uuid.UUID) (string, error) {
-			return testutils.ReleaseProjectToPool(clients.Ctx, clients, id)
+			return testutils.ReleaseProjectToPool(context.Background(), clients, id)
 		},
 	})
 }
@@ -179,7 +180,7 @@ func listFixtureProjects(clients *client.AggregatedClient) ([]core.TeamProjectRe
 			}
 			args.ContinuationToken = &n
 		}
-		resp, err := clients.CoreClient.GetProjects(clients.Ctx, args)
+		resp, err := clients.CoreClient.GetProjects(context.Background(), args)
 		if err != nil {
 			return nil, fmt.Errorf("sweep: list projects: %w", err)
 		}

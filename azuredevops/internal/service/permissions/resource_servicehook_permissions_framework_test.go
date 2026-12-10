@@ -92,7 +92,6 @@ func newServicehookPermissionsFakes(t *testing.T) *servicehookPermissionsFakes {
 	return &servicehookPermissionsFakes{
 		security: sec,
 		client: &client.AggregatedClient{
-			Ctx:            context.Background(),
 			SecurityClient: sec,
 			IdentityClient: ident,
 		},
@@ -116,7 +115,7 @@ func servicehookPermissionsACL(allow, deny int, ext *security.AceExtendedInforma
 
 func servicehookPermissionsTestNamespace(t *testing.T, f *servicehookPermissionsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newServicehookPermissionsNamespace(f.client, servicehookPermissionsTestProject)
+	sn, err := newServicehookPermissionsNamespace(context.Background(), f.client, servicehookPermissionsTestProject)
 	require.NoError(t, err)
 	return sn
 }

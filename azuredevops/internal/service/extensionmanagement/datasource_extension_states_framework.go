@@ -136,7 +136,7 @@ func (d *ExtensionStatesDataSource) Read(ctx context.Context, req datasource.Rea
 		IncludeErrors:             extensionReadsBool(model.IncludeErrors),
 		IncludeInstallationIssues: extensionReadsBool(model.IncludeInstallationIssues),
 	}
-	states, err := d.client.ExtensionMgmtReadsClient.GetExtensionStates(d.client.Ctx, args)
+	states, err := d.client.ExtensionMgmtReadsClient.GetExtensionStates(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading extension states", err.Error())
 		return

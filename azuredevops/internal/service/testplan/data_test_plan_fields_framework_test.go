@@ -64,7 +64,7 @@ func testPlanDataFieldsRead(t *testing.T, readErr error) datasource.ReadResponse
 	} else {
 		m.EXPECT().GetTestPlanById(gomock.Any(), gomock.Any()).Return(testPlanFieldsAPIPlan(), nil)
 	}
-	d := &TestPlanDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	d := &TestPlanDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	var sr datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sr)

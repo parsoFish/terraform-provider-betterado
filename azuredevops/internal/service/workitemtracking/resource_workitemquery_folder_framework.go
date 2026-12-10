@@ -267,7 +267,7 @@ func (r *WorkItemQueryFolderResource) Create(ctx context.Context, req resource.C
 	projectID := plan.ProjectID.ValueString()
 	parent := wiqfParentTarget(&plan)
 
-	q, err := r.client.WorkItemTrackingClient.CreateQuery(r.client.Ctx, workitemtracking.CreateQueryArgs{
+	q, err := r.client.WorkItemTrackingClient.CreateQuery(ctx, workitemtracking.CreateQueryArgs{
 		Project: &projectID,
 		Query:   &parent,
 		PostedQuery: &workitemtracking.QueryHierarchyItem{
@@ -302,7 +302,7 @@ func (r *WorkItemQueryFolderResource) Read(ctx context.Context, req resource.Rea
 	id := state.ID.ValueString()
 	projectID := state.ProjectID.ValueString()
 
-	q, err := r.client.WorkItemTrackingClient.GetQuery(r.client.Ctx, workitemtracking.GetQueryArgs{
+	q, err := r.client.WorkItemTrackingClient.GetQuery(ctx, workitemtracking.GetQueryArgs{
 		Project:        &projectID,
 		Query:          &id,
 		Depth:          converter.Int(1),
@@ -335,7 +335,7 @@ func (r *WorkItemQueryFolderResource) Read(ctx context.Context, req resource.Rea
 	}
 
 	resp.Diagnostics.Append(wiqfFlattenFolder(ctx, q, &state.wiqfFolderFields, wiqfFlattenOptions{withChildren: true})...)
-	if err := r.resolveParent(projectID, q, &state); err != nil {
+	if err := r.resolveParent(ctx, projectID, q, &state); err != nil {
 		resp.Diagnostics.AddError("Error reading work item query folder", err.Error())
 	}
 	if resp.Diagnostics.HasError() {
@@ -347,7 +347,7 @@ func (r *WorkItemQueryFolderResource) Read(ctx context.Context, req resource.Rea
 // resolveParent derives parent_id / area from the folder's server path, so a folder moved
 // outside Terraform shows up as drift. A configuration that names the parent by id keeps
 // naming it by id, even when that parent is a root area.
-func (r *WorkItemQueryFolderResource) resolveParent(projectID string, q *workitemtracking.QueryHierarchyItem, m *workItemQueryFolderModel) error {
+func (r *WorkItemQueryFolderResource) resolveParent(ctx context.Context, projectID string, q *workitemtracking.QueryHierarchyItem, m *workItemQueryFolderModel) error {
 	if q.Path == nil {
 		return nil
 	}
@@ -363,7 +363,7 @@ func (r *WorkItemQueryFolderResource) resolveParent(projectID string, q *workite
 		return nil
 	}
 
-	parent, err := r.client.WorkItemTrackingClient.GetQuery(r.client.Ctx, workitemtracking.GetQueryArgs{
+	parent, err := r.client.WorkItemTrackingClient.GetQuery(ctx, workitemtracking.GetQueryArgs{
 		Project:        &projectID,
 		Query:          &parentPath,
 		IncludeDeleted: converter.Bool(true),
@@ -417,7 +417,7 @@ func (r *WorkItemQueryFolderResource) Update(ctx context.Context, req resource.U
 		if restore {
 			args.UndeleteDescendants = converter.Bool(true)
 		}
-		latest, err = r.client.WorkItemTrackingClient.UpdateQuery(r.client.Ctx, args)
+		latest, err = r.client.WorkItemTrackingClient.UpdateQuery(ctx, args)
 		if err != nil {
 			resp.Diagnostics.AddError("Error updating work item query folder", err.Error())
 			return
@@ -425,7 +425,7 @@ func (r *WorkItemQueryFolderResource) Update(ctx context.Context, req resource.U
 	}
 
 	if target := wiqfParentTarget(&plan); target != wiqfParentTarget(&state) {
-		latest, err = r.client.WorkItemTrackingClient.CreateQuery(r.client.Ctx, workitemtracking.CreateQueryArgs{
+		latest, err = r.client.WorkItemTrackingClient.CreateQuery(ctx, workitemtracking.CreateQueryArgs{
 			Project:     &projectID,
 			Query:       &target,
 			PostedQuery: &workitemtracking.QueryHierarchyItem{Id: &folderID},
@@ -437,7 +437,7 @@ func (r *WorkItemQueryFolderResource) Update(ctx context.Context, req resource.U
 	}
 
 	if remove {
-		if err := r.client.WorkItemTrackingClient.DeleteQuery(r.client.Ctx, workitemtracking.DeleteQueryArgs{
+		if err := r.client.WorkItemTrackingClient.DeleteQuery(ctx, workitemtracking.DeleteQueryArgs{
 			Project: &projectID,
 			Query:   &id,
 		}); err != nil && !utils.ResponseWasNotFound(err) {
@@ -480,7 +480,7 @@ func (r *WorkItemQueryFolderResource) Delete(ctx context.Context, req resource.D
 	id := state.ID.ValueString()
 	projectID := state.ProjectID.ValueString()
 
-	err := r.client.WorkItemTrackingClient.DeleteQuery(r.client.Ctx, workitemtracking.DeleteQueryArgs{
+	err := r.client.WorkItemTrackingClient.DeleteQuery(ctx, workitemtracking.DeleteQueryArgs{
 		Project: &projectID,
 		Query:   &id,
 	})

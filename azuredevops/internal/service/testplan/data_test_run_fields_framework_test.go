@@ -294,7 +294,7 @@ func TestUnitTestRun_ReadSetsState(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	testClient := azdosdkmocks.NewMockTestClient(ctrl)
-	ds := &TestRunDataSource{client: &client.AggregatedClient{TestClient: testClient, Ctx: context.Background()}}
+	ds := &TestRunDataSource{client: &client.AggregatedClient{TestClient: testClient}}
 
 	projectID, runID := "proj", 7
 	testClient.EXPECT().
@@ -317,7 +317,7 @@ func TestUnitTestRun_ReadErrorsAreReported(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	testClient := azdosdkmocks.NewMockTestClient(ctrl)
-	ds := &TestRunDataSource{client: &client.AggregatedClient{TestClient: testClient, Ctx: context.Background()}}
+	ds := &TestRunDataSource{client: &client.AggregatedClient{TestClient: testClient}}
 
 	testClient.EXPECT().GetTestRunById(gomock.Any(), gomock.Any()).
 		Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")}).Times(1)

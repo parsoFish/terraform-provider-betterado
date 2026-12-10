@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -83,7 +84,7 @@ func testPlansRecycleBinMatchesLive(tfNode string) resource.TestCheckFunc {
 		token := ""
 		var liveIDs []string
 		for {
-			page, err := clients.TestPlanRecycleBinClient.ListDeletedTestPlans(clients.Ctx, projectID, token)
+			page, err := clients.TestPlanRecycleBinClient.ListDeletedTestPlans(context.Background(), projectID, token)
 			if err != nil {
 				return fmt.Errorf("testPlansRecycleBinMatchesLive: listing the recycle bin: %w", err)
 			}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -401,7 +402,7 @@ func getBoardCardRulesLive(projectID, teamID, board string) (*adowork.BoardCardR
 	if err != nil {
 		return nil, fmt.Errorf("building the client: %w", err)
 	}
-	got, err := clients.WorkClient.GetBoardCardRuleSettings(clients.Ctx, adowork.GetBoardCardRuleSettingsArgs{
+	got, err := clients.WorkClient.GetBoardCardRuleSettings(context.Background(), adowork.GetBoardCardRuleSettingsArgs{
 		Project: converter.String(projectID),
 		Team:    converter.String(teamID),
 		Board:   converter.String(board),
@@ -448,7 +449,7 @@ func boardCardRulesAccRecord(t *testing.T, projectID, teamID, board string) map[
 			}
 			body[kind] = kept
 		}
-		if _, err := clients.WorkClient.UpdateBoardCardRuleSettings(clients.Ctx, adowork.UpdateBoardCardRuleSettingsArgs{
+		if _, err := clients.WorkClient.UpdateBoardCardRuleSettings(context.Background(), adowork.UpdateBoardCardRuleSettingsArgs{
 			Project: converter.String(projectID), Team: converter.String(teamID), Board: converter.String(board),
 			BoardCardRuleSettings: &adowork.BoardCardRuleSettings{Rules: &body},
 		}); err != nil {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -50,7 +51,7 @@ func checkTokenRevocationRulesMatchTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.TokenRevocationRulesClient.ListRevocationRules(clients.Ctx)
+		found, err := clients.TokenRevocationRulesClient.ListRevocationRules(context.Background())
 		if err != nil {
 			return fmt.Errorf("listing token revocation rules: %w", err)
 		}

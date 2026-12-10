@@ -81,7 +81,7 @@ func se28OAuthResource(t *testing.T, fake *se28FakeOAuthClient) resource.Resourc
 	t.Helper()
 	fake.t = t
 	r := NewServiceEndpointOAuthConfigurationResource()
-	r.(*ServiceEndpointOAuthConfigurationResource).client = &client.AggregatedClient{OAuthConfigurationClient: fake, Ctx: context.Background()}
+	r.(*ServiceEndpointOAuthConfigurationResource).client = &client.AggregatedClient{OAuthConfigurationClient: fake}
 	return r
 }
 
@@ -305,7 +305,7 @@ func se28OAuthDataSource(t *testing.T, fake *se28FakeOAuthClient) datasource.Dat
 	t.Helper()
 	fake.t = t
 	d := NewServiceEndpointOAuthConfigurationDataSource()
-	d.(*ServiceEndpointOAuthConfigurationDataSource).client = &client.AggregatedClient{OAuthConfigurationClient: fake, Ctx: context.Background()}
+	d.(*ServiceEndpointOAuthConfigurationDataSource).client = &client.AggregatedClient{OAuthConfigurationClient: fake}
 	return d
 }
 

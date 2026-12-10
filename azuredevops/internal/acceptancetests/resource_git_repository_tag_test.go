@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -135,7 +136,7 @@ func gitTagLiveRef(repoID, name string) (*git.GitRef, error) {
 	if err != nil {
 		return nil, fmt.Errorf("building direct client: %w", err)
 	}
-	refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+	refs, err := clients.GitReposClient.GetRefs(context.Background(), git.GetRefsArgs{
 		RepositoryId: &repoID,
 		Filter:       converter.String("tags/" + name),
 		PeelTags:     converter.Bool(true),
@@ -184,12 +185,12 @@ func checkGitTagLive(node, wantMessage string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{RepositoryId: &repoID})
+		repo, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{RepositoryId: &repoID})
 		if err != nil {
 			return fmt.Errorf("reading repository %s: %w", repoID, err)
 		}
 		projectID := repo.Project.Id.String()
-		tag, err := clients.GitReposClient.GetAnnotatedTag(clients.Ctx, git.GetAnnotatedTagArgs{
+		tag, err := clients.GitReposClient.GetAnnotatedTag(context.Background(), git.GetAnnotatedTagArgs{
 			Project: &projectID, RepositoryId: &repoID, ObjectId: ref.ObjectId,
 		})
 		if err != nil {

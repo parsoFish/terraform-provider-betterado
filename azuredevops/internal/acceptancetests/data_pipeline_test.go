@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -170,7 +171,7 @@ func captureDataPipelineEvidence(tfDataNode string) resource.TestCheckFunc {
 			return nil // best-effort: client build failure does not fail the test
 		}
 
-		pipeline, err := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
+		pipeline, err := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
 			Project:    &projectID,
 			PipelineId: &pipelineID,
 		})

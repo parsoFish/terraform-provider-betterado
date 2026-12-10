@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -52,7 +53,7 @@ func witAllowedValuesCaptureEvidence(tfNode string) resource.TestCheckFunc {
 			return nil //nolint:nilerr // best-effort
 		}
 		expand := workitemtracking.WorkItemTypeFieldsExpandLevelValues.AllowedValues
-		got, err := clients.WorkItemTrackingClient.GetWorkItemTypeFieldWithReferences(clients.Ctx, workitemtracking.GetWorkItemTypeFieldWithReferencesArgs{
+		got, err := clients.WorkItemTrackingClient.GetWorkItemTypeFieldWithReferences(context.Background(), workitemtracking.GetWorkItemTypeFieldWithReferencesArgs{
 			Project: &projectID, Type: &witType, Field: &field, Expand: &expand,
 		})
 		if err != nil || got == nil {

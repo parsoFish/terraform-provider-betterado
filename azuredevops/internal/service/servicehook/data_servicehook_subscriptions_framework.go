@@ -148,7 +148,7 @@ func (d *servicehookSubscriptionsDataSource) Read(ctx context.Context, req datas
 		return
 	}
 
-	listed, err := listAllSubscriptions(d.client, subscriptionFilter{
+	listed, err := listAllSubscriptions(ctx, d.client, subscriptionFilter{
 		publisherID:      model.PublisherID.ValueString(),
 		eventType:        model.EventType.ValueString(),
 		consumerID:       model.ConsumerID.ValueString(),
@@ -221,7 +221,7 @@ func (f subscriptionFilter) args() servicehooks.ListSubscriptionsArgs {
 // subscription lives only on the host that serves its publisher: with a
 // publisher set that host is asked, without one both hosts are and the results
 // are merged. The result is ordered by subscription id.
-func listAllSubscriptions(c *client.AggregatedClient, filter subscriptionFilter) ([]servicehooks.Subscription, error) {
+func listAllSubscriptions(ctx context.Context, c *client.AggregatedClient, filter subscriptionFilter) ([]servicehooks.Subscription, error) {
 	if c.ServiceHooksClient == nil {
 		return nil, fmt.Errorf("provider has no service hooks client")
 	}
@@ -246,7 +246,7 @@ func listAllSubscriptions(c *client.AggregatedClient, filter subscriptionFilter)
 	seen := map[string]struct{}{}
 	var out []servicehooks.Subscription
 	for _, h := range hosts {
-		listed, err := h.client.ListSubscriptions(c.Ctx, filter.args())
+		listed, err := h.client.ListSubscriptions(ctx, filter.args())
 		if err != nil {
 			return nil, fmt.Errorf("listing the subscriptions of the %s host: %w", h.name, err)
 		}

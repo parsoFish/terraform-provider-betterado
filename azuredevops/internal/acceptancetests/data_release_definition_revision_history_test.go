@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -96,7 +97,7 @@ func checkReleaseDefinitionHistoryMatchesAPI(tfDataNode string) resource.TestChe
 		if err != nil {
 			return fmt.Errorf("release_definition_id: %w", err)
 		}
-		revisions, err := clients.ReleaseClient.GetReleaseDefinitionHistory(clients.Ctx, releaseapi.GetReleaseDefinitionHistoryArgs{
+		revisions, err := clients.ReleaseClient.GetReleaseDefinitionHistory(context.Background(), releaseapi.GetReleaseDefinitionHistoryArgs{
 			Project:      &projectID,
 			DefinitionId: &defID,
 		})
@@ -144,7 +145,7 @@ func checkReleaseDefinitionHistoryDefinitionGone(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			def, err := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, releaseapi.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: &defID})
+			def, err := clients.ReleaseClient.GetReleaseDefinition(context.Background(), releaseapi.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: &defID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

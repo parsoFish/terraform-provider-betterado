@@ -143,7 +143,7 @@ func (r *TestConfigurationResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
-	created, err := r.client.TestPlanClient.CreateTestConfiguration(r.client.Ctx, testplan.CreateTestConfigurationArgs{
+	created, err := r.client.TestPlanClient.CreateTestConfiguration(ctx, testplan.CreateTestConfigurationArgs{
 		TestConfigurationCreateUpdateParameters: createParams,
 		Project:                                 &projectID,
 	})
@@ -173,7 +173,7 @@ func (r *TestConfigurationResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 
-	cfg, err := r.client.TestPlanClient.GetTestConfigurationById(r.client.Ctx, testplan.GetTestConfigurationByIdArgs{
+	cfg, err := r.client.TestPlanClient.GetTestConfigurationById(ctx, testplan.GetTestConfigurationByIdArgs{
 		Project:             &projectID,
 		TestConfigurationId: &configID,
 	})
@@ -223,7 +223,7 @@ func (r *TestConfigurationResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	updated, err := r.client.TestPlanClient.UpdateTestConfiguration(r.client.Ctx, testplan.UpdateTestConfigurationArgs{
+	updated, err := r.client.TestPlanClient.UpdateTestConfiguration(ctx, testplan.UpdateTestConfigurationArgs{
 		TestConfigurationCreateUpdateParameters: updateParams,
 		Project:                                 &projectID,
 		TestConfiguartionId:                     &configID,
@@ -255,7 +255,7 @@ func (r *TestConfigurationResource) Delete(ctx context.Context, req resource.Del
 		return
 	}
 
-	err = r.client.TestPlanClient.DeleteTestConfguration(r.client.Ctx, testplan.DeleteTestConfgurationArgs{
+	err = r.client.TestPlanClient.DeleteTestConfguration(ctx, testplan.DeleteTestConfgurationArgs{
 		Project:             &projectID,
 		TestConfiguartionId: &configID,
 	})
