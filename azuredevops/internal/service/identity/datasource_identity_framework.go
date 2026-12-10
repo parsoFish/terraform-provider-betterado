@@ -3,6 +3,8 @@ package identity
 import (
 	"context"
 	"fmt"
+	"reflect"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/boolvalidator"
@@ -16,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -165,7 +168,15 @@ func (d *identityDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 
-	rec, err := d.lookup(model)
+	// The service serves identities (and their memberships) from replicas that catch up one at
+	// a time, so a read straight after a write can miss it: read until two reads in a row agree.
+	// A wait that runs out is not an error: the last read is what the service serves.
+	rec, err := retry.UntilAgree(ctx, retry.Options{What: "the identity to read the same twice", Timeout: 30 * time.Second},
+		func(context.Context) (*identity.Identity, error) { return d.lookup(model) },
+		func(a, b *identity.Identity) bool { return reflect.DeepEqual(a, b) })
+	if retry.IsTimeout(err) && !retry.ContextEnded(err) {
+		err = nil
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("Reading identity: %v", err))
 		return

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -22,6 +23,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -349,7 +351,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-func (r *TeamResource) Delete(_ context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+func (r *TeamResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var model teamModel
 	resp.Diagnostics.Append(req.State.Get(context.Background(), &model)...)
 	if resp.Diagnostics.HasError() {
@@ -364,6 +366,26 @@ func (r *TeamResource) Delete(_ context.Context, req resource.DeleteRequest, res
 		TeamId:    &teamID,
 	}); err != nil {
 		resp.Diagnostics.AddError("deleting team", err.Error())
+		return
+	}
+	// The service serves a deleted team (and the dashboard it keeps with it) for minutes:
+	// destroy returns only once reads stop finding it, so what depends on it sees it gone.
+	err := retry.UntilGone(ctx, retry.Options{
+		What:    fmt.Sprintf("team %s to be deleted", teamID),
+		Timeout: 10 * time.Minute,
+		Stable:  2,
+	}, func(ctx context.Context) (bool, error) {
+		_, err := findListedTeam(r.client, projectID, teamID)
+		switch {
+		case err == nil:
+			return true, nil
+		case errors.Is(err, errTeamNotListed) || utils.ResponseWasNotFound(err):
+			return false, nil
+		}
+		return false, err
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("waiting for the deleted team to disappear", err.Error())
 	}
 }
 

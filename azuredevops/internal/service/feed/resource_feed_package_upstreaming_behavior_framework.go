@@ -154,6 +154,9 @@ func feedPackageUpstreamingAwait(ctx context.Context, c packageupstreaming.Clien
 		What:     fmt.Sprintf("the upstreaming behaviour to be %q", want),
 		Timeout:  feedPackageUpstreamingPollTimeout,
 		Interval: feedPackageUpstreamingPollInterval,
+		// Replicas answer one at a time: a read that shows the write was followed by a stale one
+		// (the refresh after the apply planned the old value back), so three in a row must agree.
+		Stable: 3,
 	}, func(ctx context.Context) (bool, error) {
 		var err error
 		got, err = c.Get(ctx, args)

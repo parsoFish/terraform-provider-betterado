@@ -89,7 +89,7 @@ func TestFeedPackageUpstreamingBehaviorResource_Create_WaitsForStaleRead(t *test
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	assert.Equal(t, []string{"allowExternalVersions"}, fake.sets)
-	assert.Equal(t, 3, fake.getCalls, "it read until the new value was served")
+	assert.Equal(t, 5, fake.getCalls, "it read until the new value was served on three reads in a row")
 	assert.Equal(t, packageupstreaming.ProtocolNpm, fake.gotArgs[0].Protocol)
 	assert.Equal(t, feedViewTestProjectID.String(), fake.gotArgs[0].Project)
 

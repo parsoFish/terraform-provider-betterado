@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -194,7 +195,7 @@ func (r *GroupMembershipResource) Create(ctx context.Context, req resource.Creat
 	// Use the group descriptor as the resource ID (memberships are tied to the group).
 	plan.ID = types.StringValue(group)
 
-	newState, gone, diags := r.readMembershipsIntoModel(ctx, plan)
+	newState, gone, diags := r.settledMembershipsIntoModel(ctx, plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -275,7 +276,7 @@ func (r *GroupMembershipResource) Update(ctx context.Context, req resource.Updat
 	}
 
 	plan.ID = state.ID
-	newState, gone, diags := r.readMembershipsIntoModel(ctx, plan)
+	newState, gone, diags := r.settledMembershipsIntoModel(ctx, plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -372,6 +373,30 @@ func (r *GroupMembershipResource) readMembershipsIntoModel(ctx context.Context, 
 	}, false, diags
 }
 
+// settledMembershipsIntoModel reads the memberships after a write until three reads in a row
+// show the planned members: replicas answer one at a time, so the read after the sync wait could
+// still miss a member the wait had seen. Running out of time is not an error here: the last read
+// is returned, and Terraform reports whatever still differs from the plan.
+func (r *GroupMembershipResource) settledMembershipsIntoModel(ctx context.Context, plan groupMembershipResourceModel) (groupMembershipResourceModel, bool, diag.Diagnostics) {
+	var last groupMembershipResourceModel
+	var lastGone bool
+	var lastDiags diag.Diagnostics
+	_, err := retry.UntilValue(ctx, retry.Options{
+		What:   fmt.Sprintf("the memberships of group [%s] to show the planned members", plan.Group.ValueString()),
+		Stable: 3,
+	}, func(ctx context.Context) (bool, bool, error) {
+		last, lastGone, lastDiags = r.readMembershipsIntoModel(ctx, plan)
+		if lastDiags.HasError() || lastGone {
+			return true, true, nil // not a lag: report it as read
+		}
+		return true, last.Members.Equal(plan.Members), nil
+	})
+	if err != nil && !retry.IsTimeout(err) {
+		lastDiags.AddError("Failed to read group memberships", err.Error())
+	}
+	return last, lastGone, lastDiags
+}
+
 // waitForMembershipSync polls ADO until the desired membership changes are reflected
 // or the timeout is reached.
 func (r *GroupMembershipResource) waitForMembershipSync(group string, toAdd, toRemove []string, continuousOccurrences int) error {
@@ -379,8 +404,14 @@ func (r *GroupMembershipResource) waitForMembershipSync(group string, toAdd, toR
 	toRemoveSet := toStringSet(toRemove)
 
 	err := retry.Until(r.client.Ctx, retry.Options{
-		What:   fmt.Sprintf("memberships of group [%s] to sync", group),
-		Stable: continuousOccurrences,
+		What: fmt.Sprintf("memberships of group [%s] to sync", group),
+		// The sync of an Entra ID (AAD) backed group can take many minutes. The 60 minutes this wait
+		// carried before the retry helper has no recorded reason (git history shows it inherited from
+		// upstream), so 10 minutes is chosen: long enough for a slow sync, short enough to report a stuck one.
+		Timeout:  10 * time.Minute,
+		Delay:    5 * time.Second,
+		Interval: 5 * time.Second,
+		Stable:   continuousOccurrences,
 	}, func(context.Context) (bool, error) {
 		actual, err := getGroupMemberships(r.client, group)
 		if err != nil {
