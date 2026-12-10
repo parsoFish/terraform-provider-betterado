@@ -3,10 +3,12 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -16,9 +18,23 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const behaviorAccParent = "System.PortfolioBacklogBehavior"
+
+const (
+	// behaviorAccReadLagTimeout bounds the wait for the service to serve a behavior it has just created.
+	behaviorAccReadLagTimeout  = 2 * time.Minute
+	behaviorAccReadLagInterval = 2 * time.Second
+	// behaviorAccNotServedCode is the service's answer for a behavior its replica does not hold yet.
+	behaviorAccNotServedCode = "VS403192"
+)
+
+// behaviorAccNotYetServed reports the service answering that the behavior does not exist.
+func behaviorAccNotYetServed(err error) bool {
+	return utils.ResponseWasNotFound(err) || strings.Contains(err.Error(), behaviorAccNotServedCode)
+}
 
 func TestAccWorkitemtrackingprocessBehavior_Basic(t *testing.T) {
 	processName := testutils.GenerateResourceName()
@@ -184,8 +200,20 @@ func behaviorAccCaptureEvidence(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		ref := res.Primary.Attributes["reference_name"]
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetProcessBehavior(agg.Ctx, workitemtrackingprocess.GetProcessBehaviorArgs{
-			ProcessId: &processID, BehaviorRefName: &ref,
+		// The provider built its state from the create's own response, and the data sources in the same apply
+		// read the behavior. This direct read is the test's own and goes to whichever replica answers: for a
+		// moment after the create the service can still answer VS403192 "behavior does not exist". Wait for it,
+		// bounded; any other error is final.
+		apiResponse, err := retry.UntilValue(agg.Ctx, retry.Options{
+			What:      fmt.Sprintf("the service to serve the behavior %s it created", ref),
+			Timeout:   behaviorAccReadLagTimeout,
+			Interval:  behaviorAccReadLagInterval,
+			Retryable: behaviorAccNotYetServed,
+		}, func(ctx context.Context) (*workitemtrackingprocess.ProcessBehavior, bool, error) {
+			got, err := agg.WorkItemTrackingProcessClient.GetProcessBehavior(ctx, workitemtrackingprocess.GetProcessBehaviorArgs{
+				ProcessId: &processID, BehaviorRefName: &ref,
+			})
+			return got, err == nil, err
 		})
 		if err != nil {
 			return err

@@ -264,7 +264,7 @@ func TestAreaPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *testing.
 			gomock.InOrder(
 				// the pre-write lookup, then the sync poll
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(existing, nil),
-				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(after, nil),
+				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(after, nil).AnyTimes(),
 			)
 			r := &aclPermissionsResource{spec: areaPermissionsSpec(), client: f.client}
 			model := areaPermissionsPlannedModel(t, tc.replace, map[string]string{"GENERIC_READ": "Allow"})
@@ -414,7 +414,7 @@ func TestAreaPermissions_readFillsTheComputedACLDetails(t *testing.T) {
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(areaPermissionsACL(areaPermissionsBitRead, 0, ext, false), nil)
+		Return(areaPermissionsACL(areaPermissionsBitRead, 0, ext, false), nil).AnyTimes()
 	r := areaPermissionsTestResource(t, f.client)
 	stored := areaPermissionsStoredModel()
 	stored.Path = types.StringValue("")
@@ -438,7 +438,7 @@ func TestAreaPermissions_readFillsTheComputedACLDetails(t *testing.T) {
 func TestAreaPermissions_readKeepsAnAllNotSetResourceWithoutAnACL(t *testing.T) {
 	f := newAreaPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(&[]security.AccessControlList{}, nil).Times(2)
+		Return(&[]security.AccessControlList{}, nil).Times(2).AnyTimes()
 	r := areaPermissionsTestResource(t, f.client)
 
 	notset := areaPermissionsStoredModel()

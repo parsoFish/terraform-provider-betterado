@@ -105,7 +105,10 @@ var (
 )
 
 // aclPermissionsSettledDetails reads the principal's entry until two consecutive reads are the same, or the settle
-// timeout passes (the last read is then returned: the entry may simply be changing).
+// timeout passes (the last read is then returned: the entry may simply be changing). Two reads from replicas that
+// both still lag are the same too, so a read whose effective result lags its own entry (see
+// aclPermissionsEffectiveLags) never counts as settled. The data source and the write path of the resources
+// (applyPermissions) both read through it.
 func aclPermissionsSettledDetails(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string) (*securityhelper.PrincipalACEDetails, error) {
 	details, err := retry.UntilAgree(ctx, retry.Options{
 		What:     fmt.Sprintf("the entry of %q to stop changing", principal),
@@ -113,9 +116,31 @@ func aclPermissionsSettledDetails(ctx context.Context, sn *securityhelper.Securi
 		Interval: aclPermissionsDataSettleInterval,
 	}, func(context.Context) (*securityhelper.PrincipalACEDetails, error) {
 		return sn.GetPrincipalACEDetails(principal)
-	}, func(a, b *securityhelper.PrincipalACEDetails) bool { return reflect.DeepEqual(a, b) })
+	}, func(a, b *securityhelper.PrincipalACEDetails) bool {
+		return reflect.DeepEqual(a, b) && !aclPermissionsEffectiveLags(b)
+	})
 	if retry.IsTimeout(err) && !retry.ContextEnded(err) {
 		return details, nil
 	}
 	return details, err
+}
+
+// aclPermissionsEffectiveLags reports a read whose inheritance-resolved result has not caught up with the
+// principal's own entry: an entry that sets a permission can never resolve to "not set" (an allow resolves to
+// allow, or to deny where a parent denies; a deny to deny), so a notset (or missing) effective value beside a
+// set one is the replica answering with an old result. Without extended information (Effective nil) there is
+// nothing to compare.
+func aclPermissionsEffectiveLags(details *securityhelper.PrincipalACEDetails) bool {
+	if details == nil || details.Effective == nil {
+		return false
+	}
+	for key, explicit := range details.Explicit {
+		if explicit == securityhelper.PermissionTypeValues.NotSet {
+			continue
+		}
+		if effective, ok := details.Effective[key]; !ok || effective == securityhelper.PermissionTypeValues.NotSet {
+			return true
+		}
+	}
+	return false
 }

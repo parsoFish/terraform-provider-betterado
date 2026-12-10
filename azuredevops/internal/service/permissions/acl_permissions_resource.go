@@ -166,7 +166,9 @@ func (r *aclPermissionsResource) Read(ctx context.Context, req resource.ReadRequ
 		resp.Diagnostics.AddError("Read error", spec.namespaceDiagnostic(err))
 		return
 	}
-	details, err := sn.GetPrincipalACEDetails(v.Principal)
+	// A refresh reads through the same settle as the write, so a replica that still reports the effective
+	// permissions as not set cannot put a diff in the plan.
+	details, err := aclPermissionsSettledDetails(ctx, sn, v.Principal)
 	if aclPermissionsNotFound(err) {
 		log.Printf("[INFO] %s: ACL token %q not found; removing from state", spec.typeName(), sn.GetToken())
 		resp.State.RemoveResource(ctx)

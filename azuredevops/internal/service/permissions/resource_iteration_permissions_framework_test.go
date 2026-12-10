@@ -264,7 +264,7 @@ func TestIterationPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *tes
 			gomock.InOrder(
 				// the pre-write lookup, then the sync poll
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(existing, nil),
-				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(after, nil),
+				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(after, nil).AnyTimes(),
 			)
 			r := &aclPermissionsResource{spec: iterationPermissionsSpec(), client: f.client}
 			model := iterationPermissionsPlannedModel(t, tc.replace, map[string]string{"GENERIC_READ": "Allow"})
@@ -414,7 +414,7 @@ func TestIterationPermissions_readFillsTheComputedACLDetails(t *testing.T) {
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(iterationPermissionsACL(iterationPermissionsBitRead, 0, ext, false), nil)
+		Return(iterationPermissionsACL(iterationPermissionsBitRead, 0, ext, false), nil).AnyTimes()
 	r := iterationPermissionsTestResource(t, f.client)
 	stored := iterationPermissionsStoredModel()
 	stored.Path = types.StringValue("")
@@ -438,7 +438,7 @@ func TestIterationPermissions_readFillsTheComputedACLDetails(t *testing.T) {
 func TestIterationPermissions_readKeepsAnAllNotSetResourceWithoutAnACL(t *testing.T) {
 	f := newIterationPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(&[]security.AccessControlList{}, nil).Times(2)
+		Return(&[]security.AccessControlList{}, nil).Times(2).AnyTimes()
 	r := iterationPermissionsTestResource(t, f.client)
 
 	notset := iterationPermissionsStoredModel()
