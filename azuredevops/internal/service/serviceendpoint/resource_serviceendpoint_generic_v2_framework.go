@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -395,7 +397,7 @@ func (r *ServiceEndpointGenericV2Resource) Read(ctx context.Context, req resourc
 	}
 	ep, err := r.readEndpoint(ctx, endpointID, stateProject.String())
 	if err != nil {
-		if endpointGone(err) {
+		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -538,7 +540,7 @@ func (r *ServiceEndpointGenericV2Resource) Delete(ctx context.Context, req resou
 		EndpointId: &endpointID,
 		ProjectIds: &projectIDs,
 	}); err != nil {
-		if endpointGone(err) {
+		if utils.ResponseWasNotFound(err) {
 			return
 		}
 		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -194,8 +196,8 @@ func TestEveryKind_OnlyANotFoundOrAMissingProjectMeansGone(t *testing.T) {
 			assert.True(t, del.Diagnostics.HasError(), "a delete that fails on a permission is an error")
 		})
 	}
-	assert.True(t, endpointGone(pointer404))
-	assert.True(t, endpointGone(azuredevops.WrappedError{StatusCode: converter.Int(404)}))
-	assert.False(t, endpointGone(errors.New("boom")))
-	assert.False(t, endpointGone(nil))
+	assert.True(t, utils.ResponseWasNotFound(pointer404))
+	assert.True(t, utils.ResponseWasNotFound(azuredevops.WrappedError{StatusCode: converter.Int(404)}))
+	assert.False(t, utils.ResponseWasNotFound(errors.New("boom")))
+	assert.False(t, utils.ResponseWasNotFound(nil))
 }

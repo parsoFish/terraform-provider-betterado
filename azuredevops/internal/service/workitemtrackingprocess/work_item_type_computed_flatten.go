@@ -19,8 +19,10 @@ import (
 )
 
 // witProcessWorkItemTypeNotFoundKey is the type key the service returns when the work item type
-// does not exist in an existing process. It comes with HTTP 500, which utils.ResponseWasNotFound
-// does not recognise (it only knows the 400 form of the same VS1640142 message).
+// does not exist in an existing process. It comes with HTTP 500 and the message "VS1640142: Work
+// item type not found or you do not have permission in the process" (read live with a GET of a
+// type that does not exist), which utils.ResponseWasNotFound does not recognise: that message
+// cannot tell a missing type from a missing permission, so only the type key says "gone".
 const witProcessWorkItemTypeNotFoundKey = "ProcessWorkItemTypeNotFoundException"
 
 // witNotFound reports whether err means the work item type (or its process) no longer exists.
