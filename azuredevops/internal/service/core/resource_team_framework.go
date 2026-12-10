@@ -392,8 +392,10 @@ func (r *TeamResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	// The dashboards of a team go with it, and the service keeps serving them for minutes after
 	// the team stops being listed: wait until the team's dashboard route stops answering too.
 	err = retry.UntilGone(ctx, retry.Options{
-		What:    fmt.Sprintf("the dashboards of deleted team %s to disappear", teamID),
-		Timeout: 10 * time.Minute,
+		What: fmt.Sprintf("the dashboards of deleted team %s to disappear", teamID),
+		// Usually seconds; the service has been seen serving them for over ten minutes, which is
+		// reported as a warning, not waited out.
+		Timeout: 3 * time.Minute,
 		Stable:  2,
 	}, func(ctx context.Context) (bool, error) {
 		dashboards, err := r.client.DashboardClient.GetDashboardsByProject(ctx, dashboard.GetDashboardsByProjectArgs{Project: &projectID, Team: &teamID})
