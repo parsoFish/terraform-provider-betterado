@@ -24,7 +24,7 @@ func TestLocationHostURL(t *testing.T) {
 		{name: "legacy org url, org host", orgURL: "https://Contoso.visualstudio.com/", host: "dev", want: "https://contoso.visualstudio.com"},
 		{name: "on premises server", orgURL: "https://tfs.fabrikam.example/tfs/DefaultCollection", host: "vssps", wantErr: "Azure DevOps Server"},
 		{name: "no org segment", orgURL: "https://dev.azure.com", host: "vssps", wantErr: "must be of the form"},
-		{name: "extra path", orgURL: "https://dev.azure.com/contoso/extra", host: "vssps", wantErr: "must be of the form"},
+		{name: "a path after the organization is ignored", orgURL: "https://contoso.visualstudio.com/DefaultCollection", host: "vssps", want: "https://contoso.vssps.visualstudio.com"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

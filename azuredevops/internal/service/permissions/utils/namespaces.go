@@ -296,8 +296,9 @@ func (sn *SecurityNamespace) GetAccessControlList(descriptorList *[]string) (*se
 	return &(*acl)[0], nil
 }
 
-// WithContext returns the namespace with every call it makes bound to ctx, for a caller that has the context of
-// its own request: the namespace is opened with the provider's context.
+// WithContext returns the namespace with every call it makes bound to ctx, for a caller that holds a namespace
+// opened under another context (the one passed to NewSecurityNamespace) and now has the context of its own
+// request, for example one bounded by an operation timeout.
 func (sn *SecurityNamespace) WithContext(ctx context.Context) *SecurityNamespace {
 	bound := *sn
 	bound.context = ctx

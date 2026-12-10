@@ -101,3 +101,12 @@ func TestProjectResource_TheTimeoutsBlockBoundsTheCallsOfTheOperation(t *testing
 		inRange(t, left, 37*time.Minute)
 	})
 }
+
+func TestProjectWaitTimeLeft_TheOperationsDeadlineGoverns(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	left := projectWaitTimeLeft(ctx, time.Hour)
+	assert.Greater(t, left, 9*time.Minute)
+	assert.LessOrEqual(t, left, 10*time.Minute, "never longer than what the operation has left")
+	assert.Equal(t, time.Hour, projectWaitTimeLeft(context.Background(), time.Hour), "no deadline: the configured bound")
+}

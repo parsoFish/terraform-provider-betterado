@@ -99,9 +99,8 @@ func isProfileNotFound(err error) bool {
 // address is read as well). Organisation-scoped tokens are only accepted by the
 // organisation's own VSSPS host.
 func profileVsspsBaseURL(orgURL string) (string, error) {
-	if u, err := url.Parse(strings.TrimSpace(orgURL)); err != nil {
-		return "", fmt.Errorf("parsing organization URL: %w", err)
-	} else if u.Scheme != "https" {
+	// http is read as https (a 2.0.2 configuration may say http); no scheme at all is refused.
+	if u, err := url.Parse(strings.TrimSpace(orgURL)); err == nil && u.Scheme != "https" && u.Scheme != "http" {
 		return "", fmt.Errorf("organization URL %q must use https", orgURL)
 	}
 	org, err := orgurl.Parse(orgURL)

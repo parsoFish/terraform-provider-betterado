@@ -43,6 +43,21 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParse_NamesTheServiceCanHave(t *testing.T) {
+	for _, name := range []string{"a", "7", "contoso", "Contoso-2", "a-b-c", strings.Repeat("a", 50)} {
+		for _, raw := range []string{"https://dev.azure.com/" + name, "http://" + name + ".visualstudio.com/"} {
+			org, err := Parse(raw)
+			if err != nil {
+				t.Errorf("Parse(%q) error: %v", raw, err)
+				continue
+			}
+			if !strings.HasPrefix(org.URL(), "https://") {
+				t.Errorf("URL() of %q = %q: every URL built is https", raw, org.URL())
+			}
+		}
+	}
+}
+
 func TestParse_Rejected(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -62,6 +77,20 @@ func TestParse_Rejected(t *testing.T) {
 		{"look-alike suffix", "https://evildev.azure.com/contoso", "Azure DevOps Server"},
 		{"look-alike host", "https://dev.azure.com.evil.example/contoso", "Azure DevOps Server"},
 		{"unparsable", "https://dev.azure.com/%zz", "parsing"},
+		{"user information", "https://user:secret@dev.azure.com/contoso", "credentials"},
+		{"user name only", "https://user@contoso.visualstudio.com", "credentials"},
+		{"a port on the modern host", "https://dev.azure.com:8443/contoso", "port"},
+		{"a port on the legacy host", "https://contoso.visualstudio.com:443", "port"},
+		{"a query", "https://dev.azure.com/contoso?a=b", "query"},
+		{"an empty query", "https://dev.azure.com/contoso?", "query"},
+		{"a fragment", "https://contoso.visualstudio.com/#top", "fragment"},
+		{"name with an underscore", "https://dev.azure.com/con_toso", "no organization can have"},
+		{"name that starts with a hyphen", "https://dev.azure.com/-contoso", "no organization can have"},
+		{"name that ends with a hyphen", "https://dev.azure.com/contoso-", "no organization can have"},
+		{"legacy name that starts with a hyphen", "https://-contoso.visualstudio.com", "no organization can have"},
+		{"name with a space", "https://dev.azure.com/my%20org", "no organization can have"},
+		{"name of 51 characters", "https://dev.azure.com/" + strings.Repeat("a", 51), "at most 50"},
+		{"name with a non-English letter", "https://dev.azure.com/caf%C3%A9", "no organization can have"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -158,5 +187,22 @@ func TestOrg_ServiceURL(t *testing.T) {
 				t.Errorf("ServiceURL(%q) = %q, want %q", tc.sub, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestNormalizeScheme(t *testing.T) {
+	cases := map[string]string{
+		"http://dev.azure.com/contoso":     "https://dev.azure.com/contoso",
+		"HTTP://Contoso.visualstudio.com/": "https://Contoso.visualstudio.com/",
+		"https://dev.azure.com/contoso":    "https://dev.azure.com/contoso",
+		"http://127.0.0.1:4567/Fabrikam":   "http://127.0.0.1:4567/Fabrikam",
+		"http://tfs.fabrikam.example/tfs":  "http://tfs.fabrikam.example/tfs",
+		"http://dev.azure.com/con_toso":    "http://dev.azure.com/con_toso",
+		"":                                 "",
+	}
+	for in, want := range cases {
+		if got := NormalizeScheme(in); got != want {
+			t.Errorf("NormalizeScheme(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

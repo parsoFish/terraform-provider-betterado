@@ -63,14 +63,26 @@ var (
 // with another operation, so every error is tried again until the busy timeout.
 func projectBusyRetryable(error) bool { return true }
 
+// projectWaitTimeLeft is the Timeout a poll under ctx gets: what is left of the deadline the
+// operation was given (see projectOperationContext), so the poll adds no bound of its own and
+// the operation's deadline governs. bound is the operation's configured timeout, used when ctx
+// carries no deadline.
+func projectWaitTimeLeft(ctx context.Context, bound time.Duration) time.Duration {
+	if deadline, ok := ctx.Deadline(); ok {
+		return max(time.Until(deadline), time.Millisecond)
+	}
+	return bound
+}
+
 // waitForProjectOperation polls a queued project operation until it reaches a terminal
-// status or timeout passes. A failed or cancelled operation is an error carrying the
+// status or the operation's deadline passes; bound is the operation's configured timeout,
+// named in the error. A failed or cancelled operation is an error carrying the
 // service's detailed message.
-func waitForProjectOperation(ctx context.Context, clients *client.AggregatedClient, operationRef *operations.OperationReference, timeout time.Duration) error {
+func waitForProjectOperation(ctx context.Context, clients *client.AggregatedClient, operationRef *operations.OperationReference, bound time.Duration) error {
 	var op *operations.Operation
 	err := retry.UntilState(ctx, retry.Options{
 		What:        "the project operation to finish",
-		Timeout:     timeout,
+		Timeout:     projectWaitTimeLeft(ctx, bound),
 		Delay:       projectOperationPollDelay,
 		Interval:    projectOperationPollInterval,
 		MaxInterval: retry.DefaultMaxInterval,
@@ -93,7 +105,7 @@ func waitForProjectOperation(ctx context.Context, clients *client.AggregatedClie
 	})
 	if err != nil {
 		return retry.Wrapf(retry.Describe(err, func(t *retry.TimeoutError) string {
-			return fmt.Sprintf("timeout after %s waiting for the project operation to finish (last status %q)", t.Timeout, t.LastState)
+			return fmt.Sprintf("timeout after %s waiting for the project operation to finish (last status %q)", bound, t.LastState)
 		}), "waiting for the project operation")
 	}
 	if *op.Status != operations.OperationStatusValues.Succeeded {
@@ -107,8 +119,8 @@ func waitForProjectOperation(ctx context.Context, clients *client.AggregatedClie
 }
 
 // getProject polls the ADO API until a project with the given ID or name
-// becomes available, retrying up to timeout duration.
-func getProject(ctx context.Context, clients *client.AggregatedClient, projectID string, projectName string, timeout time.Duration) (*adocore.TeamProject, error) {
+// becomes available, retrying until the operation's deadline (bound is its configured timeout).
+func getProject(ctx context.Context, clients *client.AggregatedClient, projectID string, projectName string, bound time.Duration) (*adocore.TeamProject, error) {
 	identifier := projectID
 	if identifier == "" {
 		identifier = projectName
@@ -116,7 +128,7 @@ func getProject(ctx context.Context, clients *client.AggregatedClient, projectID
 
 	project, err := retry.UntilValue(ctx, retry.Options{
 		What:      fmt.Sprintf("project %s to be served", identifier),
-		Timeout:   timeout,
+		Timeout:   projectWaitTimeLeft(ctx, bound),
 		Delay:     projectOperationPollDelay,
 		Interval:  projectOperationPollInterval,
 		Retryable: utils.ResponseWasNotFound,

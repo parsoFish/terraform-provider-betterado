@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -225,11 +226,16 @@ func (r *gitRepositoryResource) initializeRepository(ctx context.Context, initia
 					return fmt.Errorf("Import repository in Azure DevOps: %+v \nImport request cannot be processed due to one of the following reasons:\n\n\tClone URL is incorrect.\n\tClone URL requires authorization.\n", importErr)
 				}
 			}
-			cleanupErr := r.client.GitReposClient.DeleteRepository(ctx, git.DeleteRepositoryArgs{
+			// A cancelled apply still removes the repository it half made: the cleanup does not run
+			// on the request's cancellation, only on its own bound.
+			cleanup, done := utils.CleanupContext(ctx)
+			defer done()
+			cleanupErr := r.client.GitReposClient.DeleteRepository(cleanup, git.DeleteRepositoryArgs{
 				RepositoryId: repository.Id,
 			})
 			if cleanupErr != nil {
-				return fmt.Errorf("Creating repository in Azure DevOps: %+v", cleanupErr)
+				// Both failures are reported: the cleanup's must not hide why the import failed.
+				return fmt.Errorf("Import repository in Azure DevOps: %+v ; removing the repository it created also failed: %+v", importErr, cleanupErr)
 			}
 			return fmt.Errorf("Import repository in Azure DevOps: %+v ", importErr)
 		}

@@ -469,3 +469,41 @@ func TestCreate_importFailureIsReportedAndTheRepositoryRemoved(t *testing.T) {
 	r.Create(ctx, resource.CreateRequest{Plan: p, Config: repoConfig(t, m)}, resp)
 	require.True(t, resp.Diagnostics.HasError())
 }
+
+// A failed import is cleaned up even when the apply was cancelled, and a failed cleanup is
+// reported together with the import's own error.
+func TestCreate_importFailureCleansUpOnACancelledRequestAndReportsBothErrors(t *testing.T) {
+	s := repoSchema(t)
+	r, gitMock, _ := newRepoResource(t)
+	m := nullRepoModel()
+	m.ProjectID, m.Name, m.Disabled = types.StringValue(testProjectUUID.String()), types.StringValue("x"), types.BoolValue(false)
+	m.DefaultBranch = types.StringUnknown()
+	m.Initialization = initList(t, mutated("Import", func(b *initializationModel) {
+		b.SourceType, b.SourceURL = types.StringValue("Git"), types.StringValue(testSourceURL)
+	}))
+	ctx, cancel := context.WithCancel(context.Background())
+	p := tfsdk.Plan{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}
+	require.False(t, p.Set(ctx, &m).HasError())
+
+	gitMock.EXPECT().CreateRepository(gomock.Any(), gomock.Any()).Return(apiRepo("x", false), nil)
+	gitMock.EXPECT().CreateImportRequest(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, git.CreateImportRequestArgs) (*git.GitImportRequest, error) {
+			cancel() // Ctrl-C while the import is being queued
+			return nil, errors.New("import boom")
+		})
+	var cleanupCtxErr error
+	gitMock.EXPECT().DeleteRepository(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, _ git.DeleteRepositoryArgs) error {
+			cleanupCtxErr = ctx.Err()
+			return errors.New("cleanup boom")
+		})
+
+	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
+	r.Create(ctx, resource.CreateRequest{Plan: p, Config: repoConfig(t, m)}, resp)
+
+	require.True(t, resp.Diagnostics.HasError())
+	assert.NoError(t, cleanupCtxErr, "the cleanup does not run on the cancelled request")
+	detail := resp.Diagnostics.Errors()[0].Detail() + resp.Diagnostics.Errors()[0].Summary()
+	assert.Contains(t, detail, "import boom")
+	assert.Contains(t, detail, "cleanup boom")
+}

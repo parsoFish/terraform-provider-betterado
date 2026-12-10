@@ -49,6 +49,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentcapabilities"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildrunextras"
@@ -120,6 +121,8 @@ func GetAzdoClient(ctx context.Context, authProvider azuredevops.AuthProvider, o
 	if strings.EqualFold(organizationURL, "") {
 		return nil, fmt.Errorf("the url of the Azure DevOps is required")
 	}
+
+	organizationURL = orgurl.NormalizeScheme(organizationURL)
 
 	connection := &azuredevops.Connection{
 		AuthProvider:            authProvider,

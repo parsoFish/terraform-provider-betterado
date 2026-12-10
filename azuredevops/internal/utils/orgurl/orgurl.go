@@ -64,7 +64,7 @@ func (e *NotServicesError) Error() string {
 
 var hostLabel = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
-// Parse reads an organization URL in either form, with any trailing slashes, any letter case and
+// Parse reads an organization URL in either form (http is read as https), with any trailing slashes, any letter case and
 // any path after the organization (kept in Org.Path). The URL of a service host of the
 // organization (https://vssps.dev.azure.com/<organization>) is read as well and keeps its host in
 // Org.Sub. A URL on any other host is a *NotServicesError.
@@ -77,25 +77,69 @@ func Parse(raw string) (Org, error) {
 	if err != nil {
 		return Org{}, fmt.Errorf("parsing organization URL: %w", err)
 	}
+	// http is read as https: a configuration written for 2.0.2 keeps working, and every URL
+	// this package builds is https.
 	if scheme := strings.ToLower(u.Scheme); scheme != "https" && scheme != "http" {
 		return Org{}, fmt.Errorf("organization URL %q has no https scheme", raw)
 	}
 	host := strings.ToLower(u.Hostname())
 	segments := strings.Split(strings.Trim(u.Path, "/"), "/")
 
+	var org Org
 	switch {
 	case host == modernHost:
-		return parseModern(raw, "", segments)
+		org, err = parseModern(raw, "", segments)
 	case strings.HasSuffix(host, "."+modernHost):
 		sub := strings.TrimSuffix(host, "."+modernHost)
 		if !hostLabel.MatchString(sub) {
-			return Org{}, &NotServicesError{URL: raw, Reason: ""}
+			return Org{}, &NotServicesError{URL: raw}
 		}
-		return parseModern(raw, sub, segments)
+		org, err = parseModern(raw, sub, segments)
 	case strings.HasSuffix(host, legacyHostSuffix):
-		return parseLegacy(raw, strings.TrimSuffix(host, legacyHostSuffix), strings.Join(segments, "/"))
+		org, err = parseLegacy(raw, strings.TrimSuffix(host, legacyHostSuffix), strings.Join(segments, "/"))
+	default:
+		return Org{}, &NotServicesError{URL: raw}
 	}
-	return Org{}, &NotServicesError{URL: raw}
+	if err != nil {
+		return Org{}, err
+	}
+	if err := checkAddressParts(raw, u); err != nil {
+		return Org{}, err
+	}
+	if err := checkOrganizationName(raw, org.Name); err != nil {
+		return Org{}, err
+	}
+	return org, nil
+}
+
+// checkAddressParts rejects what no organization address has: credentials, a port, a query or a
+// fragment. Each would be dropped or misread when a host is derived from the URL, so it is
+// refused with the reason instead.
+func checkAddressParts(raw string, u *url.URL) error {
+	switch {
+	case u.User != nil:
+		return fmt.Errorf("organization URL %q must not carry credentials (user information): the provider authenticates with its own token", raw)
+	case u.Port() != "":
+		return fmt.Errorf("organization URL %q must not name a port (%s): Azure DevOps Services is served on the default https port", raw, u.Port())
+	case u.RawQuery != "" || u.ForceQuery:
+		return fmt.Errorf("organization URL %q must not carry a query string", raw)
+	case u.Fragment != "" || strings.Contains(raw, "#"):
+		return fmt.Errorf("organization URL %q must not carry a fragment", raw)
+	}
+	return nil
+}
+
+// organizationNamePattern is the shape of an organization name as Microsoft documents it
+// ("Create an organization": English letters, numbers and hyphens; it starts and ends with a
+// letter or a number; at most 50 characters).
+var organizationNamePattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,48}[A-Za-z0-9])?$`)
+
+func checkOrganizationName(raw, name string) error {
+	if !organizationNamePattern.MatchString(name) {
+		return fmt.Errorf("organization URL %q names the organization %q, which no organization can have: a name has English letters, numbers and hyphens only, "+
+			"starts and ends with a letter or a number, and has at most 50 characters", raw, name)
+	}
+	return nil
 }
 
 func parseModern(raw, sub string, segments []string) (Org, error) {
@@ -174,4 +218,18 @@ func (o Org) ServiceURL(sub string) (string, error) {
 		return "https://" + sub + "." + modernHost + "/" + o.Name, nil
 	}
 	return "https://" + o.Name + "." + sub + legacyHostSuffix, nil
+}
+
+// NormalizeScheme returns raw with an http scheme turned into https when raw is an Azure DevOps
+// Services URL, and raw unchanged otherwise (another host, a test server). Services answers on
+// https only, and a configuration written for 2.0.2 may say http.
+func NormalizeScheme(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) < len("http://") || !strings.EqualFold(trimmed[:len("http://")], "http://") {
+		return raw
+	}
+	if _, err := Parse(trimmed); err != nil {
+		return raw
+	}
+	return "https://" + trimmed[len("http://"):]
 }

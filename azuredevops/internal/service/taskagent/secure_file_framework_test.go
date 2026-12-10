@@ -334,6 +334,34 @@ func TestSecureFileResource_Create_FailureAfterUpload_RemovesTheFile(t *testing.
 	assert.True(t, removed, "a half-created file must not be left behind")
 }
 
+// A cancelled apply still removes the half-created file: the cleanup does not run on the
+// request's cancellation.
+type secureFileCleanupFake struct {
+	*secureFileFake
+	cleanupCtxErr error
+	removed       bool
+}
+
+func (f *secureFileCleanupFake) DeleteSecureFile(ctx context.Context, _ *securefiles.DeleteSecureFileArgs) error {
+	f.cleanupCtxErr, f.removed = ctx.Err(), true
+	return nil
+}
+
+func TestSecureFileResource_RollbackCreate_RunsOnACancelledRequest(t *testing.T) {
+	fake := &secureFileCleanupFake{secureFileFake: &secureFileFake{}}
+	r, _ := newSecureFileResource(t, &secureFileFake{})
+	r.client.SecureFilesClient = fake
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	resp := &resource.CreateResponse{}
+	r.rollbackCreate(ctx, secureFileTestProject, secureFileTestID, resp)
+
+	assert.True(t, fake.removed)
+	assert.NoError(t, fake.cleanupCtxErr)
+	assert.False(t, resp.Diagnostics.HasError())
+}
+
 // ── Read / Import ─────────────────────────────────────────────────────────────
 
 func TestSecureFileResource_Read_RefreshesFromTheService(t *testing.T) {

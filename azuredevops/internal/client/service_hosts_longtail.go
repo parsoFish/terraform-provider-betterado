@@ -22,9 +22,11 @@ const (
 // organisation, in the form its URL has (https://dev.azure.com/<org> ->
 // https://<host>.dev.azure.com/<org>, https://<org>.visualstudio.com ->
 // https://<org>.<host>.visualstudio.com). Only Azure DevOps Services has these
-// hosts: any other URL gets the diagnostic of orgurl.NotServicesError.
+// hosts: any other URL gets the diagnostic of orgurl.NotServicesError. A path after the
+// organization (https://<org>.visualstudio.com/DefaultCollection, a legacy shape) is ignored, as
+// in every other reader of the organization URL: they all use orgurl.Parse.
 func organizationServiceHostURL(organizationURL, host string) (string, error) {
-	org, err := orgurl.ParseExact(organizationURL)
+	org, err := orgurl.Parse(organizationURL)
 	if err != nil {
 		return "", fmt.Errorf("the %s service host: %w", host, err)
 	}

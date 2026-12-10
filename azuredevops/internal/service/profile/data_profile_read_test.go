@@ -264,7 +264,9 @@ func TestProfileVsspsBaseURL(t *testing.T) {
 		{in: "https://contoso.vssps.visualstudio.com", want: "https://contoso.vssps.visualstudio.com"},
 		{in: "https://dev.azure.com", wantErr: "does not name an organization"},
 		{in: "https://dev.azure.com/", wantErr: "does not name an organization"},
-		{in: "http://dev.azure.com/contoso", wantErr: "must use https"},
+		// http is read as https: a configuration written for 2.0.2 keeps working.
+		{in: "http://dev.azure.com/contoso", want: "https://vssps.dev.azure.com/contoso"},
+		{in: "ftp://dev.azure.com/contoso", wantErr: "must use https"},
 		{in: "https://tfs.fabrikam.example/tfs", wantErr: "not an Azure DevOps Services URL"},
 		{in: "", wantErr: "must use https"},
 	}
