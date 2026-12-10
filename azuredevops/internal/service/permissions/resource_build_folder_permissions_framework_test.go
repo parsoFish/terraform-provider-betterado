@@ -513,7 +513,7 @@ func TestBuildFolderPermissions_importAdoptsEveryPermissionTheACESets(t *testing
 	}
 	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\a\b`), nil)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, buildFolderPermissionsBitQueue, ext, true), nil)
+		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, buildFolderPermissionsBitQueue, ext, true), nil).AnyTimes()
 	r := buildFolderPermissionsTestResource(t, f.client)
 	sch := buildFolderPermissionsTestSchema(t)
 

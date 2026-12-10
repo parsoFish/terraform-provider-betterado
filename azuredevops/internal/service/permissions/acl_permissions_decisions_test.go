@@ -128,7 +128,7 @@ func TestACLPermissionsDecisions_readRemovesTheResourceOnA404(t *testing.T) {
 func TestACLPermissionsDecisions_importIDIsTheCanonicalToken(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil)
+		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil).AnyTimes()
 	spec := gitPermissionsSpec()
 	const project, repo = libraryPermissionsTestProject, "aaaaaaaa-0000-0000-0000-000000000001"
 	canonical, err := buildGitToken(project, repo, "main")
@@ -405,7 +405,7 @@ func TestACLPermissionsDecisions_scopedWriteErrorHasOnePrefix(t *testing.T) {
 // An import from an ID written in upper case puts the canonical lower-case UUIDs in state.
 func TestACLPermissionsDecisions_importNormalisesUUIDs(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil).AnyTimes()
 	spec := libraryPermissionsSpec()
 	sch := spec.resourceSchema(context.Background())
 	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}

@@ -466,6 +466,21 @@ func TestProjectPermissions_ImportState(t *testing.T) {
 		"every bit the entry sets, none of the notset ones")
 }
 
+// An import adopts what it reads, so it must not adopt an effective result that still lags the entry.
+func TestProjectPermissions_ImportState_SettlesTheEffectivePermissions(t *testing.T) {
+	srv := &ppFakeServer{aclExists: true, allow: ppBitRead, deny: ppBitWrite, staleEffectiveReads: 3}
+	r := ppNewResource(t, srv)
+
+	resp := &resource.ImportStateResponse{State: ppEmptyState(t)}
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: ppTestTokenPfx + ppTestProjectID + "/" + ppTestPrincipal}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	var out projectPermissionsModel
+	require.False(t, resp.State.Get(context.Background(), &out).HasError())
+	assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "deny", "DELETE": "notset", "ADMIN": "notset"}, ppMapOf(t, out.EffectivePermissions))
+	assert.Zero(t, srv.staleEffectiveReads, "every lagging read was consumed before the import answered")
+}
+
 func TestProjectPermissions_ImportState_Errors(t *testing.T) {
 	r := ppNewResource(t, &ppFakeServer{aclExists: true, allow: ppBitRead})
 

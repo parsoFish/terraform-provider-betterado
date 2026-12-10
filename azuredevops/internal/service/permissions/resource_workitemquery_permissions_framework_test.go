@@ -417,7 +417,7 @@ func TestWorkItemQueryPermissions_importAdoptsTheEntry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newWiqPermsFakes(t)
 			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-				Return(wiqPermsACL(wiqPermsBitRead, wiqPermsBitDelete, nil, true), nil)
+				Return(wiqPermsACL(wiqPermsBitRead, wiqPermsBitDelete, nil, true), nil).AnyTimes()
 
 			resp, model := wiqPermsImport(t, f, tc.id)
 
@@ -435,7 +435,7 @@ func TestWorkItemQueryPermissions_importAdoptsTheEntry(t *testing.T) {
 
 func TestWorkItemQueryPermissions_importOfTheQueryRootAndOfSharedQueries(t *testing.T) {
 	f := newWiqPermsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitRead, 0, nil, true), nil).Times(2)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitRead, 0, nil, true), nil).Times(2).AnyTimes()
 
 	_, root := wiqPermsImport(t, f, wiqPermsTestProject+"/"+wiqPermsTestGroup)
 	assert.Equal(t, "$/"+wiqPermsTestProject+"/"+wiqPermsTestGroup, root.ID.ValueString())
@@ -452,7 +452,7 @@ func TestWorkItemQueryPermissions_importRejectsBadIDsAndUnknownPrincipals(t *tes
 
 	ctrl := gomock.NewController(t)
 	ident := azdosdkmocks.NewMockIdentityClient(ctrl)
-	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil)
+	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil).AnyTimes()
 	f.client.IdentityClient = ident
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Times(0)
 	resp, _ = wiqPermsImport(t, f, wiqPermsTestProject+"/"+wiqPermsTestGroup)

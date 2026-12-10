@@ -330,7 +330,7 @@ func TestServicehookPermissions_importAdoptsEveryPermissionTheACESets(t *testing
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(servicehookPermissionsACL(servicehookPermissionsBitView, servicehookPermissionsBitEdit, ext, true), nil)
+		Return(servicehookPermissionsACL(servicehookPermissionsBitView, servicehookPermissionsBitEdit, ext, true), nil).AnyTimes()
 	r := servicehookPermissionsTestResource(t, f.client)
 
 	resp := servicehookPermissionsImport(t, r, servicehookPermissionsToken(servicehookPermissionsTestProject)+"/"+servicehookPermissionsTestGroup)
@@ -357,7 +357,7 @@ func TestServicehookPermissions_importOfTheOrganisationToken(t *testing.T) {
 		DoAndReturn(func(_ context.Context, args security.QueryAccessControlListsArgs) (*[]security.AccessControlList, error) {
 			assert.Equal(t, "PublisherSecurity", *args.Token)
 			return servicehookPermissionsACL(servicehookPermissionsBitPublish, 0, nil, true), nil
-		})
+		}).AnyTimes()
 	r := servicehookPermissionsTestResource(t, f.client)
 
 	resp := servicehookPermissionsImport(t, r, "PublisherSecurity/"+servicehookPermissionsTestGroup)
@@ -372,7 +372,7 @@ func TestServicehookPermissions_importOfTheOrganisationToken(t *testing.T) {
 func TestServicehookPermissions_importFailsWhenTheTokenHasNoACL(t *testing.T) {
 	f := newServicehookPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(&[]security.AccessControlList{}, nil)
+		Return(&[]security.AccessControlList{}, nil).AnyTimes()
 
 	resp := servicehookPermissionsImport(t, servicehookPermissionsTestResource(t, f.client),
 		"PublisherSecurity/"+servicehookPermissionsTestProject+"/"+servicehookPermissionsTestGroup)

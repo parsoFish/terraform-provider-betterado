@@ -316,7 +316,7 @@ func TestGitPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(gitPermissionsACL(gitPermissionsBitCreateTag, gitPermissionsBitManageNote, ext, true), nil)
+		Return(gitPermissionsACL(gitPermissionsBitCreateTag, gitPermissionsBitManageNote, ext, true), nil).AnyTimes()
 	r := gitPermissionsTestResource(t, f.client)
 	sch := gitPermissionsTestSchema(t)
 	token, err := buildGitToken(gitPermissionsTestProject, gitPermissionsTestRepo, "feature/x")
