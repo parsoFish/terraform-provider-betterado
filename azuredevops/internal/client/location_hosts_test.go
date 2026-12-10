@@ -20,7 +20,9 @@ func TestLocationHostURL(t *testing.T) {
 		{name: "every host", orgURL: "https://dev.azure.com/contoso", host: "auditservice", want: "https://auditservice.dev.azure.com/contoso"},
 		{name: "unknown host", orgURL: "https://dev.azure.com/contoso", host: "bogus", wantErr: "unknown service host"},
 		{name: "empty host", orgURL: "https://dev.azure.com/contoso", host: "", wantErr: "unknown service host"},
-		{name: "legacy org url", orgURL: "https://contoso.visualstudio.com", host: "vssps", wantErr: "dev.azure.com"},
+		{name: "legacy org url", orgURL: "https://contoso.visualstudio.com", host: "vssps", want: "https://contoso.vssps.visualstudio.com"},
+		{name: "legacy org url, org host", orgURL: "https://Contoso.visualstudio.com/", host: "dev", want: "https://contoso.visualstudio.com"},
+		{name: "on premises server", orgURL: "https://tfs.fabrikam.example/tfs/DefaultCollection", host: "vssps", wantErr: "Azure DevOps Server"},
 		{name: "no org segment", orgURL: "https://dev.azure.com", host: "vssps", wantErr: "must be of the form"},
 		{name: "extra path", orgURL: "https://dev.azure.com/contoso/extra", host: "vssps", wantErr: "must be of the form"},
 	}

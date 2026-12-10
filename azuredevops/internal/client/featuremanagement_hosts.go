@@ -2,8 +2,6 @@ package client
 
 import (
 	"context"
-	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -32,34 +30,9 @@ var FeatureManagementServiceHosts = []string{
 type FeatureManagementHostClientFactory func(ctx context.Context, host string) (featuremanagement.Client, error)
 
 // featureManagementHostURL derives the base URL of a service host from the
-// organisation URL (https://dev.azure.com/<org> -> https://<host>.dev.azure.com/<org>).
+// organisation URL, in the form that URL has (see locationHostURL).
 func featureManagementHostURL(organizationURL, host string) (string, error) {
-	known := false
-	for _, h := range FeatureManagementServiceHosts {
-		if h == host {
-			known = true
-			break
-		}
-	}
-	if !known {
-		return "", fmt.Errorf("unknown service host %q: expected one of %s", host, strings.Join(FeatureManagementServiceHosts, ", "))
-	}
-
-	parsed, err := url.Parse(strings.TrimRight(organizationURL, "/"))
-	if err != nil {
-		return "", fmt.Errorf("parsing organization URL: %w", err)
-	}
-	if !strings.EqualFold(parsed.Hostname(), "dev.azure.com") {
-		return "", fmt.Errorf("service host %q can only be derived for organizations on dev.azure.com, got host %q", host, parsed.Hostname())
-	}
-	org := strings.Trim(parsed.Path, "/")
-	if org == "" || strings.Contains(org, "/") {
-		return "", fmt.Errorf("organization URL %q must be of the form https://dev.azure.com/<organization>", organizationURL)
-	}
-	if host == FeatureManagementOrgHost {
-		return "https://dev.azure.com/" + org, nil
-	}
-	return fmt.Sprintf("https://%s.dev.azure.com/%s", host, org), nil
+	return knownServiceHostURL(organizationURL, host, FeatureManagementServiceHosts, FeatureManagementOrgHost)
 }
 
 // newFeatureManagementHostClientFactory returns a factory that opens a

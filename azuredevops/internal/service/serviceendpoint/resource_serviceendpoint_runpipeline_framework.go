@@ -2,8 +2,6 @@ package serviceendpoint
 
 import (
 	"context"
-	"net/url"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -13,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
 const (
@@ -21,9 +20,6 @@ const (
 	seRunPipelineServiceHost = "dev.azure.com"
 	// seRunPipelineReleaseHost is the host of the release API.
 	seRunPipelineReleaseHost = "vsrm.dev.azure.com"
-	// seRunPipelineLegacyHostSuffix ends the host of the legacy organization address,
-	// https://<organization>.visualstudio.com.
-	seRunPipelineLegacyHostSuffix = ".visualstudio.com"
 )
 
 // serviceEndpointRunPipelineType is the endpoint type contributed by the Run
@@ -111,30 +107,15 @@ func seRunPipelineReleaseURL(organization string) string {
 // seRunPipelineOrganizationFromURL returns the organization name of a service endpoint URL, or an
 // empty string when the URL is not an organization address. Two forms are organization addresses:
 // https://dev.azure.com/<organization> (a trailing slash is allowed) and the legacy
-// https://<organization>.visualstudio.com. Any other host, a path on the legacy host, or more than
-// one path segment on dev.azure.com is not.
+// https://<organization>.visualstudio.com. Any other host, a path after the organization, or the
+// address of a service host (https://vsrm.dev.azure.com/<organization>) is not.
 func seRunPipelineOrganizationFromURL(raw *string) string {
 	if raw == nil {
 		return ""
 	}
-	u, err := url.Parse(strings.TrimSpace(*raw))
+	org, err := orgurl.ParseAddress(*raw)
 	if err != nil {
 		return ""
 	}
-	host := strings.ToLower(u.Hostname())
-	path := strings.Trim(u.Path, "/")
-	switch {
-	case host == seRunPipelineServiceHost:
-		if path == "" || strings.Contains(path, "/") {
-			return ""
-		}
-		return path
-	case strings.HasSuffix(host, seRunPipelineLegacyHostSuffix):
-		organization := strings.TrimSuffix(host, seRunPipelineLegacyHostSuffix)
-		if organization == "" || strings.Contains(organization, ".") || path != "" {
-			return ""
-		}
-		return organization
-	}
-	return ""
+	return org.Name
 }

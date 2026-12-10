@@ -4,14 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
 
@@ -158,18 +157,14 @@ func (d *ClientConfigDataSource) Read(ctx context.Context, _ datasource.ReadRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// clientConfigOrganizationName returns the organization name, the first path
-// segment of the organization URL (https://dev.azure.com/{org}).
+// clientConfigOrganizationName returns the organization name of the organization URL, in
+// either form (https://dev.azure.com/{org} or https://{org}.visualstudio.com).
 func clientConfigOrganizationName(organizationURL string) (string, error) {
-	u, err := url.Parse(organizationURL)
+	org, err := orgurl.Parse(organizationURL)
 	if err != nil {
 		return "", fmt.Errorf("unexpected format %q: %w", organizationURL, err)
 	}
-	name := strings.SplitN(strings.Trim(u.Path, "/"), "/", 2)[0]
-	if u.Host == "" || name == "" {
-		return "", fmt.Errorf("unexpected format %q: expected https://<host>/<organization>", organizationURL)
-	}
-	return name, nil
+	return org.Name, nil
 }
 
 // clientConfigFlatten maps the organization collection to the data source model.

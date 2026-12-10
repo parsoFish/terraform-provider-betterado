@@ -4,13 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 	sdk "github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationaccount"
 )
 
@@ -42,17 +41,14 @@ func organizationAccountCollectionObjectType() types.ObjectType {
 }
 
 // organizationAccountOrgName returns the organization name from the provider's
-// organization service URL (https://dev.azure.com/<org>).
+// organization service URL, in either form (https://dev.azure.com/<org> or
+// https://<org>.visualstudio.com).
 func organizationAccountOrgName(organizationURL string) (string, error) {
-	parsed, err := url.Parse(organizationURL)
+	org, err := orgurl.Parse(organizationURL)
 	if err != nil {
 		return "", fmt.Errorf("invalid organization URL: %w", err)
 	}
-	name := strings.Trim(strings.SplitN(strings.Trim(parsed.Path, "/"), "/", 2)[0], " ")
-	if name == "" {
-		return "", fmt.Errorf("invalid organization URL: no organization name in the path")
-	}
-	return name, nil
+	return org.Name, nil
 }
 
 // organizationAccountRead fetches Organizations/Me for the identity the provider authenticates as.

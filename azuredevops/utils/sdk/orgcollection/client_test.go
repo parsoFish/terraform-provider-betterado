@@ -166,3 +166,9 @@ func TestOrgCollectionGetAvatarSaysWhetherTheAvatarWasEverUploaded(t *testing.T)
 		})
 	}
 }
+
+func TestOrgCollectionVsspsBaseURL_LegacyOrganization(t *testing.T) {
+	require.Equal(t, "https://fabrikam.vssps.visualstudio.com", VsspsBaseURL("https://Fabrikam.visualstudio.com/"))
+	require.Equal(t, "https://fabrikam.vssps.visualstudio.com", VsspsBaseURL("https://fabrikam.visualstudio.com/DefaultCollection"))
+	require.Equal(t, globalVsspsURL, VsspsBaseURL("https://app.vssps.visualstudio.com"))
+}

@@ -2,8 +2,6 @@ package client
 
 import (
 	"context"
-	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -31,34 +29,10 @@ var LocationServiceHosts = []string{
 type LocationHostClientFactory func(ctx context.Context, host string) (location.Client, error)
 
 // locationHostURL derives the base URL of a service host from the organisation
-// URL (https://dev.azure.com/<org> -> https://<host>.dev.azure.com/<org>).
+// URL, in the form that URL has (https://dev.azure.com/<org> -> https://<host>.dev.azure.com/<org>,
+// https://<org>.visualstudio.com -> https://<org>.<host>.visualstudio.com).
 func locationHostURL(organizationURL, host string) (string, error) {
-	known := false
-	for _, h := range LocationServiceHosts {
-		if h == host {
-			known = true
-			break
-		}
-	}
-	if !known {
-		return "", fmt.Errorf("unknown service host %q: expected one of %s", host, strings.Join(LocationServiceHosts, ", "))
-	}
-
-	parsed, err := url.Parse(strings.TrimRight(organizationURL, "/"))
-	if err != nil {
-		return "", fmt.Errorf("parsing organization URL: %w", err)
-	}
-	if !strings.EqualFold(parsed.Hostname(), "dev.azure.com") {
-		return "", fmt.Errorf("service host %q can only be derived for organizations on dev.azure.com, got host %q", host, parsed.Hostname())
-	}
-	org := strings.Trim(parsed.Path, "/")
-	if org == "" || strings.Contains(org, "/") {
-		return "", fmt.Errorf("organization URL %q must be of the form https://dev.azure.com/<organization>", organizationURL)
-	}
-	if host == LocationOrgHost {
-		return "https://dev.azure.com/" + org, nil
-	}
-	return fmt.Sprintf("https://%s.dev.azure.com/%s", host, org), nil
+	return knownServiceHostURL(organizationURL, host, LocationServiceHosts, LocationOrgHost)
 }
 
 // newLocationHostClientFactory returns a factory that opens a connection (same

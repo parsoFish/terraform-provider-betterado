@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
@@ -36,17 +36,13 @@ func organizationPropertiesNotFound(err error) bool {
 }
 
 // organizationPropertiesName returns the organization name of an organization URL
-// such as https://dev.azure.com/<name>.
+// in either form (https://dev.azure.com/<name> or https://<name>.visualstudio.com).
 func organizationPropertiesName(organizationURL string) (string, error) {
-	u, err := url.Parse(strings.TrimSpace(organizationURL))
+	org, err := orgurl.Parse(organizationURL)
 	if err != nil {
-		return "", fmt.Errorf("parsing organization URL: %w", err)
+		return "", err
 	}
-	segments := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if u.Host == "" || len(segments) == 0 || segments[0] == "" {
-		return "", fmt.Errorf("unexpected organization URL format %q: want https://dev.azure.com/<organization>", organizationURL)
-	}
-	return segments[0], nil
+	return org.Name, nil
 }
 
 // organizationPropertiesPointer is the JSON Pointer (RFC 6901) of a property name.

@@ -29,6 +29,8 @@ import (
 	"strings"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
 const (
@@ -37,13 +39,8 @@ const (
 
 	policiesPath = "/_apis/TenantPolicy/Policies/"
 
-	servicesHost      = "https://dev.azure.com/"
-	servicesVsspsHost = "https://vssps.dev.azure.com/"
-	legacyHostSuffix  = ".visualstudio.com"
-	legacyVsspsSuffix = ".vssps.visualstudio.com"
-	httpsScheme       = "https://"
-	jsonMediaType     = "application/json"
-	byteOrderMark     = "\xef\xbb\xbf"
+	jsonMediaType = "application/json"
+	byteOrderMark = "\xef\xbb\xbf"
 )
 
 // Policy is a tenant policy that has a value.
@@ -85,24 +82,21 @@ func (u UnavailableClient) err() error {
 // GetPolicy implements Client.
 func (u UnavailableClient) GetPolicy(context.Context, string) (*Policy, error) { return nil, u.err() }
 
-// vsspsBaseURL returns the vssps base URL of the organisation an organisation
-// URL names (https://dev.azure.com/org gives https://vssps.dev.azure.com/org).
-// A URL that is not an Azure DevOps Services address is returned unchanged,
-// without a trailing slash.
+// vsspsBaseURL returns the vssps base URL of the organisation an organisation URL names, in the
+// form the URL has (https://dev.azure.com/org gives https://vssps.dev.azure.com/org,
+// https://org.visualstudio.com gives https://org.vssps.visualstudio.com). A URL that is not an
+// Azure DevOps Services address is returned unchanged, without a trailing slash.
 func vsspsBaseURL(organizationURL string) string {
 	trimmed := strings.TrimRight(organizationURL, "/")
-	lowered := strings.ToLower(trimmed)
-	if strings.HasPrefix(lowered, servicesHost) {
-		organization, _, _ := strings.Cut(trimmed[len(servicesHost):], "/")
-		return servicesVsspsHost + organization
+	org, err := orgurl.Parse(organizationURL)
+	if err != nil {
+		return trimmed
 	}
-	if strings.HasPrefix(lowered, httpsScheme) {
-		host, _, _ := strings.Cut(trimmed[len(httpsScheme):], "/")
-		if organization, found := strings.CutSuffix(strings.ToLower(host), legacyHostSuffix); found && !strings.Contains(organization, ".") {
-			return httpsScheme + organization + legacyVsspsSuffix
-		}
+	vssps, err := org.ServiceURL("vssps")
+	if err != nil {
+		return trimmed
 	}
-	return trimmed
+	return vssps
 }
 
 func (c *ClientImpl) policyURL(name string) (string, error) {

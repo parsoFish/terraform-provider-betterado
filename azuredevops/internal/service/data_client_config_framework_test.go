@@ -163,13 +163,15 @@ func TestClientConfigOrganizationName(t *testing.T) {
 		"https://dev.azure.com/Fabrikam":       "Fabrikam",
 		"https://dev.azure.com/Fabrikam/":      "Fabrikam",
 		"https://dev.azure.com/Fabrikam/extra": "Fabrikam",
+		"https://fabrikam.visualstudio.com":    "fabrikam",
+		"https://Fabrikam.visualstudio.com/":   "fabrikam",
 	}
 	for in, want := range good {
 		got, err := clientConfigOrganizationName(in)
 		require.NoError(t, err, in)
 		assert.Equal(t, want, got, in)
 	}
-	for _, bad := range []string{"", "https://dev.azure.com", "https://dev.azure.com/", "Fabrikam", "://x"} {
+	for _, bad := range []string{"", "https://dev.azure.com", "https://dev.azure.com/", "Fabrikam", "://x", "https://tfs.fabrikam.example/tfs/DefaultCollection"} {
 		_, err := clientConfigOrganizationName(bad)
 		assert.Error(t, err, "%q", bad)
 	}

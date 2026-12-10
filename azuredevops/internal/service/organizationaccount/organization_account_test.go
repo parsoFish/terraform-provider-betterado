@@ -94,9 +94,10 @@ func organizationAccountEmptyState(schemaResp resource.SchemaResponse) tfsdk.Sta
 
 func TestOrganizationAccountOrgName(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://dev.azure.com/contoso":   "contoso",
-		"https://dev.azure.com/contoso/":  "contoso",
-		"https://dev.azure.com/contoso/x": "contoso",
+		"https://dev.azure.com/contoso":     "contoso",
+		"https://dev.azure.com/contoso/":    "contoso",
+		"https://dev.azure.com/contoso/x":   "contoso",
+		"https://Contoso.visualstudio.com/": "contoso",
 	} {
 		got, err := organizationAccountOrgName(in)
 		require.NoError(t, err, in)

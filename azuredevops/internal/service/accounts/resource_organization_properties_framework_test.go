@@ -455,8 +455,9 @@ func TestOrganizationPropertiesPatch(t *testing.T) {
 
 func TestOrganizationPropertiesName(t *testing.T) {
 	for url, want := range map[string]string{
-		"https://dev.azure.com/contoso":  "contoso",
-		"https://dev.azure.com/contoso/": "contoso",
+		"https://dev.azure.com/contoso":    "contoso",
+		"https://dev.azure.com/contoso/":   "contoso",
+		"https://contoso.visualstudio.com": "contoso",
 	} {
 		got, err := organizationPropertiesName(url)
 		require.NoError(t, err)

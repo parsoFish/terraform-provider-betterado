@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
 const (
@@ -93,31 +95,23 @@ func isProfileNotFound(err error) bool {
 }
 
 // profileVsspsBaseURL derives the organisation-scoped VSSPS base URL from the
-// organisation service URL. Organisation-scoped tokens are only accepted by the
+// organisation service URL, in either Azure DevOps Services form (the VSSPS host's own
+// address is read as well). Organisation-scoped tokens are only accepted by the
 // organisation's own VSSPS host.
 func profileVsspsBaseURL(orgURL string) (string, error) {
-	u, err := url.Parse(strings.TrimSpace(orgURL))
-	if err != nil {
+	if u, err := url.Parse(strings.TrimSpace(orgURL)); err != nil {
 		return "", fmt.Errorf("parsing organization URL: %w", err)
-	}
-	host := strings.ToLower(u.Hostname())
-	segments := strings.Split(strings.Trim(u.Path, "/"), "/")
-	org := segments[0]
-
-	switch {
-	case u.Scheme != "https":
+	} else if u.Scheme != "https" {
 		return "", fmt.Errorf("organization URL %q must use https", orgURL)
-	case host == "dev.azure.com" || host == "vssps.dev.azure.com":
-		if org == "" {
-			return "", fmt.Errorf("organization URL %q does not name an organization", orgURL)
-		}
-		return "https://vssps.dev.azure.com/" + url.PathEscape(org), nil
-	case strings.HasSuffix(host, ".vssps.visualstudio.com"):
-		return "https://" + host, nil
-	case strings.HasSuffix(host, ".visualstudio.com"):
-		return "https://" + strings.TrimSuffix(host, ".visualstudio.com") + ".vssps.visualstudio.com", nil
 	}
-	return "", fmt.Errorf("organization URL %q is not an Azure DevOps Services URL (dev.azure.com or <org>.visualstudio.com); the Profile API is only served there", orgURL)
+	org, err := orgurl.Parse(orgURL)
+	switch {
+	case errors.Is(err, orgurl.ErrNoOrganization):
+		return "", fmt.Errorf("organization URL %q does not name an organization", orgURL)
+	case err != nil:
+		return "", fmt.Errorf("%w; the Profile API is only served on Azure DevOps Services", err)
+	}
+	return org.ServiceURL("vssps")
 }
 
 // profileRequestOptions are the query parameters of a profile read.

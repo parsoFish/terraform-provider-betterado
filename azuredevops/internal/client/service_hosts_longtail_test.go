@@ -20,6 +20,12 @@ func TestOrganizationServiceHostURL(t *testing.T) {
 	assert.Equal(t, "https://vssps.dev.azure.com/contoso", got)
 }
 
+func TestOrganizationServiceHostURL_LegacyForm(t *testing.T) {
+	got, err := organizationServiceHostURL("https://Contoso.visualstudio.com/", "advsec")
+	require.NoError(t, err)
+	assert.Equal(t, "https://contoso.advsec.visualstudio.com", got)
+}
+
 func TestOrganizationServiceHostURL_RejectsOtherHostsAndShapes(t *testing.T) {
 	for _, organizationURL := range []string{
 		"https://tfs.fabrikam.example/tfs/DefaultCollection",
