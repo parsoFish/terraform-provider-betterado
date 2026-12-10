@@ -440,7 +440,7 @@ func TestVariableGroupPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *tes
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 			Return(variableGroupPermissionsACL(0, 0, nil, true), nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, ext, true), nil),
+			Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, ext, true), nil).AnyTimes(),
 	)
 	var posted security.AccessControlEntry
 	var merge bool

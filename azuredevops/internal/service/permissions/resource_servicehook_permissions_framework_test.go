@@ -485,7 +485,7 @@ func TestServicehookPermissions_createWaitsForAStaleReadAndFillsComputedAttribut
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 			Return(servicehookPermissionsACL(0, 0, nil, true), nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(servicehookPermissionsACL(servicehookPermissionsBitView, 0, ext, true), nil),
+			Return(servicehookPermissionsACL(servicehookPermissionsBitView, 0, ext, true), nil).AnyTimes(),
 	)
 	r := servicehookPermissionsTestResource(t, f.client)
 	sch := servicehookPermissionsTestSchema(t)

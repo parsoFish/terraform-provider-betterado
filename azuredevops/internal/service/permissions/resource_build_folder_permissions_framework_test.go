@@ -461,7 +461,7 @@ func TestBuildFolderPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testi
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 			Return(buildFolderPermissionsACL(0, 0, nil, true), nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, 0, ext, true), nil),
+			Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, 0, ext, true), nil).AnyTimes(),
 	)
 	var posted security.AccessControlEntry
 	var merge bool

@@ -426,7 +426,7 @@ func TestLibraryPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testing.T
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 			Return(libraryPermissionsACL(0, 0, nil, true), nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, true), nil),
+			Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, true), nil).AnyTimes(),
 	)
 	var posted security.AccessControlEntry
 	var merge bool

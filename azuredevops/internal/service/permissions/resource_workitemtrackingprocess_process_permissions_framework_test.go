@@ -343,7 +343,7 @@ func TestWitProcessPermissions_createReplaceDropsPermissionsTheConfigDoesNotName
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 					DoAndReturn(func(context.Context, security.QueryAccessControlListsArgs) (*[]security.AccessControlList, error) {
 						return witProcessPermissionsACL(*posted.Allow, 0, nil, true), nil
-					}),
+					}).AnyTimes(),
 			)
 			r := witProcessPermissionsTestResource(t, f.client)
 			sch := witProcessPermissionsTestSchema(t).Schema

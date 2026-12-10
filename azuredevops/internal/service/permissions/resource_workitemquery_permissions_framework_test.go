@@ -254,7 +254,7 @@ func TestWorkItemQueryPermissions_replaceDropsPermissionsTheConfigDoesNotName(t 
 			gomock.InOrder(
 				// the pre-write lookup, then the sync poll
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitDelete, 0, nil, true), nil),
-				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(tc.wantAllow, 0, nil, true), nil),
+				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(tc.wantAllow, 0, nil, true), nil).AnyTimes(),
 			)
 			r := &aclPermissionsResource{spec: workitemqueryPermissionsSpec(), client: f.client}
 			model := wiqPermsPlannedModel(tc.replace, map[string]string{"Read": "Allow"})

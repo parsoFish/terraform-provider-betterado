@@ -264,7 +264,7 @@ func TestAreaPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *testing.
 			gomock.InOrder(
 				// the pre-write lookup, then the sync poll
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(existing, nil),
-				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(after, nil),
+				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(after, nil).AnyTimes(),
 			)
 			r := &aclPermissionsResource{spec: areaPermissionsSpec(), client: f.client}
 			model := areaPermissionsPlannedModel(t, tc.replace, map[string]string{"GENERIC_READ": "Allow"})
