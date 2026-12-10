@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
@@ -121,4 +122,36 @@ func (e diagsErr) Error() string {
 		return "read failed"
 	}
 	return e.diags[0].Detail()
+}
+
+// waitParentsRemoved returns once the service has stopped listing every removed parent of the group, for
+// groupConvergeStable consecutive reads. The service answers a membership removal before its replicas
+// stop listing the membership, and readConverged compares only the parents the plan keeps, so without
+// this wait an apply that dropped a parent returns while the API still lists it.
+func (r *GroupResource) waitParentsRemoved(ctx context.Context, descriptor string, removed []graph.GraphMembership) error {
+	if len(removed) == 0 {
+		return nil
+	}
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     fmt.Sprintf("group %q to stop listing its removed parents", descriptor),
+		Timeout:  groupConvergeTimeout,
+		Interval: groupConvergeInterval,
+		Stable:   groupConvergeStable,
+	}, func(context.Context) (string, error) {
+		parents, err := groupReadParents(ctx, descriptor, r.client)
+		if err != nil {
+			return "", err
+		}
+		listed := toStringSet(parents)
+		for _, m := range removed {
+			if m.ContainerDescriptor != nil && listed[*m.ContainerDescriptor] {
+				return *m.ContainerDescriptor, nil
+			}
+		}
+		return "", nil
+	})
+	if err != nil {
+		return fmt.Errorf("group %q: removing its parent memberships did not settle: %w", descriptor, err)
+	}
+	return nil
 }
