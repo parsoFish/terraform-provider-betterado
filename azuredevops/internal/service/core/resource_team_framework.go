@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
@@ -386,6 +387,23 @@ func (r *TeamResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("waiting for the deleted team to disappear", err.Error())
+		return
+	}
+	// The dashboards of a team go with it, and the service keeps serving them for minutes after
+	// the team stops being listed: wait until the team's dashboard route stops answering too.
+	err = retry.UntilGone(ctx, retry.Options{
+		What:    fmt.Sprintf("the dashboards of deleted team %s to disappear", teamID),
+		Timeout: 10 * time.Minute,
+		Stable:  2,
+	}, func(ctx context.Context) (bool, error) {
+		dashboards, err := r.client.DashboardClient.GetDashboardsByProject(ctx, dashboard.GetDashboardsByProjectArgs{Project: &projectID, Team: &teamID})
+		if err != nil {
+			return false, nil //nolint:nilerr // the route no longer answers for the team: its dashboards are gone
+		}
+		return dashboards != nil && len(*dashboards) > 0, nil
+	})
+	if err != nil {
+		resp.Diagnostics.AddWarning("the dashboards of the deleted team were still served", err.Error())
 	}
 }
 
