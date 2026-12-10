@@ -269,13 +269,13 @@ func UntilState(ctx context.Context, o Options, states StateSet, read func(conte
 }
 
 // UntilAgree polls read until two reads in a row agree (equal reports true) and
-// returns the second. After a timeout it returns the last read with the
+// returns the last. Options.Stable asks for that many agreeing pairs in a row. After a timeout it returns the last read with the
 // *TimeoutError, so a caller that accepts a still-changing value can use it; after
 // a fatal error it returns the zero value.
 func UntilAgree[T any](ctx context.Context, o Options, read func(context.Context) (T, error), equal func(a, b T) bool) (T, error) {
 	var last T
 	have, fatal := false, false
-	err := poll(ctx, Options{What: o.What, Timeout: o.Timeout, Delay: o.Delay, Interval: o.Interval, MaxInterval: o.MaxInterval, Retryable: o.Retryable},
+	err := poll(ctx, Options{What: o.What, Timeout: o.Timeout, Delay: o.Delay, Interval: o.Interval, MaxInterval: o.MaxInterval, Stable: o.Stable, Retryable: o.Retryable},
 		func(ctx context.Context) (verdict, error) {
 			got, err := read(ctx)
 			if err != nil {

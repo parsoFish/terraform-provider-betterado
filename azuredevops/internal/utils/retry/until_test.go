@@ -305,6 +305,21 @@ func TestUntilAgree_endsWhenTwoReadsInARowAgree(t *testing.T) {
 	require.Equal(t, int32(3), atomic.LoadInt32(&calls))
 }
 
+func TestUntilAgree_stableAsksForMoreThanOneAgreeingPair(t *testing.T) {
+	reads := []string{"old", "old", "new", "new", "new"}
+	var calls int32
+	o := quickOptions("x")
+	o.Stable = 2
+
+	got, err := UntilAgree(context.Background(), o, func(context.Context) (string, error) {
+		return reads[atomic.AddInt32(&calls, 1)-1], nil
+	}, func(a, b string) bool { return a == b })
+
+	require.NoError(t, err)
+	require.Equal(t, "new", got, "two lagging replicas that agree once are not enough")
+	require.Equal(t, int32(5), atomic.LoadInt32(&calls))
+}
+
 func TestUntilAgree_readsThatKeepChangingTimeOut(t *testing.T) {
 	var n int32
 	o := Options{What: "x", Timeout: 20 * time.Millisecond, Interval: quick}
