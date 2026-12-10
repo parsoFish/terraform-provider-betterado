@@ -93,7 +93,7 @@ func newWorkItemLinkingHarness(t *testing.T) workItemLinkingHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := policytest.NewResource(workItemLinkingSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	r := policytest.NewResource(workItemLinkingSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := workItemLinkingHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -448,7 +448,7 @@ func newWorkItemLinkingDataHarness(t *testing.T) workItemLinkingDataHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := policytest.NewDataSource(workItemLinkingSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	d := policytest.NewDataSource(workItemLinkingSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := workItemLinkingDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)

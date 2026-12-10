@@ -50,7 +50,7 @@ func newTaskGroupParityHarness(t *testing.T) taskGroupParityHarness {
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)
 	return taskGroupParityHarness{
 		r: &TaskGroupResource{client: &client.AggregatedClient{
-			TaskAgentClient: mock, CoreClient: coreMock, Ctx: context.Background(),
+			TaskAgentClient: mock, CoreClient: coreMock,
 		}},
 		mock: mock, core: coreMock, schema: sch,
 	}
@@ -636,7 +636,7 @@ func TestUnitTaskGroupDataSource_Read_ExposesTheReadOnlyAttributes(t *testing.T)
 	tg.Demands = &[]interface{}{"npm"}
 	mock.EXPECT().GetTaskGroups(gomock.Any(), gomock.Any()).Return(&[]taskagent.TaskGroup{*tg}, nil)
 
-	d := &TaskGroupDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: ctx}}
+	d := &TaskGroupDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
 	sch := datasource.SchemaResponse{}
 	d.Schema(ctx, datasource.SchemaRequest{}, &sch)
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)

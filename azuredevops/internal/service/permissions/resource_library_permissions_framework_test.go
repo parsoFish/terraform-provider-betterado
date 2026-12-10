@@ -93,7 +93,6 @@ func newLibraryPermissionsFakes(t *testing.T) *libraryPermissionsFakes {
 	return &libraryPermissionsFakes{
 		security: sec,
 		client: &client.AggregatedClient{
-			Ctx:            context.Background(),
 			SecurityClient: sec,
 			IdentityClient: ident,
 		},
@@ -117,7 +116,7 @@ func libraryPermissionsACL(allow, deny int, ext *security.AceExtendedInformation
 
 func libraryPermissionsTestNamespace(t *testing.T, f *libraryPermissionsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newLibraryPermissionsNamespace(f.client, libraryPermissionsTestProject)
+	sn, err := newLibraryPermissionsNamespace(context.Background(), f.client, libraryPermissionsTestProject)
 	require.NoError(t, err)
 	return sn
 }

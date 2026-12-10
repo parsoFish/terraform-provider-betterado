@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -202,7 +203,7 @@ func checkFeedViewLive(tf, name string, visibility feedapi.FeedVisibility) resou
 				}
 			}()
 			var gerr error
-			view, gerr = clients.FeedClient.GetFeedView(clients.Ctx, feedapi.GetFeedViewArgs{
+			view, gerr = clients.FeedClient.GetFeedView(context.Background(), feedapi.GetFeedViewArgs{
 				FeedId: &feedID, ViewId: &viewID, Project: nilIfEmptyStr(projectID),
 			})
 			if gerr != nil {
@@ -244,7 +245,7 @@ func checkFeedViewDestroyed(s *terraform.State) error {
 		}
 		feedID, projectID, viewID := rs.Primary.Attributes["feed_id"], rs.Primary.Attributes["project_id"], rs.Primary.ID
 		if err := testutils.EventuallyGone(func() error {
-			_, verr := clients.FeedClient.GetFeedView(clients.Ctx, feedapi.GetFeedViewArgs{
+			_, verr := clients.FeedClient.GetFeedView(context.Background(), feedapi.GetFeedViewArgs{
 				FeedId: &feedID, ViewId: &viewID, Project: nilIfEmptyStr(projectID),
 			})
 			if verr == nil {

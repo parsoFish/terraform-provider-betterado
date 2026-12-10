@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -28,6 +29,7 @@ const identityUserDSGroupName = "Project Collection Administrators"
 func identityUserDSClient(t *testing.T) *client.AggregatedClient {
 	t.Helper()
 	c, err := client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -70,7 +72,7 @@ func identityUserDSSubject(t *testing.T) identity.Identity {
 		FilterValue:     identityUserDSPtrString(identityUserDSGroupName),
 		QueryMembership: identityUserDSPtrQueryMembership(identity.QueryMembershipValues.Direct),
 	}
-	groups, err := clients.IdentityClient.ReadIdentities(clients.Ctx, search)
+	groups, err := clients.IdentityClient.ReadIdentities(context.Background(), search)
 	if err != nil {
 		t.Fatalf("reading the %s group: %v", identityUserDSGroupName, err)
 	}
@@ -81,7 +83,7 @@ func identityUserDSSubject(t *testing.T) identity.Identity {
 	for _, id := range *(*groups)[0].MemberIds {
 		ids = append(ids, id.String())
 	}
-	members, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{
+	members, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{
 		IdentityIds: identityUserDSPtrString(strings.Join(ids, ",")),
 	})
 	if err != nil {
@@ -118,7 +120,7 @@ func identityUserDSCheckReadBack(t *testing.T, searchFilter, name string, queryM
 		attrs := res.Primary.Attributes
 
 		clients := identityUserDSClient(t)
-		found, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{
+		found, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{
 			SearchFilter:    &searchFilter,
 			FilterValue:     &name,
 			QueryMembership: queryMembership,

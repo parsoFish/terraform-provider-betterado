@@ -272,7 +272,7 @@ func (m *workItemQueryModel) applyParent(q *workitemtracking.QueryHierarchyItem)
 
 // nullUnknowns turns every unknown attribute into null so the model can be
 // saved as state after a partial failure.
-func (m *workItemQueryModel) nullUnknowns() {
+func (m *workItemQueryModel) nullUnknowns(ctx context.Context) {
 	for _, s := range []*types.String{
 		&m.ID, &m.Path, &m.QueryType, &m.RecursionOption, &m.FilterOptions,
 		&m.Clauses, &m.LinkClauses, &m.SourceClauses, &m.TargetClauses, &m.CreatedBy, &m.CreatedDate,
@@ -291,7 +291,7 @@ func (m *workItemQueryModel) nullUnknowns() {
 		m.Columns = types.ListNull(types.StringType)
 	}
 	if m.SortColumns.IsUnknown() {
-		m.SortColumns = types.ListNull(m.SortColumns.ElementType(context.Background()))
+		m.SortColumns = types.ListNull(m.SortColumns.ElementType(ctx))
 	}
 }
 
@@ -332,7 +332,7 @@ func (r *WorkItemQueryResource) Create(ctx context.Context, req resource.CreateR
 	settled, err := r.settle(ctx, projectID, plan.ID.ValueString(), want)
 	if err != nil {
 		// The query exists: keep it in state so it is tracked and tainted.
-		plan.nullUnknowns()
+		plan.nullUnknowns(ctx)
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		resp.Diagnostics.AddError("Error confirming created work item query", err.Error())
 		return

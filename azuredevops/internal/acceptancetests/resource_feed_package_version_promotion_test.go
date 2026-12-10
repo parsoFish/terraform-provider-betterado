@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -34,7 +35,7 @@ type feedPromotionCase struct {
 }
 
 func feedPromotionDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // feedPromotionViewsOf lists the names of the views the package version is a
@@ -49,7 +50,7 @@ func feedPromotionViewsOf(projectID, feedID string, spec feedPromotionPackageSpe
 	if projectID != "" {
 		project = &projectID
 	}
-	pkgs, err := c.FeedClient.GetPackages(c.Ctx, feedapi.GetPackagesArgs{
+	pkgs, err := c.FeedClient.GetPackages(context.Background(), feedapi.GetPackagesArgs{
 		FeedId: &feedID, Project: project, ProtocolType: &spec.protocol, PackageNameQuery: &spec.name, IncludeAllVersions: &includeAll,
 	})
 	if err != nil {
@@ -161,7 +162,7 @@ func checkFeedPromotionDestroyed(s *terraform.State) error {
 			if projectID != "" {
 				project = &projectID
 			}
-			f, getErr := c.FeedClient.GetFeed(c.Ctx, feedapi.GetFeedArgs{FeedId: &feedID, Project: project})
+			f, getErr := c.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{FeedId: &feedID, Project: project})
 			if getErr != nil {
 				return nil // 404: gone
 			}

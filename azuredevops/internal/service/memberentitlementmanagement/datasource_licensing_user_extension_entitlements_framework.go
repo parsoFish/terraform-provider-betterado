@@ -108,7 +108,7 @@ func (d *LicensingUserExtensionEntitlementsDataSource) Read(ctx context.Context,
 		resp.Diagnostics.AddAttributeError(path.Root("user_id"), "Invalid user_id", err.Error())
 		return
 	}
-	extensions, err := d.client.EntitlementReadsClient.GetExtensionsAssignedToUser(d.client.Ctx, entitlementreads.GetExtensionsAssignedToUserArgs{
+	extensions, err := d.client.EntitlementReadsClient.GetExtensionsAssignedToUser(ctx, entitlementreads.GetExtensionsAssignedToUserArgs{
 		UserId: &userID,
 	})
 	if err != nil {

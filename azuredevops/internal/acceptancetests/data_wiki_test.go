@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -130,6 +131,7 @@ func recordDataWikiEvidence(s *terraform.State, tfNode string) error {
 		return fmt.Errorf("data source %s not in state", tfNode)
 	}
 	clients, err := client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -137,7 +139,7 @@ func recordDataWikiEvidence(s *terraform.State, tfNode string) error {
 		return err
 	}
 	projectID := res.Primary.Attributes["project_id"]
-	w, err := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{
+	w, err := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{
 		Project:        converter.String(projectID),
 		WikiIdentifier: converter.String(res.Primary.ID),
 	})
@@ -152,6 +154,7 @@ func recordDataWikiEvidence(s *terraform.State, tfNode string) error {
 // checkDataWikiFixtureDestroyed asserts the wiki the data source test created is gone.
 func checkDataWikiFixtureDestroyed(s *terraform.State) error {
 	clients, err := client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -164,7 +167,7 @@ func checkDataWikiFixtureDestroyed(s *terraform.State) error {
 		}
 		wikiID := res.Primary.ID
 		if goneErr := testutils.EventuallyGone(func() error {
-			w, getErr := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
+			w, getErr := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
 			if getErr == nil && (w.IsDisabled == nil || !*w.IsDisabled) {
 				return fmt.Errorf("wiki %s still exists after destroy", wikiID)
 			}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -85,7 +86,7 @@ func testSubResultAttachmentsAccCheckLive(node, project, runID, resultID, subID 
 		if err != nil {
 			return err
 		}
-		attachments, err := clients.TestClient.GetTestSubResultAttachments(clients.Ctx, test.GetTestSubResultAttachmentsArgs{
+		attachments, err := clients.TestClient.GetTestSubResultAttachments(context.Background(), test.GetTestSubResultAttachmentsArgs{
 			Project: &project, RunId: &run, TestCaseResultId: &result, TestSubResultId: &sub,
 		})
 		if err != nil {

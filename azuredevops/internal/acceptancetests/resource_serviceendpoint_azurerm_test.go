@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -137,7 +138,7 @@ func checkServiceEndpointAzureRMDestroyed(resourceType string) resource.TestChec
 			}
 			projectID := res.Primary.Attributes["project_id"]
 			if err := testutils.EventuallyGone(func() error {
-				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 					serviceendpoint.GetServiceEndpointDetailsArgs{
 						EndpointId: &id,
 						Project:    &projectID,
@@ -190,7 +191,7 @@ func captureServiceEndpointAzureRMEvidence(tfNode string) resource.TestCheckFunc
 		if err != nil {
 			return nil
 		}
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 			serviceendpoint.GetServiceEndpointDetailsArgs{
 				EndpointId: &id,
 				Project:    &projectID,

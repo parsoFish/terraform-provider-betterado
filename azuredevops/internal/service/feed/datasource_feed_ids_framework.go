@@ -108,7 +108,7 @@ func (d *feedIdsDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	// not an error: the last read is what the service serves.
 	results, err := retry.UntilAgree(ctx, retry.Options{What: "the feed list to read the same twice", Timeout: 30 * time.Second},
 		func(context.Context) ([]feedapi.FeedIdsResult, error) {
-			return d.client.FeedPackagesClient.GetFeedIds(d.client.Ctx, project)
+			return d.client.FeedPackagesClient.GetFeedIds(ctx, project)
 		},
 		func(a, b []feedapi.FeedIdsResult) bool { return reflect.DeepEqual(a, b) })
 	if retry.IsTimeout(err) && !retry.ContextEnded(err) {

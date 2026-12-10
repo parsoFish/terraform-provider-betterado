@@ -30,7 +30,7 @@ func notificationSettingsTestResource(t *testing.T) (*notificationSettingsResour
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
 	r := &notificationSettingsResource{
-		client:         &client.AggregatedClient{NotificationClient: mock, Ctx: notification07Ctx()},
+		client:         &client.AggregatedClient{NotificationClient: mock},
 		settleInterval: time.Millisecond,
 		settleTimeout:  250 * time.Millisecond,
 	}
@@ -259,7 +259,7 @@ func TestNotificationSettingsResource_PreferenceValidator(t *testing.T) {
 func TestNotificationSettingsDataSource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	d := &notificationSettingsDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: notification07Ctx()}}
+	d := &notificationSettingsDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	var schemaResp datasource.SchemaResponse
 	d.Schema(notification07Ctx(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Schema.ValidateImplementation(notification07Ctx()).HasError())

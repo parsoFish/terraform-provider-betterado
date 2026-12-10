@@ -45,7 +45,7 @@ func feedTestResource(t *testing.T) (*feedFrameworkResource, *azdosdkmocks.MockF
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockFeedClient(ctrl)
-	return &feedFrameworkResource{client: &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}}, mock
+	return &feedFrameworkResource{client: &client.AggregatedClient{FeedClient: mock}}, mock
 }
 
 // feedTestState is a known state: an org-scoped feed with the service defaults.

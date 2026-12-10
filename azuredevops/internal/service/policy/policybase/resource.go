@@ -65,7 +65,7 @@ func (r *policyResource) Create(ctx context.Context, req resource.CreateRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	created, err := r.client.PolicyClient.CreatePolicyConfiguration(r.client.Ctx, policy.CreatePolicyConfigurationArgs{
+	created, err := r.client.PolicyClient.CreatePolicyConfiguration(ctx, policy.CreatePolicyConfigurationArgs{
 		Configuration: pc, Project: &projectID,
 	})
 	if err != nil {
@@ -93,7 +93,7 @@ func (r *policyResource) Read(ctx context.Context, req resource.ReadRequest, res
 		return
 	}
 	projectID := state.String(attrProjectID).ValueString()
-	pc, err := r.client.PolicyClient.GetPolicyConfiguration(r.client.Ctx, policy.GetPolicyConfigurationArgs{
+	pc, err := r.client.PolicyClient.GetPolicyConfiguration(ctx, policy.GetPolicyConfigurationArgs{
 		Project: &projectID, ConfigurationId: &policyID,
 	})
 	if utils.ResponseWasNotFound(err) || (err == nil && pc != nil && pc.IsDeleted != nil && *pc.IsDeleted) {
@@ -126,7 +126,7 @@ func (r *policyResource) Update(ctx context.Context, req resource.UpdateRequest,
 			fmt.Sprintf("the policy configuration ID %q is not an integer", plan.String(attrID).ValueString()))
 		return
 	}
-	updated, err := r.client.PolicyClient.UpdatePolicyConfiguration(r.client.Ctx, policy.UpdatePolicyConfigurationArgs{
+	updated, err := r.client.PolicyClient.UpdatePolicyConfiguration(ctx, policy.UpdatePolicyConfigurationArgs{
 		ConfigurationId: pc.Id, Configuration: pc, Project: &projectID,
 	})
 	if err != nil {
@@ -148,7 +148,7 @@ func (r *policyResource) Delete(ctx context.Context, req resource.DeleteRequest,
 		return
 	}
 	projectID := state.String(attrProjectID).ValueString()
-	err = r.client.PolicyClient.DeletePolicyConfiguration(r.client.Ctx, policy.DeletePolicyConfigurationArgs{
+	err = r.client.PolicyClient.DeletePolicyConfiguration(ctx, policy.DeletePolicyConfigurationArgs{
 		ConfigurationId: &policyID, Project: &projectID,
 	})
 	if err != nil && !(r.spec.DeleteToleratesGone && utils.ResponseWasNotFound(err)) {

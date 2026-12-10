@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -109,7 +110,7 @@ func checkProjectsDataSourceListFields(tfNode string) resource.TestCheckFunc {
 		}
 		top := 500
 		withImage := true
-		page, err := clients.CoreClient.GetProjects(clients.Ctx, core.GetProjectsArgs{Top: &top, GetDefaultTeamImageUrl: &withImage})
+		page, err := clients.CoreClient.GetProjects(context.Background(), core.GetProjectsArgs{Top: &top, GetDefaultTeamImageUrl: &withImage})
 		if err != nil {
 			return fmt.Errorf("listing projects: %w", err)
 		}

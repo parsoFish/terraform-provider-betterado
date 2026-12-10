@@ -21,7 +21,7 @@ import (
 
 func pipelineApprovalDataRead(t *testing.T, mock *azdosdkmocks.MockPipelinesapprovalClient, approvalID string) (*datasource.ReadResponse, pipelineApprovalDataModel) {
 	t.Helper()
-	d := &PipelineApprovalDataSource{client: &client.AggregatedClient{PipelinesApprovalClient: mock, Ctx: context.Background()}}
+	d := &PipelineApprovalDataSource{client: &client.AggregatedClient{PipelinesApprovalClient: mock}}
 
 	var schemaResp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)

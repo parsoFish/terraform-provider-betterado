@@ -154,7 +154,7 @@ func (d *releaseFoldersDataSource) Read(ctx context.Context, req datasource.Read
 		args.QueryOrder = &order
 	}
 
-	folders, err := d.client.ReleaseClient.GetFolders(d.client.Ctx, args)
+	folders, err := d.client.ReleaseClient.GetFolders(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing release folders (project: %s, path: %q): %s", projectID, model.Path.ValueString(), err))
 		return

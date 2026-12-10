@@ -25,18 +25,18 @@ var (
 
 // userEntitlementFetch reads one entitlement. gone is true when the service has
 // no such entitlement or reports it deleted; err is any other failure.
-func userEntitlementFetch(c *client.AggregatedClient, id uuid.UUID) (ue *memberentitlementmanagement.UserEntitlement, gone bool, err error) {
-	return userEntitlementFetchWith(c, memberentitlementmanagement.GetUserEntitlementArgs{UserId: &id})
+func userEntitlementFetch(ctx context.Context, c *client.AggregatedClient, id uuid.UUID) (ue *memberentitlementmanagement.UserEntitlement, gone bool, err error) {
+	return userEntitlementFetchWith(ctx, c, memberentitlementmanagement.GetUserEntitlementArgs{UserId: &id})
 }
 
 // userEntitlementFetchByDescriptor reads one entitlement by the user's graph
 // descriptor, with the same meaning of gone and err as userEntitlementFetch.
-func userEntitlementFetchByDescriptor(c *client.AggregatedClient, descriptor string) (ue *memberentitlementmanagement.UserEntitlement, gone bool, err error) {
-	return userEntitlementFetchWith(c, memberentitlementmanagement.GetUserEntitlementArgs{UserDescriptor: &descriptor})
+func userEntitlementFetchByDescriptor(ctx context.Context, c *client.AggregatedClient, descriptor string) (ue *memberentitlementmanagement.UserEntitlement, gone bool, err error) {
+	return userEntitlementFetchWith(ctx, c, memberentitlementmanagement.GetUserEntitlementArgs{UserDescriptor: &descriptor})
 }
 
-func userEntitlementFetchWith(c *client.AggregatedClient, args memberentitlementmanagement.GetUserEntitlementArgs) (ue *memberentitlementmanagement.UserEntitlement, gone bool, err error) {
-	got, err := c.MemberEntitleManagementClient.GetUserEntitlement(c.Ctx, args)
+func userEntitlementFetchWith(ctx context.Context, c *client.AggregatedClient, args memberentitlementmanagement.GetUserEntitlementArgs) (ue *memberentitlementmanagement.UserEntitlement, gone bool, err error) {
+	got, err := c.MemberEntitleManagementClient.GetUserEntitlement(ctx, args)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return nil, true, nil
@@ -147,7 +147,7 @@ func userEntitlementSettle(ctx context.Context, c *client.AggregatedClient, id u
 		Interval: userEntitlementPollInterval,
 		Stable:   2,
 	}, func(context.Context) (*memberentitlementmanagement.UserEntitlement, bool, error) {
-		got, gone, err := userEntitlementFetch(c, id)
+		got, gone, err := userEntitlementFetch(ctx, c, id)
 		if err != nil {
 			return nil, false, err
 		}

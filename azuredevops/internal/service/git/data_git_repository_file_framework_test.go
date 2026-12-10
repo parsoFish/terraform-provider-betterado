@@ -66,7 +66,7 @@ func readGitFileDS(t *testing.T, gitMock *azdosdkmocks.MockGitClient, cfg gitRep
 	t.Helper()
 	d, ok := NewGitRepositoryFileDataSource().(*gitRepositoryFileDataSource)
 	require.True(t, ok)
-	d.client = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	d.client = &client.AggregatedClient{GitReposClient: gitMock}
 	s := gitFileDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: gitFileDSConfigOf(t, cfg)}, resp)

@@ -217,14 +217,14 @@ func (d *WorkItemQueriesDataSource) Read(ctx context.Context, req datasource.Rea
 		ids, err = witQueriesParseIDs(ctx, model.IDs)
 		if err == nil {
 			idMode = "ids"
-			found, err = d.readByIDs(project, ids, expand)
+			found, err = d.readByIDs(ctx, project, ids, expand)
 		}
 	case !model.NameFilter.IsNull():
 		idMode = "search:" + model.NameFilter.ValueString()
-		found, err = d.search(project, model.NameFilter.ValueString(), model.Top, expand, includeDeleted)
+		found, err = d.search(ctx, project, model.NameFilter.ValueString(), model.Top, expand, includeDeleted)
 	default:
 		idMode = "hierarchy"
-		found, err = d.hierarchy(project, model.Depth, expand, includeDeleted)
+		found, err = d.hierarchy(ctx, project, model.Depth, expand, includeDeleted)
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading work item queries of project %s failed: %+v", project, err))
@@ -236,12 +236,12 @@ func (d *WorkItemQueriesDataSource) Read(ctx context.Context, req datasource.Rea
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-func (d *WorkItemQueriesDataSource) hierarchy(project string, depthCfg types.Int64, expand workitemtracking.QueryExpand, includeDeleted bool) ([]workitemtracking.QueryHierarchyItem, error) {
+func (d *WorkItemQueriesDataSource) hierarchy(ctx context.Context, project string, depthCfg types.Int64, expand workitemtracking.QueryExpand, includeDeleted bool) ([]workitemtracking.QueryHierarchyItem, error) {
 	depth := witQueriesDefaultDepth
 	if !depthCfg.IsNull() {
 		depth = int(depthCfg.ValueInt64())
 	}
-	roots, err := d.client.WorkItemTrackingClient.GetQueries(d.client.Ctx, workitemtracking.GetQueriesArgs{
+	roots, err := d.client.WorkItemTrackingClient.GetQueries(ctx, workitemtracking.GetQueriesArgs{
 		Project:        &project,
 		Expand:         &expand,
 		Depth:          &depth,
@@ -256,7 +256,7 @@ func (d *WorkItemQueriesDataSource) hierarchy(project string, depthCfg types.Int
 	return *roots, nil
 }
 
-func (d *WorkItemQueriesDataSource) search(project, filter string, topCfg types.Int64, expand workitemtracking.QueryExpand, includeDeleted bool) ([]workitemtracking.QueryHierarchyItem, error) {
+func (d *WorkItemQueriesDataSource) search(ctx context.Context, project, filter string, topCfg types.Int64, expand workitemtracking.QueryExpand, includeDeleted bool) ([]workitemtracking.QueryHierarchyItem, error) {
 	args := workitemtracking.SearchQueriesArgs{
 		Project:        &project,
 		Filter:         &filter,
@@ -267,7 +267,7 @@ func (d *WorkItemQueriesDataSource) search(project, filter string, topCfg types.
 		top := int(topCfg.ValueInt64())
 		args.Top = &top
 	}
-	res, err := d.client.WorkItemTrackingClient.SearchQueries(d.client.Ctx, args)
+	res, err := d.client.WorkItemTrackingClient.SearchQueries(ctx, args)
 	if err != nil {
 		return nil, err
 	}
@@ -277,9 +277,9 @@ func (d *WorkItemQueriesDataSource) search(project, filter string, topCfg types.
 	return *res.Value, nil
 }
 
-func (d *WorkItemQueriesDataSource) readByIDs(project string, ids []uuid.UUID, expand workitemtracking.QueryExpand) ([]workitemtracking.QueryHierarchyItem, error) {
+func (d *WorkItemQueriesDataSource) readByIDs(ctx context.Context, project string, ids []uuid.UUID, expand workitemtracking.QueryExpand) ([]workitemtracking.QueryHierarchyItem, error) {
 	policy := workitemtracking.QueryErrorPolicyValues.Fail
-	res, err := d.client.WorkItemTrackingClient.GetQueriesBatch(d.client.Ctx, workitemtracking.GetQueriesBatchArgs{
+	res, err := d.client.WorkItemTrackingClient.GetQueriesBatch(ctx, workitemtracking.GetQueriesBatchArgs{
 		Project: &project,
 		QueryGetRequest: &workitemtracking.QueryBatchGetRequest{
 			Expand:      &expand,

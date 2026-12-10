@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -23,7 +24,7 @@ import (
 func getDirectExtensionClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // captureExtensionEvidence fetches the live extension GET URL and writes forge live evidence.
@@ -60,7 +61,7 @@ func tryCaptureLiveExtensionEvidence(tfNode string, s *terraform.State) error {
 		return err
 	}
 
-	resp, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(clients.Ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
+	resp, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(), extensionmanagement.GetInstalledExtensionByNameArgs{
 		PublisherName: &publisherID,
 		ExtensionName: &extensionID,
 	})
@@ -443,7 +444,7 @@ func checkExtensionExist(expectedExtensionId string) resource.TestCheckFunc {
 			return fmt.Errorf("unexpected extension resource ID format: %s", res.Primary.ID)
 		}
 
-		extension, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(clients.Ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
+		extension, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(), extensionmanagement.GetInstalledExtensionByNameArgs{
 			PublisherName: &ids[0],
 			ExtensionName: &ids[1],
 		})

@@ -41,7 +41,7 @@ func featureDefinitionHostName(host string) string {
 
 // featureDefinitionClient picks the feature management client of a service
 // host: the organisation client for the default host, a host-bound one otherwise.
-func featureDefinitionClient(agg *client.AggregatedClient, host string) (featuremanagementapi.Client, error) {
+func featureDefinitionClient(ctx context.Context, agg *client.AggregatedClient, host string) (featuremanagementapi.Client, error) {
 	if host == "" || host == client.FeatureManagementOrgHost {
 		if agg.FeatureManagementClient == nil {
 			return nil, fmt.Errorf("the feature management client is not configured")
@@ -51,7 +51,7 @@ func featureDefinitionClient(agg *client.AggregatedClient, host string) (feature
 	if agg.FeatureManagementHostClient == nil {
 		return nil, fmt.Errorf("service_host %q is not supported: no per-host client is configured", host)
 	}
-	return agg.FeatureManagementHostClient(host)
+	return agg.FeatureManagementHostClient(ctx, host)
 }
 
 // isFeatureDefinitionNotFound reports whether err is the SDK's wrapped 404.

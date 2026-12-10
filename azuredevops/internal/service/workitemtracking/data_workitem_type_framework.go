@@ -225,7 +225,7 @@ func (d *WorkItemTypeDataSource) Read(ctx context.Context, req datasource.ReadRe
 
 	project := strings.TrimSpace(model.ProjectID.ValueString())
 	typeName := strings.TrimSpace(model.Name.ValueString())
-	workItemType, err := d.client.WorkItemTrackingClient.GetWorkItemType(d.client.Ctx,
+	workItemType, err := d.client.WorkItemTrackingClient.GetWorkItemType(ctx,
 		workitemtracking.GetWorkItemTypeArgs{Project: &project, Type: &typeName})
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading work item type %q of project %q: %+v", typeName, project, err))

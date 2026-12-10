@@ -146,7 +146,7 @@ func (d *GroupEntitlementsDataSource) Read(ctx context.Context, _ datasource.Rea
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been properly configured with Azure DevOps credentials.")
 		return
 	}
-	found, err := d.client.MemberEntitleManagementClient.GetGroupEntitlements(d.client.Ctx, memberentitlementmanagement.GetGroupEntitlementsArgs{})
+	found, err := d.client.MemberEntitleManagementClient.GetGroupEntitlements(ctx, memberentitlementmanagement.GetGroupEntitlementsArgs{})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading group entitlements", fmt.Sprintf("listing the group entitlements of the organization: %s", err))
 		return

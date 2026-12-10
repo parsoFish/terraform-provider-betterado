@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -58,11 +59,11 @@ func teamMembersAccRemoveReaders(t *testing.T, rec *teamMembersAccRecord) func()
 		if err != nil {
 			t.Fatalf("building client: %v", err)
 		}
-		ids, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(rec.readers)})
+		ids, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(rec.readers)})
 		if err != nil || ids == nil || len(*ids) != 1 || (*ids)[0].Id == nil {
 			t.Fatalf("resolving the readers group %q: %v", rec.readers, err)
 		}
-		if _, err := clients.IdentityClient.RemoveMember(clients.Ctx, identity.RemoveMemberArgs{
+		if _, err := clients.IdentityClient.RemoveMember(context.Background(), identity.RemoveMemberArgs{
 			ContainerId: converter.String(rec.teamID),
 			MemberId:    converter.String((*ids)[0].Id.String()),
 		}); err != nil {
@@ -161,7 +162,7 @@ func teamMembersAccEvidence(tfNode string) resource.TestCheckFunc {
 			return nil
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
-		listed, err := clients.CoreClient.GetTeamMembersWithExtendedProperties(clients.Ctx, adocore.GetTeamMembersWithExtendedPropertiesArgs{
+		listed, err := clients.CoreClient.GetTeamMembersWithExtendedProperties(context.Background(), adocore.GetTeamMembersWithExtendedPropertiesArgs{
 			ProjectId: &projectID, TeamId: &teamID,
 		})
 		if err != nil || listed == nil {

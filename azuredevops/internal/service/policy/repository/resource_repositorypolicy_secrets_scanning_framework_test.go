@@ -95,7 +95,7 @@ func newSecretsScanningTestHarness(t *testing.T, newResource func() resource.Res
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	r := newResource()
 	r.(resource.ResourceWithConfigure).Configure(context.Background(), resource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()},
+		ProviderData: &client.AggregatedClient{PolicyClient: mock},
 	}, &resource.ConfigureResponse{})
 	var sresp resource.SchemaResponse
 	r.Schema(context.Background(), resource.SchemaRequest{}, &sresp)
@@ -300,7 +300,7 @@ func TestUnitSecretsScanning_DataSource_ReadsAndChecksTheType(t *testing.T) {
 		}
 		ds := newDataSource()
 		ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{
-			ProviderData: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()},
+			ProviderData: &client.AggregatedClient{PolicyClient: mock},
 		}, &datasource.ConfigureResponse{})
 		var sresp datasource.SchemaResponse
 		ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)

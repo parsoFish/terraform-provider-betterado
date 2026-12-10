@@ -230,7 +230,7 @@ func (d *BoardDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 
-	board, err := d.client.WorkClient.GetBoard(d.client.Ctx, adowork.GetBoardArgs{
+	board, err := d.client.WorkClient.GetBoard(ctx, adowork.GetBoardArgs{
 		Project: converter.String(cfg.ProjectID.ValueString()),
 		Team:    converter.String(cfg.TeamID.ValueString()),
 		Id:      converter.String(key),

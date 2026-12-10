@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -82,7 +83,7 @@ func witWorkItemsCheckDestroyed(s *terraform.State) error {
 			}
 			projectID := res.Primary.Attributes["project_id"]
 			if err := testutils.EventuallyGone(func() error {
-				_, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
+				_, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
 				if err != nil {
 					if utils.ResponseWasNotFound(err) {
 						return nil
@@ -97,7 +98,7 @@ func witWorkItemsCheckDestroyed(s *terraform.State) error {
 			id := res.Primary.ID
 			projectID := res.Primary.Attributes["project_id"]
 			if err := testutils.EventuallyGone(func() error {
-				_, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{Project: &projectID, Query: &id})
+				_, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{Project: &projectID, Query: &id})
 				if err != nil {
 					if utils.ResponseWasNotFound(err) {
 						return nil
@@ -130,7 +131,7 @@ func witWorkItemsCaptureEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil //nolint:nilerr // best-effort
 		}
-		wi, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
+		wi, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
 		if err != nil || wi == nil {
 			return nil //nolint:nilerr // best-effort
 		}

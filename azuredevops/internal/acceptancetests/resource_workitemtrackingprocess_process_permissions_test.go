@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -293,11 +294,11 @@ func deleteWitProcessOutOfBand(t *testing.T, processID string) {
 	if err != nil {
 		t.Fatalf("build direct client: %v", err)
 	}
-	if err := clients.WorkItemTrackingProcessClient.DeleteProcessById(clients.Ctx, workitemtrackingprocess.DeleteProcessByIdArgs{ProcessTypeId: &id}); err != nil {
+	if err := clients.WorkItemTrackingProcessClient.DeleteProcessById(context.Background(), workitemtrackingprocess.DeleteProcessByIdArgs{ProcessTypeId: &id}); err != nil {
 		t.Fatalf("deleting process %s out of band: %v", processID, err)
 	}
 	gone := testutils.EventuallyGone(func() error {
-		_, err := clients.WorkItemTrackingProcessClient.GetProcessByItsId(clients.Ctx, workitemtrackingprocess.GetProcessByItsIdArgs{ProcessTypeId: &id})
+		_, err := clients.WorkItemTrackingProcessClient.GetProcessByItsId(context.Background(), workitemtrackingprocess.GetProcessByItsIdArgs{ProcessTypeId: &id})
 		if utils.ResponseWasNotFound(err) {
 			return nil
 		}
@@ -328,7 +329,7 @@ func witProcessPermissionsLiveACE(s *terraform.State, tfNode string) (*securityh
 	if err != nil {
 		return nil, "", "", err
 	}
-	ns, err := securityhelper.NewSecurityNamespace(clients, securityhelper.SecurityNamespaceIDValues.Process,
+	ns, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.Process,
 		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", "", err

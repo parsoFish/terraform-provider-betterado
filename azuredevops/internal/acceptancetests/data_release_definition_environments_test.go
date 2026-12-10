@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -153,7 +154,7 @@ func captureReleaseDefinitionEnvironmentsEvidence(node string) resource.TestChec
 		if err != nil {
 			return nil // best-effort evidence
 		}
-		got, err := clients.ReleaseReadsClient.GetDefinitionEnvironments(clients.Ctx, releasereads.GetDefinitionEnvironmentsArgs{Project: &projectID, TaskGroupID: &taskGroupID})
+		got, err := clients.ReleaseReadsClient.GetDefinitionEnvironments(context.Background(), releasereads.GetDefinitionEnvironmentsArgs{Project: &projectID, TaskGroupID: &taskGroupID})
 		if err != nil || got == nil {
 			return nil
 		}
@@ -183,7 +184,7 @@ func checkReleaseDefinitionEnvironmentsDestroyed(s *terraform.State) error {
 			return fmt.Errorf("task group ID %q cannot be parsed: %w", res.Primary.ID, err)
 		}
 		if err := testutils.EventuallyGone(func() error {
-			groups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{Project: &projectID, TaskGroupId: &tgID})
+			groups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{Project: &projectID, TaskGroupId: &tgID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

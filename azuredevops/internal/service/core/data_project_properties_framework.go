@@ -118,7 +118,7 @@ func (d *ProjectPropertiesDataSource) Read(ctx context.Context, req datasource.R
 		args.Keys = &keys
 	}
 
-	props, err := d.client.CoreClient.GetProjectProperties(d.client.Ctx, args)
+	props, err := d.client.CoreClient.GetProjectProperties(ctx, args)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("project not found", fmt.Sprintf("project %s does not exist", projectID))

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -43,7 +44,7 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	prior, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
+	prior, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(context.Background(), hub)
 	if err != nil {
 		t.Fatalf("reading the licence of hub %s: %v", hub, err)
 	}
@@ -51,7 +52,7 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 		t.Fatalf("the service reports no purchased count for hub %s", hub)
 	}
 	t.Cleanup(func() {
-		if _, err := clients.TaskAgentOrgExtrasClient.UpdateHubLicense(clients.Ctx, hub, *prior); err != nil {
+		if _, err := clients.TaskAgentOrgExtrasClient.UpdateHubLicense(context.Background(), hub, *prior); err != nil {
 			t.Errorf("restoring the licence of hub %s: %v", hub, err)
 		}
 	})
@@ -93,7 +94,7 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 		// Destroy puts back the licence values recorded at adoption: read them back through the API.
 		CheckDestroy: func(_ *terraform.State) error {
 			return testutils.EventuallyGone(func() error {
-				now, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
+				now, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(context.Background(), hub)
 				if err != nil {
 					return fmt.Errorf("reading the licence of hub %s after destroy: %w", hub, err)
 				}
@@ -118,7 +119,7 @@ func captureTaskHubLicenseResourceEvidence(hub string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		details, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
+		details, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(context.Background(), hub)
 		if err != nil {
 			return fmt.Errorf("reading the licence of hub %s: %w", hub, err)
 		}
@@ -138,7 +139,7 @@ func checkTaskHubLicenseMatchesTheService(tfNode, hub string) resource.TestCheck
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		details, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
+		details, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(context.Background(), hub)
 		if err != nil {
 			return fmt.Errorf("reading the licence of hub %s: %w", hub, err)
 		}

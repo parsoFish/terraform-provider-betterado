@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -54,7 +55,7 @@ func testFailureTypesMatchLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("testFailureTypesMatchLive: building the client: %w", err)
 		}
-		live, err := clients.TestLookupsClient.GetFailureTypes(clients.Ctx, projectID)
+		live, err := clients.TestLookupsClient.GetFailureTypes(context.Background(), projectID)
 		if err != nil {
 			return fmt.Errorf("testFailureTypesMatchLive: listing the failure types: %w", err)
 		}

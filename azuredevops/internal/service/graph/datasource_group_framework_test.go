@@ -49,7 +49,7 @@ func groupDSConfig(t *testing.T, m groupDataSourceModel) tfsdk.Config {
 
 func runGroupDS(t *testing.T, mock *azdosdkmocks.MockGraphClient, cfg groupDataSourceModel) (*datasource.ReadResponse, groupDataSourceModel) {
 	t.Helper()
-	d := &groupDataSource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}
+	d := &groupDataSource{client: &client.AggregatedClient{GraphClient: mock}}
 	s := groupDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: groupDSConfig(t, cfg)}, resp)

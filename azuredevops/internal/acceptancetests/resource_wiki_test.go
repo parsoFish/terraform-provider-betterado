@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -25,7 +26,7 @@ import (
 func getWikiDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // TestAccWikiResource_projectWiki verifies creating a project wiki resource
@@ -349,7 +350,7 @@ func checkWikiDestroyed(resourceType string) resource.TestCheckFunc {
 				continue
 			}
 			clients := testutils.GetCheckClient()
-			_, err := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(res.Primary.ID)})
+			_, err := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{WikiIdentifier: converter.String(res.Primary.ID)})
 			if err == nil {
 				return fmt.Errorf("found wiki that should have been deleted")
 			}
@@ -381,7 +382,7 @@ func checkWikiDestroyedFramework(s *terraform.State) error {
 			if attempt > 0 {
 				time.Sleep(5 * time.Second)
 			}
-			w, getErr := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
+			w, getErr := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
 			if getErr != nil {
 				// Any error (expected: 404 Not Found) means the wiki is no longer accessible.
 				gone = true
@@ -414,7 +415,7 @@ func captureWikiEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		wikiResp, err := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
+		wikiResp, err := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
 		if err != nil || wikiResp == nil {
 			return nil
 		}
@@ -437,7 +438,7 @@ func wikiLive(s *terraform.State, tfNode string) (*azwiki.WikiV2, error) {
 	if err != nil {
 		return nil, err
 	}
-	return clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{
+	return clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{
 		Project:        converter.String(res.Primary.Attributes["project_id"]),
 		WikiIdentifier: converter.String(res.Primary.ID),
 	})

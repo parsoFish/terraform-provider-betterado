@@ -228,7 +228,7 @@ func (d *notificationSubscriptionDataSource) Read(ctx context.Context, req datas
 	}
 
 	id := model.ID.ValueString()
-	sub, err := d.client.NotificationClient.GetSubscription(d.client.Ctx, notificationapi.GetSubscriptionArgs{
+	sub, err := d.client.NotificationClient.GetSubscription(ctx, notificationapi.GetSubscriptionArgs{
 		SubscriptionId: &id,
 		QueryFlags:     notifSubQueryFlags(model.QueryFlags),
 	})

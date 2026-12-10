@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -91,7 +92,7 @@ func checkUserDataSourceMatchesAPI(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		user, err := clients.GraphClient.GetUser(clients.Ctx, graph.GetUserArgs{UserDescriptor: converter.String(descriptor)})
+		user, err := clients.GraphClient.GetUser(context.Background(), graph.GetUserArgs{UserDescriptor: converter.String(descriptor)})
 		if err != nil {
 			return fmt.Errorf("reading user %s: %w", descriptor, err)
 		}
@@ -119,7 +120,7 @@ func checkUserDataSourceMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("is_deleted_in_origin is %q, the API sent %t", got, *user.IsDeletedInOrigin)
 		}
 
-		key, err := clients.GraphClient.GetStorageKey(clients.Ctx, graph.GetStorageKeyArgs{SubjectDescriptor: converter.String(descriptor)})
+		key, err := clients.GraphClient.GetStorageKey(context.Background(), graph.GetStorageKeyArgs{SubjectDescriptor: converter.String(descriptor)})
 		if err != nil {
 			return fmt.Errorf("reading the storage key of %s: %w", descriptor, err)
 		}

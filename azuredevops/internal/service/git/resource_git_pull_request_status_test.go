@@ -36,7 +36,7 @@ func newGitPullRequestStatusTestResource(t *testing.T) (*gitPullRequestStatusRes
 	gitMock := gitPullRequestStatusTestMock(t)
 	r, ok := NewGitPullRequestStatusResource().(*gitPullRequestStatusResource)
 	require.True(t, ok)
-	r.clients = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	r.clients = &client.AggregatedClient{GitReposClient: gitMock}
 	return r, gitMock
 }
 

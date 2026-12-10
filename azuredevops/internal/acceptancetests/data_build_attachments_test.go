@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -84,7 +85,7 @@ func checkBuildAttachmentsMatchAPI(tfNode string, run *build04AccRun) resource.T
 		if err != nil {
 			return err
 		}
-		list, err := clients.BuildClient.GetAttachments(clients.Ctx, build.GetAttachmentsArgs{
+		list, err := clients.BuildClient.GetAttachments(context.Background(), build.GetAttachmentsArgs{
 			Project: converter.String(SharedFixtureProjectName), BuildId: converter.Int(run.BuildID), Type: converter.String(build04AccAttachmentType),
 		})
 		if err != nil {

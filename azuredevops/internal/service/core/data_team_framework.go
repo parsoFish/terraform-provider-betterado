@@ -152,7 +152,7 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	projectID := model.ProjectID.ValueString()
 	teamRef := teamLookupRef(model)
 
-	team, err := d.client.CoreClient.GetTeam(d.client.Ctx, adocore.GetTeamArgs{
+	team, err := d.client.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{
 		ProjectId:      converter.String(projectID),
 		TeamId:         converter.String(teamRef),
 		ExpandIdentity: converter.Bool(true),
@@ -172,7 +172,7 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	// Name and description come from the project's team list, as in the
 	// resource: the GET above can still serve the previous ones for minutes
 	// after a rename.
-	listed, err := findListedTeam(d.client, projectID, team.Id.String())
+	listed, err := findListedTeam(ctx, d.client, projectID, team.Id.String())
 	if err != nil {
 		resp.Diagnostics.AddError("reading team", fmt.Sprintf("team %q: %v", teamRef, err))
 		return
@@ -183,7 +183,7 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	model.Name, model.Description = listedTeamNameAndDescription(listed)
 
 	// Members.
-	members, err := getTeamMembers(d.client, team)
+	members, err := getTeamMembers(ctx, d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team members", err.Error())
 		return
@@ -192,7 +192,7 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	model.Members = membersVal
 
 	// Administrators.
-	admins, err := getTeamAdministrators(d.client, team)
+	admins, err := getTeamAdministrators(ctx, d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team administrators", err.Error())
 		return
@@ -201,7 +201,7 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	model.Administrators = adminsVal
 
 	// Descriptor.
-	descriptor, err := d.client.GraphClient.GetDescriptor(d.client.Ctx, graph.GetDescriptorArgs{
+	descriptor, err := d.client.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{
 		StorageKey: team.Id,
 	})
 	if err != nil {

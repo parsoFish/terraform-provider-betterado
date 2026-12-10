@@ -150,7 +150,7 @@ func (d *notificationEventTypesDataSource) Read(ctx context.Context, req datasou
 		publisherID := config.PublisherID.ValueString()
 		args.PublisherId = &publisherID
 	}
-	eventTypes, err := d.client.NotificationClient.ListEventTypes(d.client.Ctx, args)
+	eventTypes, err := d.client.NotificationClient.ListEventTypes(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error listing notification event types", err.Error())
 		return

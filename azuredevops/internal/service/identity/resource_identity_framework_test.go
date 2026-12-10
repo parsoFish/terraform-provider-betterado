@@ -77,7 +77,7 @@ func identityRSEmptyState(t *testing.T) tfsdk.State {
 }
 
 func identityRSResource(mock *azdosdkmocks.MockIdentityClient) *identityResource {
-	return &identityResource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}
+	return &identityResource{client: &client.AggregatedClient{IdentityClient: mock}}
 }
 
 func identityRSFastPolling(t *testing.T) {

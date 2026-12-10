@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -30,7 +31,7 @@ func requireSvcEp27EndpointType(t *testing.T, endpointType string) {
 	if err != nil {
 		t.Fatalf("requireSvcEp27EndpointType: build client: %v", err)
 	}
-	types, err := clients.ServiceEndpointClient.GetServiceEndpointTypes(clients.Ctx,
+	types, err := clients.ServiceEndpointClient.GetServiceEndpointTypes(context.Background(),
 		serviceendpoint.GetServiceEndpointTypesArgs{Type: &endpointType})
 	if err != nil {
 		t.Fatalf("requireSvcEp27EndpointType: reading the endpoint type catalogue: %v", err)

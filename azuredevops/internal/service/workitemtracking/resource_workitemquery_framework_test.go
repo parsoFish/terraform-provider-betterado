@@ -46,7 +46,7 @@ func newWiqHarness(t *testing.T) wiqHarness {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
 	r := &WorkItemQueryResource{
-		client:         &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()},
+		client:         &client.AggregatedClient{WorkItemTrackingClient: mock},
 		settleInterval: time.Millisecond,
 		settleTimeout:  200 * time.Millisecond,
 	}

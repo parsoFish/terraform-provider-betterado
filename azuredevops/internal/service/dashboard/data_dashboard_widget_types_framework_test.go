@@ -56,7 +56,7 @@ func dashboardWidgetTypesRead(t *testing.T, agg *client.AggregatedClient, scope 
 func dashboardWidgetTypesMock(t *testing.T) (*azdosdkmocks.MockDashboardClient, *client.AggregatedClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockDashboardClient(gomock.NewController(t))
-	return mock, &client.AggregatedClient{DashboardClient: mock, Ctx: context.Background()}
+	return mock, &client.AggregatedClient{DashboardClient: mock}
 }
 
 func dashboardWidgetTypesStr(s string) *string { return &s }

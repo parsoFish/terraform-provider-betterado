@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -23,6 +24,7 @@ const deliveryPlanTF = "betterado_delivery_plan.test"
 // for read-back and destroy checks that look at the live service.
 func deliveryPlanDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -39,7 +41,7 @@ func deliveryPlanLive(s *terraform.State, node string) (*azwork.Plan, string, er
 		return nil, "", fmt.Errorf("building the live client: %w", err)
 	}
 	project, id := res.Primary.Attributes["project_id"], res.Primary.ID
-	plan, err := clients.WorkClient.GetPlan(clients.Ctx, azwork.GetPlanArgs{Project: &project, Id: &id})
+	plan, err := clients.WorkClient.GetPlan(context.Background(), azwork.GetPlanArgs{Project: &project, Id: &id})
 	return plan, project, err
 }
 
@@ -54,7 +56,7 @@ func deliveryPlanDestroyed(s *terraform.State) error {
 		}
 		project, id := res.Primary.Attributes["project_id"], res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			plan, getErr := clients.WorkClient.GetPlan(clients.Ctx, azwork.GetPlanArgs{Project: &project, Id: &id})
+			plan, getErr := clients.WorkClient.GetPlan(context.Background(), azwork.GetPlanArgs{Project: &project, Id: &id})
 			if getErr != nil {
 				if utils.ResponseWasNotFound(getErr) {
 					return nil

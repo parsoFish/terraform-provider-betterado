@@ -61,7 +61,7 @@ func notifDiagTestResource(t *testing.T) (*notificationSubscriptionDiagnosticsRe
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	r := &notificationSubscriptionDiagnosticsResource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}}
+	r := &notificationSubscriptionDiagnosticsResource{client: &client.AggregatedClient{NotificationClient: mock}}
 	return r, mock
 }
 
@@ -347,7 +347,7 @@ func TestNotificationSubscriptionDiagnostics_DataSourceRead(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	d := &notificationSubscriptionDiagnosticsDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}}
+	d := &notificationSubscriptionDiagnosticsDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	start := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
 	var sr datasource.SchemaResponse

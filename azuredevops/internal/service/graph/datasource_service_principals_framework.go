@@ -143,7 +143,7 @@ func (d *servicePrincipalsListDataSource) Read(ctx context.Context, req datasour
 	if !model.ScopeDescriptor.IsNull() && !model.ScopeDescriptor.IsUnknown() {
 		scope = model.ScopeDescriptor.ValueStringPointer()
 	}
-	all, err := listAllServicePrincipals(d.client, scope)
+	all, err := listAllServicePrincipals(ctx, d.client, scope)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing service principals: %s", err))
 		return
@@ -165,12 +165,12 @@ func (d *servicePrincipalsListDataSource) Read(ctx context.Context, req datasour
 
 // listAllServicePrincipals pages through the list with the continuation token.
 // A token the service repeats is an error, not an endless loop.
-func listAllServicePrincipals(c *client.AggregatedClient, scope *string) ([]graphapi.GraphServicePrincipal, error) {
+func listAllServicePrincipals(ctx context.Context, c *client.AggregatedClient, scope *string) ([]graphapi.GraphServicePrincipal, error) {
 	var all []graphapi.GraphServicePrincipal
 	seen := map[string]bool{}
 	args := graphapi.ListServicePrincipalsArgs{ScopeDescriptor: scope}
 	for {
-		page, err := c.GraphClient.ListServicePrincipals(c.Ctx, args)
+		page, err := c.GraphClient.ListServicePrincipals(ctx, args)
 		if err != nil {
 			return nil, err
 		}

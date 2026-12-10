@@ -2,10 +2,9 @@ package serviceendpoint
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
-	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -14,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -239,7 +237,7 @@ func (r *endpointResource) Read(ctx context.Context, req resource.ReadRequest, r
 		Project:    &projectID,
 	})
 	if err != nil {
-		if endpointGone(err) {
+		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -363,7 +361,7 @@ func (r *endpointResource) Delete(ctx context.Context, req resource.DeleteReques
 		EndpointId: &endpointID,
 		ProjectIds: &projectIDs,
 	})
-	if err != nil && !endpointGone(err) {
+	if err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())
 	}
 }
@@ -386,30 +384,4 @@ func (r *endpointResource) ImportState(ctx context.Context, req resource.ImportS
 		}
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(name), types.ListValueMust(list.ElemType, []attr.Value{}))...)
 	}
-}
-
-// endpointGone says whether an error from the service means the endpoint is gone: a 404, or the 400 the service
-// answers with when the project does not exist (VS800075), whether the SDK returned its wrapped error by value or by
-// pointer (it does either, depending on whether the response had a body). Other 400s that utils.ResponseWasNotFound
-// treats as not found (a work item type, "or you do not have permission") are not "the endpoint is gone".
-func endpointGone(err error) bool {
-	var wrapped azuredevops.WrappedError
-	var pointer *azuredevops.WrappedError
-	switch {
-	case errors.As(err, &wrapped):
-	case errors.As(err, &pointer) && pointer != nil:
-		wrapped = *pointer
-	default:
-		return false
-	}
-	if wrapped.StatusCode == nil {
-		return false
-	}
-	switch *wrapped.StatusCode {
-	case http.StatusNotFound:
-		return true
-	case http.StatusBadRequest:
-		return wrapped.Message != nil && strings.Contains(*wrapped.Message, "VS800075")
-	}
-	return false
 }

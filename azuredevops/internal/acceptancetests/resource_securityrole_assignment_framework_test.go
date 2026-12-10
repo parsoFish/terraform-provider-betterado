@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -43,7 +44,7 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 	// and group without going through Terraform resources (avoids a new project).
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Fatalf("TestAccSecurityRoleAssignmentFramework: GetAzdoClient: %v", err)
 	}
@@ -53,7 +54,7 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 
 	// Create a pipeline environment in the shared project.
 	envName := testutils.GenerateResourceName()
-	env, err := clients.TaskAgentClient.AddEnvironment(clients.Ctx, taskagent.AddEnvironmentArgs{
+	env, err := clients.TaskAgentClient.AddEnvironment(context.Background(), taskagent.AddEnvironmentArgs{
 		Project: &projectID,
 		EnvironmentCreateParameter: &taskagent.EnvironmentCreateParameter{
 			Name:        converter.String(envName),
@@ -65,7 +66,7 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 	}
 	envID := *env.Id
 	t.Cleanup(func() {
-		_ = clients.TaskAgentClient.DeleteEnvironment(clients.Ctx, taskagent.DeleteEnvironmentArgs{
+		_ = clients.TaskAgentClient.DeleteEnvironment(context.Background(), taskagent.DeleteEnvironmentArgs{
 			Project:       &projectID,
 			EnvironmentId: &envID,
 		})
@@ -143,7 +144,7 @@ func resolveSecurityRoleFixtureProject(t *testing.T, clients *client.AggregatedC
 // resolveProjectByName returns the project UUID if a project with the given name
 // exists, or "" if it doesn't.
 func resolveProjectByName(clients *client.AggregatedClient, name string) string {
-	if existing, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+	if existing, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 		ProjectId: converter.String(name),
 	}); err == nil && existing != nil && existing.Id != nil {
 		return existing.Id.String()
@@ -194,7 +195,7 @@ func captureSecurityRoleAssignmentEvidence(tfNode string) resource.TestCheckFunc
 		if err != nil {
 			return nil
 		}
-		assignments, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(clients.Ctx, &sdkroles.ListSecurityRoleAssignmentsArgs{
+		assignments, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(context.Background(), &sdkroles.ListSecurityRoleAssignmentsArgs{
 			Scope:      &scope,
 			ResourceId: &resourceID,
 		})

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -112,7 +113,7 @@ func checkReleaseFoldersDataListing(tfDataNode, name string, descending bool) re
 		if descending {
 			order = releaseapi.FolderPathQueryOrderValues.Descending
 		}
-		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, QueryOrder: &order})
+		folders, err := clients.ReleaseClient.GetFolders(context.Background(), releaseapi.GetFoldersArgs{Project: &projectID, QueryOrder: &order})
 		if err != nil {
 			return err
 		}
@@ -150,7 +151,7 @@ func checkReleaseFoldersDataPathListing(tfDataNode, name string) resource.TestCh
 		}
 		projectID := ds.Primary.Attributes["project_id"]
 		path := releaseFoldersDataPath(name, "")
-		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
+		folders, err := clients.ReleaseClient.GetFolders(context.Background(), releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
 		if err != nil {
 			return err
 		}
@@ -194,7 +195,7 @@ func checkReleaseFoldersDataDestroyed(s *terraform.State) error {
 		path := res.Primary.ID
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			folders, err := clients.ReleaseClient.GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
+			folders, err := clients.ReleaseClient.GetFolders(context.Background(), releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

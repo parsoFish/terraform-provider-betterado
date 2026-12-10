@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -71,7 +72,7 @@ func checkDataReleaseTaskAttachmentsMatchAPI(fixture releaseRuntimeAccFixture) r
 			return err
 		}
 		attachmentType := releaseRuntimeAccAttachmentType
-		attachments, err := clients.ReleaseClient.GetReleaseTaskAttachments(clients.Ctx, releaseapi.GetReleaseTaskAttachmentsArgs{
+		attachments, err := clients.ReleaseClient.GetReleaseTaskAttachments(context.Background(), releaseapi.GetReleaseTaskAttachmentsArgs{
 			Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID, EnvironmentId: &fixture.EnvironmentID,
 			AttemptId: &fixture.AttemptID, PlanId: &planID, Type: &attachmentType,
 		})

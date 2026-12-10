@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -154,7 +155,7 @@ func agentsCheckHostedPoolAgainstAPI(allNode, namedNode string) resource.TestChe
 		if err != nil {
 			return fmt.Errorf("building direct client: %v", err)
 		}
-		agents, err := clients.TaskAgentClient.GetAgents(clients.Ctx, taskagent.GetAgentsArgs{PoolId: &poolID})
+		agents, err := clients.TaskAgentClient.GetAgents(context.Background(), taskagent.GetAgentsArgs{PoolId: &poolID})
 		if err != nil {
 			return fmt.Errorf("listing agents of pool %d: %v", poolID, err)
 		}
@@ -173,7 +174,7 @@ func agentsCheckHostedPoolAgainstAPI(allNode, namedNode string) resource.TestChe
 		}
 
 		withCaps := true
-		named, err := clients.TaskAgentClient.GetAgents(clients.Ctx, taskagent.GetAgentsArgs{
+		named, err := clients.TaskAgentClient.GetAgents(context.Background(), taskagent.GetAgentsArgs{
 			PoolId: &poolID, AgentName: first.Name, IncludeCapabilities: &withCaps,
 		})
 		if err != nil || named == nil || len(*named) != 1 {
@@ -208,7 +209,7 @@ func agentsCheckPoolDestroyed(s *terraform.State) error {
 			return fmt.Errorf("Agent Pool ID=%s cannot be parsed: %v", res.Primary.ID, err)
 		}
 		err = testutils.EventuallyGone(func() error {
-			_, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &id})
+			_, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &id})
 			if err == nil {
 				return fmt.Errorf("Agent Pool ID %d should not exist", id)
 			}

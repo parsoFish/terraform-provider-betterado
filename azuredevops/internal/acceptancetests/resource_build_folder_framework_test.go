@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -129,7 +130,7 @@ func checkBuildFolderFrameworkDestroyed() resource.TestCheckFunc {
 			projectID := res.Primary.Attributes["project_id"]
 			path := res.Primary.Attributes["path"]
 			if err := testutils.EventuallyGone(func() error {
-				folders, err := clients.BuildClient.GetFolders(clients.Ctx, build.GetFoldersArgs{
+				folders, err := clients.BuildClient.GetFolders(context.Background(), build.GetFoldersArgs{
 					Project: &projectID,
 					Path:    &path,
 				})
@@ -171,7 +172,7 @@ func checkBuildFolderFrameworkAuditMatchesAPI(tfNode string) resource.TestCheckF
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		folders, err := clients.BuildClient.GetFolders(clients.Ctx, build.GetFoldersArgs{
+		folders, err := clients.BuildClient.GetFolders(context.Background(), build.GetFoldersArgs{
 			Project: &projectID,
 			Path:    &path,
 		})

@@ -134,7 +134,7 @@ func (r *ProjectPipelineSettingsResource) createSettings(ctx context.Context, mo
 	projectID := model.ProjectID.ValueString()
 
 	// Record what the project has now: destroying the resource puts it back.
-	original, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+	original, err := r.client.BuildClient.GetBuildGeneralSettings(ctx, build.GetBuildGeneralSettingsArgs{
 		Project: converter.String(projectID),
 	})
 	if err != nil {
@@ -236,7 +236,7 @@ func (r *ProjectPipelineSettingsResource) restoreSettings(ctx context.Context, p
 		return diags
 	}
 
-	current, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+	current, err := r.client.BuildClient.GetBuildGeneralSettings(ctx, build.GetBuildGeneralSettingsArgs{
 		Project: converter.String(projectID),
 	})
 	if err != nil {
@@ -250,7 +250,7 @@ func (r *ProjectPipelineSettingsResource) restoreSettings(ctx context.Context, p
 	if projectPipelineSettingsIsEmpty(body) {
 		return diags
 	}
-	answer, err := r.client.BuildClient.UpdateBuildGeneralSettings(r.client.Ctx, build.UpdateBuildGeneralSettingsArgs{
+	answer, err := r.client.BuildClient.UpdateBuildGeneralSettings(ctx, build.UpdateBuildGeneralSettingsArgs{
 		Project:     converter.String(projectID),
 		NewSettings: body,
 	})
@@ -318,7 +318,7 @@ func projectPipelineSettingsAfterWrite(err error) error {
 // organization policy.
 func (r *ProjectPipelineSettingsResource) writeSettings(ctx context.Context, projectID string, model *projectPipelineSettingsModel) (*build.PipelineGeneralSettings, error) {
 	sent := projectPipelineSettingsExpand(model)
-	if _, err := r.client.BuildClient.UpdateBuildGeneralSettings(r.client.Ctx, build.UpdateBuildGeneralSettingsArgs{
+	if _, err := r.client.BuildClient.UpdateBuildGeneralSettings(ctx, build.UpdateBuildGeneralSettingsArgs{
 		Project:     converter.String(projectID),
 		NewSettings: sent,
 	}); err != nil {
@@ -339,7 +339,7 @@ func (r *ProjectPipelineSettingsResource) writeSettings(ctx context.Context, pro
 	}, func(context.Context) (string, error) {
 		// The read runs on the client's context: the wait itself honours ctx, and the
 		// existing test pins one read for a context cancelled before the first.
-		got, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+		got, err := r.client.BuildClient.GetBuildGeneralSettings(ctx, build.GetBuildGeneralSettingsArgs{
 			Project: converter.String(projectID),
 		})
 		if err != nil {
@@ -366,13 +366,13 @@ func (r *ProjectPipelineSettingsResource) writeSettings(ctx context.Context, pro
 	}
 }
 
-func (r *ProjectPipelineSettingsResource) readSettings(_ context.Context, model *projectPipelineSettingsModel) error {
+func (r *ProjectPipelineSettingsResource) readSettings(ctx context.Context, model *projectPipelineSettingsModel) error {
 	projectID := model.ID.ValueString()
 	if projectID == "" {
 		projectID = model.ProjectID.ValueString()
 	}
 
-	s, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+	s, err := r.client.BuildClient.GetBuildGeneralSettings(ctx, build.GetBuildGeneralSettingsArgs{
 		Project: converter.String(projectID),
 	})
 	if err != nil {

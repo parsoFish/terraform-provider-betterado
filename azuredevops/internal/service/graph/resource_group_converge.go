@@ -50,7 +50,7 @@ func (r *GroupResource) readConverged(ctx context.Context, descriptor string, pl
 		Stable:   groupConvergeStable,
 	}, func(context.Context) (string, error) {
 		var readDiags diag.Diagnostics
-		got, readDiags = r.readGroupIntoModel(descriptor, plan)
+		got, readDiags = r.readGroupIntoModel(ctx, descriptor, plan)
 		if readDiags.HasError() {
 			return "", diagsErr{readDiags}
 		}

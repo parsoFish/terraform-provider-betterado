@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -32,7 +33,7 @@ func areaResourceLive(s *terraform.State, tfNode string) (*workitemtracking.Work
 		return nil, "", fmt.Errorf("building ADO client: %w", err)
 	}
 	structure := workitemtracking.TreeStructureGroupValues.Areas
-	node, err := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+	node, err := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 		Project:        &projectID,
 		StructureGroup: &structure,
 		Path:           &apiPath,
@@ -114,7 +115,7 @@ func checkAreaDestroyed(s *terraform.State) error {
 		projectID := res.Primary.Attributes["project_id"]
 		apiPath := strings.Trim(res.Primary.Attributes["full_path"], "/")
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+			_, getErr := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 				Project:        &projectID,
 				StructureGroup: &structure,
 				Path:           &apiPath,

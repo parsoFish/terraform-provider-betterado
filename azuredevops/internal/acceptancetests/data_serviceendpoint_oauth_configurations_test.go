@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -55,7 +56,7 @@ func checkSvcEpOAuthConfigurationsMatchTheAPI(node, endpointType, actionFilter s
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.OAuthConfigurationListClient.ListOAuthConfigurations(clients.Ctx, endpointType, actionFilter)
+		found, err := clients.OAuthConfigurationListClient.ListOAuthConfigurations(context.Background(), endpointType, actionFilter)
 		if err != nil {
 			return fmt.Errorf("listing OAuth configurations: %w", err)
 		}

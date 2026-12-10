@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -139,7 +140,7 @@ func feedNpmPackageDistTagPublish(t *testing.T, ref *feedPackagesFeedRef, name s
 	feedID, projectID := ref.get()
 	for _, version := range versions {
 		if err := feedPackagesWait(name+"@"+version, func() error {
-			_, getErr := clients.FeedPackagesClient.GetNpmPackageVersion(clients.Ctx, feedpackages.NpmVersionArgs{
+			_, getErr := clients.FeedPackagesClient.GetNpmPackageVersion(context.Background(), feedpackages.NpmVersionArgs{
 				Project: projectID, FeedID: feedID, PackageName: name, Version: version,
 			})
 			return getErr
@@ -159,7 +160,7 @@ func checkFeedNpmPackageDistTagOnRegistry(ref *feedPackagesFeedRef, name, tag, v
 		}
 		feedID, projectID := ref.get()
 		return feedPackagesWait(fmt.Sprintf("dist-tag %s=%s", tag, version), func() error {
-			tags, getErr := clients.FeedPackagesClient.GetNpmDistTags(clients.Ctx, feedpackages.DistTagArgs{
+			tags, getErr := clients.FeedPackagesClient.GetNpmDistTags(context.Background(), feedpackages.DistTagArgs{
 				Project: projectID, FeedID: feedID, PackageName: name,
 			})
 			if getErr != nil {
@@ -183,7 +184,7 @@ func checkFeedNpmPackageDistTagAbsentFromRegistry(ref *feedPackagesFeedRef, name
 		}
 		feedID, projectID := ref.get()
 		return feedPackagesWait("dist-tag "+tag+" to be removed", func() error {
-			tags, getErr := clients.FeedPackagesClient.GetNpmDistTags(clients.Ctx, feedpackages.DistTagArgs{
+			tags, getErr := clients.FeedPackagesClient.GetNpmDistTags(context.Background(), feedpackages.DistTagArgs{
 				Project: projectID, FeedID: feedID, PackageName: name,
 			})
 			if getErr != nil {
@@ -208,7 +209,7 @@ func checkFeedNpmPackageDistTagDestroyed(ref *feedPackagesFeedRef, name, tag str
 		}
 		feedID, projectID := ref.get()
 		return testutils.EventuallyGone(func() error {
-			tags, getErr := clients.FeedPackagesClient.GetNpmDistTags(clients.Ctx, feedpackages.DistTagArgs{
+			tags, getErr := clients.FeedPackagesClient.GetNpmDistTags(context.Background(), feedpackages.DistTagArgs{
 				Project: projectID, FeedID: feedID, PackageName: name,
 			})
 			if getErr != nil {
@@ -234,7 +235,7 @@ func captureFeedNpmPackageDistTagEvidence(ref *feedPackagesFeedRef, name string)
 			return nil
 		}
 		feedID, projectID := ref.get()
-		tags, err := clients.FeedPackagesClient.GetNpmDistTags(clients.Ctx, feedpackages.DistTagArgs{
+		tags, err := clients.FeedPackagesClient.GetNpmDistTags(context.Background(), feedpackages.DistTagArgs{
 			Project: projectID, FeedID: feedID, PackageName: name,
 		})
 		if err != nil {

@@ -31,7 +31,7 @@ func projectPipelineSettingsTestResource(t *testing.T) (*ProjectPipelineSettings
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockBuildClient(ctrl)
-	agg := &client.AggregatedClient{BuildClient: mock, Ctx: context.Background()}
+	agg := &client.AggregatedClient{BuildClient: mock}
 	return &ProjectPipelineSettingsResource{client: agg}, mock
 }
 

@@ -104,7 +104,7 @@ func newReservedNamesTestHarness(t *testing.T) reservedNamesTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return reservedNamesTestHarness{
-		r:      policytest.NewResource(reservedNamesSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
+		r:      policytest.NewResource(reservedNamesSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: reservedNamesTestSchema(t),
 	}
@@ -255,7 +255,7 @@ func TestUnitReservedNames_Schema_NewAttributes(t *testing.T) {
 func reservedNamesTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := policytest.NewDataSource(reservedNamesSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	ds := policytest.NewDataSource(reservedNamesSpec, &client.AggregatedClient{PolicyClient: mock})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

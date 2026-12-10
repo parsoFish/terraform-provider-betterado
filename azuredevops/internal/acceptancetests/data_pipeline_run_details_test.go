@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -239,7 +240,7 @@ func pipelineRunDetailsWait(clients *client.AggregatedClient, project string, pi
 	deadline := time.Now().Add(pipelineRunDetailsRunTimeout)
 	for time.Now().Before(deadline) {
 		time.Sleep(pipelineRunDetailsPollEvery)
-		r, err := clients.PipelinesClient.GetRun(clients.Ctx, adoPipelines.GetRunArgs{Project: &project, PipelineId: &pipelineID, RunId: &runID})
+		r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{Project: &project, PipelineId: &pipelineID, RunId: &runID})
 		if err != nil {
 			continue // transient, keep polling
 		}
@@ -278,7 +279,7 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 			return fmt.Errorf("build client: %v", err)
 		}
 
-		upRun, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		upRun, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project: &projectID, PipelineId: &upID, RunParameters: &adoPipelines.RunPipelineParameters{},
 		})
 		if err != nil || upRun == nil || upRun.Id == nil {
@@ -291,7 +292,7 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 		secret := true
 		plain := "queued"
 		secretValue := "not-a-real-secret"
-		run, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		run, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project:    &projectID,
 			PipelineId: &mainID,
 			RunParameters: &adoPipelines.RunPipelineParameters{
@@ -310,7 +311,7 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 		}
 
 		tag := pipelineRunDetailsTag
-		if _, err := clients.BuildClient.AddBuildTag(clients.Ctx, build.AddBuildTagArgs{Project: &projectID, BuildId: run.Id, Tag: &tag}); err != nil {
+		if _, err := clients.BuildClient.AddBuildTag(context.Background(), build.AddBuildTagArgs{Project: &projectID, BuildId: run.Id, Tag: &tag}); err != nil {
 			return fmt.Errorf("tag run %d: %v", *run.Id, err)
 		}
 
@@ -350,7 +351,7 @@ func pipelineRunDetailsEvidence(tfNode string, pipelineIDStr, runIDStr *string) 
 		if err != nil {
 			return err
 		}
-		r, err := clients.PipelinesClient.GetRun(clients.Ctx, adoPipelines.GetRunArgs{Project: &projectID, PipelineId: &pipelineID, RunId: &runID})
+		r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{Project: &projectID, PipelineId: &pipelineID, RunId: &runID})
 		if err != nil {
 			return fmt.Errorf("read run for evidence: %v", err)
 		}
@@ -376,7 +377,7 @@ func pipelineRunDetailsCheckDestroyed(s *terraform.State) error {
 		}
 		project := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{Project: &project, PipelineId: &id})
+			_, err := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{Project: &project, PipelineId: &id})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

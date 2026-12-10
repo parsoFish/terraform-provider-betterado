@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
@@ -44,7 +45,7 @@ func svcEpListedByName(name string) (string, error) {
 	}
 	project := SharedFixtureProjectName
 	includeFailed := true
-	eps, err := clients.ServiceEndpointClient.GetServiceEndpoints(clients.Ctx,
+	eps, err := clients.ServiceEndpointClient.GetServiceEndpoints(context.Background(),
 		serviceendpoint.GetServiceEndpointsArgs{Project: &project, IncludeFailed: &includeFailed})
 	if err != nil {
 		return "", fmt.Errorf("listing the service endpoints of %s: %w", project, err)

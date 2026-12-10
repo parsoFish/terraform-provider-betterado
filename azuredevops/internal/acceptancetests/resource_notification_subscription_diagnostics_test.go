@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -62,7 +63,7 @@ func notifDiagAccReadSwitches(s *terraform.State, subscriptionNode string) (noti
 	if err != nil {
 		return notifDiagAccSwitches{}, fmt.Errorf("building ADO client: %w", err)
 	}
-	d, err := clients.NotificationClient.GetSubscriptionDiagnostics(clients.Ctx, notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
+	d, err := clients.NotificationClient.GetSubscriptionDiagnostics(context.Background(), notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
 	if err != nil {
 		return notifDiagAccSwitches{}, fmt.Errorf("reading diagnostics of subscription %s: %w", subID, err)
 	}
@@ -113,7 +114,7 @@ func checkNotifDiagLive(tfNode string, delivery, evaluation bool) resource.TestC
 		if err != nil {
 			return fmt.Errorf("building ADO client: %w", err)
 		}
-		d, err := clients.NotificationClient.GetSubscriptionDiagnostics(clients.Ctx, notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
+		d, err := clients.NotificationClient.GetSubscriptionDiagnostics(context.Background(), notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
 		if err != nil {
 			return fmt.Errorf("reading diagnostics of subscription %s: %w", subID, err)
 		}
@@ -144,7 +145,7 @@ func checkNotifDiagDestroyed(s *terraform.State) error {
 		}
 		subID := rs.Primary.Attributes["subscription_id"]
 		if err := testutils.EventuallyGone(func() error {
-			d, err := clients.NotificationClient.GetSubscriptionDiagnostics(clients.Ctx, notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
+			d, err := clients.NotificationClient.GetSubscriptionDiagnostics(context.Background(), notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

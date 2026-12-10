@@ -77,7 +77,7 @@ func (d *CommercePackageDataSource) Configure(_ context.Context, req datasource.
 }
 
 func (d *CommercePackageDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	pkg, err := d.client.CommerceReadsClient.GetCommercePackage(d.client.Ctx)
+	pkg, err := d.client.CommerceReadsClient.GetCommercePackage(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading commerce package", err.Error())
 		return

@@ -57,7 +57,7 @@ func (f *testFlakySettingsFake) UpdateFlakySettings(_ context.Context, _ string,
 }
 
 func testFlakySettingsTestResource(f *testFlakySettingsFake) *TestFlakySettingsResource {
-	return &TestFlakySettingsResource{client: &client.AggregatedClient{TestFlakySettingsClient: f, Ctx: context.Background()}}
+	return &TestFlakySettingsResource{client: &client.AggregatedClient{TestFlakySettingsClient: f}}
 }
 
 func testFlakySettingsFastSettle(t *testing.T) {
@@ -329,7 +329,6 @@ func TestUnitTestFlakySettings_ReadRemovesAGoneResourceAndReturnsOtherErrors(t *
 func TestUnitTestFlakySettings_DataSourceReadsTheSettings(t *testing.T) {
 	d := &TestFlakySettingsDataSource{client: &client.AggregatedClient{
 		TestFlakySettingsClient: &testFlakySettingsFake{reads: []*testflakysettings.FlakySettings{testFlakySettingsServed(true, false, "system")}},
-		Ctx:                     context.Background(),
 	}}
 	var schemaResp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)

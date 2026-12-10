@@ -52,7 +52,7 @@ func newElasticPoolHarness(t *testing.T) elasticPoolHarness {
 	NewElasticPoolResource().Schema(context.Background(), resource.SchemaRequest{}, &sch)
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)
 	r := &ElasticPoolResource{
-		client:         &client.AggregatedClient{ElasticClient: ec, TaskAgentClient: ta, Ctx: context.Background()},
+		client:         &client.AggregatedClient{ElasticClient: ec, TaskAgentClient: ta},
 		settleInterval: time.Millisecond,
 		settleTimeout:  2 * time.Second,
 	}

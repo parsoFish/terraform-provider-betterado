@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -100,7 +101,7 @@ func checkTfvcFileOnTheService(want string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		item, err := clients.TfvcClient.GetItem(clients.Ctx, *args)
+		item, err := clients.TfvcClient.GetItem(context.Background(), *args)
 		if err != nil {
 			return fmt.Errorf("reading %s: %w", *args.Path, err)
 		}
@@ -127,7 +128,7 @@ func checkTfvcFileDestroyed(s *terraform.State) error {
 		}
 		project, filePath := res.Primary.Attributes["project_id"], res.Primary.Attributes["path"]
 		err := testutils.EventuallyGone(func() error {
-			item, err := clients.TfvcClient.GetItem(clients.Ctx, tfvc.GetItemArgs{Project: &project, Path: &filePath})
+			item, err := clients.TfvcClient.GetItem(context.Background(), tfvc.GetItemArgs{Project: &project, Path: &filePath})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

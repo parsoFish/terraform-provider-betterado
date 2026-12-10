@@ -18,8 +18,8 @@ import (
 const boardCardRulesPriorKey = "board_card_rules_prior"
 
 // boardCardRulesGet reads the rules of a board.
-func (r *BoardCardRulesResource) get(project, team, board string) (*adowork.BoardCardRuleSettings, error) {
-	return r.client.WorkClient.GetBoardCardRuleSettings(r.client.Ctx, adowork.GetBoardCardRuleSettingsArgs{
+func (r *BoardCardRulesResource) get(ctx context.Context, project, team, board string) (*adowork.BoardCardRuleSettings, error) {
+	return r.client.WorkClient.GetBoardCardRuleSettings(ctx, adowork.GetBoardCardRuleSettingsArgs{
 		Project: converter.String(project),
 		Team:    converter.String(team),
 		Board:   converter.String(board),
@@ -55,7 +55,7 @@ func boardCardRulesRecordable(got *adowork.BoardCardRuleSettings) map[string][]a
 // boardCardRulesAdopt records the rules the board holds before the first
 // write, so that destroying the resource can put them back.
 func (r *BoardCardRulesResource) adopt(ctx context.Context, resp *resource.CreateResponse, project, team, board string) {
-	got, err := r.get(project, team, board)
+	got, err := r.get(ctx, project, team, board)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("creating board card rules", fmt.Sprintf("board %q of team %q in project %q does not exist", board, team, project))
@@ -140,17 +140,17 @@ func boardCardRulesSameRule(w, g adowork.Rule) bool {
 }
 
 // boardCardRulesRestorePlan says how to put the recorded rules of one board back.
-func (r *BoardCardRulesResource) restorePlan(project, team, board string) adoption.Plan[map[string][]adowork.Rule] {
+func (r *BoardCardRulesResource) restorePlan(ctx context.Context, project, team, board string) adoption.Plan[map[string][]adowork.Rule] {
 	return adoption.Plan[map[string][]adowork.Rule]{
 		What: fmt.Sprintf("board card rules of board %q of team %q", board, team),
 		Key:  boardCardRulesPriorKey,
 		Put: func(_ context.Context, recorded map[string][]adowork.Rule) error {
-			current, err := r.get(project, team, board)
+			current, err := r.get(ctx, project, team, board)
 			if err != nil {
 				return err
 			}
 			body := boardCardRulesRestoreBody(recorded, current)
-			_, err = r.client.WorkClient.UpdateBoardCardRuleSettings(r.client.Ctx, adowork.UpdateBoardCardRuleSettingsArgs{
+			_, err = r.client.WorkClient.UpdateBoardCardRuleSettings(ctx, adowork.UpdateBoardCardRuleSettingsArgs{
 				Project:               converter.String(project),
 				Team:                  converter.String(team),
 				Board:                 converter.String(board),
@@ -159,7 +159,7 @@ func (r *BoardCardRulesResource) restorePlan(project, team, board string) adopti
 			return err
 		},
 		Get: func(_ context.Context) (map[string][]adowork.Rule, error) {
-			got, err := r.get(project, team, board)
+			got, err := r.get(ctx, project, team, board)
 			if err != nil {
 				return nil, err
 			}
@@ -174,5 +174,5 @@ func (r *BoardCardRulesResource) restorePlan(project, team, board string) adopti
 
 // restore puts the recorded rules back (see adoption.Restore).
 func (r *BoardCardRulesResource) restore(ctx context.Context, private adoption.Store, project, team, board string) diag.Diagnostics {
-	return adoption.Restore(ctx, private, r.restorePlan(project, team, board))
+	return adoption.Restore(ctx, private, r.restorePlan(ctx, project, team, board))
 }

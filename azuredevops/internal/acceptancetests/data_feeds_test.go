@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -150,7 +151,7 @@ func feedsDataSourceEvidence(feedNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort
 		}
-		feeds, err := clients.FeedClient.GetFeeds(clients.Ctx, feedapi.GetFeedsArgs{Project: &projectID})
+		feeds, err := clients.FeedClient.GetFeeds(context.Background(), feedapi.GetFeedsArgs{Project: &projectID})
 		if err != nil || feeds == nil {
 			return nil
 		}
@@ -170,7 +171,7 @@ func feedsDataSourceWaitListed(s *terraform.State, projectFeedNode, orgFeedNode 
 	orgFeed := s.RootModule().Resources[orgFeedNode]
 	projectID := projectFeed.Primary.Attributes["project_id"]
 	listed := func(project *string, ids ...string) (bool, error) {
-		feeds, err := clients.FeedClient.GetFeeds(clients.Ctx, feedapi.GetFeedsArgs{Project: project})
+		feeds, err := clients.FeedClient.GetFeeds(context.Background(), feedapi.GetFeedsArgs{Project: project})
 		if err != nil || feeds == nil {
 			return false, err
 		}

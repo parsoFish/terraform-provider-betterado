@@ -29,6 +29,7 @@ const teamMemberCapacityAccNode = "betterado_team_member_capacity.test"
 // (ProtoV6ProviderFactories does not expose the provider's own client).
 func teamMemberCapacityAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -92,7 +93,7 @@ func teamMemberCapacityAccLive(s *terraform.State, node string) (*azwork.TeamMem
 	if err != nil {
 		return nil, err
 	}
-	return clients.WorkClient.GetCapacityWithIdentityRef(clients.Ctx, azwork.GetCapacityWithIdentityRefArgs{
+	return clients.WorkClient.GetCapacityWithIdentityRef(context.Background(), azwork.GetCapacityWithIdentityRefArgs{
 		Project:      converter.String(res.Primary.Attributes["project_id"]),
 		Team:         converter.String(res.Primary.Attributes["team_id"]),
 		IterationId:  &iteration,
@@ -262,7 +263,7 @@ func teamMemberCapacityAccSummary(c *azwork.TeamMemberCapacityIdentityRef) ([]st
 
 // teamMemberCapacityAccReadPrior reads the member's capacity; "no capacity set" is nil.
 func teamMemberCapacityAccReadPrior(clients *client.AggregatedClient, p *teamMemberCapacityAccPrior) (*azwork.TeamMemberCapacityIdentityRef, error) {
-	got, err := clients.WorkClient.GetCapacityWithIdentityRef(clients.Ctx, azwork.GetCapacityWithIdentityRefArgs{
+	got, err := clients.WorkClient.GetCapacityWithIdentityRef(context.Background(), azwork.GetCapacityWithIdentityRefArgs{
 		Project: converter.String(p.project), Team: converter.String(p.team), IterationId: &p.iteration, TeamMemberId: &p.member,
 	})
 	if err != nil {
@@ -330,7 +331,7 @@ func teamMemberCapacityAccRecordPrior(t *testing.T, p *teamMemberCapacityAccPrio
 			if patch.DaysOff == nil {
 				patch.DaysOff = &[]azwork.DateRange{}
 			}
-			if _, err := clients.WorkClient.UpdateCapacityWithIdentityRef(clients.Ctx, azwork.UpdateCapacityWithIdentityRefArgs{
+			if _, err := clients.WorkClient.UpdateCapacityWithIdentityRef(context.Background(), azwork.UpdateCapacityWithIdentityRefArgs{
 				Patch: patch, Project: converter.String(p.project), Team: converter.String(p.team), IterationId: &p.iteration, TeamMemberId: &p.member,
 			}); err != nil {
 				t.Errorf("restoring the capacity of member %s in iteration %s: %v", p.member, p.iteration, err)

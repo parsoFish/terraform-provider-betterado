@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -69,7 +70,7 @@ func checkServicePrincipalEntitlementDataMatchesAPI(dataNode string) resource.Te
 		if err != nil {
 			return fmt.Errorf("failed to build ADO client: %v", err)
 		}
-		spe, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(clients.Ctx,
+		spe, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(context.Background(),
 			memberentitlementmanagement.GetServicePrincipalEntitlementArgs{ServicePrincipalId: &id})
 		if err != nil {
 			return fmt.Errorf("ServicePrincipalEntitlement with ID=%s cannot be read: %v", id, err)

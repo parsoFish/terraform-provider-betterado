@@ -99,7 +99,7 @@ func (r *ProjectAvatarResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.setAvatar(plan); err != nil {
+	if err := r.setAvatar(ctx, plan); err != nil {
 		resp.Diagnostics.AddError("setting project avatar", err.Error())
 		return
 	}
@@ -116,7 +116,7 @@ func (r *ProjectAvatarResource) Read(ctx context.Context, req resource.ReadReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, err := r.client.CoreClient.GetProject(r.client.Ctx, core.GetProjectArgs{ProjectId: converter.String(state.ID.ValueString())})
+	_, err := r.client.CoreClient.GetProject(ctx, core.GetProjectArgs{ProjectId: converter.String(state.ID.ValueString())})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -134,7 +134,7 @@ func (r *ProjectAvatarResource) Update(ctx context.Context, req resource.UpdateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.setAvatar(plan); err != nil {
+	if err := r.setAvatar(ctx, plan); err != nil {
 		resp.Diagnostics.AddError("updating project avatar", err.Error())
 		return
 	}
@@ -149,7 +149,7 @@ func (r *ProjectAvatarResource) Delete(ctx context.Context, req resource.DeleteR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	err := r.client.CoreClient.RemoveProjectAvatar(r.client.Ctx, core.RemoveProjectAvatarArgs{ProjectId: converter.String(state.ID.ValueString())})
+	err := r.client.CoreClient.RemoveProjectAvatar(ctx, core.RemoveProjectAvatarArgs{ProjectId: converter.String(state.ID.ValueString())})
 	if err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("removing project avatar", err.Error())
 	}
@@ -162,7 +162,7 @@ func (r *ProjectAvatarResource) ImportState(ctx context.Context, req resource.Im
 		resp.Diagnostics.AddError("importing project avatar", fmt.Sprintf("the import id must be the project UUID, got %q", req.ID))
 		return
 	}
-	if _, err := r.client.CoreClient.GetProject(r.client.Ctx, core.GetProjectArgs{ProjectId: converter.String(req.ID)}); err != nil {
+	if _, err := r.client.CoreClient.GetProject(ctx, core.GetProjectArgs{ProjectId: converter.String(req.ID)}); err != nil {
 		resp.Diagnostics.AddError("importing project avatar", fmt.Sprintf("Error reading project %q: %v", req.ID, err))
 		return
 	}
@@ -174,12 +174,12 @@ func (r *ProjectAvatarResource) ImportState(ctx context.Context, req resource.Im
 	})...)
 }
 
-func (r *ProjectAvatarResource) setAvatar(m projectAvatarModel) error {
+func (r *ProjectAvatarResource) setAvatar(ctx context.Context, m projectAvatarModel) error {
 	image, err := base64.StdEncoding.DecodeString(m.Image.ValueString())
 	if err != nil {
 		return fmt.Errorf("image is not valid base64: %w", err)
 	}
-	return r.client.CoreClient.SetProjectAvatar(r.client.Ctx, core.SetProjectAvatarArgs{
+	return r.client.CoreClient.SetProjectAvatar(ctx, core.SetProjectAvatarArgs{
 		ProjectId:  converter.String(m.ProjectID.ValueString()),
 		AvatarBlob: &core.ProjectAvatar{Image: &image},
 	})

@@ -136,7 +136,7 @@ func captureDeploymentGroupsDataEvidence() resource.TestCheckFunc {
 		if err != nil {
 			return nil //nolint:nilerr // best-effort evidence capture
 		}
-		page, err := clients.TaskAgentClient.GetDeploymentGroups(clients.Ctx, taskagent.GetDeploymentGroupsArgs{Project: &projectID})
+		page, err := clients.TaskAgentClient.GetDeploymentGroups(context.Background(), taskagent.GetDeploymentGroupsArgs{Project: &projectID})
 		if err != nil {
 			return nil //nolint:nilerr // best-effort evidence capture
 		}

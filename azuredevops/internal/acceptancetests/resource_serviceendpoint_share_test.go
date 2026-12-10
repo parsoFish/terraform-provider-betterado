@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -244,7 +245,7 @@ func getSvcEpForShareCheck(endpointID, projectID string) (*serviceendpoint.Servi
 	if err != nil {
 		return nil, fmt.Errorf("build client: %w", err)
 	}
-	ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+	ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 		serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {

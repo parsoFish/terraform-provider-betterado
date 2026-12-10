@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -89,7 +90,7 @@ func testPlanCompletedBuildID(t *testing.T) int {
 	project := SharedFixtureProjectName
 	status := build.BuildStatusValues.Completed
 	top := 1
-	result, err := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
+	result, err := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{
 		Project:      &project,
 		StatusFilter: &status,
 		Top:          &top,
@@ -283,7 +284,7 @@ func testPlanCheckAgainstAPI(tfNode string, check func(testPlanAPIView) error) r
 		if err != nil {
 			return fmt.Errorf("testPlanCheckAgainstAPI: build client: %w", err)
 		}
-		plan, err := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
+		plan, err := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 		})

@@ -89,7 +89,7 @@ func newGitFileTestFixture(t *testing.T) *gitFileTestFixture {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	f := &gitFileTestFixture{git: azdosdkmocks.NewMockGitClient(ctrl)}
-	f.r = &gitRepositoryFileResource{clients: &client.AggregatedClient{GitReposClient: f.git, Ctx: context.Background()}}
+	f.r = &gitRepositoryFileResource{clients: &client.AggregatedClient{GitReposClient: f.git}}
 	prevDelay, prevSettle := gitRepositoryFileRetryDelay, gitRepositoryFileSettleTimeout
 	gitRepositoryFileRetryDelay, gitRepositoryFileSettleTimeout = time.Millisecond, 200*time.Millisecond
 	t.Cleanup(func() { gitRepositoryFileRetryDelay, gitRepositoryFileSettleTimeout = prevDelay, prevSettle })

@@ -43,9 +43,9 @@ func TestCommerceOfferMetersDataSource_Read_Named(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockCommercereadsClient(ctrl)
-	clients := &client.AggregatedClient{CommerceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{CommerceReadsClient: reads}
 	gomock.InOrder(
-		reads.EXPECT().GetMeter(clients.Ctx, commercereads.GetMeterArgs{ResourceName: commerceOfferTestStr("Build")}).Return(&commercereads.MeterUsage{
+		reads.EXPECT().GetMeter(context.Background(), commercereads.GetMeterArgs{ResourceName: commerceOfferTestStr("Build")}).Return(&commercereads.MeterUsage{
 			Name:                       commerceOfferTestStr("Build"),
 			CommittedQuantity:          commerceOfferTestInt(0),
 			IncludedQuantity:           commerceOfferTestInt(1800),
@@ -56,7 +56,7 @@ func TestCommerceOfferMetersDataSource_Read_Named(t *testing.T) {
 			DisabledResourceActionLink: nil,
 			ResetDate:                  commerceOfferTestTime(2027),
 		}, nil),
-		reads.EXPECT().GetMeter(clients.Ctx, commercereads.GetMeterArgs{ResourceName: commerceOfferTestStr("Artifacts")}).
+		reads.EXPECT().GetMeter(context.Background(), commercereads.GetMeterArgs{ResourceName: commerceOfferTestStr("Artifacts")}).
 			Return(&commercereads.MeterUsage{Name: commerceOfferTestStr("Artifacts")}, nil),
 	)
 
@@ -132,8 +132,8 @@ func TestCommerceOfferMetersDataSource_Read_Errors(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		reads := azdosdkmocks.NewMockCommercereadsClient(ctrl)
-		clients := &client.AggregatedClient{CommerceReadsClient: reads, Ctx: context.Background()}
-		reads.EXPECT().GetMeter(clients.Ctx, gomock.Any()).Return(nil, wrapped).Times(1)
+		clients := &client.AggregatedClient{CommerceReadsClient: reads}
+		reads.EXPECT().GetMeter(context.Background(), gomock.Any()).Return(nil, wrapped).Times(1)
 
 		resp := commerceOfferTestRead(t, NewCommerceOfferMetersDataSource(), clients, &commerceOfferMetersDataModel{
 			ResourceNames: commerceOfferMetersTestNames(t, "Build"),

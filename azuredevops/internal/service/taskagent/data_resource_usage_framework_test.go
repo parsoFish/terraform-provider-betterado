@@ -19,7 +19,7 @@ import (
 )
 
 func resourceUsageDataSourceFixture(fake *taskagent23FakeUsageClient) *ResourceUsageDataSource {
-	return &ResourceUsageDataSource{client: &client.AggregatedClient{TaskAgentUsageClient: fake, Ctx: context.Background()}}
+	return &ResourceUsageDataSource{client: &client.AggregatedClient{TaskAgentUsageClient: fake}}
 }
 
 func resourceUsageConfig() resourceUsageDataModel {

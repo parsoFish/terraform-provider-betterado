@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -79,7 +80,7 @@ func checkGitPullRequestReviewersAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		reviewers, err := clients.GitReposClient.GetPullRequestReviewers(clients.Ctx, git.GetPullRequestReviewersArgs{
+		reviewers, err := clients.GitReposClient.GetPullRequestReviewers(context.Background(), git.GetPullRequestReviewersArgs{
 			Project:       converter.String(attrs["project_id"]),
 			RepositoryId:  converter.String(attrs["repository_id"]),
 			PullRequestId: converter.Int(id),

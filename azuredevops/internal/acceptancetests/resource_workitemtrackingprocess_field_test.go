@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -284,7 +285,7 @@ resource "betterado_workitemtrackingprocess_field" "test" {
 
 // workitemtrackingprocessFieldGet reads the field assignment straight from the API.
 func workitemtrackingprocessFieldGet(res *terraform.ResourceState) (*workitemtrackingprocess.ProcessWorkItemTypeField, *client.AggregatedClient, error) {
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -294,7 +295,7 @@ func workitemtrackingprocessFieldGet(res *terraform.ResourceState) (*workitemtra
 	}
 	witRefName := res.Primary.Attributes["work_item_type_id"]
 	fieldRefName := res.Primary.Attributes["field_id"]
-	field, err := clients.WorkItemTrackingProcessClient.GetWorkItemTypeField(clients.Ctx, workitemtrackingprocess.GetWorkItemTypeFieldArgs{
+	field, err := clients.WorkItemTrackingProcessClient.GetWorkItemTypeField(context.Background(), workitemtrackingprocess.GetWorkItemTypeFieldArgs{
 		ProcessId:    &processID,
 		WitRefName:   &witRefName,
 		FieldRefName: &fieldRefName,

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -36,7 +37,7 @@ data "betterado_extension_policy" "test" {}
 							return err
 						}
 						me := "me"
-						policy, err := clients.ExtensionMgmtDataClient.GetPolicy(clients.Ctx, &extensionmgmtdata.PolicyArgs{UserID: &me})
+						policy, err := clients.ExtensionMgmtDataClient.GetPolicy(context.Background(), &extensionmgmtdata.PolicyArgs{UserID: &me})
 						if err != nil {
 							return err
 						}

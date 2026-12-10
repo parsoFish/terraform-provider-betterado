@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -111,7 +112,7 @@ func checkDashboardWidgetTypeAccLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		got, err := clients.DashboardClient.GetWidgetMetadata(clients.Ctx, azdodashboard.GetWidgetMetadataArgs{
+		got, err := clients.DashboardClient.GetWidgetMetadata(context.Background(), azdodashboard.GetWidgetMetadataArgs{
 			ContributionId: converter.String(dashboardWidgetTypeAccMarkdown),
 			Project:        converter.String(rs.Primary.Attributes["project_id"]),
 		})

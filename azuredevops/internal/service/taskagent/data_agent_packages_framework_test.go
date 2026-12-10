@@ -70,7 +70,7 @@ func agentPackagesConfig(packageType, platform, version types.String) agentPacka
 
 func readAgentPackages(t *testing.T, fake *agentPackagesFake, cfg agentPackagesDataModel) (*datasource.ReadResponse, agentPackagesDataModel) {
 	t.Helper()
-	d := &AgentPackagesDataSource{client: &client.AggregatedClient{AgentPackagesClient: fake, Ctx: context.Background()}}
+	d := &AgentPackagesDataSource{client: &client.AggregatedClient{AgentPackagesClient: fake}}
 	schemaResp := datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)

@@ -207,7 +207,7 @@ func (d *feedPackageDataSource) Read(ctx context.Context, req datasource.ReadReq
 
 	packageID := state.PackageID.ValueString()
 	if packageID == "" {
-		found, err := d.findPackageIDByName(feedID, project, state.PackageName.ValueString(), state.ProtocolType.ValueString())
+		found, err := d.findPackageIDByName(ctx, feedID, project, state.PackageName.ValueString(), state.ProtocolType.ValueString())
 		if err != nil {
 			resp.Diagnostics.AddError("Error finding the package", err.Error())
 			return
@@ -215,7 +215,7 @@ func (d *feedPackageDataSource) Read(ctx context.Context, req datasource.ReadReq
 		packageID = found
 	}
 
-	pkg, err := d.client.FeedClient.GetPackage(d.client.Ctx, feedapi.GetPackageArgs{
+	pkg, err := d.client.FeedClient.GetPackage(ctx, feedapi.GetPackageArgs{
 		FeedId:             &feedID,
 		PackageId:          &packageID,
 		Project:            project,
@@ -256,9 +256,9 @@ func (d *feedPackageDataSource) Read(ctx context.Context, req datasource.ReadReq
 
 // findPackageIDByName lists the feed's packages of one protocol and returns the
 // id of the one whose display or normalised name equals name.
-func (d *feedPackageDataSource) findPackageIDByName(feedID string, project *string, name, protocol string) (string, error) {
+func (d *feedPackageDataSource) findPackageIDByName(ctx context.Context, feedID string, project *string, name, protocol string) (string, error) {
 	query := name
-	listed, err := d.client.FeedClient.GetPackages(d.client.Ctx, feedapi.GetPackagesArgs{
+	listed, err := d.client.FeedClient.GetPackages(ctx, feedapi.GetPackagesArgs{
 		FeedId:           &feedID,
 		Project:          project,
 		ProtocolType:     &protocol,

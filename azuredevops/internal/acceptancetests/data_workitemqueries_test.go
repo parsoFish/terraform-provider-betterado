@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -68,7 +69,7 @@ func witQueriesCheckDestroyed(s *terraform.State) error {
 		id := res.Primary.ID
 		projectID := res.Primary.Attributes["project_id"]
 		err := testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{Project: &projectID, Query: &id})
+			_, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{Project: &projectID, Query: &id})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil
@@ -116,7 +117,7 @@ func witQueriesCaptureEvidence(tfNode string) resource.TestCheckFunc {
 			return nil //nolint:nilerr // best-effort
 		}
 		expand := workitemtracking.QueryExpandValues.Wiql
-		q, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{Project: &projectID, Query: &id, Expand: &expand})
+		q, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{Project: &projectID, Query: &id, Expand: &expand})
 		if err != nil || q == nil {
 			return nil //nolint:nilerr // best-effort
 		}

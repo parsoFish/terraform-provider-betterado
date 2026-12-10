@@ -51,7 +51,7 @@ func releaseFolderTestStatusErr(code int) error {
 
 func releaseFolderTestResource(t *testing.T, rc releaseapi.Client) (*releaseFolderFrameworkResource, resource.SchemaResponse) {
 	t.Helper()
-	r := &releaseFolderFrameworkResource{client: &client.AggregatedClient{ReleaseClient: rc, Ctx: context.Background()}}
+	r := &releaseFolderFrameworkResource{client: &client.AggregatedClient{ReleaseClient: rc}}
 	var sr resource.SchemaResponse
 	r.Schema(context.Background(), resource.SchemaRequest{}, &sr)
 	require.False(t, sr.Diagnostics.HasError(), "%s", sr.Diagnostics)
@@ -364,7 +364,7 @@ func TestReleaseFolder_deleteErrors(t *testing.T) {
 func TestReleaseFolder_dataSourcePicksExactFolderAndSetsMetadata(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	rc := azdosdkmocks.NewMockReleaseClient(ctrl)
-	d := &releaseFolderDataSource{client: &client.AggregatedClient{ReleaseClient: rc, Ctx: context.Background()}}
+	d := &releaseFolderDataSource{client: &client.AggregatedClient{ReleaseClient: rc}}
 	var sr datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sr)
 	for _, name := range []string{"created_by", "created_on", "last_changed_by", "last_changed_date"} {
@@ -403,7 +403,7 @@ func TestReleaseFolder_dataSourcePicksExactFolderAndSetsMetadata(t *testing.T) {
 func TestReleaseFolder_dataSourceNotFoundWhenOnlyAChildExists(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	rc := azdosdkmocks.NewMockReleaseClient(ctrl)
-	d := &releaseFolderDataSource{client: &client.AggregatedClient{ReleaseClient: rc, Ctx: context.Background()}}
+	d := &releaseFolderDataSource{client: &client.AggregatedClient{ReleaseClient: rc}}
 	var sr datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sr)
 

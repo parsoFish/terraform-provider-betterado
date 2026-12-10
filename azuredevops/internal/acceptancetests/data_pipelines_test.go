@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -102,7 +103,7 @@ func captureDataPipelinesEvidence(tfDataNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("captureDataPipelinesEvidence: build client: %v", err)
 		}
-		list, err := clients.PipelinesClient.ListPipelines(clients.Ctx, adoPipelines.ListPipelinesArgs{Project: &projectID})
+		list, err := clients.PipelinesClient.ListPipelines(context.Background(), adoPipelines.ListPipelinesArgs{Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("captureDataPipelinesEvidence: ListPipelines: %v", err)
 		}
@@ -128,7 +129,7 @@ func checkDataPipelinesPipelineGone(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
+			_, err := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
 				Project:    &projectID,
 				PipelineId: &pipelineID,
 			})

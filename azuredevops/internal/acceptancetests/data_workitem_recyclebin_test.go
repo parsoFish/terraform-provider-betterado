@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -105,7 +106,7 @@ func checkWorkItemRecyclebinFixtureDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
+			_, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
 			if err == nil {
 				return fmt.Errorf("work item %d still exists after destroy", id)
 			}
@@ -133,7 +134,7 @@ func captureWorkItemRecyclebinEvidence(node string) resource.TestCheckFunc {
 			return nil //nolint:nilerr
 		}
 		project := SharedFixtureProjectName
-		refs, err := clients.WorkItemTrackingClient.GetDeletedWorkItemShallowReferences(clients.Ctx,
+		refs, err := clients.WorkItemTrackingClient.GetDeletedWorkItemShallowReferences(context.Background(),
 			workitemtracking.GetDeletedWorkItemShallowReferencesArgs{Project: &project})
 		if err != nil || refs == nil {
 			return nil //nolint:nilerr

@@ -37,7 +37,7 @@ func TestReleaseHistoryDataSource_ReadMapsEveryRevision(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 
 	project, releaseID := "Contoso Web", 12
 	changed := time.Date(2026, 12, 7, 10, 30, 0, 0, time.UTC)
@@ -81,7 +81,7 @@ func TestReleaseHistoryDataSource_ReadOfAReleaseWithoutHistoryIsAnEmptyList(t *t
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 	reads.EXPECT().GetReleaseHistory(gomock.Any(), gomock.Any()).Return(&[]releaseapi.ReleaseRevision{}, nil)
 
 	var out releaseHistoryDataModel
@@ -97,7 +97,7 @@ func TestReleaseHistoryDataSource_ReadSurfacesServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 	reads.EXPECT().GetReleaseHistory(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseHistoryDataSource(), clients, &releaseHistoryDataModel{

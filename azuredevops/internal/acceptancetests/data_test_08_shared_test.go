@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -49,7 +50,7 @@ func dataTest08AddTestCaseToSuite(t *testing.T, projectID string, planID, suiteI
 	if err != nil {
 		t.Fatalf("building the direct client: %v", err)
 	}
-	_, err = clients.TestPlanClient.AddTestCasesToSuite(clients.Ctx, testplan.AddTestCasesToSuiteArgs{
+	_, err = clients.TestPlanClient.AddTestCasesToSuite(context.Background(), testplan.AddTestCasesToSuiteArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 		SuiteId: &suiteID,
@@ -76,7 +77,7 @@ func dataTest08SetupTestCase(t *testing.T, varName, title string) int {
 	project := SharedFixtureProjectName
 	workItemType := "Test Case"
 	titlePath, titleOp := "/fields/System.Title", webapi.OperationValues.Add
-	created, err := clients.WorkItemTrackingClient.CreateWorkItem(clients.Ctx, workitemtracking.CreateWorkItemArgs{
+	created, err := clients.WorkItemTrackingClient.CreateWorkItem(context.Background(), workitemtracking.CreateWorkItemArgs{
 		Project:  &project,
 		Type:     &workItemType,
 		Document: &[]webapi.JsonPatchOperation{{Op: &titleOp, Path: &titlePath, Value: title}},
@@ -89,7 +90,7 @@ func dataTest08SetupTestCase(t *testing.T, varName, title string) int {
 	}
 	id := *created.Id
 	t.Cleanup(func() {
-		if err := clients.TestPlanClient.DeleteTestCase(clients.Ctx, testplan.DeleteTestCaseArgs{Project: &project, TestCaseId: &id}); err != nil {
+		if err := clients.TestPlanClient.DeleteTestCase(context.Background(), testplan.DeleteTestCaseArgs{Project: &project, TestCaseId: &id}); err != nil {
 			t.Errorf("deleting test case %d (title %q): %v", id, title, err)
 		}
 	})

@@ -37,7 +37,7 @@ func (f *taskagent23FakeUsageClient) GetResourceUsage(_ context.Context, args ta
 }
 
 func hubLicenseDataSourceFixture(fake *taskagent23FakeUsageClient) *HubLicenseDataSource {
-	return &HubLicenseDataSource{client: &client.AggregatedClient{TaskAgentUsageClient: fake, Ctx: context.Background()}}
+	return &HubLicenseDataSource{client: &client.AggregatedClient{TaskAgentUsageClient: fake}}
 }
 
 func hubLicenseConfig(hub string) hubLicenseDataModel {

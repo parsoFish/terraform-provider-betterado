@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -69,7 +70,7 @@ func checkMembershipStateReadBack(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
 		descriptor := res.Primary.Attributes["descriptor"]
-		got, err := clients.GraphClient.GetMembershipState(clients.Ctx, graph.GetMembershipStateArgs{SubjectDescriptor: &descriptor})
+		got, err := clients.GraphClient.GetMembershipState(context.Background(), graph.GetMembershipStateArgs{SubjectDescriptor: &descriptor})
 		if err != nil || got == nil || got.Active == nil {
 			return fmt.Errorf("reading the membership state of %s: %v", descriptor, err)
 		}

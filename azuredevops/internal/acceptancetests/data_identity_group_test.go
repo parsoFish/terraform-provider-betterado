@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -171,13 +172,14 @@ func identityGroupAccEvidence(tfNode string) resource.TestCheckFunc {
 			return nil
 		}
 		clients, err := client.GetAzdoClient(
+			context.Background(),
 			azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 			os.Getenv("AZDO_ORG_SERVICE_URL"),
 		)
 		if err != nil {
 			return nil //nolint:nilerr // best-effort evidence capture: client failure never fails the test
 		}
-		got, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{
+		got, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{
 			IdentityId: converter.String(res.Primary.ID),
 		})
 		if err != nil || got == nil {

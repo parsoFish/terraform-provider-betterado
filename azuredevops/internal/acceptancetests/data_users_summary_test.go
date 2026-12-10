@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -28,7 +29,7 @@ func dataUsersSummaryCheckAgainstAPI(dsNode string, selectParts *string) resourc
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		summary, err := clients.EntitlementReadsClient.GetUsersSummary(clients.Ctx, entitlementreads.GetUsersSummaryArgs{Select: selectParts})
+		summary, err := clients.EntitlementReadsClient.GetUsersSummary(context.Background(), entitlementreads.GetUsersSummaryArgs{Select: selectParts})
 		if err != nil {
 			return fmt.Errorf("reading the users summary: %w", err)
 		}

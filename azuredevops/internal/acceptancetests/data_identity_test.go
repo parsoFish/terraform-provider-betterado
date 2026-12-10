@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -26,7 +27,7 @@ func captureIdentityDataSourceEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil //nolint:nilerr // best-effort evidence capture never fails the test
 		}
-		rec, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{
+		rec, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{
 			IdentityId: converter.String(res.Primary.ID),
 		})
 		if err != nil || rec == nil {

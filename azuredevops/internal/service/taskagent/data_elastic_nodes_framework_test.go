@@ -23,7 +23,7 @@ import (
 func elasticNodesDataSourceFixture(t *testing.T) (*ElasticNodesDataSource, *azdosdkmocks.MockElasticClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockElasticClient(gomock.NewController(t))
-	return &ElasticNodesDataSource{client: &client.AggregatedClient{ElasticClient: m, Ctx: context.Background()}}, m
+	return &ElasticNodesDataSource{client: &client.AggregatedClient{ElasticClient: m}}, m
 }
 
 func elasticNodesConfig(poolID int64, state types.String) elasticNodesDataModel {

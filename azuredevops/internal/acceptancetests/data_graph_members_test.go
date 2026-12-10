@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -63,7 +64,7 @@ func graphMembersCheckReadBack() resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		live, err := clients.GraphMembersClient.GetMember(clients.Ctx, &graphmembers.GetMemberArgs{MemberDescriptor: &descriptor})
+		live, err := clients.GraphMembersClient.GetMember(context.Background(), &graphmembers.GetMemberArgs{MemberDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("reading member from the API: %w", err)
 		}
@@ -208,7 +209,7 @@ func graphMembersCheckAadFields(node, descriptor string) resource.TestCheckFunc 
 		if err != nil {
 			return err
 		}
-		live, err := clients.GraphMembersClient.GetMember(clients.Ctx, &graphmembers.GetMemberArgs{MemberDescriptor: &descriptor})
+		live, err := clients.GraphMembersClient.GetMember(context.Background(), &graphmembers.GetMemberArgs{MemberDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("reading member from the API: %w", err)
 		}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"sort"
@@ -90,7 +91,7 @@ func buildDefinitionPermissionsLiveACE(s *terraform.State, node string) (*securi
 	if err != nil {
 		return nil, "", err
 	}
-	sn, err := securityhelper.NewSecurityNamespace(clients, securityhelper.SecurityNamespaceIDValues.Build,
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.Build,
 		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", err
@@ -159,7 +160,7 @@ func checkBuildDefinitionPermissionsDestroyed(s *terraform.State) error {
 		}
 		projectID := rs.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			definition, err := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+			definition, err := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{
 				Project:      converter.String(projectID),
 				DefinitionId: converter.Int(definitionID),
 			})
@@ -242,12 +243,12 @@ func createBuildDefinitionPermissionsExternalDefinition(t *testing.T) (string, i
 	if err != nil {
 		t.Fatalf("direct client: %v", err)
 	}
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("looking up the shared fixture project: %v", err)
 	}
 	projectID := project.Id.String()
-	created, err := clients.BuildClient.CreateDefinition(clients.Ctx, build.CreateDefinitionArgs{
+	created, err := clients.BuildClient.CreateDefinition(context.Background(), build.CreateDefinitionArgs{
 		Project: converter.String(projectID),
 		Definition: &build.BuildDefinition{
 			Name: converter.String(testutils.GenerateResourceName()),
@@ -280,7 +281,7 @@ func deleteBuildDefinitionPermissionsExternalDefinition(t *testing.T, projectID 
 	if err != nil {
 		t.Fatalf("direct client: %v", err)
 	}
-	err = clients.BuildClient.DeleteDefinition(clients.Ctx, build.DeleteDefinitionArgs{
+	err = clients.BuildClient.DeleteDefinition(context.Background(), build.DeleteDefinitionArgs{
 		Project:      converter.String(projectID),
 		DefinitionId: converter.Int(definitionID),
 	})

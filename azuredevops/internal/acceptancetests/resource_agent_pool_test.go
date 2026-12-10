@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -283,7 +284,7 @@ func checkAgentPoolDestroyedFramework(s *terraform.State) error {
 
 		// the service can still serve a deleted pool for a few seconds
 		err = testutils.EventuallyGone(func() error {
-			_, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &id})
+			_, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &id})
 			if err == nil {
 				return fmt.Errorf("Agent Pool ID %d should not exist", id)
 			}
@@ -316,7 +317,7 @@ func checkAgentPoolAPI(tfNode, wantOptions string, wantAutoSize bool, wantMetada
 		if err != nil {
 			return fmt.Errorf("building direct client: %v", err)
 		}
-		pool, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
+		pool, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &poolID})
 		if err != nil {
 			return fmt.Errorf("reading pool %d: %v", poolID, err)
 		}
@@ -324,7 +325,7 @@ func checkAgentPoolAPI(tfNode, wantOptions string, wantAutoSize bool, wantMetada
 			return fmt.Errorf("API options = %v, want %q", pool.Options, wantOptions)
 		}
 		// the single-pool GET never reports autoSize; the pool list does
-		pools, err := clients.TaskAgentClient.GetAgentPools(clients.Ctx, taskagent.GetAgentPoolsArgs{PoolName: pool.Name})
+		pools, err := clients.TaskAgentClient.GetAgentPools(context.Background(), taskagent.GetAgentPoolsArgs{PoolName: pool.Name})
 		if err != nil {
 			return fmt.Errorf("listing pool %d: %v", poolID, err)
 		}
@@ -337,7 +338,7 @@ func checkAgentPoolAPI(tfNode, wantOptions string, wantAutoSize bool, wantMetada
 		if autoSize == nil || *autoSize != wantAutoSize {
 			return fmt.Errorf("API autoSize = %v, want %v", autoSize, wantAutoSize)
 		}
-		metadata, err := clients.PoolMetadataClient.GetPoolMetadata(clients.Ctx, poolID)
+		metadata, err := clients.PoolMetadataClient.GetPoolMetadata(context.Background(), poolID)
 		if err != nil {
 			return fmt.Errorf("reading pool %d metadata: %v", poolID, err)
 		}
@@ -366,7 +367,7 @@ func captureAgentPoolEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort: client build failure does not fail the test
 		}
-		agentPool, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
+		agentPool, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &poolID})
 		if err != nil || agentPool == nil {
 			return nil
 		}

@@ -191,7 +191,7 @@ func (r *VariableGroupVariableResource) Create(ctx context.Context, req resource
 		Variables:                      &vars,
 	}
 
-	if _, err := updateVariableGroup(r.client, &params, &variableGroupID); err != nil {
+	if _, err := updateVariableGroup(ctx, r.client, &params, &variableGroupID); err != nil {
 		resp.Diagnostics.AddError("Error updating variable group", fmt.Sprintf("updateVariableGroup: %v", err))
 		return
 	}
@@ -323,7 +323,7 @@ func (r *VariableGroupVariableResource) Update(ctx context.Context, req resource
 		Variables:                      &vars,
 	}
 
-	if _, err := updateVariableGroup(r.client, &params, &variableGroupID); err != nil {
+	if _, err := updateVariableGroup(ctx, r.client, &params, &variableGroupID); err != nil {
 		resp.Diagnostics.AddError("Error updating variable group", fmt.Sprintf("updateVariableGroup: %v", err))
 		return
 	}
@@ -382,7 +382,7 @@ func (r *VariableGroupVariableResource) Delete(ctx context.Context, req resource
 		Variables:                      &vars,
 	}
 
-	if _, err := updateVariableGroup(r.client, &params, &variableGroupID); err != nil {
+	if _, err := updateVariableGroup(ctx, r.client, &params, &variableGroupID); err != nil {
 		resp.Diagnostics.AddError("Error updating variable group", fmt.Sprintf("updateVariableGroup: %v", err))
 		return
 	}

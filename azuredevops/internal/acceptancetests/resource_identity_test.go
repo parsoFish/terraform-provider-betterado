@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -35,7 +36,7 @@ func identityResourceLive(s *terraform.State) (*identity.Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	rec, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{
+	rec, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{
 		IdentityId: converter.String(res.Primary.ID),
 		Properties: converter.String("*"),
 	})
@@ -99,7 +100,7 @@ func identityResourceOptIn(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("client: %v", err)
 	}
-	before, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{IdentityId: &id, Properties: converter.String("*")})
+	before, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{IdentityId: &id, Properties: converter.String("*")})
 	if err != nil || before == nil || before.Id == nil {
 		t.Fatalf("reading the identity named by %s: %v", identityResourceOptInEnv, err)
 	}
@@ -108,7 +109,7 @@ func identityResourceOptIn(t *testing.T) string {
 		priorName = *before.CustomDisplayName
 	}
 	t.Cleanup(func() {
-		current, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{IdentityId: &id, Properties: converter.String("*")})
+		current, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{IdentityId: &id, Properties: converter.String("*")})
 		if err != nil || current == nil || current.Id == nil {
 			t.Errorf("restoring the custom display name of %s: reading the identity: %v", id, err)
 			return
@@ -118,7 +119,7 @@ func identityResourceOptIn(t *testing.T) string {
 		}
 		current.CustomDisplayName = &priorName
 		current.MemberIds, current.MemberOf, current.Members = nil, nil, nil
-		if err := clients.IdentityClient.UpdateIdentity(clients.Ctx, identity.UpdateIdentityArgs{IdentityId: &identityID, Identity: current}); err != nil {
+		if err := clients.IdentityClient.UpdateIdentity(context.Background(), identity.UpdateIdentityArgs{IdentityId: &identityID, Identity: current}); err != nil {
 			t.Errorf("restoring the custom display name of %s to %q: %v", id, priorName, err)
 		}
 	})
@@ -220,7 +221,7 @@ func TestAccIdentityResource_settings(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				rec, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{IdentityId: &identityID, Properties: converter.String("*")})
+				rec, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{IdentityId: &identityID, Properties: converter.String("*")})
 				if err != nil {
 					return err
 				}

@@ -42,8 +42,8 @@ func projectPermissionsSpec() aclPermissionsSpec {
 			"inherited_permissions": "Every permission mapped to what the principal inherits from parent tokens.",
 		},
 		Scope: []aclScope{aclProjectIDScope(true, "The ID of the Azure DevOps project.")},
-		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
-			return newProjectPermissionsNamespace(c, scope["project_id"])
+		Namespace: func(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
+			return newProjectPermissionsNamespace(ctx, c, scope["project_id"])
 		},
 		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			projectID, principal, err := projectPermissionsParseID(id)

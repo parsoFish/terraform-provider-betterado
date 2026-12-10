@@ -272,7 +272,7 @@ func TestNotificationSubscriptions_ReadWithoutConditionsListsAndFlattens(t *test
 	defer ctrl.Finish()
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
 	ctx := context.Background()
-	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: ctx}}
+	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 
 	ids := []string{"sub-b", "sub-a"}
 	wantIDs := []string{"sub-a", "sub-b"}
@@ -308,7 +308,7 @@ func TestNotificationSubscriptions_ReadWithConditionsQueries(t *testing.T) {
 	defer ctrl.Finish()
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
 	ctx := context.Background()
-	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: ctx}}
+	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 
 	var sent *notificationapi.SubscriptionQuery
 	mock.EXPECT().
@@ -351,7 +351,7 @@ func TestNotificationSubscriptions_ReadEmptyResultIsAnEmptyListNotNull(t *testin
 	defer ctrl.Finish()
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
 	ctx := context.Background()
-	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: ctx}}
+	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	mock.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).Return(&[]notificationapi.NotificationSubscription{}, nil).Times(1)
 
 	raw, schemaResp := notificationSubscriptionsRawConfig(t, ds, nil)
@@ -368,7 +368,7 @@ func TestNotificationSubscriptions_ReadSurfacesAPIError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}}
+	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	mock.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom")).Times(1)
 
 	raw, schemaResp := notificationSubscriptionsRawConfig(t, ds, nil)
@@ -381,7 +381,7 @@ func TestNotificationSubscriptions_ReadSurfacesQueryAPIError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}}
+	ds := &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	mock.EXPECT().QuerySubscriptions(gomock.Any(), gomock.Any()).Return(nil, errors.New("query boom")).Times(1)
 
 	raw, schemaResp := notificationSubscriptionsRawConfig(t, ds, nil)
@@ -408,7 +408,7 @@ func TestNotificationSubscriptions_ReadFailsWithoutClientOrBody(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	ds = &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}}
+	ds = &notificationSubscriptionsDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	mock.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).Return(nil, nil).Times(1)
 	resp = notificationSubscriptionsRead(t, ds, raw, schemaResp)
 	require.True(t, resp.Diagnostics.HasError(), "a nil body is an error")

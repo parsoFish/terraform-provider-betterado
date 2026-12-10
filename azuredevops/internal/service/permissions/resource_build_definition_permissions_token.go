@@ -65,8 +65,9 @@ func waitForBuildDefinitionPermissionsToken(ctx context.Context, c *client.Aggre
 }
 
 // newBuildDefinitionPermissionsNamespace builds the Build security namespace for a token.
-func newBuildDefinitionPermissionsNamespace(c *client.AggregatedClient, token string) (*securityhelper.SecurityNamespace, error) {
+func newBuildDefinitionPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, token string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.Build,
 		func(_ *client.AggregatedClient) (string, error) {

@@ -33,7 +33,7 @@ func requiredTemplateNotFound() error {
 func requiredTemplateNewResource(t *testing.T) (*RequiredTemplateResource, *azdosdkmocks.MockPipelineschecksextrasClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPipelineschecksextrasClient(gomock.NewController(t))
-	return &RequiredTemplateResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock, Ctx: context.Background()}}, mock
+	return &RequiredTemplateResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock}}, mock
 }
 
 func requiredTemplateResourceSchema(t *testing.T) resource.SchemaResponse {

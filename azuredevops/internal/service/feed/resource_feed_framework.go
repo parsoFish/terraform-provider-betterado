@@ -73,8 +73,8 @@ func (r *feedFrameworkResource) Create(ctx context.Context, req resource.CreateR
 
 	// Restore path: if restore=true and a soft-deleted feed exists, restore it,
 	// then bring it to the planned settings.
-	if len(plan.Features) > 0 && plan.Features[0].Restore.ValueBool() && r.isFeedRestorable(name, projectID) {
-		if err := r.restoreFeed(name, projectID); err != nil {
+	if len(plan.Features) > 0 && plan.Features[0].Restore.ValueBool() && r.isFeedRestorable(ctx, name, projectID) {
+		if err := r.restoreFeed(ctx, name, projectID); err != nil {
 			resp.Diagnostics.AddError("Restore error", fmt.Sprintf("restoring feed %s: %s", name, err))
 			return
 		}
@@ -102,7 +102,7 @@ func (r *feedFrameworkResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	created, err := r.client.FeedClient.CreateFeed(r.client.Ctx, feedapi.CreateFeedArgs{
+	created, err := r.client.FeedClient.CreateFeed(ctx, feedapi.CreateFeedArgs{
 		Feed:    body,
 		Project: nilIfEmpty(projectID),
 	})
@@ -154,7 +154,7 @@ func (r *feedFrameworkResource) Read(ctx context.Context, req resource.ReadReque
 	feedID := model.ID.ValueString()
 	projectID := model.ProjectID.ValueString()
 
-	feedDetail, err := r.client.FeedClient.GetFeed(r.client.Ctx, feedapi.GetFeedArgs{
+	feedDetail, err := r.client.FeedClient.GetFeed(ctx, feedapi.GetFeedArgs{
 		FeedId:  &feedID,
 		Project: nilIfEmpty(projectID),
 	})
@@ -224,7 +224,7 @@ func (r *feedFrameworkResource) Delete(ctx context.Context, req resource.DeleteR
 	name := model.ID.ValueString()
 	projectID := model.ProjectID.ValueString()
 
-	if err := r.client.FeedClient.DeleteFeed(r.client.Ctx, feedapi.DeleteFeedArgs{
+	if err := r.client.FeedClient.DeleteFeed(ctx, feedapi.DeleteFeedArgs{
 		FeedId:  &name,
 		Project: nilIfEmpty(projectID),
 	}); err != nil {
@@ -233,7 +233,7 @@ func (r *feedFrameworkResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 
 	if len(model.Features) > 0 && model.Features[0].PermanentDelete.ValueBool() {
-		if err := r.client.FeedClient.PermanentDeleteFeed(r.client.Ctx, feedapi.PermanentDeleteFeedArgs{
+		if err := r.client.FeedClient.PermanentDeleteFeed(ctx, feedapi.PermanentDeleteFeedArgs{
 			FeedId:  &name,
 			Project: nilIfEmpty(projectID),
 		}); err != nil {
@@ -265,8 +265,8 @@ func (r *feedFrameworkResource) ImportState(ctx context.Context, req resource.Im
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-func (r *feedFrameworkResource) isFeedRestorable(name, projectID string) bool {
-	change, err := r.client.FeedClient.GetFeedChange(r.client.Ctx, feedapi.GetFeedChangeArgs{
+func (r *feedFrameworkResource) isFeedRestorable(ctx context.Context, name, projectID string) bool {
+	change, err := r.client.FeedClient.GetFeedChange(ctx, feedapi.GetFeedChangeArgs{
 		FeedId:  &name,
 		Project: nilIfEmpty(projectID),
 	})
@@ -274,8 +274,8 @@ func (r *feedFrameworkResource) isFeedRestorable(name, projectID string) bool {
 		*change.ChangeType == feedapi.ChangeTypeValues.Delete
 }
 
-func (r *feedFrameworkResource) restoreFeed(name, projectID string) error {
-	return r.client.FeedClient.RestoreDeletedFeed(r.client.Ctx, feedapi.RestoreDeletedFeedArgs{
+func (r *feedFrameworkResource) restoreFeed(ctx context.Context, name, projectID string) error {
+	return r.client.FeedClient.RestoreDeletedFeed(ctx, feedapi.RestoreDeletedFeedArgs{
 		FeedId:  &name,
 		Project: nilIfEmpty(projectID),
 		PatchJson: &[]webapi.JsonPatchOperation{{

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -32,7 +33,7 @@ func dataLicensingUserExtensionEntitlementsCheckAgainstAPI(dsNode string) resour
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		extensions, err := clients.EntitlementReadsClient.GetExtensionsAssignedToUser(clients.Ctx, entitlementreads.GetExtensionsAssignedToUserArgs{UserId: &userID})
+		extensions, err := clients.EntitlementReadsClient.GetExtensionsAssignedToUser(context.Background(), entitlementreads.GetExtensionsAssignedToUserArgs{UserId: &userID})
 		if err != nil {
 			return fmt.Errorf("reading the extensions of the user: %w", err)
 		}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -26,7 +27,7 @@ func publisherOnTheService(id string) (*servicehooks.Publisher, error) {
 	if id == "rm" {
 		hooks = clients.ServiceHooksReleaseClient
 	}
-	return hooks.GetPublisher(clients.Ctx, servicehooks.GetPublisherArgs{PublisherId: &id})
+	return hooks.GetPublisher(context.Background(), servicehooks.GetPublisherArgs{PublisherId: &id})
 }
 
 // checkPublisherAgainstTheService asserts that the data source holds the

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -37,7 +38,7 @@ data "betterado_extension_audit_log" "test" {
 						if err != nil {
 							return err
 						}
-						log, err := clients.ExtensionMgmtDataClient.GetAuditLog(clients.Ctx, &extensionmgmtdata.ExtensionArgs{PublisherName: &host.Publisher, ExtensionName: &host.Extension})
+						log, err := clients.ExtensionMgmtDataClient.GetAuditLog(context.Background(), &extensionmgmtdata.ExtensionArgs{PublisherName: &host.Publisher, ExtensionName: &host.Extension})
 						if err != nil {
 							return err
 						}

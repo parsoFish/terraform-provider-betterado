@@ -4,6 +4,7 @@ package security
 // data.betterado_security_permission and betterado_security_acl.
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -21,8 +22,8 @@ const (
 )
 
 // securityACLActionMap returns action name -> bit for a security namespace.
-func securityACLActionMap(c *client.AggregatedClient, namespaceID uuid.UUID) (map[string]int, error) {
-	namespaces, err := c.SecurityClient.QuerySecurityNamespaces(c.Ctx, security.QuerySecurityNamespacesArgs{
+func securityACLActionMap(ctx context.Context, c *client.AggregatedClient, namespaceID uuid.UUID) (map[string]int, error) {
+	namespaces, err := c.SecurityClient.QuerySecurityNamespaces(ctx, security.QuerySecurityNamespacesArgs{
 		SecurityNamespaceId: &namespaceID,
 	})
 	if err != nil {
@@ -112,13 +113,13 @@ func securityACLSortedKeys(m map[string]int) []string {
 
 // securityACLSubjectsByDescriptor resolves identity descriptors to subject
 // descriptors in one call; a descriptor the service cannot resolve is an error.
-func securityACLSubjectsByDescriptor(c *client.AggregatedClient, descriptors []string) (map[string]string, error) {
+func securityACLSubjectsByDescriptor(ctx context.Context, c *client.AggregatedClient, descriptors []string) (map[string]string, error) {
 	out := map[string]string{}
 	if len(descriptors) == 0 {
 		return out, nil
 	}
 	joined := strings.Join(descriptors, ",")
-	identities, err := c.IdentityClient.ReadIdentities(c.Ctx, identity.ReadIdentitiesArgs{Descriptors: &joined})
+	identities, err := c.IdentityClient.ReadIdentities(ctx, identity.ReadIdentitiesArgs{Descriptors: &joined})
 	if err != nil {
 		return nil, fmt.Errorf("reading identities of the ACL's entries: %w", err)
 	}

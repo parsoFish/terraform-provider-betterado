@@ -200,7 +200,7 @@ func (r *TaskboardCardRulesResource) write(ctx context.Context, plan taskboardCa
 	if diags.HasError() {
 		return diags
 	}
-	err := r.client.WorkClient.UpdateTaskboardCardRuleSettings(r.client.Ctx, adowork.UpdateTaskboardCardRuleSettingsArgs{
+	err := r.client.WorkClient.UpdateTaskboardCardRuleSettings(ctx, adowork.UpdateTaskboardCardRuleSettingsArgs{
 		BoardCardRuleSettings: &adowork.BoardCardRuleSettings{Rules: &rules},
 		Project:               converter.String(plan.ProjectID.ValueString()),
 		Team:                  converter.String(plan.TeamID.ValueString()),

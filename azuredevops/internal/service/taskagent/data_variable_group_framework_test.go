@@ -38,7 +38,6 @@ func newVariableGroupDataSource(t *testing.T) (*VariableGroupDataSource, *azdosd
 	return &VariableGroupDataSource{client: &client.AggregatedClient{
 		TaskAgentClient: taskMock,
 		BuildClient:     buildMock,
-		Ctx:             context.Background(),
 	}}, taskMock, buildMock
 }
 

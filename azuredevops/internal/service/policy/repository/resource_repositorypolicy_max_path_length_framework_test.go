@@ -107,7 +107,7 @@ func newMaxPathLengthTestHarness(t *testing.T) maxPathLengthTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return maxPathLengthTestHarness{
-		r:      policytest.NewResource(maxPathLengthSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
+		r:      policytest.NewResource(maxPathLengthSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: maxPathLengthTestSchema(t),
 	}
@@ -263,7 +263,7 @@ func TestUnitMaxPathLength_Schema_NewAttributes(t *testing.T) {
 func maxPathLengthTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := policytest.NewDataSource(maxPathLengthSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	ds := policytest.NewDataSource(maxPathLengthSpec, &client.AggregatedClient{PolicyClient: mock})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

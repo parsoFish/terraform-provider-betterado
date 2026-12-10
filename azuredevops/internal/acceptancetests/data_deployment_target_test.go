@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -82,7 +83,7 @@ func captureDeploymentTargetDataEvidence(groupID, targetID int) resource.TestChe
 			return fmt.Errorf("building direct client: %v", err)
 		}
 		project := SharedFixtureProjectName
-		machine, err := clients.TaskAgentClient.GetDeploymentTarget(clients.Ctx, taskagent.GetDeploymentTargetArgs{
+		machine, err := clients.TaskAgentClient.GetDeploymentTarget(context.Background(), taskagent.GetDeploymentTargetArgs{
 			Project: &project, DeploymentGroupId: &groupID, TargetId: &targetID,
 		})
 		if err != nil {

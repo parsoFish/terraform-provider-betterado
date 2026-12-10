@@ -115,7 +115,7 @@ func (d *TestSettingsListDataSource) Read(ctx context.Context, req datasource.Re
 	}
 
 	projectID := model.ProjectID.ValueString()
-	settings, err := d.client.TestSettingsListClient.ListTestSettings(d.client.Ctx, projectID)
+	settings, err := d.client.TestSettingsListClient.ListTestSettings(ctx, projectID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading test settings", err.Error())
 		return

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -124,7 +125,7 @@ func checkGraphSubjectsReadBack(tfNode string) resource.TestCheckFunc {
 		}
 		query := res.Primary.Attributes["query"]
 		kinds := []string{"Group"}
-		got, err := clients.GraphClient.QuerySubjects(clients.Ctx, graph.QuerySubjectsArgs{
+		got, err := clients.GraphClient.QuerySubjects(context.Background(), graph.QuerySubjectsArgs{
 			SubjectQuery: &graph.GraphSubjectQuery{Query: &query, SubjectKind: &kinds},
 		})
 		if err != nil || got == nil {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -68,7 +69,7 @@ func checkDataReleaseDefinitionSourceBranchesMatchAPI(tfDataNode string, fixture
 		if err != nil {
 			return err
 		}
-		branches, err := clients.ReleaseTrackingClient.GetSourceBranches(clients.Ctx, releasetracking.GetSourceBranchesArgs{
+		branches, err := clients.ReleaseTrackingClient.GetSourceBranches(context.Background(), releasetracking.GetSourceBranchesArgs{
 			Project: &fixture.ProjectID, DefinitionID: &fixture.DefinitionID,
 		})
 		if err != nil {

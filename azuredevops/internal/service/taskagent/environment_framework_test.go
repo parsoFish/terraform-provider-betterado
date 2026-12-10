@@ -57,7 +57,7 @@ func newEnvironmentResource(t *testing.T) (*EnvironmentResource, *azdosdkmocks.M
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	m := azdosdkmocks.NewMockTaskagentClient(ctrl)
-	return &EnvironmentResource{client: &client.AggregatedClient{TaskAgentClient: m, Ctx: context.Background()}}, m
+	return &EnvironmentResource{client: &client.AggregatedClient{TaskAgentClient: m}}, m
 }
 
 func TestEnvironmentResource_ReadPopulatesComputedFields(t *testing.T) {
@@ -71,7 +71,7 @@ func TestEnvironmentResource_ReadPopulatesComputedFields(t *testing.T) {
 	)
 
 	model := environmentModel{ID: types.StringValue("42"), ProjectID: types.StringValue(testEnvProjectID.String())}
-	diags := r.readIntoModel(&model)
+	diags := r.readIntoModel(context.Background(), &model)
 	require.False(t, diags.HasError(), "%v", diags)
 
 	assert.Equal(t, "Creator One", model.CreatedBy.ValueString())
@@ -97,7 +97,7 @@ func TestEnvironmentResource_ReadWithoutComputedFields(t *testing.T) {
 	)
 
 	model := environmentModel{ID: types.StringValue("42"), ProjectID: types.StringValue(testEnvProjectID.String())}
-	diags := r.readIntoModel(&model)
+	diags := r.readIntoModel(context.Background(), &model)
 	require.False(t, diags.HasError(), "%v", diags)
 
 	assert.Equal(t, "", model.CreatedBy.ValueString())
@@ -267,7 +267,7 @@ func TestEnvironmentDataSource_LookupKeyValidation(t *testing.T) {
 func TestEnvironmentDataSource_ReadByIDPopulatesComputedFields(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	m := azdosdkmocks.NewMockTaskagentClient(ctrl)
-	d := &EnvironmentDataSource{client: &client.AggregatedClient{TaskAgentClient: m, Ctx: context.Background()}}
+	d := &EnvironmentDataSource{client: &client.AggregatedClient{TaskAgentClient: m}}
 	m.EXPECT().GetEnvironmentById(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args taskagent.GetEnvironmentByIdArgs) (*taskagent.EnvironmentInstance, error) {
 			require.NotNil(t, args.Expands)
@@ -294,7 +294,7 @@ func TestEnvironmentDataSource_ReadByIDPopulatesComputedFields(t *testing.T) {
 func TestEnvironmentDataSource_ReadByNameExpandsResources(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	m := azdosdkmocks.NewMockTaskagentClient(ctrl)
-	d := &EnvironmentDataSource{client: &client.AggregatedClient{TaskAgentClient: m, Ctx: context.Background()}}
+	d := &EnvironmentDataSource{client: &client.AggregatedClient{TaskAgentClient: m}}
 	listed := taskagent.EnvironmentInstance{Id: converter.Int(42), Name: converter.String("env-one")}
 	m.EXPECT().GetEnvironments(gomock.Any(), gomock.Any()).Return(
 		&taskagent.GetEnvironmentsResponseValue{Value: []taskagent.EnvironmentInstance{listed}}, nil,

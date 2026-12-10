@@ -31,7 +31,7 @@ func principalACEDetailsTestNamespace(t *testing.T, identities []identity.Identi
 	if acl != nil {
 		sec.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(acl, nil).AnyTimes()
 	}
-	sn, err := NewSecurityNamespace(&client.AggregatedClient{Ctx: context.Background(), SecurityClient: sec, IdentityClient: ident},
+	sn, err := NewSecurityNamespace(context.Background(), &client.AggregatedClient{SecurityClient: sec, IdentityClient: ident},
 		SecurityNamespaceIDValues.Library, func(*client.AggregatedClient) (string, error) { return "token", nil })
 	require.NoError(t, err)
 	return sn, sec
@@ -82,7 +82,7 @@ func TestSecurityNamespace_withContextBindsTheCalls(t *testing.T) {
 			return &[]identity.Identity{}, nil
 		},
 	)
-	sn, err := NewSecurityNamespace(&client.AggregatedClient{Ctx: context.Background(), SecurityClient: sec, IdentityClient: ident},
+	sn, err := NewSecurityNamespace(context.Background(), &client.AggregatedClient{SecurityClient: sec, IdentityClient: ident},
 		SecurityNamespaceIDValues.Library, func(*client.AggregatedClient) (string, error) { return "token", nil })
 	require.NoError(t, err)
 

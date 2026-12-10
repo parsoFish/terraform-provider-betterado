@@ -79,7 +79,7 @@ func gitRepositoryFileGone(ctx context.Context, c *client.AggregatedClient, repo
 		}
 		return false, fmt.Errorf("reading repository %s: %w", repoID, err)
 	}
-	ref, err := checkRepositoryBranchExists(c, repoID, branch)
+	ref, err := checkRepositoryBranchExists(ctx, c, repoID, branch)
 	if err != nil {
 		return false, err
 	}

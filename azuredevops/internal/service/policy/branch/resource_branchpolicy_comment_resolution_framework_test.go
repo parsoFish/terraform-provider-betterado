@@ -93,7 +93,7 @@ func newCommentResolutionHarness(t *testing.T) commentResolutionHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := policytest.NewResource(commentResolutionSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	r := policytest.NewResource(commentResolutionSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := commentResolutionHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -448,7 +448,7 @@ func newCommentResolutionDataHarness(t *testing.T) commentResolutionDataHarness 
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := policytest.NewDataSource(commentResolutionSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	d := policytest.NewDataSource(commentResolutionSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := commentResolutionDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)

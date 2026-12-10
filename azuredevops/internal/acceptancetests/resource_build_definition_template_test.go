@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -126,7 +127,7 @@ func checkBuildDefinitionTemplateLive(tfNode, name, description, debug string) r
 		if err != nil {
 			return err
 		}
-		got, err := clients.BuildClient.GetTemplate(clients.Ctx, build.GetTemplateArgs{
+		got, err := clients.BuildClient.GetTemplate(context.Background(), build.GetTemplateArgs{
 			Project:    converter.String(SharedFixtureProjectName),
 			TemplateId: converter.String(id),
 		})
@@ -164,7 +165,7 @@ func checkBuildDefinitionTemplateDestroyed(s *terraform.State) error {
 		}
 		id := res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.BuildClient.GetTemplate(clients.Ctx, build.GetTemplateArgs{
+			_, getErr := clients.BuildClient.GetTemplate(context.Background(), build.GetTemplateArgs{
 				Project:    converter.String(SharedFixtureProjectName),
 				TemplateId: converter.String(id),
 			})

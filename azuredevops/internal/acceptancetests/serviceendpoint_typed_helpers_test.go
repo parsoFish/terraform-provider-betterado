@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -49,7 +50,7 @@ func checkSvcEpGoneEventually(resourceType string) resource.TestCheckFunc {
 			}
 			projectID := res.Primary.Attributes["project_id"]
 			if err := testutils.EventuallyGone(func() error {
-				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 					serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
 				if err != nil {
 					if utils.ResponseWasNotFound(err) {
@@ -98,7 +99,7 @@ func fetchSvcEpForEvidence(s *terraform.State, tfNode string) (uuid.UUID, *servi
 		return uuid.Nil, nil, false
 	}
 	projectID := res.Primary.Attributes["project_id"]
-	ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+	ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 		serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
 	if err != nil || ep == nil {
 		return uuid.Nil, nil, false

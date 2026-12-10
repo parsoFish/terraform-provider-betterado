@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -22,7 +23,7 @@ import (
 func getDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // preCheckGitRepository is the standard PreCheck for git repository tests.

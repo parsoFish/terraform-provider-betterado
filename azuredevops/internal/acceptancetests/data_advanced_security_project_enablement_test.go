@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -63,7 +64,7 @@ func checkAdvancedSecurityProjectMatchesTheAPI(node string) resource.TestCheckFu
 		}
 		attrs := res.Primary.Attributes
 		project := attrs["project_id"]
-		got, err := clients.AdvancedSecurityClient.GetProjectEnablement(clients.Ctx, project)
+		got, err := clients.AdvancedSecurityClient.GetProjectEnablement(context.Background(), project)
 		if err != nil {
 			return fmt.Errorf("reading the project enablement: %w", err)
 		}

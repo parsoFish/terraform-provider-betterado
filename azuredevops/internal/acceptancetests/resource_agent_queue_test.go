@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -247,7 +248,7 @@ func checkAgentQueueAuthorizedInAPI(tfNode string, want bool) resource.TestCheck
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		resType, resID := "queue", res.Primary.ID
-		perms, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx,
+		perms, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(context.Background(),
 			pipelinepermissions.GetPipelinePermissionsForResourceArgs{
 				Project: &projectID, ResourceType: &resType, ResourceId: &resID,
 			})
@@ -279,7 +280,7 @@ func checkAgentQueueDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.TaskAgentClient.GetAgentQueue(clients.Ctx, taskagent.GetAgentQueueArgs{
+			_, getErr := clients.TaskAgentClient.GetAgentQueue(context.Background(), taskagent.GetAgentQueueArgs{
 				QueueId: &queueID, Project: &projectID,
 			})
 			if getErr == nil {
@@ -315,7 +316,7 @@ func captureAgentQueueResourceEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		queue, err := clients.TaskAgentClient.GetAgentQueue(clients.Ctx, taskagent.GetAgentQueueArgs{
+		queue, err := clients.TaskAgentClient.GetAgentQueue(context.Background(), taskagent.GetAgentQueueArgs{
 			QueueId: &queueID, Project: &projectID,
 		})
 		if err != nil || queue == nil {

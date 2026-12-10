@@ -95,18 +95,18 @@ func seGenericV2SharedProjectIDs(ep *serviceendpoint.ServiceEndpoint, ownerProje
 // data source and for a Read. prior is the value held in state: when nothing
 // is shared, a null prior stays null (the attribute was never set) and any
 // other prior becomes an empty set.
-func seGenericV2SharedProjectSet(ep *serviceendpoint.ServiceEndpoint, ownerProject string, priorSet types.Set) (types.Set, diag.Diagnostics) {
+func seGenericV2SharedProjectSet(ctx context.Context, ep *serviceendpoint.ServiceEndpoint, ownerProject string, priorSet types.Set) (types.Set, diag.Diagnostics) {
 	ids := seGenericV2SharedProjectIDs(ep, ownerProject)
 	if len(ids) == 0 && priorSet.IsNull() {
 		return types.SetNull(types.StringType), nil
 	}
 	// Keep the configured spelling (letter case) when the same projects are shared.
 	if !priorSet.IsNull() && !priorSet.IsUnknown() {
-		if priorIDs, _ := seGenericV2PlannedSharedIDs(context.Background(), priorSet); seGenericV2SameIDs(priorIDs, ids) {
+		if priorIDs, _ := seGenericV2PlannedSharedIDs(ctx, priorSet); seGenericV2SameIDs(priorIDs, ids) {
 			return priorSet, nil
 		}
 	}
-	return types.SetValueFrom(context.Background(), types.StringType, ids)
+	return types.SetValueFrom(ctx, types.StringType, ids)
 }
 
 // seGenericV2PlannedSharedIDs returns the normalised project IDs of a

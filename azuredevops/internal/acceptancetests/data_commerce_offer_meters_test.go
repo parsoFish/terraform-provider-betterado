@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -39,7 +40,7 @@ data "betterado_commerce_offer_meters" "test" {
 					}
 					for i, name := range []string{"Build", "Artifacts"} {
 						name := name
-						want, err := clients.CommerceReadsClient.GetMeter(clients.Ctx, commercereads.GetMeterArgs{ResourceName: &name})
+						want, err := clients.CommerceReadsClient.GetMeter(context.Background(), commercereads.GetMeterArgs{ResourceName: &name})
 						if err != nil {
 							return fmt.Errorf("reading meter %s from the API: %w", name, err)
 						}

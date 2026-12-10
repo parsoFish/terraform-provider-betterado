@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -126,11 +127,11 @@ func getWorkItemTypeBehaviorsFromAPI(tfNode string, s *terraform.State) (*[]work
 	processID := res.Primary.Attributes["process_id"]
 	witRefName := res.Primary.Attributes["work_item_type_id"]
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+	agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 	if err != nil {
 		return nil, "", err
 	}
-	apiResponse, err := agg.WorkItemTrackingProcessClient.GetBehaviorsForWorkItemType(agg.Ctx, workitemtrackingprocess.GetBehaviorsForWorkItemTypeArgs{
+	apiResponse, err := agg.WorkItemTrackingProcessClient.GetBehaviorsForWorkItemType(context.Background(), workitemtrackingprocess.GetBehaviorsForWorkItemTypeArgs{
 		ProcessId:              converter.UUID(processID),
 		WitRefNameForBehaviors: converter.String(witRefName),
 	})

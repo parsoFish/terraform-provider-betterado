@@ -27,7 +27,7 @@ func accountUsageTestClients(t *testing.T) (*azdosdkmocks.MockLicensingClient, *
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	lic := azdosdkmocks.NewMockLicensingClient(ctrl)
-	return lic, &client.AggregatedClient{LicensingClient: lic, Ctx: context.Background()}
+	return lic, &client.AggregatedClient{LicensingClient: lic}
 }
 
 func TestAccountUsageDataSource_Read_MapsCodesToLicenseTypes(t *testing.T) {
@@ -35,7 +35,7 @@ func TestAccountUsageDataSource_Read_MapsCodesToLicenseTypes(t *testing.T) {
 	account := licensing.LicensingSourceValues.Account
 	msdn := licensing.LicensingSourceValues.Msdn
 	lic.EXPECT().
-		GetAccountLicensesUsage(clients.Ctx, licensing.GetAccountLicensesUsageArgs{}).
+		GetAccountLicensesUsage(context.Background(), licensing.GetAccountLicensesUsageArgs{}).
 		Return(&[]licensing.AccountLicenseUsage{
 			{
 				License:                 &licensing.AccountUserLicense{License: accountUsageTestInt(2), Source: &account},
@@ -88,7 +88,7 @@ func TestAccountUsageDataSource_Read_MapsCodesToLicenseTypes(t *testing.T) {
 
 func TestAccountUsageDataSource_Read_NoRowsIsEmptyNotNull(t *testing.T) {
 	lic, clients := accountUsageTestClients(t)
-	lic.EXPECT().GetAccountLicensesUsage(clients.Ctx, gomock.Any()).Return(&[]licensing.AccountLicenseUsage{}, nil)
+	lic.EXPECT().GetAccountLicensesUsage(context.Background(), gomock.Any()).Return(&[]licensing.AccountLicenseUsage{}, nil)
 
 	var out accountUsageDataModel
 	resp := licensingTestRead(t, NewAccountUsageDataSource(), clients, &accountUsageDataModel{}, &out)
@@ -99,7 +99,7 @@ func TestAccountUsageDataSource_Read_NoRowsIsEmptyNotNull(t *testing.T) {
 
 func TestAccountUsageDataSource_Read_RowWithoutLicenseIsKept(t *testing.T) {
 	lic, clients := accountUsageTestClients(t)
-	lic.EXPECT().GetAccountLicensesUsage(clients.Ctx, gomock.Any()).
+	lic.EXPECT().GetAccountLicensesUsage(context.Background(), gomock.Any()).
 		Return(&[]licensing.AccountLicenseUsage{{UsedCount: accountUsageTestInt(1)}}, nil)
 
 	var out accountUsageDataModel
@@ -114,7 +114,7 @@ func TestAccountUsageDataSource_Read_RowWithoutLicenseIsKept(t *testing.T) {
 
 func TestAccountUsageDataSource_Read_ServiceErrorIsReturned(t *testing.T) {
 	lic, clients := accountUsageTestClients(t)
-	lic.EXPECT().GetAccountLicensesUsage(clients.Ctx, gomock.Any()).Return(nil, errors.New("usage unavailable"))
+	lic.EXPECT().GetAccountLicensesUsage(context.Background(), gomock.Any()).Return(nil, errors.New("usage unavailable"))
 
 	resp := licensingTestRead(t, NewAccountUsageDataSource(), clients, &accountUsageDataModel{}, nil)
 	require.True(t, resp.Diagnostics.HasError())

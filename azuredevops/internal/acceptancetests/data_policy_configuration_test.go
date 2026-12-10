@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -91,13 +92,13 @@ func policyConfigurationAccCheckAgainstAPI(wantRevisions int) resource.TestCheck
 		if err != nil {
 			return err
 		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{Project: &projectID, ConfigurationId: &policyID})
+		cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{Project: &projectID, ConfigurationId: &policyID})
 		if err != nil {
 			return err
 		}
 		_ = testutils.CaptureLiveEvidence("acceptance-data-policy_configuration",
 			fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, policyID), cfg)
-		revisions, err := clients.PolicyClient.GetPolicyConfigurationRevisions(clients.Ctx, policy.GetPolicyConfigurationRevisionsArgs{Project: &projectID, ConfigurationId: &policyID})
+		revisions, err := clients.PolicyClient.GetPolicyConfigurationRevisions(context.Background(), policy.GetPolicyConfigurationRevisionsArgs{Project: &projectID, ConfigurationId: &policyID})
 		if err != nil {
 			return err
 		}
@@ -236,7 +237,7 @@ func TestAccPolicyConfigurationDataSources_notFound(t *testing.T) {
 }
 
 func policyConfigurationAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // The service answers the revision list of a configuration that does not exist with an empty list, not a 404.

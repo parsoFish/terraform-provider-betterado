@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -27,7 +28,7 @@ func dataBuildTagsCaptureEvidence(dsNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		tags, err := clients.BuildClient.GetTags(clients.Ctx, build.GetTagsArgs{Project: converter.String(projectID)})
+		tags, err := clients.BuildClient.GetTags(context.Background(), build.GetTagsArgs{Project: converter.String(projectID)})
 		if err != nil || tags == nil {
 			return nil
 		}

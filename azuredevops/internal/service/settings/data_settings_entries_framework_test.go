@@ -110,7 +110,7 @@ func TestSettingsEntriesDataSource_HostScopeReadsTheHostEntriesAsJSON(t *testing
 		"Contoso/Mode":   "eachMember",
 		"Contoso/Limits": map[string]interface{}{"max": 731.0, "min": 30.0},
 	}}
-	resp := settingsEntriesRead(t, &client.AggregatedClient{SettingsClient: fake, Ctx: context.Background()}, "", "", "")
+	resp := settingsEntriesRead(t, &client.AggregatedClient{SettingsClient: fake}, "", "", "")
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	require.Len(t, fake.hostArgs, 1)
@@ -131,7 +131,7 @@ func TestSettingsEntriesDataSource_HostScopeReadsTheHostEntriesAsJSON(t *testing
 
 func TestSettingsEntriesDataSource_NamedScopeAndKeyPrefixGoToTheScopeRoute(t *testing.T) {
 	fake := &settingsEntriesFakeClient{entries: map[string]interface{}{"General/Settings": map[string]interface{}{"a": nil}}}
-	resp := settingsEntriesRead(t, &client.AggregatedClient{SettingsClient: fake, Ctx: context.Background()}, "project", "11111111-2222-3333-4444-555555555555", "Pipelines")
+	resp := settingsEntriesRead(t, &client.AggregatedClient{SettingsClient: fake}, "project", "11111111-2222-3333-4444-555555555555", "Pipelines")
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	assert.Empty(t, fake.hostArgs)
@@ -149,7 +149,7 @@ func TestSettingsEntriesDataSource_NamedScopeAndKeyPrefixGoToTheScopeRoute(t *te
 
 func TestSettingsEntriesDataSource_NothingFoundIsAnEmptyMap(t *testing.T) {
 	fake := &settingsEntriesFakeClient{}
-	resp := settingsEntriesRead(t, &client.AggregatedClient{SettingsClient: fake, Ctx: context.Background()}, "", "", "")
+	resp := settingsEntriesRead(t, &client.AggregatedClient{SettingsClient: fake}, "", "", "")
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	entries := settingsEntriesStateEntries(t, resp)
 	assert.NotNil(t, entries)
@@ -157,7 +157,7 @@ func TestSettingsEntriesDataSource_NothingFoundIsAnEmptyMap(t *testing.T) {
 }
 
 func TestSettingsEntriesDataSource_ServiceErrorIsReturned(t *testing.T) {
-	resp := settingsEntriesRead(t, &client.AggregatedClient{SettingsClient: &settingsEntriesFakeClient{err: errors.New("service says no")}, Ctx: context.Background()}, "", "", "")
+	resp := settingsEntriesRead(t, &client.AggregatedClient{SettingsClient: &settingsEntriesFakeClient{err: errors.New("service says no")}}, "", "", "")
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "service says no")
 }

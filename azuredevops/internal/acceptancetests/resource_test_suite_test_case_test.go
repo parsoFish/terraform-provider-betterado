@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -84,7 +85,7 @@ func testSuiteTestCaseAccEntry(attrs map[string]string) (*testplan.TestCase, err
 		return nil, fmt.Errorf("suite_id %q: %w", attrs["suite_id"], err)
 	}
 	projectID, testCaseID := attrs["project_id"], attrs["test_case_id"]
-	list, err := clients.TestPlanClient.GetTestCase(clients.Ctx, testplan.GetTestCaseArgs{
+	list, err := clients.TestPlanClient.GetTestCase(context.Background(), testplan.GetTestCaseArgs{
 		Project: &projectID, PlanId: &planID, SuiteId: &suiteID, TestCaseId: &testCaseID,
 	})
 	if err != nil {

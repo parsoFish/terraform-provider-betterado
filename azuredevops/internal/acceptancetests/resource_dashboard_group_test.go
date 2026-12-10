@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
@@ -80,7 +81,7 @@ func dashboardGroupAccTeamEntries(s *terraform.State, dashboards ...string) (map
 	if err != nil {
 		return nil, fmt.Errorf("getting client: %w", err)
 	}
-	group, err := clients.DashboardGroupClient.GetDashboardGroup(clients.Ctx, dashboardgroup.GetDashboardGroupArgs{
+	group, err := clients.DashboardGroupClient.GetDashboardGroup(context.Background(), dashboardgroup.GetDashboardGroupArgs{
 		Project: converter.String(team.Primary.Attributes["project_id"]),
 		Team:    converter.String(team.Primary.ID),
 	})

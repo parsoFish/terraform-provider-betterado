@@ -51,7 +51,7 @@ func (r *DeploymentGroupResource) settle(ctx context.Context, model *deploymentG
 		Interval: r.settleInterval,
 	}, func(context.Context) (string, error) {
 		observed := *model
-		dg, diags := r.fetchDeploymentGroup(&observed)
+		dg, diags := r.fetchDeploymentGroup(ctx, &observed)
 		if diags.HasError() {
 			return "", fmt.Errorf("reading deployment group after the write: %s", diags.Errors()[0].Detail())
 		}

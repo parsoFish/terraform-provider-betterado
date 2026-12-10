@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -58,7 +59,7 @@ func build04AccCompletedRuns(t *testing.T) []build.Build {
 	}
 	testutils.PreCheck(t, nil)
 	clients := build04AccClient(t)
-	got, err := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
+	got, err := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{
 		Project:      converter.String(SharedFixtureProjectName),
 		StatusFilter: &build.BuildStatusValues.Completed,
 		Top:          converter.Int(build04AccFixtureRunsRead),
@@ -85,7 +86,7 @@ func build04AccStageRun(t *testing.T, runs []build.Build) (build.Build, string) 
 	t.Helper()
 	clients := build04AccClient(t)
 	for _, run := range runs {
-		timeline, err := clients.BuildClient.GetBuildTimeline(clients.Ctx, build.GetBuildTimelineArgs{
+		timeline, err := clients.BuildClient.GetBuildTimeline(context.Background(), build.GetBuildTimelineArgs{
 			Project: converter.String(SharedFixtureProjectName), BuildId: run.Id,
 		})
 		if err != nil || timeline == nil || timeline.Records == nil {
@@ -189,7 +190,7 @@ func build04AccAwaitRun(run *build04AccRun) resource.TestCheckFunc {
 		}
 		deadline := time.Now().Add(build04AccRunTimeout)
 		for {
-			got, listErr := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
+			got, listErr := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{
 				Project:      converter.String(SharedFixtureProjectName),
 				Definitions:  &[]int{defID},
 				StatusFilter: &build.BuildStatusValues.Completed,
@@ -228,7 +229,7 @@ func checkBuild04AccRunFixtureDestroyed(s *terraform.State) error {
 		case "betterado_git_repository":
 			repoID := res.Primary.ID
 			err = testutils.EventuallyGone(func() error {
-				_, getErr := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{RepositoryId: &repoID, Project: &project})
+				_, getErr := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{RepositoryId: &repoID, Project: &project})
 				return build04AccGone(getErr, "repository "+repoID)
 			})
 		case "betterado_build_definition":
@@ -237,7 +238,7 @@ func checkBuild04AccRunFixtureDestroyed(s *terraform.State) error {
 				return fmt.Errorf("pipeline id %q is not a number", res.Primary.ID)
 			}
 			err = testutils.EventuallyGone(func() error {
-				_, getErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{Project: &project, DefinitionId: &defID})
+				_, getErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{Project: &project, DefinitionId: &defID})
 				return build04AccGone(getErr, fmt.Sprintf("pipeline %d", defID))
 			})
 		}

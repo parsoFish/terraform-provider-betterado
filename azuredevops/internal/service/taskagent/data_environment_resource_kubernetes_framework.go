@@ -139,7 +139,7 @@ func (d *EnvironmentResourceKubernetesDataSource) Read(ctx context.Context, req 
 	if !model.ResourceID.IsNull() && !model.ResourceID.IsUnknown() {
 		resourceID = int(model.ResourceID.ValueInt64())
 	} else {
-		id, err := d.findResourceIDByName(projectID, environmentID, model.Name.ValueString())
+		id, err := d.findResourceIDByName(ctx, projectID, environmentID, model.Name.ValueString())
 		if err != nil {
 			resp.Diagnostics.AddError("Kubernetes environment resource not found", err.Error())
 			return
@@ -147,7 +147,7 @@ func (d *EnvironmentResourceKubernetesDataSource) Read(ctx context.Context, req 
 		resourceID = id
 	}
 
-	fetched, err := d.client.TaskAgentClient.GetKubernetesResource(d.client.Ctx, taskagent.GetKubernetesResourceArgs{
+	fetched, err := d.client.TaskAgentClient.GetKubernetesResource(ctx, taskagent.GetKubernetesResourceArgs{
 		Project:       &projectID,
 		EnvironmentId: &environmentID,
 		ResourceId:    &resourceID,
@@ -198,8 +198,8 @@ func (d *EnvironmentResourceKubernetesDataSource) Read(ctx context.Context, req 
 
 // findResourceIDByName looks a Kubernetes resource up by name among the resource references of
 // the environment. The name must match exactly one Kubernetes resource.
-func (d *EnvironmentResourceKubernetesDataSource) findResourceIDByName(projectID string, environmentID int, name string) (int, error) {
-	env, err := d.client.TaskAgentClient.GetEnvironmentById(d.client.Ctx, taskagent.GetEnvironmentByIdArgs{
+func (d *EnvironmentResourceKubernetesDataSource) findResourceIDByName(ctx context.Context, projectID string, environmentID int, name string) (int, error) {
+	env, err := d.client.TaskAgentClient.GetEnvironmentById(ctx, taskagent.GetEnvironmentByIdArgs{
 		EnvironmentId: &environmentID,
 		Project:       &projectID,
 		Expands:       &environmentExpandResources,

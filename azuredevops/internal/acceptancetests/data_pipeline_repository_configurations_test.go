@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -68,7 +69,7 @@ func checkPipelineRepositoryConfigurationsAgainstTheService(s *terraform.State) 
 		return fmt.Errorf("building the direct client: %w", err)
 	}
 	repositoryType, branch := attrs["repository_type"], attrs["branch"]
-	files, err := clients.CixClient.GetConfigurations(clients.Ctx, cix.GetConfigurationsArgs{
+	files, err := clients.CixClient.GetConfigurations(context.Background(), cix.GetConfigurationsArgs{
 		Project: pipelineRepoAnalysisStringPtr(attrs["project_id"]), RepositoryType: &repositoryType, RepositoryId: pipelineRepoAnalysisStringPtr(attrs["repository_id"]), Branch: &branch,
 	})
 	if err != nil {

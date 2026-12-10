@@ -60,7 +60,7 @@ func identityGroupDSConfig(t *testing.T, m identityGroupDataSourceModel) tfsdk.C
 
 func runIdentityGroupDS(t *testing.T, mock *azdosdkmocks.MockIdentityClient, cfg identityGroupDataSourceModel) (*datasource.ReadResponse, identityGroupDataSourceModel) {
 	t.Helper()
-	d := &identityGroupDataSource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}
+	d := &identityGroupDataSource{client: &client.AggregatedClient{IdentityClient: mock}}
 	s := identityGroupDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: identityGroupDSConfig(t, cfg)}, resp)

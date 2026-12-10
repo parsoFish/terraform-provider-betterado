@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -45,7 +46,7 @@ func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("building the client: %w", err)
 		}
 		project := rs.Primary.Attributes["project_id"]
-		defaults, err := clients.WorkClient.GetTeamSettings(clients.Ctx, adowork.GetTeamSettingsArgs{
+		defaults, err := clients.WorkClient.GetTeamSettings(context.Background(), adowork.GetTeamSettingsArgs{
 			Project: converter.String(project),
 			Team:    converter.String(SharedFixtureProjectName + " Team"),
 		})
@@ -55,7 +56,7 @@ func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 		if defaults == nil || defaults.BacklogIteration == nil || defaults.BacklogIteration.Id == nil {
 			return fmt.Errorf("the default team of the fixture project has no backlog iteration")
 		}
-		_, err = clients.WorkClient.UpdateTeamSettings(clients.Ctx, adowork.UpdateTeamSettingsArgs{
+		_, err = clients.WorkClient.UpdateTeamSettings(context.Background(), adowork.UpdateTeamSettingsArgs{
 			TeamSettingsPatch: &adowork.TeamSettingsPatch{BacklogIteration: defaults.BacklogIteration.Id},
 			Project:           converter.String(project),
 			Team:              converter.String(rs.Primary.ID),
@@ -64,7 +65,7 @@ func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("choosing the backlog iteration of team %s: %w", rs.Primary.ID, err)
 		}
 
-		fields, err := clients.WorkClient.GetTeamFieldValues(clients.Ctx, adowork.GetTeamFieldValuesArgs{
+		fields, err := clients.WorkClient.GetTeamFieldValues(context.Background(), adowork.GetTeamFieldValuesArgs{
 			Project: converter.String(project),
 			Team:    converter.String(SharedFixtureProjectName + " Team"),
 		})
@@ -74,7 +75,7 @@ func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 		if fields == nil || fields.DefaultValue == nil || fields.Values == nil {
 			return fmt.Errorf("the default team of the fixture project has no team field values")
 		}
-		_, err = clients.WorkClient.UpdateTeamFieldValues(clients.Ctx, adowork.UpdateTeamFieldValuesArgs{
+		_, err = clients.WorkClient.UpdateTeamFieldValues(context.Background(), adowork.UpdateTeamFieldValuesArgs{
 			Patch:   &adowork.TeamFieldValuesPatch{DefaultValue: fields.DefaultValue, Values: fields.Values},
 			Project: converter.String(project),
 			Team:    converter.String(rs.Primary.ID),

@@ -78,7 +78,7 @@ func newSubscriptionFixture(t *testing.T) subscriptionFixture {
 	release := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	return subscriptionFixture{
 		r: &servicehookSubscriptionResource{client: &client.AggregatedClient{
-			ServiceHooksClient: org, ServiceHooksReleaseClient: release, Ctx: context.Background(),
+			ServiceHooksClient: org, ServiceHooksReleaseClient: release,
 		}},
 		org: org, release: release,
 	}

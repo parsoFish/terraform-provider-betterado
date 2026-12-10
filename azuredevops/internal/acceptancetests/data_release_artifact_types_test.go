@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -82,7 +83,7 @@ func captureReleaseArtifactTypesEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort evidence
 		}
-		got, err := clients.ReleaseReadsClient.GetArtifactTypes(clients.Ctx, releasereads.GetArtifactTypesArgs{Project: &projectID})
+		got, err := clients.ReleaseReadsClient.GetArtifactTypes(context.Background(), releasereads.GetArtifactTypesArgs{Project: &projectID})
 		if err != nil || got == nil {
 			return nil
 		}

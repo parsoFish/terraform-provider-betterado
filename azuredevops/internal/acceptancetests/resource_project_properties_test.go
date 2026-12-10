@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -41,7 +42,7 @@ func projectPropertiesSeed(t *testing.T, projectID string) {
 	}
 	patch := func(op webapi.Operation, value interface{}) error {
 		ops := []webapi.JsonPatchOperation{{Op: &op, Path: converter.String("/" + projectPropertiesSeedName), Value: value}}
-		return clients.CoreClient.SetProjectProperties(clients.Ctx, core.SetProjectPropertiesArgs{ProjectId: &id, PatchDocument: &ops})
+		return clients.CoreClient.SetProjectProperties(context.Background(), core.SetProjectPropertiesArgs{ProjectId: &id, PatchDocument: &ops})
 	}
 	if err := patch(webapi.OperationValues.Add, projectPropertiesSeedValue); err != nil {
 		t.Fatalf("seeding the property: %v", err)
@@ -151,7 +152,7 @@ func readProjectPropertiesLive(projectID string) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build client: %w", err)
 	}
-	props, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{ProjectId: &id})
+	props, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{ProjectId: &id})
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -119,7 +120,7 @@ func captureServiceEndpointsListEvidence(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("captureServiceEndpointsListEvidence: build client: %w", err)
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		eps, err := clients.ServiceEndpointClient.GetServiceEndpoints(clients.Ctx,
+		eps, err := clients.ServiceEndpointClient.GetServiceEndpoints(context.Background(),
 			serviceendpoint.GetServiceEndpointsArgs{Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("listing service endpoints: %w", err)

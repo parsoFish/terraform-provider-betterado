@@ -83,7 +83,7 @@ func (r *ElasticPoolResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	created, err := r.client.ElasticClient.CreateElasticPool(r.client.Ctx, args)
+	created, err := r.client.ElasticClient.CreateElasticPool(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating elastic pool",
 			fmt.Sprintf("creating Elastic Pool: %+v", err))
@@ -101,7 +101,7 @@ func (r *ElasticPoolResource) Create(ctx context.Context, req resource.CreateReq
 	keepID := func() { resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...) }
 
 	updateArgs := taskagent.UpdateAgentPoolArgs{PoolId: &poolID, Pool: model.agentPool(cfg)}
-	if _, err = r.client.TaskAgentClient.UpdateAgentPool(r.client.Ctx, updateArgs); err != nil {
+	if _, err = r.client.TaskAgentClient.UpdateAgentPool(ctx, updateArgs); err != nil {
 		resp.Diagnostics.AddError("Error updating agent pool after elastic pool creation",
 			fmt.Sprintf("updating agent pool in Azure DevOps: %+v", err))
 		keepID()
@@ -122,7 +122,7 @@ func (r *ElasticPoolResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -167,7 +167,7 @@ func (r *ElasticPoolResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	if _, err := r.client.ElasticClient.UpdateElasticPool(r.client.Ctx, elastic.UpdateElasticPoolArgs{
+	if _, err := r.client.ElasticClient.UpdateElasticPool(ctx, elastic.UpdateElasticPoolArgs{
 		PoolId:              &poolID,
 		ElasticPoolSettings: settings,
 	}); err != nil {
@@ -176,7 +176,7 @@ func (r *ElasticPoolResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	if _, err := r.client.TaskAgentClient.UpdateAgentPool(r.client.Ctx, taskagent.UpdateAgentPoolArgs{
+	if _, err := r.client.TaskAgentClient.UpdateAgentPool(ctx, taskagent.UpdateAgentPoolArgs{
 		PoolId: &poolID,
 		Pool:   plan.agentPool(cfg),
 	}); err != nil {
@@ -206,7 +206,7 @@ func (r *ElasticPoolResource) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 
-	if err := r.client.TaskAgentClient.DeleteAgentPool(r.client.Ctx, taskagent.DeleteAgentPoolArgs{PoolId: &poolID}); err != nil {
+	if err := r.client.TaskAgentClient.DeleteAgentPool(ctx, taskagent.DeleteAgentPoolArgs{PoolId: &poolID}); err != nil {
 		resp.Diagnostics.AddError("Error deleting elastic pool", err.Error())
 		return
 	}
@@ -228,7 +228,7 @@ func (r *ElasticPoolResource) ImportState(ctx context.Context, req resource.Impo
 		return
 	}
 	model := elasticPoolModel{ID: types.StringValue(poolID), ProjectID: types.StringValue(projectID)}
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -237,7 +237,7 @@ func (r *ElasticPoolResource) ImportState(ctx context.Context, req resource.Impo
 		return
 	}
 	if projectID != "" {
-		queueID, err := r.findPoolQueue(projectID, poolID)
+		queueID, err := r.findPoolQueue(ctx, projectID, poolID)
 		if err != nil {
 			resp.Diagnostics.AddError("Error finding the pool's queue", err.Error())
 			return
@@ -249,12 +249,12 @@ func (r *ElasticPoolResource) ImportState(ctx context.Context, req resource.Impo
 
 // findPoolQueue returns the id of the queue of the pool in the project, or null
 // when the project has none.
-func (r *ElasticPoolResource) findPoolQueue(projectID, poolID string) (types.Int64, error) {
+func (r *ElasticPoolResource) findPoolQueue(ctx context.Context, projectID, poolID string) (types.Int64, error) {
 	id, err := strconv.Atoi(poolID)
 	if err != nil {
 		return types.Int64Null(), fmt.Errorf("parse pool id: %w", err)
 	}
-	queues, err := r.client.TaskAgentClient.GetAgentQueues(r.client.Ctx, taskagent.GetAgentQueuesArgs{Project: &projectID})
+	queues, err := r.client.TaskAgentClient.GetAgentQueues(ctx, taskagent.GetAgentQueuesArgs{Project: &projectID})
 	if err != nil {
 		return types.Int64Null(), fmt.Errorf("listing the queues of project %s: %w", projectID, err)
 	}
@@ -270,7 +270,7 @@ func (r *ElasticPoolResource) findPoolQueue(projectID, poolID string) (types.Int
 
 // readIntoModel fetches the elastic pool and agent pool by ID and populates model fields.
 // If either is not found (404), model.ID is set to null (triggers removal).
-func (r *ElasticPoolResource) readIntoModel(model *elasticPoolModel) diag.Diagnostics {
+func (r *ElasticPoolResource) readIntoModel(ctx context.Context, model *elasticPoolModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 
 	poolID, err := strconv.Atoi(model.ID.ValueString())
@@ -279,7 +279,7 @@ func (r *ElasticPoolResource) readIntoModel(model *elasticPoolModel) diag.Diagno
 		return diags
 	}
 
-	elasticPool, err := r.client.ElasticClient.GetElasticPool(r.client.Ctx, elastic.GetElasticPoolArgs{
+	elasticPool, err := r.client.ElasticClient.GetElasticPool(ctx, elastic.GetElasticPoolArgs{
 		PoolId: &poolID,
 	})
 	if err != nil {
@@ -296,7 +296,7 @@ func (r *ElasticPoolResource) readIntoModel(model *elasticPoolModel) diag.Diagno
 		return diags
 	}
 
-	agentPool, err := r.client.TaskAgentClient.GetAgentPool(r.client.Ctx, taskagent.GetAgentPoolArgs{
+	agentPool, err := r.client.TaskAgentClient.GetAgentPool(ctx, taskagent.GetAgentPoolArgs{
 		PoolId: &poolID,
 	})
 	if err != nil {
@@ -313,7 +313,7 @@ func (r *ElasticPoolResource) readIntoModel(model *elasticPoolModel) diag.Diagno
 		return diags
 	}
 
-	autoSize, err := lookupAgentPoolAutoSize(r.client.Ctx, r.client.TaskAgentClient, poolID, agentPool)
+	autoSize, err := lookupAgentPoolAutoSize(ctx, r.client.TaskAgentClient, poolID, agentPool)
 	if err != nil {
 		diags.AddError("Error reading agent pool",
 			fmt.Sprintf("looking up auto size of Agent Pool %d: %v", poolID, err))

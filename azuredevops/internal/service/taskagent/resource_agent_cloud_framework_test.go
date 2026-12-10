@@ -51,7 +51,7 @@ func newAgentCloudHarness(t *testing.T) agentCloudHarness {
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)
 	return agentCloudHarness{
 		r: &AgentCloudResource{
-			client:         &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()},
+			client:         &client.AggregatedClient{TaskAgentClient: mock},
 			deleteInterval: time.Millisecond,
 			deleteTimeout:  50 * time.Millisecond,
 		},

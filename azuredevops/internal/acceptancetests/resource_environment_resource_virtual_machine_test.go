@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -123,7 +124,7 @@ func checkEnvironmentResourceVirtualMachineLive(tfNode, wantName string, wantTag
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		machine, err := clients.EnvironmentVMClient.GetVirtualMachineResource(clients.Ctx, project, environmentID, machineID)
+		machine, err := clients.EnvironmentVMClient.GetVirtualMachineResource(context.Background(), project, environmentID, machineID)
 		if err != nil {
 			return fmt.Errorf("reading machine %d: %w", machineID, err)
 		}
@@ -149,7 +150,7 @@ func checkEnvironmentResourceVirtualMachineLive(tfNode, wantName string, wantTag
 		if machine.Agent == nil || machine.Agent.Id == nil || strconv.Itoa(*machine.Agent.Id) != rs.Primary.Attributes["agent_id"] {
 			return fmt.Errorf("machine %d has agent %+v, state has agent_id %s", machineID, machine.Agent, rs.Primary.Attributes["agent_id"])
 		}
-		pool, err := clients.EnvironmentVMClient.GetVirtualMachinePool(clients.Ctx, project, environmentID)
+		pool, err := clients.EnvironmentVMClient.GetVirtualMachinePool(context.Background(), project, environmentID)
 		if err != nil {
 			return fmt.Errorf("reading the pool of environment %d: %w", environmentID, err)
 		}
@@ -178,7 +179,7 @@ func checkEnvironmentResourceVirtualMachineDestroyed(s *terraform.State) error {
 			return err
 		}
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.EnvironmentVMClient.GetVirtualMachineResource(clients.Ctx, project, environmentID, machineID)
+			_, getErr := clients.EnvironmentVMClient.GetVirtualMachineResource(context.Background(), project, environmentID, machineID)
 			if getErr == nil {
 				return fmt.Errorf("virtual machine resource %d should not exist", machineID)
 			}

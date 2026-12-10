@@ -119,7 +119,7 @@ func newFeedPackageDeprecationHarness(t *testing.T) feedPackageDeprecationHarnes
 	feedPackageTestFastPoll(t)
 	fake := &feedPackageStateFake{}
 	r := NewFeedPackageVersionDeprecationResource().(*feedPackageVersionDeprecationResource)
-	r.client = &client.AggregatedClient{FeedPackageStateClient: fake, Ctx: context.Background()}
+	r.client = &client.AggregatedClient{FeedPackageStateClient: fake}
 	var sch resource.SchemaResponse
 	r.Schema(context.Background(), resource.SchemaRequest{}, &sch)
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)
@@ -361,7 +361,7 @@ func newFeedPackageListingHarness(t *testing.T) feedPackageListingHarness {
 	feedPackageTestFastPoll(t)
 	fake := &feedPackageStateFake{}
 	r := NewFeedPackageVersionListingResource().(*feedPackageVersionListingResource)
-	r.client = &client.AggregatedClient{FeedPackageStateClient: fake, Ctx: context.Background()}
+	r.client = &client.AggregatedClient{FeedPackageStateClient: fake}
 	var sch resource.SchemaResponse
 	r.Schema(context.Background(), resource.SchemaRequest{}, &sch)
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)

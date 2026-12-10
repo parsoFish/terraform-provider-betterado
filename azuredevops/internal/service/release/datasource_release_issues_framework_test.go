@@ -34,7 +34,7 @@ func TestReleaseIssuesDataSource_ReadMapsEveryIssue(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 
 	project, buildID := "Fabrikam", 175
 	reads.EXPECT().
@@ -70,7 +70,7 @@ func TestReleaseIssuesDataSource_ReadOfABuildWithoutIssuesIsAnEmptyList(t *testi
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 	reads.EXPECT().GetBuildIssues(gomock.Any(), gomock.Any()).Return(&[]releaseapi.Issue{}, nil)
 
 	var out releaseIssuesDataModel
@@ -86,7 +86,7 @@ func TestReleaseIssuesDataSource_ReadSurfacesServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 	reads.EXPECT().GetBuildIssues(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseIssuesDataSource(), clients, &releaseIssuesDataModel{

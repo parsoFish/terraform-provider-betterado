@@ -58,7 +58,7 @@ func paTestResource(t *testing.T) (*PipelineAuthorizationResource, *azdosdkmocks
 	t.Helper()
 	m := azdosdkmocks.NewMockPipelinepermissionsClient(gomock.NewController(t))
 	return &PipelineAuthorizationResource{
-		client:       &client.AggregatedClient{PipelinePermissionsClient: m, Ctx: context.Background()},
+		client:       &client.AggregatedClient{PipelinePermissionsClient: m},
 		pollInterval: time.Millisecond,
 	}, m
 }

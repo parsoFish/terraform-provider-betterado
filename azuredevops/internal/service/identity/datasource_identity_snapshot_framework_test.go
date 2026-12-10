@@ -34,7 +34,7 @@ func identitySnapshotTestRead(t *testing.T, mock *azdosdkmocks.MockIdentityClien
 	values["scope_id"] = tftypes.NewValue(tftypes.String, scopeID)
 	cfg := tfsdk.Config{Schema: sch.Schema, Raw: tftypes.NewValue(objType, values)}
 
-	ds := &identitySnapshotDataSource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}
+	ds := &identitySnapshotDataSource{client: &client.AggregatedClient{IdentityClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tftypes.NewValue(objType, nil)}}
 	ds.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)
 	var got identitySnapshotDataSourceModel

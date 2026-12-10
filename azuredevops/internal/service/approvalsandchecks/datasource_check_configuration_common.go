@@ -232,7 +232,7 @@ func checkConfigDisplayName(settings interface{}) (string, bool) {
 
 // flattenCheckConfigList converts a list of check configurations, ordered by id so the
 // result does not depend on the order the service answers in.
-func flattenCheckConfigList(checks []pipelineschecksextras.CheckConfiguration) (types.List, error) {
+func flattenCheckConfigList(ctx context.Context, checks []pipelineschecksextras.CheckConfiguration) (types.List, error) {
 	entries := make([]checkConfigEntry, 0, len(checks))
 	for i := range checks {
 		entry, err := flattenCheckConfigEntry(&checks[i])
@@ -248,7 +248,7 @@ func flattenCheckConfigList(checks []pipelineschecksextras.CheckConfiguration) (
 	})
 	values := make([]attr.Value, 0, len(entries))
 	for _, entry := range entries {
-		obj, diags := types.ObjectValueFrom(context.Background(), checkConfigEntryAttrTypes, entry)
+		obj, diags := types.ObjectValueFrom(ctx, checkConfigEntryAttrTypes, entry)
 		if diags.HasError() {
 			return types.ListNull(types.ObjectType{AttrTypes: checkConfigEntryAttrTypes}), fmt.Errorf("building check list: %v", diags)
 		}

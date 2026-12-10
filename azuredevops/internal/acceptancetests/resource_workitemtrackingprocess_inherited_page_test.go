@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -207,7 +208,7 @@ func checkPageLabelReverted(processIdStr *string, witRefName *string, pageId *st
 			return fmt.Errorf("invalid process_id: %w", err)
 		}
 
-		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 			ProcessId:  &processId,
 			WitRefName: witRefName,
 			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
@@ -281,7 +282,7 @@ func checkInheritedPageLive(tfNode, label string) resource.TestCheckFunc {
 			return fmt.Errorf("invalid process_id: %w", err)
 		}
 		witRefName := res.Primary.Attributes["work_item_type_id"]
-		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 			ProcessId:  &processID,
 			WitRefName: &witRefName,
 			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
@@ -330,7 +331,7 @@ func captureInheritedPageEvidence(tfNode string) resource.TestCheckFunc {
 			return nil
 		}
 		witRefName := res.Primary.Attributes["work_item_type_id"]
-		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 			ProcessId:  &processID,
 			WitRefName: &witRefName,
 			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,

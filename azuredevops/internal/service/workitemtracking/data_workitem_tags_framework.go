@@ -108,7 +108,7 @@ func (d *WorkItemTagsDataSource) Read(ctx context.Context, req datasource.ReadRe
 	}
 
 	project := strings.TrimSpace(model.ProjectID.ValueString())
-	tags, err := d.client.WorkItemTrackingClient.GetTags(d.client.Ctx, workitemtracking.GetTagsArgs{Project: &project})
+	tags, err := d.client.WorkItemTrackingClient.GetTags(ctx, workitemtracking.GetTagsArgs{Project: &project})
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing work item tags of project %q: %+v", project, err))
 		return

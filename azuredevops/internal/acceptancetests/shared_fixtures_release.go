@@ -326,7 +326,7 @@ func createFixtureReleaseDefinition(t *testing.T, clients *client.AggregatedClie
 		Tags:              &tags,
 	}
 
-	created, err := clients.ReleaseClient.CreateReleaseDefinition(clients.Ctx, releaseapi.CreateReleaseDefinitionArgs{
+	created, err := clients.ReleaseClient.CreateReleaseDefinition(sharedFixtureContext(), releaseapi.CreateReleaseDefinitionArgs{
 		ReleaseDefinition: relDef,
 		Project:           &projectID,
 	})

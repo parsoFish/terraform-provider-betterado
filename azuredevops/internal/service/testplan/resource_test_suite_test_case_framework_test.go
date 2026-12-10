@@ -31,7 +31,7 @@ const testSuiteTestCaseProject = "44444444-4444-4444-4444-444444444444"
 func testSuiteTestCaseResource(t *testing.T) (*TestSuiteTestCaseResource, *azdosdkmocks.MockTestplanClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
-	return &TestSuiteTestCaseResource{client: &client.AggregatedClient{TestPlanClient: mock, Ctx: context.Background()}}, mock
+	return &TestSuiteTestCaseResource{client: &client.AggregatedClient{TestPlanClient: mock}}, mock
 }
 
 func testSuiteTestCaseFastSettle(t *testing.T) {

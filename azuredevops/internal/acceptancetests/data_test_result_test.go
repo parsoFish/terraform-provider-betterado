@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -89,7 +90,7 @@ func newTestResultAccFixture(t *testing.T, buildID int) *testResultAccFixture {
 func (f *testResultAccFixture) createBug(t *testing.T, name string) {
 	t.Helper()
 	c := f.clients
-	bug, err := c.WorkItemTrackingClient.CreateWorkItem(c.Ctx, workitemtracking.CreateWorkItemArgs{
+	bug, err := c.WorkItemTrackingClient.CreateWorkItem(context.Background(), workitemtracking.CreateWorkItemArgs{
 		Project: &f.project,
 		Type:    converter.String("Bug"),
 		Document: &[]webapi.JsonPatchOperation{{
@@ -106,11 +107,11 @@ func (f *testResultAccFixture) createBug(t *testing.T, name string) {
 	t.Cleanup(func() {
 		// The SDK fails to decode the empty body of a permanent delete: the call has
 		// still gone through, so the lookup below decides.
-		_, delErr := c.WorkItemTrackingClient.DeleteWorkItem(c.Ctx, workitemtracking.DeleteWorkItemArgs{
+		_, delErr := c.WorkItemTrackingClient.DeleteWorkItem(context.Background(), workitemtracking.DeleteWorkItemArgs{
 			Id: &bugID, Project: &f.project, Destroy: converter.Bool(true),
 		})
 		goneErr := testutils.EventuallyGone(func() error {
-			_, err := c.WorkItemTrackingClient.GetWorkItem(c.Ctx, workitemtracking.GetWorkItemArgs{Id: &bugID, Project: &f.project})
+			_, err := c.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{Id: &bugID, Project: &f.project})
 			if err == nil {
 				return fmt.Errorf("bug work item %d still exists", bugID)
 			}
@@ -130,7 +131,7 @@ func (f *testResultAccFixture) createBug(t *testing.T, name string) {
 func (f *testResultAccFixture) discoverConfiguration(t *testing.T) {
 	t.Helper()
 	c := f.clients
-	configs, err := c.TestPlanClient.GetTestConfigurations(c.Ctx, testplan.GetTestConfigurationsArgs{Project: &f.project})
+	configs, err := c.TestPlanClient.GetTestConfigurations(context.Background(), testplan.GetTestConfigurationsArgs{Project: &f.project})
 	if err != nil {
 		t.Fatalf("listing test configurations: %v", err)
 	}
@@ -142,7 +143,7 @@ func (f *testResultAccFixture) discoverConfiguration(t *testing.T) {
 func (f *testResultAccFixture) createRun(t *testing.T, name string) {
 	t.Helper()
 	c := f.clients
-	run, err := c.TestClient.CreateTestRun(c.Ctx, test.CreateTestRunArgs{
+	run, err := c.TestClient.CreateTestRun(context.Background(), test.CreateTestRunArgs{
 		Project: &f.project,
 		TestRun: &test.RunCreateModel{Name: &name, Automated: converter.Bool(true), State: converter.String("InProgress")},
 	})
@@ -152,12 +153,12 @@ func (f *testResultAccFixture) createRun(t *testing.T, name string) {
 	runID := *run.Id
 	f.runID = runID
 	t.Cleanup(func() {
-		if err := c.TestClient.DeleteTestRun(c.Ctx, test.DeleteTestRunArgs{Project: &f.project, RunId: &runID}); err != nil {
+		if err := c.TestClient.DeleteTestRun(context.Background(), test.DeleteTestRunArgs{Project: &f.project, RunId: &runID}); err != nil {
 			t.Errorf("deleting test run %d: %v", runID, err)
 			return
 		}
 		goneErr := testutils.EventuallyGone(func() error {
-			_, err := c.TestClient.GetTestRunById(c.Ctx, test.GetTestRunByIdArgs{Project: &f.project, RunId: &runID})
+			_, err := c.TestClient.GetTestRunById(context.Background(), test.GetTestRunByIdArgs{Project: &f.project, RunId: &runID})
 			if err == nil {
 				return fmt.Errorf("test run %d still exists", runID)
 			}
@@ -178,7 +179,7 @@ func (f *testResultAccFixture) discoverOwner(t *testing.T) {
 	t.Helper()
 	c := f.clients
 	title := f.title + "-seed"
-	results, err := c.TestClient.AddTestResultsToTestRun(c.Ctx, test.AddTestResultsToTestRunArgs{
+	results, err := c.TestClient.AddTestResultsToTestRun(context.Background(), test.AddTestResultsToTestRunArgs{
 		Project: &f.project,
 		RunId:   &f.runID,
 		Results: &[]test.TestCaseResult{{
@@ -195,7 +196,7 @@ func (f *testResultAccFixture) discoverOwner(t *testing.T) {
 		t.Fatalf("the service returned no id for the seed result")
 	}
 	// The add call answers with the new ids only: read the seed back.
-	seed, err := c.TestClient.GetTestResultById(c.Ctx, test.GetTestResultByIdArgs{
+	seed, err := c.TestClient.GetTestResultById(context.Background(), test.GetTestResultByIdArgs{
 		Project: &f.project, RunId: &f.runID, TestCaseResultId: (*results)[0].Id,
 	})
 	if err != nil || seed == nil {
@@ -235,7 +236,7 @@ func (f *testResultAccFixture) addResult(t *testing.T) {
 		result.Build = &test.ShallowReference{Id: converter.String(strconv.Itoa(f.buildID))}
 		result.BuildReference = &test.BuildReference{Id: &f.buildID}
 	}
-	results, err := c.TestClient.AddTestResultsToTestRun(c.Ctx, test.AddTestResultsToTestRunArgs{
+	results, err := c.TestClient.AddTestResultsToTestRun(context.Background(), test.AddTestResultsToTestRunArgs{
 		Project: &f.project,
 		RunId:   &f.runID,
 		Results: &[]test.TestCaseResult{result},
@@ -345,7 +346,7 @@ func testResultAccCheckAgainstService(tf string, fixture *testResultAccFixture) 
 		}
 		attrs := rs.Primary.Attributes
 		details := testResultAccDetails
-		got, err := fixture.clients.TestClient.GetTestResultById(fixture.clients.Ctx, test.GetTestResultByIdArgs{
+		got, err := fixture.clients.TestClient.GetTestResultById(context.Background(), test.GetTestResultByIdArgs{
 			Project:          &fixture.project,
 			RunId:            &fixture.runID,
 			TestCaseResultId: &fixture.resultID,

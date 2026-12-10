@@ -112,12 +112,12 @@ func TestGroupEntitlementMembersDataSource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockGroupentitlementmembersClient(ctrl)
-	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads}
 	group := uuid.MustParse(groupEntitlementMembersTestGroup)
 	maxResults := groupEntitlementMembersPageSize
 	members := []memberentitlementmanagement.UserEntitlement{groupEntitlementMembersTestMember("22222222-2222-2222-2222-222222222222")}
 	reads.EXPECT().
-		GetGroupMembers(clients.Ctx, groupentitlementmembers.GetGroupMembersArgs{GroupId: &group, MaxResults: &maxResults}).
+		GetGroupMembers(context.Background(), groupentitlementmembers.GetGroupMembersArgs{GroupId: &group, MaxResults: &maxResults}).
 		Return(&groupentitlementmembers.MembersPage{Members: &members}, nil).
 		Times(1)
 
@@ -152,8 +152,8 @@ func TestGroupEntitlementMembersDataSource_Read_NoMembersIsAnEmptyList(t *testin
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockGroupentitlementmembersClient(ctrl)
-	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetGroupMembers(clients.Ctx, gomock.Any()).Return(&groupentitlementmembers.MembersPage{}, nil).Times(1)
+	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads}
+	reads.EXPECT().GetGroupMembers(context.Background(), gomock.Any()).Return(&groupentitlementmembers.MembersPage{}, nil).Times(1)
 
 	var out groupEntitlementMembersDataModel
 	resp := groupEntitlementMembersTestRead(t, clients, groupEntitlementMembersTestGroup, &out)
@@ -166,9 +166,9 @@ func TestGroupEntitlementMembersDataSource_Read_SparseMember(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockGroupentitlementmembersClient(ctrl)
-	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads}
 	members := []memberentitlementmanagement.UserEntitlement{{}}
-	reads.EXPECT().GetGroupMembers(clients.Ctx, gomock.Any()).Return(&groupentitlementmembers.MembersPage{Members: &members}, nil).Times(1)
+	reads.EXPECT().GetGroupMembers(context.Background(), gomock.Any()).Return(&groupentitlementmembers.MembersPage{Members: &members}, nil).Times(1)
 
 	var out groupEntitlementMembersDataModel
 	resp := groupEntitlementMembersTestRead(t, clients, groupEntitlementMembersTestGroup, &out)
@@ -183,7 +183,7 @@ func TestGroupEntitlementMembersDataSource_Read_FollowsContinuationToken(t *test
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockGroupentitlementmembersClient(ctrl)
-	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads}
 	group := uuid.MustParse(groupEntitlementMembersTestGroup)
 	maxResults := groupEntitlementMembersPageSize
 	token := "page2"
@@ -191,10 +191,10 @@ func TestGroupEntitlementMembersDataSource_Read_FollowsContinuationToken(t *test
 	second := []memberentitlementmanagement.UserEntitlement{groupEntitlementMembersTestMember("33333333-3333-3333-3333-333333333333")}
 	gomock.InOrder(
 		reads.EXPECT().
-			GetGroupMembers(clients.Ctx, groupentitlementmembers.GetGroupMembersArgs{GroupId: &group, MaxResults: &maxResults}).
+			GetGroupMembers(context.Background(), groupentitlementmembers.GetGroupMembersArgs{GroupId: &group, MaxResults: &maxResults}).
 			Return(&groupentitlementmembers.MembersPage{Members: &first, ContinuationToken: &token}, nil),
 		reads.EXPECT().
-			GetGroupMembers(clients.Ctx, groupentitlementmembers.GetGroupMembersArgs{GroupId: &group, MaxResults: &maxResults, PagingToken: &token}).
+			GetGroupMembers(context.Background(), groupentitlementmembers.GetGroupMembersArgs{GroupId: &group, MaxResults: &maxResults, PagingToken: &token}).
 			Return(&groupentitlementmembers.MembersPage{Members: &second}, nil),
 	)
 
@@ -209,10 +209,10 @@ func TestGroupEntitlementMembersDataSource_Read_TokenThatDoesNotAdvanceIsAnError
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockGroupentitlementmembersClient(ctrl)
-	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads}
 	token := "same"
 	reads.EXPECT().
-		GetGroupMembers(clients.Ctx, gomock.Any()).
+		GetGroupMembers(context.Background(), gomock.Any()).
 		Return(&groupentitlementmembers.MembersPage{ContinuationToken: &token}, nil).
 		Times(2)
 
@@ -224,7 +224,7 @@ func TestGroupEntitlementMembersDataSource_Read_TokenThatDoesNotAdvanceIsAnError
 func TestGroupEntitlementMembersDataSource_Read_InvalidGroupID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	clients := &client.AggregatedClient{GroupEntitlementMembersClient: azdosdkmocks.NewMockGroupentitlementmembersClient(ctrl), Ctx: context.Background()}
+	clients := &client.AggregatedClient{GroupEntitlementMembersClient: azdosdkmocks.NewMockGroupentitlementmembersClient(ctrl)}
 
 	resp := groupEntitlementMembersTestRead(t, clients, "not-a-uuid", nil)
 	require.True(t, resp.Diagnostics.HasError(), "no API call is expected, and an error must be reported")
@@ -235,9 +235,9 @@ func TestGroupEntitlementMembersDataSource_Read_APIError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockGroupentitlementmembersClient(ctrl)
-	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{GroupEntitlementMembersClient: reads}
 	status := http.StatusBadRequest
-	reads.EXPECT().GetGroupMembers(clients.Ctx, gomock.Any()).
+	reads.EXPECT().GetGroupMembers(context.Background(), gomock.Any()).
 		Return(nil, azuredevops.WrappedError{StatusCode: &status, Message: groupEntitlementMembersTestStr("This id does not belong to a group.")}).Times(1)
 
 	resp := groupEntitlementMembersTestRead(t, clients, groupEntitlementMembersTestGroup, nil)

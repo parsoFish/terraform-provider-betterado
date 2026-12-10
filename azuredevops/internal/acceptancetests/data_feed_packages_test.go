@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -63,7 +64,7 @@ func checkFeedPackagesDataLive(tfNode, protocol, name string) resource.TestCheck
 		if err != nil {
 			return fmt.Errorf("getting direct client: %v", err)
 		}
-		got, err := clients.FeedClient.GetPackages(clients.Ctx, feedapi.GetPackagesArgs{
+		got, err := clients.FeedClient.GetPackages(context.Background(), feedapi.GetPackagesArgs{
 			FeedId: &feedID, ProtocolType: &protocol, PackageNameQuery: &name, IncludeAllVersions: feedPackageStateBoolPtr(true),
 		})
 		if err != nil {

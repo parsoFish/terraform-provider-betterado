@@ -94,7 +94,6 @@ func newGitPermissionsFakes(t *testing.T) *gitPermissionsFakes {
 	return &gitPermissionsFakes{
 		security: sec,
 		client: &client.AggregatedClient{
-			Ctx:            context.Background(),
 			SecurityClient: sec,
 			IdentityClient: ident,
 		},
@@ -118,7 +117,7 @@ func gitPermissionsACL(allow, deny int, ext *security.AceExtendedInformation, in
 
 func gitPermissionsTestNamespace(t *testing.T, f *gitPermissionsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newGitPermissionsNamespace(f.client, gitPermissionsTestProject, gitPermissionsTestRepo, "")
+	sn, err := newGitPermissionsNamespace(context.Background(), f.client, gitPermissionsTestProject, gitPermissionsTestRepo, "")
 	require.NoError(t, err)
 	return sn
 }

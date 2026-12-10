@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -69,7 +70,7 @@ func checkTfvcItemAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		item, err := clients.TfvcClient.GetItem(clients.Ctx, tfvc.GetItemArgs{
+		item, err := clients.TfvcClient.GetItem(context.Background(), tfvc.GetItemArgs{
 			Project: converter.String(attrs["project_id"]),
 			Path:    converter.String("$/"),
 		})

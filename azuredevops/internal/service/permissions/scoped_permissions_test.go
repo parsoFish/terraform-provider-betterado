@@ -68,7 +68,7 @@ func scopedTestSetup(t *testing.T) scopedTestMocks {
 		},
 	}}, nil).AnyTimes()
 	return scopedTestMocks{
-		client:   &client.AggregatedClient{SecurityClient: sec, IdentityClient: idc, Ctx: context.Background()},
+		client:   &client.AggregatedClient{SecurityClient: sec, IdentityClient: idc},
 		security: sec,
 		identity: idc,
 	}

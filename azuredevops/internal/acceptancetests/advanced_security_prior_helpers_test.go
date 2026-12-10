@@ -40,18 +40,18 @@ func advancedSecurityRecordScope(
 	write func(ctx context.Context, update advancedsecurity.ScopeEnablementUpdate) error,
 ) {
 	t.Helper()
-	clients, err := getDirectClient()
+	_, err := getDirectClient()
 	if err != nil {
 		t.Fatalf("build client: %v", err)
 	}
-	got, err := read(clients.Ctx)
+	got, err := read(context.Background())
 	if err != nil {
 		t.Fatalf("reading the Advanced Security settings of %s: %v", what, err)
 	}
 	*prior = advancedSecurityPriorOf(got.EnablementOnCreateSettings)
 	recorded := *prior
 	t.Cleanup(func() {
-		if err := write(clients.Ctx, recorded.update()); err != nil {
+		if err := write(context.Background(), recorded.update()); err != nil {
 			t.Errorf("restoring the Advanced Security settings of %s: %v", what, err)
 		}
 	})
@@ -63,12 +63,12 @@ func advancedSecurityCheckScopeRestored(
 	what string, prior *advancedSecurityPrior,
 	read func(ctx context.Context) (*advancedsecurity.ScopeEnablement, error),
 ) error {
-	clients, err := getDirectClient()
+	_, err := getDirectClient()
 	if err != nil {
 		return fmt.Errorf("build client: %w", err)
 	}
 	return testutils.EventuallyGone(func() error {
-		got, err := read(clients.Ctx)
+		got, err := read(context.Background())
 		if err != nil {
 			return fmt.Errorf("reading the Advanced Security settings of %s: %w", what, err)
 		}

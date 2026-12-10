@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -26,7 +27,7 @@ func eventTypesOnTheService(publisher string) ([]servicehooks.EventTypeDescripto
 	if publisher == "rm" {
 		hooks = clients.ServiceHooksReleaseClient
 	}
-	listed, err := hooks.ListEventTypes(clients.Ctx, servicehooks.ListEventTypesArgs{PublisherId: &publisher})
+	listed, err := hooks.ListEventTypes(context.Background(), servicehooks.ListEventTypesArgs{PublisherId: &publisher})
 	if err != nil {
 		return nil, err
 	}

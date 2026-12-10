@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -29,7 +30,7 @@ func checkBuildRunTagsLive(run *build06AccRun) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.BuildClient.GetBuildTags(clients.Ctx, build.GetBuildTagsArgs{
+		got, err := clients.BuildClient.GetBuildTags(context.Background(), build.GetBuildTagsArgs{
 			Project: converter.String(run.ProjectID), BuildId: converter.Int(run.BuildID),
 		})
 		if err != nil {

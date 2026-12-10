@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -532,13 +533,13 @@ func captureRuleEvidence(tfNode string) resource.TestCheckFunc {
 		// expose the underlying AggregatedClient via Meta).
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 		if err != nil {
 			return nil //nolint:nilerr // best-effort: client build failure must not fail the test
 		}
 
 		rule, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(
-			clients.Ctx,
+			context.Background(),
 			workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
 				ProcessId:  converter.UUID(processID),
 				WitRefName: &witRefName,
@@ -561,7 +562,7 @@ func ruleCheckDestroyed(s *terraform.State) error {
 		if err := testutils.CheckProcessDestroyed(s); err != nil {
 			return err
 		}
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("building client: %w", err)
 		}
@@ -574,7 +575,7 @@ func ruleCheckDestroyed(s *terraform.State) error {
 				return err
 			}
 			witRefName := res.Primary.Attributes["work_item_type_id"]
-			_, err = clients.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
+			_, err = clients.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
 				ProcessId:  converter.UUID(res.Primary.Attributes["process_id"]),
 				WitRefName: &witRefName,
 				RuleId:     &ruleID,
@@ -602,12 +603,12 @@ func checkRuleCustomizationTypeFromAPI(tfNode, want string) resource.TestCheckFu
 		if err != nil {
 			return err
 		}
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return err
 		}
 		witRefName := res.Primary.Attributes["work_item_type_id"]
-		rule, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
+		rule, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
 			ProcessId:  converter.UUID(res.Primary.Attributes["process_id"]),
 			WitRefName: &witRefName,
 			RuleId:     &ruleID,

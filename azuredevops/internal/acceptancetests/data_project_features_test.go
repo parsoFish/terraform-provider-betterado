@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -64,7 +65,7 @@ func projectFeaturesAccCheckDataMatchesAPI(dataNode string) resource.TestCheckFu
 		if err != nil {
 			return err
 		}
-		states, err := core.GetProjectFeatureStatesForEvidence(clients, projectID)
+		states, err := core.GetProjectFeatureStatesForEvidence(context.Background(), clients, projectID)
 		if err != nil {
 			return err
 		}

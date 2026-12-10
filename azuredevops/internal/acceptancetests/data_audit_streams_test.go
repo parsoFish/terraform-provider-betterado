@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -51,7 +52,7 @@ func checkAuditStreamsListMatchesTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.OrgSettingsReadsClient.ListAuditStreams(clients.Ctx)
+		found, err := clients.OrgSettingsReadsClient.ListAuditStreams(context.Background())
 		if err != nil {
 			return fmt.Errorf("listing audit streams: %w", err)
 		}

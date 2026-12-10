@@ -48,7 +48,7 @@ func newConsumerActionTestFixture(t *testing.T, newResource func() resource.Reso
 	release := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	r, ok := newResource().(*consumerActionResource)
 	require.True(t, ok)
-	r.client = &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release, Ctx: context.Background()}
+	r.client = &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release}
 	return consumerActionTestFixture{r: r, org: org, release: release}
 }
 

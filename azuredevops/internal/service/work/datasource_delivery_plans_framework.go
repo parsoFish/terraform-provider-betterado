@@ -154,7 +154,7 @@ func (d *DeliveryPlansDataSource) Read(ctx context.Context, req datasource.ReadR
 		return
 	}
 
-	plans, err := d.client.WorkClient.GetPlans(d.client.Ctx, adowork.GetPlansArgs{
+	plans, err := d.client.WorkClient.GetPlans(ctx, adowork.GetPlansArgs{
 		Project: converter.String(cfg.ProjectID.ValueString()),
 	})
 	if err != nil {

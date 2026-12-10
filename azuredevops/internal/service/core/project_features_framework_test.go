@@ -30,7 +30,7 @@ func projectFeaturesTestMocks(t *testing.T) (*client.AggregatedClient, *azdosdkm
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	fm := azdosdkmocks.NewMockFeaturemanagementClient(ctrl)
-	return &client.AggregatedClient{FeatureManagementClient: fm, Ctx: context.Background()}, fm
+	return &client.AggregatedClient{FeatureManagementClient: fm}, fm
 }
 
 // projectFeaturesQueryResult builds a QueryFeatureStates response from short-name states.

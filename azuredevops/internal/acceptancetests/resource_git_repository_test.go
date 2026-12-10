@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -465,7 +466,7 @@ func captureGitEvidence(s *terraform.State, tfNode string) {
 		return
 	}
 
-	repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{
+	repo, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{
 		RepositoryId: converter.String(repoID),
 		Project:      converter.String(projectID),
 	})
@@ -550,7 +551,7 @@ var errGitRepoNotFound = errors.New("repository not found")
 // readGitRepo looks up an Azure Git Repository by ID, falling back to hidden-repo
 // scan when the repository is disabled.
 func readGitRepo(clients *client.AggregatedClient, repoID string, projectID string) (*git.GitRepository, error) {
-	repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{
+	repo, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{
 		RepositoryId: converter.String(repoID),
 		Project:      converter.String(projectID),
 	})
@@ -558,7 +559,7 @@ func readGitRepo(clients *client.AggregatedClient, repoID string, projectID stri
 	// If the repository is disabled, the repository cannot be obtained through the GET API
 	if utils.ResponseWasNotFound(err) {
 		var allRepo *[]git.GitRepository
-		allRepo, err = clients.GitReposClient.GetRepositories(clients.Ctx, git.GetRepositoriesArgs{
+		allRepo, err = clients.GitReposClient.GetRepositories(context.Background(), git.GetRepositoriesArgs{
 			Project: converter.String(projectID),
 			// This flag is used to include disabled repos
 			IncludeHidden: converter.Bool(true),

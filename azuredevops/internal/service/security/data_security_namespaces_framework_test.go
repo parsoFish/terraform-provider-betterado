@@ -25,7 +25,7 @@ func securityNamespacesRead(t *testing.T, localOnly *bool, setup func(m *azdosdk
 	t.Helper()
 	m := azdosdkmocks.NewMockSecurityClient(gomock.NewController(t))
 	setup(m)
-	d := &securityNamespacesDataSource{client: &client.AggregatedClient{SecurityClient: m, Ctx: context.Background()}}
+	d := &securityNamespacesDataSource{client: &client.AggregatedClient{SecurityClient: m}}
 
 	schemaResp := &datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)

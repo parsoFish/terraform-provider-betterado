@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -22,9 +23,9 @@ var errTeamNotListed = errors.New("the team is not in the project's team list")
 
 // findListedTeam returns the entry of teamID in the team list of projectID, or
 // errTeamNotListed when the list does not hold it.
-func findListedTeam(clients *client.AggregatedClient, projectID, teamID string) (*adocore.WebApiTeam, error) {
+func findListedTeam(ctx context.Context, clients *client.AggregatedClient, projectID, teamID string) (*adocore.WebApiTeam, error) {
 	for skip := 0; ; skip += teamListPageSize {
-		page, err := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+		page, err := clients.CoreClient.GetTeams(ctx, adocore.GetTeamsArgs{
 			ProjectId:      converter.String(projectID),
 			Mine:           converter.Bool(false),
 			Top:            converter.Int(teamListPageSize),

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -65,7 +66,7 @@ func checkDataReleaseApprovalHistoryMatchesAPI(tfDataNode string, fixture releas
 		if err != nil {
 			return err
 		}
-		approval, err := clients.ReleaseInstanceReadsClient.GetApprovalHistory(clients.Ctx, releaseinstancereads.GetApprovalHistoryArgs{
+		approval, err := clients.ReleaseInstanceReadsClient.GetApprovalHistory(context.Background(), releaseinstancereads.GetApprovalHistoryArgs{
 			Project: &fixture.ProjectID, ApprovalStepId: &fixture.ApprovalStepID,
 		})
 		if err != nil {

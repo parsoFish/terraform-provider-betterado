@@ -22,6 +22,7 @@ var workitemqueryPermissionsPathPattern = regexp.MustCompile(`^$|\S`)
 // query folder or of the project's query root, resolving the path against the live hierarchy.
 func newWorkItemQueryPermissionsNamespaceForPath(ctx context.Context, c *client.AggregatedClient, projectID, path string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.WorkItemQueryFolders,
 		func(clients *client.AggregatedClient) (string, error) {

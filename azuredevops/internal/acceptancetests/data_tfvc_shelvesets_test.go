@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -55,7 +56,7 @@ func checkTfvcShelvesetsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		shelvesets, err := clients.TfvcClient.GetShelvesets(clients.Ctx, tfvc.GetShelvesetsArgs{})
+		shelvesets, err := clients.TfvcClient.GetShelvesets(context.Background(), tfvc.GetShelvesetsArgs{})
 		if err != nil {
 			return fmt.Errorf("reading the shelvesets: %w", err)
 		}

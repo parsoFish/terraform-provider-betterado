@@ -18,6 +18,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
 const (
@@ -25,12 +27,6 @@ const (
 	apiVersion = "7.1"
 	// registrationPath is the route, relative to the VSSPS host.
 	registrationPath = "/_apis/DelegatedAuth/Registration"
-
-	azureDevOpsHost    = "https://dev.azure.com/"
-	azureDevOpsVsspsAt = "https://vssps.dev.azure.com/"
-	legacyHostSuffix   = ".visualstudio.com"
-	legacyVsspsSuffix  = ".vssps.visualstudio.com"
-	httpsScheme        = "https://"
 )
 
 // Client reads OAuth application registrations. It never writes: the service
@@ -46,21 +42,20 @@ type ClientImpl struct {
 }
 
 // BaseURLForOrganization returns the VSSPS base URL of the organisation an
-// organisation service URL names. A URL that is not an Azure DevOps Services
-// address is returned unchanged.
+// organisation service URL names, in either Azure DevOps Services form. A URL that
+// is not an Azure DevOps Services address is returned unchanged (in lower case,
+// without a trailing slash).
 func BaseURLForOrganization(organizationURL string) string {
-	s := strings.ToLower(strings.TrimRight(organizationURL, "/"))
-	if rest, ok := strings.CutPrefix(s, azureDevOpsHost); ok {
-		org, _, _ := strings.Cut(rest, "/")
-		return azureDevOpsVsspsAt + org
+	lowered := strings.ToLower(strings.TrimRight(organizationURL, "/"))
+	org, err := orgurl.Parse(organizationURL)
+	if err != nil {
+		return lowered
 	}
-	if strings.HasPrefix(s, httpsScheme) {
-		host, _, _ := strings.Cut(strings.TrimPrefix(s, httpsScheme), "/")
-		if org, ok := strings.CutSuffix(host, legacyHostSuffix); ok && !strings.Contains(org, ".") {
-			return httpsScheme + org + legacyVsspsSuffix
-		}
+	vssps, err := org.ServiceURL("vssps")
+	if err != nil {
+		return lowered
 	}
-	return s
+	return strings.ToLower(vssps)
 }
 
 // NewClient builds a Client on the organisation's VSSPS host, authenticating

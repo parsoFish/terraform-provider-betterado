@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -137,14 +138,14 @@ func lookupBoardCardRulesBoardID(t *testing.T, projectID, boardName string) stri
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	team, err := clients.CoreClient.GetTeam(clients.Ctx, core.GetTeamArgs{
+	team, err := clients.CoreClient.GetTeam(context.Background(), core.GetTeamArgs{
 		ProjectId: converter.String(projectID),
 		TeamId:    converter.String(SharedFixtureProjectName + " Team"),
 	})
 	if err != nil || team == nil || team.Id == nil {
 		t.Fatalf("reading the default team of the fixture project: %v", err)
 	}
-	board, err := clients.WorkClient.GetBoard(clients.Ctx, adowork.GetBoardArgs{
+	board, err := clients.WorkClient.GetBoard(context.Background(), adowork.GetBoardArgs{
 		Project: converter.String(projectID),
 		Team:    converter.String(team.Id.String()),
 		Id:      converter.String(boardName),

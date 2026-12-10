@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -31,6 +32,7 @@ data "betterado_project" "project" {
 
 func dashboardWidgetTypesAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -58,7 +60,7 @@ func dashboardWidgetTypesAccCheckMatchesService(node string, scope dashboard.Wid
 			args.Project = &project
 			url = fmt.Sprintf("%s/%s/_apis/dashboard/widgettypes?$scope=%s&api-version=7.1-preview.1", os.Getenv("AZDO_ORG_SERVICE_URL"), project, scope)
 		}
-		got, err := clients.DashboardClient.GetWidgetTypes(clients.Ctx, args)
+		got, err := clients.DashboardClient.GetWidgetTypes(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("reading the widget types: %w", err)
 		}

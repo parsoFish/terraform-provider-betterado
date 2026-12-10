@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -283,7 +284,7 @@ func checkAgentQueuesDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.TaskAgentClient.GetAgentQueue(clients.Ctx, taskagent.GetAgentQueueArgs{
+			_, getErr := clients.TaskAgentClient.GetAgentQueue(context.Background(), taskagent.GetAgentQueueArgs{
 				QueueId: &queueID, Project: &projectID,
 			})
 			if getErr == nil {
@@ -314,7 +315,7 @@ func checkAgentQueuesEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		queues, err := clients.TaskAgentClient.GetAgentQueues(clients.Ctx, taskagent.GetAgentQueuesArgs{Project: &projectID})
+		queues, err := clients.TaskAgentClient.GetAgentQueues(context.Background(), taskagent.GetAgentQueuesArgs{Project: &projectID})
 		if err != nil || queues == nil {
 			return nil
 		}

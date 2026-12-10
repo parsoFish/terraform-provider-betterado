@@ -77,7 +77,7 @@ func releaseSettingsTestComplianceValue(t *testing.T, m releaseSettingsModel) bo
 
 func releaseSettingsTestResource(t *testing.T, c releasesettings.Client) (*releaseSettingsResource, resource.SchemaResponse) {
 	t.Helper()
-	r := &releaseSettingsResource{client: &client.AggregatedClient{ReleaseSettingsClient: c, Ctx: context.Background()}}
+	r := &releaseSettingsResource{client: &client.AggregatedClient{ReleaseSettingsClient: c}}
 	var schemaResp resource.SchemaResponse
 	r.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError(), "schema: %v", schemaResp.Diagnostics)
@@ -443,7 +443,7 @@ func TestReleaseSettingsDataSource_Read(t *testing.T) {
 	ctx := context.Background()
 	mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(releaseSettingsTestStored(), nil)
 
-	d := &releaseSettingsDataSource{client: &client.AggregatedClient{ReleaseSettingsClient: mock, Ctx: ctx}}
+	d := &releaseSettingsDataSource{client: &client.AggregatedClient{ReleaseSettingsClient: mock}}
 	var schemaResp datasource.SchemaResponse
 	d.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError())

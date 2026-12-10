@@ -92,9 +92,9 @@ func (r *OrganizationEnablementResource) ops() (advsecScopeOps, bool) {
 	}, true
 }
 
-func organizationEnablementFromAPI(organizationURL string, got *advancedsecurity.ScopeEnablement) (organizationEnablementModel, error) {
+func organizationEnablementFromAPI(ctx context.Context, organizationURL string, got *advancedsecurity.ScopeEnablement) (organizationEnablementModel, error) {
 	onCreate := advsecOnCreateFromAPI(got.EnablementOnCreateSettings)
-	repositories, err := advsecRepositoriesList(got.ReposEnablementStatus)
+	repositories, err := advsecRepositoriesList(ctx, got.ReposEnablementStatus)
 	if err != nil {
 		return organizationEnablementModel{}, err
 	}
@@ -125,7 +125,7 @@ func (r *OrganizationEnablementResource) apply(ctx context.Context, plan organiz
 	if err != nil {
 		return plan, err
 	}
-	state, err := organizationEnablementFromAPI(r.organizationURL(), settled)
+	state, err := organizationEnablementFromAPI(ctx, r.organizationURL(), settled)
 	if err != nil {
 		return plan, err
 	}
@@ -174,7 +174,7 @@ func (r *OrganizationEnablementResource) Read(ctx context.Context, _ resource.Re
 		resp.Diagnostics.AddError("Error reading Advanced Security organization enablement", err.Error())
 		return
 	}
-	state, err := organizationEnablementFromAPI(r.organizationURL(), got)
+	state, err := organizationEnablementFromAPI(ctx, r.organizationURL(), got)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading Advanced Security organization enablement", err.Error())
 		return

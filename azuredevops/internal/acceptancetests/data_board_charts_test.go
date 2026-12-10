@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -95,7 +96,7 @@ func boardChartsAccCheckMatchesService(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		live, err := clients.WorkClient.GetBoardCharts(clients.Ctx, adowork.GetBoardChartsArgs{
+		live, err := clients.WorkClient.GetBoardCharts(context.Background(), adowork.GetBoardChartsArgs{
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 			Board:   converter.String(attrs["board"]),

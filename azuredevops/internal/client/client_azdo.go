@@ -49,6 +49,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentcapabilities"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildrunextras"
@@ -116,12 +117,12 @@ import (
 )
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
-func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string) (*AggregatedClient, error) {
-	ctx := context.Background()
-
+func GetAzdoClient(ctx context.Context, authProvider azuredevops.AuthProvider, organizationURL string) (*AggregatedClient, error) {
 	if strings.EqualFold(organizationURL, "") {
 		return nil, fmt.Errorf("the url of the Azure DevOps is required")
 	}
+
+	organizationURL = orgurl.NormalizeScheme(organizationURL)
 
 	connection := &azuredevops.Connection{
 		AuthProvider:            authProvider,
@@ -645,7 +646,6 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestExtensionFieldsClient:     testExtensionFieldsClient,
 		OAuthAuthorizationsClient:     oauthAuthorizationsClient,
 		OrgSettingsReadsClient:        orgSettingsReadsClient,
-		Ctx:                           ctx,
 	}
 
 	log.Printf("getAzdoClient(): Created core, build, operations, and serviceendpoint clients successfully!")

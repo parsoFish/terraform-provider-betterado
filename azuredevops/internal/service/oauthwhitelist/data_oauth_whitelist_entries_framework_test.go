@@ -61,7 +61,7 @@ func TestOAuthWhitelistEntriesDataSource_ListsEntriesAsSortedJSON(t *testing.T) 
 		{"clientId": "bbbb", "name": "Second App"},
 		{"name": "First App", "clientId": "aaaa", "nested": map[string]interface{}{"z": 1.0, "a": true}},
 	}}
-	resp := oauthWhitelistEntriesRead(t, &client.AggregatedClient{OAuthWhitelistClient: fake, OrganizationURL: "https://dev.azure.com/contoso", Ctx: context.Background()})
+	resp := oauthWhitelistEntriesRead(t, &client.AggregatedClient{OAuthWhitelistClient: fake, OrganizationURL: "https://dev.azure.com/contoso"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var id string
@@ -79,7 +79,7 @@ func TestOAuthWhitelistEntriesDataSource_ListsEntriesAsSortedJSON(t *testing.T) 
 func TestOAuthWhitelistEntriesDataSource_EmptyAndNilAreAnEmptyList(t *testing.T) {
 	for name, listed := range map[string]*[]oauthwhitelist.Entry{"nil": nil, "empty": {}} {
 		t.Run(name, func(t *testing.T) {
-			resp := oauthWhitelistEntriesRead(t, &client.AggregatedClient{OAuthWhitelistClient: &oauthWhitelistEntriesFakeClient{listed: listed}, Ctx: context.Background()})
+			resp := oauthWhitelistEntriesRead(t, &client.AggregatedClient{OAuthWhitelistClient: &oauthWhitelistEntriesFakeClient{listed: listed}})
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 			var entries []string
 			require.False(t, resp.State.GetAttribute(context.Background(), path.Root("entries"), &entries).HasError())
@@ -90,7 +90,7 @@ func TestOAuthWhitelistEntriesDataSource_EmptyAndNilAreAnEmptyList(t *testing.T)
 }
 
 func TestOAuthWhitelistEntriesDataSource_ServiceErrorIsReturned(t *testing.T) {
-	resp := oauthWhitelistEntriesRead(t, &client.AggregatedClient{OAuthWhitelistClient: &oauthWhitelistEntriesFakeClient{err: errors.New("service says no")}, Ctx: context.Background()})
+	resp := oauthWhitelistEntriesRead(t, &client.AggregatedClient{OAuthWhitelistClient: &oauthWhitelistEntriesFakeClient{err: errors.New("service says no")}})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "service says no")
 }

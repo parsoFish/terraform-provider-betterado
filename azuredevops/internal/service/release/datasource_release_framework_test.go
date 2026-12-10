@@ -37,7 +37,7 @@ func TestReleaseDataSource_ReadMapsTheRelease(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 
 	projectID := uuid.NewString()
 	releaseID := 8
@@ -147,7 +147,7 @@ func TestReleaseDataSource_ReadOfASparseReleaseHasNoNulls(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 	releaseClient.EXPECT().GetRelease(gomock.Any(), gomock.Any()).Return(&releaseapi.Release{Id: converter.Int(1)}, nil)
 
 	var out releaseInstanceDataModel
@@ -168,7 +168,7 @@ func TestReleaseDataSource_ReadSurfacesServiceErrorAndEmptyBody(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 	input := &releaseInstanceDataModel{ProjectID: types.StringValue(uuid.NewString()), ReleaseID: types.Int64Value(9)}
 
 	releaseClient.EXPECT().GetRelease(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))

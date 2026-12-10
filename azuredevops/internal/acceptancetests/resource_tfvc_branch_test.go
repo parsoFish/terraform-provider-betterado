@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -39,7 +40,7 @@ func tfvcBranchRequirePrerequisites(t *testing.T) (project, source string) {
 }
 
 func tfvcBranchClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 func hclTfvcBranch(project, source, branchPath, comment string) string {
@@ -74,7 +75,7 @@ func checkTfvcBranchLive(node, branchPath string) resource.TestCheckFunc {
 		}
 		project := rs.Primary.Attributes["project_id"]
 		parent := true
-		branch, err := clients.TfvcClient.GetBranch(clients.Ctx, tfvc.GetBranchArgs{Path: &branchPath, Project: &project, IncludeParent: &parent})
+		branch, err := clients.TfvcClient.GetBranch(context.Background(), tfvc.GetBranchArgs{Path: &branchPath, Project: &project, IncludeParent: &parent})
 		if err != nil {
 			return fmt.Errorf("reading branch %s: %w", branchPath, err)
 		}
@@ -98,7 +99,7 @@ func checkTfvcBranchDestroyed(s *terraform.State) error {
 			if err != nil {
 				return err
 			}
-			branch, err := clients.TfvcClient.GetBranch(clients.Ctx, tfvc.GetBranchArgs{Path: &branchPath, Project: &project})
+			branch, err := clients.TfvcClient.GetBranch(context.Background(), tfvc.GetBranchArgs{Path: &branchPath, Project: &project})
 			if err != nil {
 				return nil // not served any more
 			}

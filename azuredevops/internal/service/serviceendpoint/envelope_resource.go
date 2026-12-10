@@ -79,13 +79,13 @@ func envelopePackageOf(v any) string {
 // WithEnvelopeResources wraps the resource constructors that make service
 // endpoints; every other constructor is returned as it is. The provider name is
 // the one used for type names.
-func WithEnvelopeResources(providerTypeName string, ctors []func() resource.Resource) []func() resource.Resource {
+func WithEnvelopeResources(ctx context.Context, providerTypeName string, ctors []func() resource.Resource) []func() resource.Resource {
 	out := make([]func() resource.Resource, 0, len(ctors))
 	for _, ctor := range ctors {
 		ctor := ctor
 		sample := ctor()
 		var meta resource.MetadataResponse
-		sample.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: providerTypeName}, &meta)
+		sample.Metadata(ctx, resource.MetadataRequest{ProviderTypeName: providerTypeName}, &meta)
 		suffix := strings.TrimPrefix(meta.TypeName, providerTypeName+"_")
 		if !envelopeAppliesTo(envelopePackageOf(sample), suffix) {
 			out = append(out, ctor)

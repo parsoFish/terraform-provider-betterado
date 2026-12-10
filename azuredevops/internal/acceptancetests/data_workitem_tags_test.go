@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -79,7 +80,7 @@ func checkWorkItemTagsFixtureDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
+			_, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
 			if err == nil {
 				return fmt.Errorf("work item %d still exists after destroy", id)
 			}
@@ -95,7 +96,7 @@ func checkWorkItemTagsFixtureDestroyed(s *terraform.State) error {
 }
 
 func witTagsListFromAPI(clients *client.AggregatedClient, projectID string) (*[]workitemtracking.WorkItemTagDefinition, error) {
-	tags, err := clients.WorkItemTrackingClient.GetTags(clients.Ctx, workitemtracking.GetTagsArgs{Project: &projectID})
+	tags, err := clients.WorkItemTrackingClient.GetTags(context.Background(), workitemtracking.GetTagsArgs{Project: &projectID})
 	if err != nil || tags == nil {
 		return nil, fmt.Errorf("GetTags(%s): %v", projectID, err)
 	}

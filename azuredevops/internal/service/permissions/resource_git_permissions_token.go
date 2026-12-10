@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
@@ -108,12 +109,13 @@ func parseGitPermissionsID(id string) (token, principal string, err error) {
 
 // newGitPermissionsNamespace builds the Git repositories security namespace for the token of a
 // project, repository or branch (a null or unknown value reads as "").
-func newGitPermissionsNamespace(c *client.AggregatedClient, projectID, repositoryID, branchName string) (*securityhelper.SecurityNamespace, error) {
+func newGitPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, projectID, repositoryID, branchName string) (*securityhelper.SecurityNamespace, error) {
 	token, err := buildGitToken(projectID, repositoryID, branchName)
 	if err != nil {
 		return nil, err
 	}
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.GitRepositories,
 		func(_ *client.AggregatedClient) (string, error) {

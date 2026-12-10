@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -60,7 +61,7 @@ func identityAccIdentity(identityID string) (*identity.Identity, error) {
 	}
 	var lastErr error
 	for attempt := 0; attempt < identityMembershipAccAttempts; attempt++ {
-		found, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{IdentityId: converter.String(identityID)})
+		found, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{IdentityId: converter.String(identityID)})
 		if err == nil && found != nil && found.Descriptor != nil && *found.Descriptor != "" {
 			return found, nil
 		}
@@ -174,7 +175,7 @@ func identityAccCheckMembershipVisible(containerNode, memberNode string) func(*t
 }
 
 func identityAccMembershipVisibleOnce(clients *client.AggregatedClient, containerID, memberID string) error {
-	asMember, err := clients.IdentityClient.ReadMember(clients.Ctx, identity.ReadMemberArgs{
+	asMember, err := clients.IdentityClient.ReadMember(context.Background(), identity.ReadMemberArgs{
 		ContainerId: converter.String(containerID),
 		MemberId:    converter.String(memberID),
 	})
@@ -184,7 +185,7 @@ func identityAccMembershipVisibleOnce(clients *client.AggregatedClient, containe
 	if asMember == nil || *asMember == "" {
 		return fmt.Errorf("members route does not list %s in %s yet", memberID, containerID)
 	}
-	asContainer, err := clients.IdentityClient.ReadMemberOf(clients.Ctx, identity.ReadMemberOfArgs{
+	asContainer, err := clients.IdentityClient.ReadMemberOf(context.Background(), identity.ReadMemberOfArgs{
 		MemberId:    converter.String(memberID),
 		ContainerId: converter.String(containerID),
 	})

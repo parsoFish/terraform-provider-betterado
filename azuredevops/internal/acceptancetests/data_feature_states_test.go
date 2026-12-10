@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -168,7 +169,7 @@ func featureStatesAccCheckEntries(tfNode, scopeName, scopeValueAttr string) reso
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		if scopeName != "" {
 			scopeValue := res.Primary.Attributes[scopeValueAttr]
-			result, err = clients.FeatureManagementClient.QueryFeatureStatesForNamedScope(clients.Ctx,
+			result, err = clients.FeatureManagementClient.QueryFeatureStatesForNamedScope(context.Background(),
 				featuremanagementapi.QueryFeatureStatesForNamedScopeArgs{
 					Query: query, UserScope: converter.String("host"),
 					ScopeName: converter.String(scopeName), ScopeValue: converter.String(scopeValue),
@@ -177,7 +178,7 @@ func featureStatesAccCheckEntries(tfNode, scopeName, scopeValueAttr string) reso
 		} else {
 			projectID := res.Primary.Attributes["scope_values.project"]
 			query.ScopeValues = &map[string]string{"project": projectID}
-			result, err = clients.FeatureManagementClient.QueryFeatureStates(clients.Ctx,
+			result, err = clients.FeatureManagementClient.QueryFeatureStates(context.Background(),
 				featuremanagementapi.QueryFeatureStatesArgs{Query: query})
 			url = fmt.Sprintf("%s/_apis/FeatureManagement/FeatureStatesQuery?api-version=7.1-preview.1", orgURL)
 		}

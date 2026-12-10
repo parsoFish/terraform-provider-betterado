@@ -154,7 +154,7 @@ func (d *WorkItemTrackingFieldsDataSource) Read(ctx context.Context, req datasou
 		args.Expand = &e
 	}
 
-	fields, err := d.client.WorkItemTrackingClient.GetWorkItemFields(d.client.Ctx, args)
+	fields, err := d.client.WorkItemTrackingClient.GetWorkItemFields(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing work item fields (%s) failed: %+v", scope, err))
 		return

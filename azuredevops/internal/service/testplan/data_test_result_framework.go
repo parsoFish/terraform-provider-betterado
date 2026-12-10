@@ -178,7 +178,7 @@ func (d *TestResultDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	}
 
 	details := testResultDetailsToInclude
-	result, err := d.client.TestClient.GetTestResultById(d.client.Ctx, test.GetTestResultByIdArgs{
+	result, err := d.client.TestClient.GetTestResultById(ctx, test.GetTestResultByIdArgs{
 		Project:          &projectID,
 		RunId:            &runID,
 		TestCaseResultId: &resultID,

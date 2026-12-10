@@ -191,7 +191,7 @@ func notificationEventTypeReadHarness(t *testing.T, id string, mockSetup func(*a
 	mockClient := azdosdkmocks.NewMockNotificationClient(ctrl)
 	mockSetup(mockClient)
 
-	ds := &notificationEventTypeDataSource{client: &client.AggregatedClient{NotificationClient: mockClient, Ctx: ctx}}
+	ds := &notificationEventTypeDataSource{client: &client.AggregatedClient{NotificationClient: mockClient}}
 	var schemaResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)

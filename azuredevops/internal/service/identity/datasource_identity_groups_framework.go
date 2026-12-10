@@ -225,7 +225,7 @@ func (d *identityGroupsDataSource) Read(ctx context.Context, req datasource.Read
 	properties := identityGroupsJoinProperties(propertyNames)
 
 	// Get groups in the specified project.
-	listed, err := d.client.IdentityClient.ListGroups(d.client.Ctx, identityGroupsListArgs(model, properties))
+	listed, err := d.client.IdentityClient.ListGroups(ctx, identityGroupsListArgs(model, properties))
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Failed to get groups for project with ID %s. Error: %v", projectID, err))
@@ -241,7 +241,7 @@ func (d *identityGroupsDataSource) Read(ctx context.Context, req datasource.Read
 		membership := identity.QueryMembership(model.QueryMembership.ValueString())
 		readArgs.QueryMembership = &membership
 	}
-	identityGroups, err := identityGroupsReadAll(d.client.Ctx, d.client, identityGroupsIDs(groups), readArgs)
+	identityGroups, err := identityGroupsReadAll(ctx, d.client, identityGroupsIDs(groups), readArgs)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Failed to get Identity Groups for project with ID %s. Error: %v", projectID, err))

@@ -222,7 +222,7 @@ func (r *TestPointTesterResource) testPointTesterAdoptThen(ctx context.Context, 
 	if err != nil {
 		return plan, testPointTesterPrior{}, err
 	}
-	before, err := r.testPointTesterGet(key)
+	before, err := r.testPointTesterGet(ctx, key)
 	if err != nil {
 		return plan, testPointTesterPrior{}, fmt.Errorf("reading the test point: %w", err)
 	}
@@ -265,7 +265,7 @@ func (r *TestPointTesterResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
-	point, err := r.testPointTesterGet(key)
+	point, err := r.testPointTesterGet(ctx, key)
 	if err != nil {
 		if isNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -379,11 +379,11 @@ func (r *TestPointTesterResource) ImportState(ctx context.Context, req resource.
 // ── API helpers ───────────────────────────────────────────────────────────────
 
 // testPointTesterGet reads one point; nil when the suite does not list it.
-func (r *TestPointTesterResource) testPointTesterGet(key testPointTesterKey) (*testplan.TestPoint, error) {
+func (r *TestPointTesterResource) testPointTesterGet(ctx context.Context, key testPointTesterKey) (*testplan.TestPoint, error) {
 	project := key.project
 	ids := strconv.Itoa(key.point)
 	identityRef := true
-	got, err := r.client.TestPlanClient.GetPointsList(r.client.Ctx, testplan.GetPointsListArgs{
+	got, err := r.client.TestPlanClient.GetPointsList(ctx, testplan.GetPointsListArgs{
 		Project:           &project,
 		PlanId:            &key.plan,
 		SuiteId:           &key.suite,
@@ -422,7 +422,7 @@ func (r *TestPointTesterResource) testPointTesterAssign(ctx context.Context, key
 func (r *TestPointTesterResource) testPointTesterAssignThen(ctx context.Context, key testPointTesterKey, testerID string, accepted func()) (*testplan.TestPoint, error) {
 	project := key.project
 	identityRef := true
-	updated, err := r.client.TestPlanClient.UpdateTestPoints(r.client.Ctx, testplan.UpdateTestPointsArgs{
+	updated, err := r.client.TestPlanClient.UpdateTestPoints(ctx, testplan.UpdateTestPointsArgs{
 		TestPointUpdateParams: &[]testplan.TestPointUpdateParams{{
 			Id:     &key.point,
 			Tester: &webapi.IdentityRef{Id: &testerID},
@@ -449,7 +449,7 @@ func (r *TestPointTesterResource) testPointTesterAssignThen(ctx context.Context,
 		Timeout:  testPointTesterSettleTimeout,
 		Interval: testPointTesterSettleInterval,
 	}, func(context.Context) (*testplan.TestPoint, bool, error) {
-		point, err := r.testPointTesterGet(key)
+		point, err := r.testPointTesterGet(ctx, key)
 		if err != nil {
 			return nil, false, err
 		}

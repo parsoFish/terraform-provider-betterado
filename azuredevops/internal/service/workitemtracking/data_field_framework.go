@@ -135,7 +135,7 @@ func (d *FieldDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	}
 
 	referenceName := config.ReferenceName.ValueString()
-	field, err := d.client.WorkItemTrackingClient.GetWorkItemField(d.client.Ctx, workitemtracking.GetWorkItemFieldArgs{
+	field, err := d.client.WorkItemTrackingClient.GetWorkItemField(ctx, workitemtracking.GetWorkItemFieldArgs{
 		FieldNameOrRefName: &referenceName,
 		Project:            fieldProjectArg(config.ProjectID),
 	})

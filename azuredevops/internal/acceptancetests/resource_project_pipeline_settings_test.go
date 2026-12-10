@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -209,7 +210,7 @@ func TestAccProjectPipelineSettings_allSettings(t *testing.T) {
 // projectPipelineSettingsDirectClient builds a client for the checks: the framework
 // provider's Meta is not reachable from a ProtoV6 test.
 func projectPipelineSettingsDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // projectPipelineSettingsFixtureFromAPI reads a project's general settings from the service.
@@ -218,7 +219,7 @@ func projectPipelineSettingsFixtureFromAPI(projectID string) (*build.PipelineGen
 	if err != nil {
 		return nil, err
 	}
-	return c.BuildClient.GetBuildGeneralSettings(c.Ctx, build.GetBuildGeneralSettingsArgs{Project: converter.String(projectID)})
+	return c.BuildClient.GetBuildGeneralSettings(context.Background(), build.GetBuildGeneralSettingsArgs{Project: converter.String(projectID)})
 }
 
 // checkProjectPipelineSettingsPublishRestored is the CheckDestroy of the fixture-project
@@ -254,7 +255,7 @@ func projectPipelineSettingsFromAPI(s *terraform.State, evidence *bool) (map[str
 	if err != nil {
 		return nil, err
 	}
-	got, err := c.BuildClient.GetBuildGeneralSettings(c.Ctx, build.GetBuildGeneralSettingsArgs{Project: converter.String(rs.Primary.ID)})
+	got, err := c.BuildClient.GetBuildGeneralSettings(context.Background(), build.GetBuildGeneralSettingsArgs{Project: converter.String(rs.Primary.ID)})
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +309,7 @@ func checkProjectPipelineSettingsProjectGone(s *terraform.State) error {
 			continue
 		}
 		if err := testutils.EventuallyGone(func() error {
-			if _, err := c.BuildClient.GetBuildGeneralSettings(c.Ctx, build.GetBuildGeneralSettingsArgs{Project: converter.String(id)}); err == nil {
+			if _, err := c.BuildClient.GetBuildGeneralSettings(context.Background(), build.GetBuildGeneralSettingsArgs{Project: converter.String(id)}); err == nil {
 				return fmt.Errorf("the service still serves the pipeline settings of deleted project %s", id)
 			}
 			return nil

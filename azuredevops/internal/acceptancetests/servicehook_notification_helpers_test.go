@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -67,7 +68,7 @@ func notificationsOnTheService(subscriptionID string) ([]servicehooks.Notificati
 	if err != nil {
 		return nil, fmt.Errorf("invalid subscription ID %q: %w", subscriptionID, err)
 	}
-	found, err := clients.ServiceHooksClient.GetNotifications(clients.Ctx, servicehooks.GetNotificationsArgs{SubscriptionId: &id})
+	found, err := clients.ServiceHooksClient.GetNotifications(context.Background(), servicehooks.GetNotificationsArgs{SubscriptionId: &id})
 	if err != nil {
 		return nil, err
 	}

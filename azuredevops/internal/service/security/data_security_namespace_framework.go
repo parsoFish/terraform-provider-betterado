@@ -203,7 +203,7 @@ func (d *securityNamespaceDataSource) Read(ctx context.Context, req datasource.R
 	}
 
 	// Fetch all namespaces.
-	allNamespaces, err := d.client.SecurityClient.QuerySecurityNamespaces(d.client.Ctx, security.QuerySecurityNamespacesArgs{})
+	allNamespaces, err := d.client.SecurityClient.QuerySecurityNamespaces(ctx, security.QuerySecurityNamespacesArgs{})
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("querying security namespaces: %v", err))
 		return

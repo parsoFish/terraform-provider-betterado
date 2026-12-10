@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -146,7 +147,7 @@ func checkBoardDataSourceMatchesService(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		board, err := clients.WorkClient.GetBoard(clients.Ctx, adowork.GetBoardArgs{
+		board, err := clients.WorkClient.GetBoard(context.Background(), adowork.GetBoardArgs{
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 			Id:      converter.String(attrs["id"]),

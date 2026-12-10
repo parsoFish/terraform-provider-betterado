@@ -212,7 +212,7 @@ func secureFilePermsFixtureResource(t *testing.T, mockSec *azdosdkmocks.MockSecu
 	t.Helper()
 	return &scopedPermissionsResource{
 		spec:         secureFilePermissionsSpec(),
-		client:       &client.AggregatedClient{SecurityClient: mockSec, IdentityClient: mockID, Ctx: context.Background()},
+		client:       &client.AggregatedClient{SecurityClient: mockSec, IdentityClient: mockID},
 		pollInterval: secureFilePermsPollInterval,
 		pollTimeout:  time.Minute,
 	}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -75,7 +76,7 @@ func taskagent23ElasticPoolsMatchApi(dsNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %v", err)
 		}
-		pools, err := clients.ElasticClient.GetElasticPools(clients.Ctx, elastic.GetElasticPoolsArgs{})
+		pools, err := clients.ElasticClient.GetElasticPools(context.Background(), elastic.GetElasticPoolsArgs{})
 		if err != nil {
 			return fmt.Errorf("listing elastic pools: %v", err)
 		}

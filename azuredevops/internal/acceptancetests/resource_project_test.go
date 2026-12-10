@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -260,9 +261,9 @@ func checkProjectImportByName(expectedName string) resource.ImportStateCheckFunc
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 		if orgURL != "" && pat != "" {
-			clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+			clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 			if err == nil {
-				project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+				project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 					ProjectId:           &projectID,
 					IncludeCapabilities: converter.Bool(true),
 					IncludeHistory:      converter.Bool(false),
@@ -458,7 +459,7 @@ func checkProjectExists(expectedName string) resource.TestCheckFunc {
 
 		clients := testutils.GetCheckClient()
 		id := state.Primary.ID
-		project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+		project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 			ProjectId:           &id,
 			IncludeCapabilities: converter.Bool(true),
 			IncludeHistory:      converter.Bool(false),
@@ -486,7 +487,7 @@ func getProjectLive(s *terraform.State, tfNode string) (*core.TeamProject, error
 		return nil, fmt.Errorf("building the API client: %w", err)
 	}
 	id := res.Primary.ID
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 		ProjectId:           &id,
 		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),

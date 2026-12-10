@@ -32,7 +32,7 @@ func dashboardWidgetTypeDSRead(t *testing.T, mock *azdosdkmocks.MockDashboardCli
 	require.False(t, st.Set(context.Background(), cfg).HasError())
 
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: st.Raw}}
-	ds := &DashboardWidgetTypeDataSource{client: &client.AggregatedClient{DashboardClient: mock, Ctx: context.Background()}}
+	ds := &DashboardWidgetTypeDataSource{client: &client.AggregatedClient{DashboardClient: mock}}
 	ds.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: sch.Schema, Raw: st.Raw}}, resp)
 
 	var out dashboardWidgetTypeDSModel

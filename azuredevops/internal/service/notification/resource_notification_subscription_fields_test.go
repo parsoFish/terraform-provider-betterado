@@ -116,7 +116,7 @@ func notifSubTestResource(t *testing.T, mock *azdosdkmocks.MockNotificationClien
 	t.Helper()
 	r := &notificationSubscriptionResource{}
 	if mock != nil {
-		r.client = &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}
+		r.client = &client.AggregatedClient{NotificationClient: mock}
 	}
 	return r
 }

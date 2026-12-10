@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -76,7 +77,7 @@ func TestAccDataReleases_Basic(t *testing.T) {
 // releasesCaptureEvidence records the API's answer for the release list as live evidence.
 func releasesCaptureEvidence(fixture releaseInstanceFixtureResult) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
-		list, err := fixture.Clients.ReleaseClient.GetReleases(fixture.Clients.Ctx, releaseapi.GetReleasesArgs{
+		list, err := fixture.Clients.ReleaseClient.GetReleases(context.Background(), releaseapi.GetReleasesArgs{
 			Project:      converter.String(fixture.ProjectID),
 			DefinitionId: converter.Int(fixture.DefinitionID),
 		})

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -28,7 +29,7 @@ type scopeOnlyPolicyAcc struct {
 func (p scopeOnlyPolicyAcc) node() string { return p.resourceType + ".test" }
 
 func scopeOnlyPolicyAccClients() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // destroyed fails while any policy of this resource type in the state is still
@@ -49,7 +50,7 @@ func (p scopeOnlyPolicyAcc) destroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+			cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 				Project:         &projectID,
 				ConfigurationId: &policyID,
 			})
@@ -85,7 +86,7 @@ func (p scopeOnlyPolicyAcc) againstAPI(wantRef string, wantEnabled, wantBlocking
 		if err != nil {
 			return err
 		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+		cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 			Project:         &projectID,
 			ConfigurationId: &policyID,
 		})
@@ -143,7 +144,7 @@ func (p scopeOnlyPolicyAcc) captureEvidence() resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+		cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 			Project:         &projectID,
 			ConfigurationId: &policyID,
 		})

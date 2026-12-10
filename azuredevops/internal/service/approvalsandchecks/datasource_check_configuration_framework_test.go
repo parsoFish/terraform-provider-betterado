@@ -56,7 +56,7 @@ func checkConfigTestNotFound() error {
 func checkConfigTestClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockPipelineschecksextrasClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPipelineschecksextrasClient(gomock.NewController(t))
-	return &client.AggregatedClient{PipelinesChecksClientExtras: mock, Ctx: context.Background()}, mock
+	return &client.AggregatedClient{PipelinesChecksClientExtras: mock}, mock
 }
 
 // checkConfigTestObject builds an object value of the given type: attributes named in set

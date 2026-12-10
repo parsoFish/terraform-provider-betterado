@@ -317,7 +317,7 @@ func (r *notificationSubscriptionResource) Create(ctx context.Context, req resou
 
 	// The state is built from the write's own response: the service is eventually consistent and
 	// a read issued straight after the write can still return the previous state.
-	created, err := r.client.NotificationClient.CreateSubscription(r.client.Ctx, notificationapi.CreateSubscriptionArgs{
+	created, err := r.client.NotificationClient.CreateSubscription(ctx, notificationapi.CreateSubscriptionArgs{
 		CreateParameters: expandNotificationSubscription(&model),
 	})
 	if err != nil {
@@ -332,7 +332,7 @@ func (r *notificationSubscriptionResource) Create(ctx context.Context, req resou
 	// The create call carries no admin settings, status or status message; apply them with a
 	// follow-up update when asked.
 	if followUp := notifSubCreateFollowUp(created, &model); followUp != nil {
-		updated, updErr := r.client.NotificationClient.UpdateSubscription(r.client.Ctx, notificationapi.UpdateSubscriptionArgs{
+		updated, updErr := r.client.NotificationClient.UpdateSubscription(ctx, notificationapi.UpdateSubscriptionArgs{
 			UpdateParameters: followUp,
 			SubscriptionId:   created.Id,
 		})
@@ -366,7 +366,7 @@ func (r *notificationSubscriptionResource) Read(ctx context.Context, req resourc
 	}
 
 	id := model.ID.ValueString()
-	sub, err := r.client.NotificationClient.GetSubscription(r.client.Ctx, notificationapi.GetSubscriptionArgs{
+	sub, err := r.client.NotificationClient.GetSubscription(ctx, notificationapi.GetSubscriptionArgs{
 		SubscriptionId: &id,
 	})
 	if err != nil {
@@ -412,7 +412,7 @@ func (r *notificationSubscriptionResource) Update(ctx context.Context, req resou
 
 	id := stateModel.ID.ValueString()
 	updateParams := expandNotificationSubscriptionUpdate(&model)
-	updated, err := r.client.NotificationClient.UpdateSubscription(r.client.Ctx, notificationapi.UpdateSubscriptionArgs{
+	updated, err := r.client.NotificationClient.UpdateSubscription(ctx, notificationapi.UpdateSubscriptionArgs{
 		UpdateParameters: updateParams,
 		SubscriptionId:   &id,
 	})
@@ -444,7 +444,7 @@ func (r *notificationSubscriptionResource) Delete(ctx context.Context, req resou
 	}
 
 	id := model.ID.ValueString()
-	err := r.client.NotificationClient.DeleteSubscription(r.client.Ctx, notificationapi.DeleteSubscriptionArgs{
+	err := r.client.NotificationClient.DeleteSubscription(ctx, notificationapi.DeleteSubscriptionArgs{
 		SubscriptionId: &id,
 	})
 	if err != nil {

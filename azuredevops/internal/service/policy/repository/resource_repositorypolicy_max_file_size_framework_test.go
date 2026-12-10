@@ -112,7 +112,7 @@ func newMaxFileSizeTestHarness(t *testing.T) maxFileSizeTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return maxFileSizeTestHarness{
-		r:      policytest.NewResource(maxFileSizeSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
+		r:      policytest.NewResource(maxFileSizeSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: maxFileSizeTestSchema(t),
 	}
@@ -325,7 +325,7 @@ func TestUnitMaxFileSize_Schema_NewAttributes(t *testing.T) {
 func maxFileSizeTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := policytest.NewDataSource(maxFileSizeSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	ds := policytest.NewDataSource(maxFileSizeSpec, &client.AggregatedClient{PolicyClient: mock})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

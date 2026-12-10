@@ -95,7 +95,7 @@ func (d *ProjectTagsDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	props, err := d.client.CoreClient.GetProjectProperties(d.client.Ctx, adocore.GetProjectPropertiesArgs{
+	props, err := d.client.CoreClient.GetProjectProperties(ctx, adocore.GetProjectPropertiesArgs{
 		ProjectId: &projectID,
 		Keys:      &[]string{projectTagsKeyPrefix + "*"},
 	})

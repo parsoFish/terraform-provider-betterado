@@ -187,6 +187,9 @@ func (r *securityPermissionsFrameworkResource) Create(ctx context.Context, req r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// This timeout is the length of the write-convergence wait, applied by the retry
+	// helper under the request context. It is not a deadline on the whole operation:
+	// that would end the wait with a context error instead of its "timed out" report.
 	timeout, diags := model.Timeouts.Create(ctx, defaultSecurityPermissionsConverge.timeout)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -226,7 +229,7 @@ func (r *securityPermissionsFrameworkResource) Read(ctx context.Context, req res
 
 	// Resolve identity descriptor. Only a principal the service no longer knows
 	// takes the resource out of state; any other failure is an error.
-	identityDescriptor, err := resolveIdentityDescriptor(r.client, principal)
+	identityDescriptor, err := resolveIdentityDescriptor(ctx, r.client, principal)
 	if err != nil {
 		if errors.Is(err, errSecurityIdentityNotFound) {
 			log.Printf("[INFO] betterado_security_permissions Read: principal %s no longer exists, removing from state: %v", principal, err)
@@ -238,7 +241,7 @@ func (r *securityPermissionsFrameworkResource) Read(ctx context.Context, req res
 	}
 
 	// Get namespace actions for bit→name mapping.
-	actions, err := r.getActionMap(namespaceID)
+	actions, err := r.getActionMap(ctx, namespaceID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("querying namespace actions: %v", err))
 		return
@@ -352,7 +355,7 @@ func (r *securityPermissionsFrameworkResource) Delete(ctx context.Context, req r
 
 	// Resolve identity descriptor. A principal the service no longer knows has
 	// no ACE left to remove; any other failure must not drop an existing ACE.
-	identityDescriptor, err := resolveIdentityDescriptor(r.client, principal)
+	identityDescriptor, err := resolveIdentityDescriptor(ctx, r.client, principal)
 	if err != nil {
 		if errors.Is(err, errSecurityIdentityNotFound) {
 			log.Printf("[INFO] betterado_security_permissions Delete: principal %s no longer exists, nothing to remove: %v", principal, err)
@@ -362,7 +365,7 @@ func (r *securityPermissionsFrameworkResource) Delete(ctx context.Context, req r
 		return
 	}
 
-	actions, err := r.getActionMap(namespaceID)
+	actions, err := r.getActionMap(ctx, namespaceID)
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("querying namespace actions: %v", err))
 		return
@@ -393,7 +396,7 @@ func (r *securityPermissionsFrameworkResource) Delete(ctx context.Context, req r
 	// RemoveAccessControlEntries only zeroes the bits, and answers false for an
 	// entry that is already empty, so clearing the managed bits is the removal.
 	// Bits the resource does not manage are kept.
-	if err = r.writeACE(namespaceID, token, identityDescriptor, newAllow, newDeny, false); err != nil {
+	if err = r.writeACE(ctx, namespaceID, token, identityDescriptor, newAllow, newDeny, false); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("removing managed permissions: %v", err))
 		return
 	}
@@ -476,7 +479,7 @@ func (r *securityPermissionsFrameworkResource) readSnapshot(ctx context.Context,
 }
 
 // writeACE sets the allow and deny bits of a principal on a token.
-func (r *securityPermissionsFrameworkResource) writeACE(namespaceID uuid.UUID, token, descriptor string, allow, deny int, merge bool) error {
+func (r *securityPermissionsFrameworkResource) writeACE(ctx context.Context, namespaceID uuid.UUID, token, descriptor string, allow, deny int, merge bool) error {
 	ace := security.AccessControlEntry{
 		Descriptor: &descriptor,
 		Allow:      &allow,
@@ -497,7 +500,7 @@ func (r *securityPermissionsFrameworkResource) writeACE(namespaceID uuid.UUID, t
 		Merge:                &merge,
 		AccessControlEntries: &[]security.AccessControlEntry{ace},
 	}
-	_, err := r.client.SecurityClient.SetAccessControlEntries(r.client.Ctx, security.SetAccessControlEntriesArgs{
+	_, err := r.client.SecurityClient.SetAccessControlEntries(ctx, security.SetAccessControlEntriesArgs{
 		SecurityNamespaceId: &namespaceID,
 		Container:           container,
 	})
@@ -505,8 +508,8 @@ func (r *securityPermissionsFrameworkResource) writeACE(namespaceID uuid.UUID, t
 }
 
 // getActionMap returns a map of action name → bit value for the given namespace.
-func (r *securityPermissionsFrameworkResource) getActionMap(namespaceID uuid.UUID) (map[string]int, error) {
-	namespaces, err := r.client.SecurityClient.QuerySecurityNamespaces(r.client.Ctx, security.QuerySecurityNamespacesArgs{
+func (r *securityPermissionsFrameworkResource) getActionMap(ctx context.Context, namespaceID uuid.UUID) (map[string]int, error) {
+	namespaces, err := r.client.SecurityClient.QuerySecurityNamespaces(ctx, security.QuerySecurityNamespacesArgs{
 		SecurityNamespaceId: &namespaceID,
 	})
 	if err != nil {
@@ -545,12 +548,12 @@ func (r *securityPermissionsFrameworkResource) applyPermissions(ctx context.Cont
 		return fmt.Errorf("reading permissions from plan")
 	}
 
-	identityDescriptor, err := resolveIdentityDescriptor(r.client, principal)
+	identityDescriptor, err := resolveIdentityDescriptor(ctx, r.client, principal)
 	if err != nil {
 		return fmt.Errorf("resolving identity for principal '%s': %v", principal, err)
 	}
 
-	actions, err := r.getActionMap(namespaceID)
+	actions, err := r.getActionMap(ctx, namespaceID)
 	if err != nil {
 		return err
 	}
@@ -560,7 +563,7 @@ func (r *securityPermissionsFrameworkResource) applyPermissions(ctx context.Cont
 		return err
 	}
 
-	if err := r.writeACE(namespaceID, token, identityDescriptor, allowBits, denyBits, !replace); err != nil {
+	if err := r.writeACE(ctx, namespaceID, token, identityDescriptor, allowBits, denyBits, !replace); err != nil {
 		return fmt.Errorf("setting permissions: %v", err)
 	}
 

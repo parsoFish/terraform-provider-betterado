@@ -251,7 +251,7 @@ func (d *securityAccessControlListsDataSource) resolveDescriptors(ctx context.Co
 			resolved = append(resolved, desc)
 			continue
 		}
-		legacy, err := resolveIdentityDescriptor(d.client, desc)
+		legacy, err := resolveIdentityDescriptor(ctx, d.client, desc)
 		if err != nil {
 			diags.AddError("Read error", fmt.Sprintf("resolving descriptor %q: %v", desc, err))
 			return "", diags

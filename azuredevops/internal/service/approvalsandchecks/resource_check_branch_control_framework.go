@@ -186,7 +186,7 @@ func (r *BranchControlResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 	check := expandBranchControlFW(&model)
-	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(r.client.Ctx, pipelineschecksextras.AddCheckConfigurationArgs{
+	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(ctx, pipelineschecksextras.AddCheckConfigurationArgs{
 		Project: converter.String(model.ProjectID.ValueString()), Configuration: check,
 	})
 	if err != nil {
@@ -231,7 +231,7 @@ func (r *BranchControlResource) Update(ctx context.Context, req resource.UpdateR
 	plan.ID = state.ID
 	plan.Version = state.Version
 	check := expandBranchControlFW(&plan)
-	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
+	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
 		Project: converter.String(plan.ProjectID.ValueString()), Configuration: check, Id: check.Id,
 	})
 	if err != nil {
@@ -257,7 +257,7 @@ func (r *BranchControlResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 	projectID := model.ProjectID.ValueString()
-	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(r.client.Ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
+	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 	}); err != nil {
 		// Already gone (removed outside Terraform): the destroy has nothing left to do.
@@ -287,14 +287,14 @@ func (r *BranchControlResource) stateAfterWrite(ctx context.Context, model *bran
 	return diags
 }
 
-func (r *BranchControlResource) readIntoModel(_ context.Context, model *branchControlModel) diag.Diagnostics {
+func (r *BranchControlResource) readIntoModel(ctx context.Context, model *branchControlModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	id, err := strconv.Atoi(model.ID.ValueString())
 	if err != nil {
 		diags.AddError("Invalid check ID", err.Error())
 		return diags
 	}
-	check, notFound, err := readCheckFromAPI(r.client, model.ProjectID.ValueString(), id)
+	check, notFound, err := readCheckFromAPI(ctx, r.client, model.ProjectID.ValueString(), id)
 	if err != nil {
 		diags.AddError("Error reading branch control check", err.Error())
 		return diags

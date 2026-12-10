@@ -123,7 +123,7 @@ func (r *TestVariableResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	created, err := r.client.TestPlanClient.CreateTestVariable(r.client.Ctx, testplan.CreateTestVariableArgs{
+	created, err := r.client.TestPlanClient.CreateTestVariable(ctx, testplan.CreateTestVariableArgs{
 		TestVariableCreateUpdateParameters: createParams,
 		Project:                            &projectID,
 	})
@@ -153,7 +153,7 @@ func (r *TestVariableResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	v, err := r.client.TestPlanClient.GetTestVariableById(r.client.Ctx, testplan.GetTestVariableByIdArgs{
+	v, err := r.client.TestPlanClient.GetTestVariableById(ctx, testplan.GetTestVariableByIdArgs{
 		Project:        &projectID,
 		TestVariableId: &varID,
 	})
@@ -203,7 +203,7 @@ func (r *TestVariableResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	updated, err := r.client.TestPlanClient.UpdateTestVariable(r.client.Ctx, testplan.UpdateTestVariableArgs{
+	updated, err := r.client.TestPlanClient.UpdateTestVariable(ctx, testplan.UpdateTestVariableArgs{
 		TestVariableCreateUpdateParameters: updateParams,
 		Project:                            &projectID,
 		TestVariableId:                     &varID,
@@ -235,7 +235,7 @@ func (r *TestVariableResource) Delete(ctx context.Context, req resource.DeleteRe
 		return
 	}
 
-	err = r.client.TestPlanClient.DeleteTestVariable(r.client.Ctx, testplan.DeleteTestVariableArgs{
+	err = r.client.TestPlanClient.DeleteTestVariable(ctx, testplan.DeleteTestVariableArgs{
 		Project:        &projectID,
 		TestVariableId: &varID,
 	})

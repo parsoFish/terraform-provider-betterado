@@ -68,13 +68,13 @@ func (f *testSettingsFake) DeleteTestSettings(_ context.Context, _ string, id in
 }
 
 func testSettingsTestResource(f *testSettingsFake) *TestSettingsResource {
-	return &TestSettingsResource{client: &client.AggregatedClient{TestSettingsClient: f, Ctx: context.Background()}}
+	return &TestSettingsResource{client: &client.AggregatedClient{TestSettingsClient: f}}
 }
 
 func testSettingsTestResourceWithProject(t *testing.T, f *testSettingsFake) (*TestSettingsResource, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	core := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &TestSettingsResource{client: &client.AggregatedClient{TestSettingsClient: f, CoreClient: core, Ctx: context.Background()}}, core
+	return &TestSettingsResource{client: &client.AggregatedClient{TestSettingsClient: f, CoreClient: core}}, core
 }
 
 func testSettingsFastVisible(t *testing.T) {
@@ -284,7 +284,7 @@ func TestUnitTestSettings_DataSourceReadsByIdAndReturnsErrors(t *testing.T) {
 		reading  testSettingsReading
 		hasError bool
 	}{{testSettingsReading{settings: testSettingsServed()}, false}, {testSettingsReading{err: testSettingsNotFound()}, true}} {
-		d := &TestSettingsDataSource{client: &client.AggregatedClient{TestSettingsClient: &testSettingsFake{reads: []testSettingsReading{c.reading}}, Ctx: context.Background()}}
+		d := &TestSettingsDataSource{client: &client.AggregatedClient{TestSettingsClient: &testSettingsFake{reads: []testSettingsReading{c.reading}}}}
 		var schemaResp datasource.SchemaResponse
 		d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 		require.False(t, schemaResp.Diagnostics.HasError())

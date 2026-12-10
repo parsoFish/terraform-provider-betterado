@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -171,7 +172,7 @@ func checkDashboardsAccMatchesAPI(listNode string) resource.TestCheckFunc {
 		if team := list.Primary.Attributes["team_id"]; team != "" {
 			args.Team = converter.String(team)
 		}
-		got, err := clients.DashboardClient.GetDashboardsByProject(clients.Ctx, args)
+		got, err := clients.DashboardClient.GetDashboardsByProject(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("listing the dashboards from the API: %w", err)
 		}

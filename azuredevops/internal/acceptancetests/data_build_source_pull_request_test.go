@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -31,7 +32,7 @@ func checkBuildSourcePullRequestLive(pr *build06AccPullRequest) resource.TestChe
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.BuildClient.GetPullRequest(clients.Ctx, build.GetPullRequestArgs{
+		got, err := clients.BuildClient.GetPullRequest(context.Background(), build.GetPullRequestArgs{
 			Project:       converter.String(SharedFixtureProjectName),
 			ProviderName:  converter.String("TfsGit"),
 			PullRequestId: &pr.ID,

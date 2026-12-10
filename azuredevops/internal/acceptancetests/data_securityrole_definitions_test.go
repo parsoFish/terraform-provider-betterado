@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -22,6 +23,7 @@ const secRoleEnvironmentScope = "distributedtask.environmentreferencerole"
 // provider the test harness starts runs in another process, so read-back helpers build their own.
 func secRoleDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -86,7 +88,7 @@ func captureSecurityRoleDefinitionsEvidence() resource.TestCheckFunc {
 			return nil //nolint:nilerr
 		}
 		scope := secRoleEnvironmentScope
-		defs, err := clients.SecurityRolesClient.ListSecurityRoleDefinitions(clients.Ctx, &sdkroles.ListSecurityRoleDefinitionsArgs{Scope: &scope})
+		defs, err := clients.SecurityRolesClient.ListSecurityRoleDefinitions(context.Background(), &sdkroles.ListSecurityRoleDefinitionsArgs{Scope: &scope})
 		if err != nil || defs == nil {
 			return nil //nolint:nilerr
 		}

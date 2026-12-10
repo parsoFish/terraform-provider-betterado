@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -23,14 +24,14 @@ func build03AccRetentionPrior(t *testing.T) *build.ProjectRetentionSetting {
 	if err != nil {
 		t.Fatalf("building the ADO client: %v", err)
 	}
-	prior, err := clients.BuildClient.GetRetentionSettings(clients.Ctx, build.GetRetentionSettingsArgs{
+	prior, err := clients.BuildClient.GetRetentionSettings(context.Background(), build.GetRetentionSettingsArgs{
 		Project: converter.String(SharedFixtureProjectName),
 	})
 	if err != nil {
 		t.Fatalf("reading the retention settings of %s: %v", SharedFixtureProjectName, err)
 	}
 	t.Cleanup(func() {
-		_, restoreErr := clients.BuildClient.UpdateRetentionSettings(clients.Ctx, build.UpdateRetentionSettingsArgs{
+		_, restoreErr := clients.BuildClient.UpdateRetentionSettings(context.Background(), build.UpdateRetentionSettingsArgs{
 			Project:     converter.String(SharedFixtureProjectName),
 			UpdateModel: build03AccRetentionModel(prior),
 		})
@@ -144,7 +145,7 @@ func checkBuildRetentionSettingsLive(step int, prior *build.ProjectRetentionSett
 		if err != nil {
 			return err
 		}
-		got, err := clients.BuildClient.GetRetentionSettings(clients.Ctx, build.GetRetentionSettingsArgs{
+		got, err := clients.BuildClient.GetRetentionSettings(context.Background(), build.GetRetentionSettingsArgs{
 			Project: converter.String(SharedFixtureProjectName),
 		})
 		if err != nil {
@@ -174,7 +175,7 @@ func checkBuildRetentionSettingsRestored(prior *build.ProjectRetentionSetting) r
 			return err
 		}
 		return testutils.EventuallyGone(func() error {
-			got, getErr := clients.BuildClient.GetRetentionSettings(clients.Ctx, build.GetRetentionSettingsArgs{
+			got, getErr := clients.BuildClient.GetRetentionSettings(context.Background(), build.GetRetentionSettingsArgs{
 				Project: converter.String(SharedFixtureProjectName),
 			})
 			if getErr != nil {

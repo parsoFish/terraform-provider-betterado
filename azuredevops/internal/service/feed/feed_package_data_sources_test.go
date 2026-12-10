@@ -38,7 +38,7 @@ func feedPackageDSRun(t *testing.T, d datasource.DataSource, mock *azdosdkmocks.
 	ctx := context.Background()
 	if c, ok := d.(datasource.DataSourceWithConfigure); ok {
 		var resp datasource.ConfigureResponse
-		c.Configure(ctx, datasource.ConfigureRequest{ProviderData: &client.AggregatedClient{FeedClient: mock, Ctx: ctx}}, &resp)
+		c.Configure(ctx, datasource.ConfigureRequest{ProviderData: &client.AggregatedClient{FeedClient: mock}}, &resp)
 		require.False(t, resp.Diagnostics.HasError())
 	}
 	var sch datasource.SchemaResponse

@@ -36,7 +36,7 @@ func deploymentGroupsTestConfig(project string) deploymentGroupsDataModel {
 
 func deploymentGroupsTestRead(t *testing.T, mock *azdosdkmocks.MockTaskagentClient, cfg deploymentGroupsDataModel) (*datasource.ReadResponse, deploymentGroupsDataModel) {
 	t.Helper()
-	d := &DeploymentGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
+	d := &DeploymentGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
 	schemaResp := datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)

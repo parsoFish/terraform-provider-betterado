@@ -34,7 +34,7 @@ func (f *releaseWorkItemsFake) GetReleaseWorkItemsRefs(_ context.Context, args r
 
 func releaseWorkItemsRead(t *testing.T, fake *releaseWorkItemsFake, cfg releaseWorkItemsDataSourceModel) (*datasource.ReadResponse, releaseWorkItemsDataSourceModel) {
 	t.Helper()
-	d := &releaseWorkItemsDataSource{client: &client.AggregatedClient{ReleaseWorkItemsClient: fake, Ctx: context.Background()}}
+	d := &releaseWorkItemsDataSource{client: &client.AggregatedClient{ReleaseWorkItemsClient: fake}}
 	var sresp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

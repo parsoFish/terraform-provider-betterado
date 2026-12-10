@@ -57,7 +57,6 @@ func feedPermissionNewTestHarness(t *testing.T) *feedPermissionTestHarness {
 	}
 	h.res = &feedPermissionFrameworkResource{
 		client: &client.AggregatedClient{
-			Ctx:            h.ctx,
 			FeedClient:     h.feed,
 			GraphClient:    h.graph,
 			IdentityClient: h.identity,
@@ -160,7 +159,7 @@ func TestUnitFeedPermission_findPermissionFiltersByIdentityAndKeepsInheritedRows
 			return &[]feedapi.FeedPermission{}, nil
 		})
 
-	_, err := h.res.findPermission(feedPermissionTestFeedID, "", feedPermissionTestIdentity)
+	_, err := h.res.findPermission(context.Background(), feedPermissionTestFeedID, "", feedPermissionTestIdentity)
 	require.Error(t, err)
 }
 
@@ -172,7 +171,7 @@ func TestUnitFeedPermission_findPermissionPrefersTheDirectRow(t *testing.T) {
 	}
 	h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&rows, nil)
 
-	perm, err := h.res.findPermission(feedPermissionTestFeedID, "", feedPermissionTestIdentity)
+	perm, err := h.res.findPermission(context.Background(), feedPermissionTestFeedID, "", feedPermissionTestIdentity)
 	require.NoError(t, err)
 	assert.Equal(t, feedapi.FeedRoleValues.Reader, *perm.Role, "the inherited administrator row must not be read back as the managed role")
 }
@@ -189,7 +188,7 @@ func TestUnitFeedPermission_findPermissionIgnoresInheritedAndNoneRows(t *testing
 		t.Run(name, func(t *testing.T) {
 			h := feedPermissionNewTestHarness(t)
 			h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&rows, nil)
-			perm, err := h.res.findPermission(feedPermissionTestFeedID, "", feedPermissionTestIdentity)
+			perm, err := h.res.findPermission(context.Background(), feedPermissionTestFeedID, "", feedPermissionTestIdentity)
 			assert.Nil(t, perm)
 			require.Error(t, err)
 			assert.True(t, isFeedPermissionNotFound(err))

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"testing"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
@@ -20,7 +21,7 @@ func boardAdoptionAccDefaultTeamID(t *testing.T, projectID string) string {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	team, err := clients.CoreClient.GetTeam(clients.Ctx, core.GetTeamArgs{
+	team, err := clients.CoreClient.GetTeam(context.Background(), core.GetTeamArgs{
 		ProjectId: converter.String(projectID),
 		TeamId:    converter.String(SharedFixtureProjectName + " Team"),
 	})

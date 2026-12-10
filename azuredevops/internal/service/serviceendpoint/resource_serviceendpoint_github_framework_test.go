@@ -36,7 +36,7 @@ func ghNewMocks(t *testing.T) (*azdosdkmocks.MockServiceendpointClient, *azdosdk
 	ctrl := gomock.NewController(t)
 	se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
 	co := azdosdkmocks.NewMockCoreClient(ctrl)
-	r := endpointResourceWithClient(serviceEndpointGitHubSpec(), &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co, Ctx: context.Background()})
+	r := endpointResourceWithClient(serviceEndpointGitHubSpec(), &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co})
 	return se, co, r
 }
 
@@ -516,7 +516,7 @@ func TestServiceEndpointGitHubDataSource_ExposesDescriptionAuthorizationAndOAuth
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
-			ds.client = &client.AggregatedClient{ServiceEndpointClient: se, Ctx: ctx}
+			ds.client = &client.AggregatedClient{ServiceEndpointClient: se}
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.endpoint, nil)
 
 			vals := map[string]tftypes.Value{}

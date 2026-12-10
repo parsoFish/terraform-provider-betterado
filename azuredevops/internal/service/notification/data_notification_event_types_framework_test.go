@@ -47,7 +47,7 @@ func notificationEventTypesTestRead(t *testing.T, publisher interface{}, list *[
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	d := &notificationEventTypesDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: notification07Ctx()}}
+	d := &notificationEventTypesDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	var schemaResp datasource.SchemaResponse
 	d.Schema(notification07Ctx(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Schema.ValidateImplementation(notification07Ctx()).HasError())

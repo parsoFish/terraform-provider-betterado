@@ -94,7 +94,7 @@ func (d *descriptorDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		return
 	}
 
-	descriptor, err := d.client.GraphClient.GetDescriptor(d.client.Ctx, graphapi.GetDescriptorArgs{
+	descriptor, err := d.client.GraphClient.GetDescriptor(ctx, graphapi.GetDescriptorArgs{
 		StorageKey: &storageKeyUUID,
 	})
 	if err != nil {

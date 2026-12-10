@@ -54,7 +54,7 @@ func TestWikisDataSource_ReadListsProjectAndCodeWikis(t *testing.T) {
 		}, nil)
 
 	ds := NewWikisDataSource().(*wikisDataSource)
-	ds.client = &client.AggregatedClient{WikiClient: wc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{WikiClient: wc}
 	resp := readDataSource(t, ds, map[string]string{"project_id": projID.String()})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
@@ -83,7 +83,7 @@ func TestWikisDataSource_ReadEmpty(t *testing.T) {
 	wc.EXPECT().GetAllWikis(gomock.Any(), gomock.Any()).Return(&[]azwiki.WikiV2{}, nil)
 
 	ds := NewWikisDataSource().(*wikisDataSource)
-	ds.client = &client.AggregatedClient{WikiClient: wc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{WikiClient: wc}
 	resp := readDataSource(t, ds, map[string]string{"project_id": "p"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var model wikisDataModel
@@ -103,7 +103,7 @@ func TestWikisDataSource_ReadErrorsAreSurfaced(t *testing.T) {
 			wc := azdosdkmocks.NewMockWikiClient(ctrl)
 			wc.EXPECT().GetAllWikis(gomock.Any(), gomock.Any()).Return(nil, err)
 			ds := NewWikisDataSource().(*wikisDataSource)
-			ds.client = &client.AggregatedClient{WikiClient: wc, Ctx: context.Background()}
+			ds.client = &client.AggregatedClient{WikiClient: wc}
 			resp := readDataSource(t, ds, map[string]string{"project_id": "p"})
 			assert.True(t, resp.Diagnostics.HasError(), "a failed list must be an error, never an empty result")
 		})

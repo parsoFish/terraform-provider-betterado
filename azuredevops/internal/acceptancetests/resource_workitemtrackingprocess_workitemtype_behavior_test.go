@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -25,12 +26,12 @@ const witTypeBehaviorAccBehavior = "System.RequirementBacklogBehavior"
 func witTypeBehaviorAccClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // witTypeBehaviorAccGet reads the association the way the provider does.
 func witTypeBehaviorAccGet(agg *client.AggregatedClient, processID, witRefName string) (*workitemtrackingprocess.WorkItemTypeBehavior, error) {
-	return agg.WorkItemTrackingProcessClient.GetBehaviorForWorkItemType(agg.Ctx, workitemtrackingprocess.GetBehaviorForWorkItemTypeArgs{
+	return agg.WorkItemTrackingProcessClient.GetBehaviorForWorkItemType(context.Background(), workitemtrackingprocess.GetBehaviorForWorkItemTypeArgs{
 		ProcessId:              converter.UUID(processID),
 		WitRefNameForBehaviors: converter.String(witRefName),
 		BehaviorRefName:        converter.String(witTypeBehaviorAccBehavior),

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -51,7 +52,7 @@ func servicehookConsumerActionSubscription(id, publisher string) (*servicehooks.
 	case "rm", "azurecontainerregistry", "dockerhub":
 		hooks = clients.ServiceHooksReleaseClient
 	}
-	return hooks.GetSubscription(clients.Ctx, servicehooks.GetSubscriptionArgs{SubscriptionId: &subID})
+	return hooks.GetSubscription(context.Background(), servicehooks.GetSubscriptionArgs{SubscriptionId: &subID})
 }
 
 // checkServicehookConsumerActionDestroyed asserts, against the service, that every

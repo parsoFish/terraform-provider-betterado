@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -33,7 +34,7 @@ const (
 )
 
 func areaPermissionsAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // areaPermissionsAccTokenAndPrincipal splits the resource ID "<acl token>/<principal>".
@@ -57,7 +58,7 @@ func areaPermissionsAccDetails(attrs map[string]string) (*securityhelper.Princip
 	if err != nil {
 		return nil, "", fmt.Errorf("building ADO client: %w", err)
 	}
-	sn, err := securityhelper.NewSecurityNamespace(clients, securityhelper.SecurityNamespaceIDValues.CSS,
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.CSS,
 		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", err
@@ -99,7 +100,7 @@ func checkAreaPermissionsLive(tfNode string, want map[string]string) resource.Te
 		}
 		nsID := securityhelper.SecurityNamespaceIDValues.CSS
 		nsUUID := uuid.UUID(nsID)
-		acl, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+		acl, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 			SecurityNamespaceId: &nsUUID,
 			Token:               &token,
 			IncludeExtendedInfo: converter.Bool(true),
@@ -130,14 +131,14 @@ func checkAreaPermissionsDestroyed(s *terraform.State) error {
 			return err
 		}
 		err = testutils.EventuallyGone(func() error {
-			ids, idErr := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
+			ids, idErr := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
 			if idErr != nil {
 				return fmt.Errorf("resolving principal %s: %w", principal, idErr)
 			}
 			if ids == nil || len(*ids) == 0 || (*ids)[0].Descriptor == nil {
 				return nil
 			}
-			acl, aclErr := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+			acl, aclErr := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 				SecurityNamespaceId: &nsUUID,
 				Token:               &token,
 				Descriptors:         (*ids)[0].Descriptor,
@@ -180,20 +181,20 @@ func areaPermissionsAccDeleteAreaByName(t *testing.T, areaName string) {
 		t.Fatalf("building ADO client: %v", err)
 	}
 	projectName := SharedFixtureProjectName
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: &projectName})
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: &projectName})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("reading the shared project: %v", err)
 	}
 	projectID := project.Id.String()
 	structure := workitemtracking.TreeStructureGroupValues.Areas
 	depth := 0
-	root, err := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+	root, err := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 		Project: &projectID, StructureGroup: &structure, Depth: &depth,
 	})
 	if err != nil {
 		t.Fatalf("reading the root area: %v", err)
 	}
-	if err := clients.WorkItemTrackingClient.DeleteClassificationNode(clients.Ctx, workitemtracking.DeleteClassificationNodeArgs{
+	if err := clients.WorkItemTrackingClient.DeleteClassificationNode(context.Background(), workitemtracking.DeleteClassificationNodeArgs{
 		Project: &projectID, StructureGroup: &structure, Path: &areaName, ReclassifyId: root.Id,
 	}); err != nil {
 		t.Fatalf("deleting area %q outside Terraform: %v", areaName, err)

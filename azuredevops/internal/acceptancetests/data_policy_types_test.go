@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -35,6 +36,7 @@ data "betterado_project" "project" {
 
 func policyTypeAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -102,7 +104,7 @@ func policyTypeAccCaptureTypes(node string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // evidence is best-effort
 		}
-		got, err := clients.PolicyClient.GetPolicyTypes(clients.Ctx, policy.GetPolicyTypesArgs{Project: &projectID})
+		got, err := clients.PolicyClient.GetPolicyTypes(context.Background(), policy.GetPolicyTypesArgs{Project: &projectID})
 		if err != nil {
 			return nil
 		}
@@ -123,7 +125,7 @@ func policyTypeAccCaptureConfigurations(node string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // evidence is best-effort
 		}
-		got, err := clients.PolicyClient.GetPolicyConfigurations(clients.Ctx, policy.GetPolicyConfigurationsArgs{Project: &projectID})
+		got, err := clients.PolicyClient.GetPolicyConfigurations(context.Background(), policy.GetPolicyConfigurationsArgs{Project: &projectID})
 		if err != nil {
 			return nil
 		}
@@ -344,7 +346,7 @@ func policyTypeAccCheckConfigurationsDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+			cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 				Project: &projectID, ConfigurationId: &id,
 			})
 			if utils.ResponseWasNotFound(err) {

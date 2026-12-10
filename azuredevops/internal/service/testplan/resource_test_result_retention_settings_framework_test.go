@@ -33,7 +33,7 @@ const testResultRetentionTestProject = "11111111-1111-1111-1111-111111111111"
 func testResultRetentionTestResource(t *testing.T) (*TestResultRetentionSettingsResource, *azdosdkmocks.MockTestClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockTestClient(gomock.NewController(t))
-	return &TestResultRetentionSettingsResource{client: &client.AggregatedClient{TestClient: mock, Ctx: context.Background()}}, mock
+	return &TestResultRetentionSettingsResource{client: &client.AggregatedClient{TestClient: mock}}, mock
 }
 
 // testResultRetentionFakePrivate is an in-memory private state.
@@ -334,7 +334,7 @@ func TestUnitTestResultRetentionSettings_ReadReturnsOtherErrors(t *testing.T) {
 
 func TestUnitTestResultRetentionSettings_DataSourceReadsTheSettings(t *testing.T) {
 	mock := azdosdkmocks.NewMockTestClient(gomock.NewController(t))
-	d := &TestResultRetentionSettingsDataSource{client: &client.AggregatedClient{TestClient: mock, Ctx: context.Background()}}
+	d := &TestResultRetentionSettingsDataSource{client: &client.AggregatedClient{TestClient: mock}}
 	mock.EXPECT().GetResultRetentionSettings(gomock.Any(), gomock.Any()).Return(testResultRetentionServed(30, 365), nil)
 
 	var schemaResp datasource.SchemaResponse

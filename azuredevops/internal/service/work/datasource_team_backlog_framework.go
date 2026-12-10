@@ -194,7 +194,7 @@ func (d *TeamBacklogDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	level, err := d.client.WorkClient.GetBacklog(d.client.Ctx, adowork.GetBacklogArgs{
+	level, err := d.client.WorkClient.GetBacklog(ctx, adowork.GetBacklogArgs{
 		Project: converter.String(cfg.ProjectID.ValueString()),
 		Team:    converter.String(cfg.TeamID.ValueString()),
 		Id:      converter.String(cfg.BacklogID.ValueString()),

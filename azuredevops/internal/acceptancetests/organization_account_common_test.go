@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -22,7 +23,7 @@ func organizationAccountDirectGet() (map[string]interface{}, error) {
 		return nil, err
 	}
 	parts := strings.Split(strings.TrimRight(c.OrganizationURL, "/"), "/")
-	org, err := c.OrganizationAccountClient.GetOrganizationMe(c.Ctx, parts[len(parts)-1])
+	org, err := c.OrganizationAccountClient.GetOrganizationMe(context.Background(), parts[len(parts)-1])
 	if err != nil {
 		return nil, err
 	}

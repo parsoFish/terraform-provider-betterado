@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -107,7 +108,7 @@ func captureTestSuiteDataEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("captureTestSuiteDataEvidence: build client: %w", err)
 		}
-		suite, err := clients.TestPlanClient.GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+		suite, err := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 			SuiteId: &suiteID,

@@ -43,7 +43,7 @@ func resourceAreasTestRead(t *testing.T, factory client.LocationHostClientFactor
 
 	var configureResp datasource.ConfigureResponse
 	ds.(datasource.DataSourceWithConfigure).Configure(ctx, datasource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{LocationHostClient: factory, Ctx: ctx},
+		ProviderData: &client.AggregatedClient{LocationHostClient: factory},
 	}, &configureResp)
 	require.False(t, configureResp.Diagnostics.HasError())
 
@@ -58,7 +58,7 @@ func resourceAreasTestRead(t *testing.T, factory client.LocationHostClientFactor
 }
 
 func resourceAreasFixedFactory(c sdklocation.Client, wantHost string, t *testing.T) client.LocationHostClientFactory {
-	return func(host string) (sdklocation.Client, error) {
+	return func(_ context.Context, host string) (sdklocation.Client, error) {
 		assert.Equal(t, wantHost, host)
 		return c, nil
 	}
@@ -182,7 +182,9 @@ func TestResourceAreasDataSource_ReadErrors(t *testing.T) {
 	})
 
 	t.Run("host factory error is a diagnostic", func(t *testing.T) {
-		factory := func(string) (sdklocation.Client, error) { return nil, errors.New("cannot derive host") }
+		factory := func(context.Context, string) (sdklocation.Client, error) {
+			return nil, errors.New("cannot derive host")
+		}
 		resp := resourceAreasTestRead(t, factory, resourceAreasDataModel{Host: types.StringValue("vssps")}, nil)
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "cannot derive host")

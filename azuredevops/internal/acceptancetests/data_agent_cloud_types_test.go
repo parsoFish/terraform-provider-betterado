@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -56,7 +57,7 @@ func checkAgentCloudTypesMatchTheAPI(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		types, err := clients.TaskAgentClient.GetAgentCloudTypes(clients.Ctx, taskagent.GetAgentCloudTypesArgs{})
+		types, err := clients.TaskAgentClient.GetAgentCloudTypes(context.Background(), taskagent.GetAgentCloudTypesArgs{})
 		if err != nil {
 			return fmt.Errorf("listing agent cloud types: %w", err)
 		}

@@ -120,8 +120,8 @@ func buildFolderSelect(folders *[]build.Folder, path string) *build.Folder {
 
 // buildFolderGet reads the folder at path. A missing folder (404, or an answer that
 // does not hold the path) yields (nil, nil); any other error is returned.
-func buildFolderGet(c *client.AggregatedClient, projectID, path string) (*build.Folder, error) {
-	folders, err := c.BuildClient.GetFolders(c.Ctx, build.GetFoldersArgs{
+func buildFolderGet(ctx context.Context, c *client.AggregatedClient, projectID, path string) (*build.Folder, error) {
+	folders, err := c.BuildClient.GetFolders(ctx, build.GetFoldersArgs{
 		Project: &projectID,
 		Path:    &path,
 	})
@@ -184,7 +184,7 @@ func buildFolderAwait(ctx context.Context, c *client.AggregatedClient, projectID
 		Timeout:  buildFolderSettleTimeout,
 		Interval: buildFolderSettleInterval,
 	}, func(context.Context) (*build.Folder, bool, error) {
-		f, err := buildFolderGet(c, projectID, path)
+		f, err := buildFolderGet(ctx, c, projectID, path)
 		if err != nil {
 			return nil, false, err
 		}

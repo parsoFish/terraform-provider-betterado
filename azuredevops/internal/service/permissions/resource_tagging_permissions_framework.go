@@ -42,8 +42,8 @@ func taggingPermissionsSpec() aclPermissionsSpec {
 			"inherited_permissions": "Every tagging action the principal inherits on the token.",
 		},
 		Scope: []aclScope{aclProjectIDScope(false, "The id of the project whose tagging token is read. Unset reads the organisation root token.")},
-		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
-			return newTaggingPermissionsNamespace(c, scope["project_id"])
+		Namespace: func(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
+			return newTaggingPermissionsNamespace(ctx, c, scope["project_id"])
 		},
 		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			projectID, principal, err := taggingParseImportID(id)

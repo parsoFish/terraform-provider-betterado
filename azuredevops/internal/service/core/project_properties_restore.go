@@ -25,8 +25,8 @@ const (
 )
 
 // readAll returns every property the project holds, by the spelling the service stores.
-func (r *ProjectPropertiesResource) readAll(projectID uuid.UUID) (map[string]string, error) {
-	props, err := r.client.CoreClient.GetProjectProperties(r.client.Ctx, adocore.GetProjectPropertiesArgs{ProjectId: &projectID})
+func (r *ProjectPropertiesResource) readAll(ctx context.Context, projectID uuid.UUID) (map[string]string, error) {
+	props, err := r.client.CoreClient.GetProjectProperties(ctx, adocore.GetProjectPropertiesArgs{ProjectId: &projectID})
 	if err != nil {
 		return nil, err
 	}
@@ -101,10 +101,10 @@ func (r *ProjectPropertiesResource) restorePrior(ctx context.Context, store adop
 					Value: converter.String(existing[name]),
 				})
 			}
-			return r.patch(projectID, ops)
+			return r.patch(ctx, projectID, ops)
 		},
 		Get: func(context.Context) (adoption.Bag, error) {
-			all, err := r.readAll(projectID)
+			all, err := r.readAll(ctx, projectID)
 			if err != nil {
 				return nil, err
 			}
@@ -134,7 +134,7 @@ func (r *ProjectPropertiesResource) recordAdded(ctx context.Context, store adopt
 	if diags.HasError() || !found {
 		return diags
 	}
-	current, err := r.readAll(projectID)
+	current, err := r.readAll(ctx, projectID)
 	if err != nil {
 		diags.AddError("reading project properties before adding to them", err.Error())
 		return diags

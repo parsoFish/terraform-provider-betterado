@@ -54,7 +54,7 @@ func (r *releaseDefinitionFrameworkResource) Create(ctx context.Context, req res
 		return
 	}
 
-	created, err := r.client.ReleaseClient.CreateReleaseDefinition(r.client.Ctx, releaseapi.CreateReleaseDefinitionArgs{
+	created, err := r.client.ReleaseClient.CreateReleaseDefinition(ctx, releaseapi.CreateReleaseDefinitionArgs{
 		ReleaseDefinition: def,
 		Project:           &projectID,
 	})
@@ -124,7 +124,7 @@ func (r *releaseDefinitionFrameworkResource) Read(ctx context.Context, req resou
 	}
 	projectID := model.ProjectID.ValueString()
 
-	def, err := r.client.ReleaseClient.GetReleaseDefinition(r.client.Ctx, releaseapi.GetReleaseDefinitionArgs{
+	def, err := r.client.ReleaseClient.GetReleaseDefinition(ctx, releaseapi.GetReleaseDefinitionArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
 	})
@@ -183,7 +183,7 @@ func (r *releaseDefinitionFrameworkResource) Update(ctx context.Context, req res
 		def.Revision = &rev
 	}
 
-	updated, err := retryOnStaleRevision(r.client.Ctx, r.client.ReleaseClient, def, projectID, defID)
+	updated, err := retryOnStaleRevision(ctx, r.client.ReleaseClient, def, projectID, defID)
 	if err != nil {
 		resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating release definition (ID: %d): %s", defID, err))
 		return
@@ -227,7 +227,7 @@ func (r *releaseDefinitionFrameworkResource) Delete(ctx context.Context, req res
 	}
 	projectID := model.ProjectID.ValueString()
 
-	if err := r.client.ReleaseClient.DeleteReleaseDefinition(r.client.Ctx, releaseDefinitionDeleteArgs(&model, projectID, defID)); err != nil {
+	if err := r.client.ReleaseClient.DeleteReleaseDefinition(ctx, releaseDefinitionDeleteArgs(&model, projectID, defID)); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting release definition (ID: %d): %s", defID, err))
 	}
 }

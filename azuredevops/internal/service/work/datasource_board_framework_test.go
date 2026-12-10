@@ -58,7 +58,7 @@ func boardDSTestRead(t *testing.T, mock *azdosdkmocks.MockWorkClient, projectID,
 	set("name", name)
 	raw := tftypes.NewValue(obj, vals)
 
-	d := &BoardDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	d := &BoardDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(obj, nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: raw}}, resp)
 	return resp

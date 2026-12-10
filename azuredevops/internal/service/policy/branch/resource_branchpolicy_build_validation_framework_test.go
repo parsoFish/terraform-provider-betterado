@@ -105,7 +105,7 @@ func newBuildValidationHarness(t *testing.T) buildValidationHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := policytest.NewResource(buildValidationSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	r := policytest.NewResource(buildValidationSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := buildValidationHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -485,7 +485,7 @@ func newBuildValidationDataHarness(t *testing.T) buildValidationDataHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := policytest.NewDataSource(buildValidationSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	d := policytest.NewDataSource(buildValidationSpec, &client.AggregatedClient{PolicyClient: mock})
 	h := buildValidationDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)

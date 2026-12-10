@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -132,7 +133,7 @@ func testSettingsAccCheckLive(tfNode, name, description string, isPublic bool) r
 		if err != nil {
 			return err
 		}
-		got, err := clients.TestSettingsClient.GetTestSettingsByID(clients.Ctx, projectID, id)
+		got, err := clients.TestSettingsClient.GetTestSettingsByID(context.Background(), projectID, id)
 		if err != nil {
 			return fmt.Errorf("reading test settings %d: %w", id, err)
 		}
@@ -166,7 +167,7 @@ func testSettingsAccCheckDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			got, err := clients.TestSettingsClient.GetTestSettingsByID(clients.Ctx, projectID, id)
+			got, err := clients.TestSettingsClient.GetTestSettingsByID(context.Background(), projectID, id)
 			if err != nil {
 				if strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "not found") {
 					return nil

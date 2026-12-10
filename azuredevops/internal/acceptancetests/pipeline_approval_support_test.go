@@ -182,7 +182,7 @@ func pipelineApprovalAccQueue(t *testing.T, p pipelineApprovalAccPipeline) pipel
 	if err != nil {
 		t.Fatalf("direct client: %v", err)
 	}
-	run, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+	run, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 		Project: &projectID, PipelineId: &pipelineID, RunParameters: &adoPipelines.RunPipelineParameters{},
 	})
 	if err != nil || run == nil || run.Id == nil {
@@ -243,7 +243,7 @@ func pipelineApprovalAccCancel(t *testing.T, runs ...pipelineApprovalAccRun) {
 	}
 	for _, r := range runs {
 		project, id := r.ProjectID, r.RunID
-		_, err := clients.BuildClient.UpdateBuild(clients.Ctx, build.UpdateBuildArgs{
+		_, err := clients.BuildClient.UpdateBuild(context.Background(), build.UpdateBuildArgs{
 			Project: &project, BuildId: &id,
 			Build: &build.Build{Status: &build.BuildStatusValues.Cancelling},
 		})
@@ -264,7 +264,7 @@ func pipelineApprovalAccGetApproval(projectID, approvalID string) (*pipelinesapp
 		return nil, err
 	}
 	expand := pipelinesapproval.ApprovalDetailsExpandParameter("steps,permissions")
-	return clients.PipelinesApprovalClient.GetApproval(clients.Ctx, pipelinesapproval.GetApprovalArgs{
+	return clients.PipelinesApprovalClient.GetApproval(context.Background(), pipelinesapproval.GetApprovalArgs{
 		Project: &projectID, ApprovalId: &id, Expand: &expand,
 	})
 }

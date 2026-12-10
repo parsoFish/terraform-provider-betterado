@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -125,7 +126,7 @@ func checkGitPermissionsEntryCleared(projectID, principal string, actions ...str
 	if projectID == "" || principal == "" {
 		return fmt.Errorf("the test did not record the project and the principal it wrote")
 	}
-	sn, err := securityhelper.NewSecurityNamespace(testutils.GetCheckClient(), securityhelper.SecurityNamespaceIDValues.GitRepositories,
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), testutils.GetCheckClient(), securityhelper.SecurityNamespaceIDValues.GitRepositories,
 		func(*client.AggregatedClient) (string, error) { return "repoV2/" + projectID, nil })
 	if err != nil {
 		return err
@@ -151,7 +152,7 @@ func CheckGitPermissionProjectExists(expectedName string) resource.TestCheckFunc
 
 		clients := testutils.GetCheckClient()
 		id := resource.Primary.ID
-		project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+		project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 			ProjectId:           &id,
 			IncludeCapabilities: converter.Bool(true),
 			IncludeHistory:      converter.Bool(false),

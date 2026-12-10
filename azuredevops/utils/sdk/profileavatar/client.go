@@ -18,6 +18,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
 const (
@@ -36,9 +38,7 @@ const (
 	// DefaultProfileID addresses the signed-in user's own profile.
 	DefaultProfileID = "me"
 
-	orgHostPrefix    = "https://dev.azure.com/"
-	orgVsspsTemplate = "https://vssps.dev.azure.com/%s"
-	globalVsspsURL   = "https://app.vssps.visualstudio.com"
+	globalVsspsURL = "https://app.vssps.visualstudio.com"
 
 	// maxImageBytes bounds how much of a raw image response is read.
 	maxImageBytes = 8 << 20
@@ -107,21 +107,19 @@ func NewClient(organizationURL, authHeader string) Client {
 	return &ClientImpl{BaseURL: VsspsBaseURL(organizationURL), AuthHeader: authHeader}
 }
 
-// VsspsBaseURL returns the organisation-specific VSSPS address for an
-// organisation URL of the form https://dev.azure.com/<org>[/...], or the global
-// VSSPS address when the URL does not have that form.
+// VsspsBaseURL returns the organization-specific VSSPS address for an organization URL in either
+// Azure DevOps Services form (https://dev.azure.com/<org>[/...] or https://<org>.visualstudio.com),
+// or the global VSSPS address when the URL is neither.
 func VsspsBaseURL(organizationURL string) string {
-	s := strings.TrimRight(organizationURL, "/")
-	if len(s) > len(orgHostPrefix) && strings.EqualFold(s[:len(orgHostPrefix)], orgHostPrefix) {
-		rest := s[len(orgHostPrefix):]
-		if idx := strings.Index(rest, "/"); idx >= 0 {
-			rest = rest[:idx]
-		}
-		if rest != "" {
-			return fmt.Sprintf(orgVsspsTemplate, strings.ToLower(rest))
-		}
+	org, err := orgurl.Parse(organizationURL)
+	if err != nil {
+		return globalVsspsURL
 	}
-	return globalVsspsURL
+	vssps, err := org.ServiceURL("vssps")
+	if err != nil {
+		return globalVsspsURL
+	}
+	return strings.ToLower(vssps)
 }
 
 func (c *ClientImpl) avatarURL(profileID string, query url.Values) (string, error) {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -155,7 +156,7 @@ func TestAccAgentPoolMaintenanceDefinition_disappears(t *testing.T) {
 					if err != nil {
 						t.Fatalf("building direct client: %v", err)
 					}
-					if err := clients.PoolMaintenanceClient.DeleteMaintenanceDefinition(clients.Ctx, poolID, definitionID); err != nil {
+					if err := clients.PoolMaintenanceClient.DeleteMaintenanceDefinition(context.Background(), poolID, definitionID); err != nil {
 						t.Fatalf("deleting definition %d of pool %d: %v", definitionID, poolID, err)
 					}
 				},
@@ -250,7 +251,7 @@ func checkAgentPoolMaintenanceDefinitionAPI(tfNode string, want agentPoolMainten
 		if err != nil {
 			return fmt.Errorf("building direct client: %v", err)
 		}
-		got, err := clients.PoolMaintenanceClient.GetMaintenanceDefinition(clients.Ctx, poolID, definitionID)
+		got, err := clients.PoolMaintenanceClient.GetMaintenanceDefinition(context.Background(), poolID, definitionID)
 		if err != nil {
 			return fmt.Errorf("reading definition %d of pool %d: %v", definitionID, poolID, err)
 		}
@@ -306,7 +307,7 @@ func checkAgentPoolMaintenanceDefinitionDestroyed(s *terraform.State) error {
 			return fmt.Errorf("unreadable ids in state: %v %v", poolErr, defErr)
 		}
 		err := testutils.EventuallyGone(func() error {
-			_, err := clients.PoolMaintenanceClient.GetMaintenanceDefinition(clients.Ctx, poolID, definitionID)
+			_, err := clients.PoolMaintenanceClient.GetMaintenanceDefinition(context.Background(), poolID, definitionID)
 			if err == nil {
 				return fmt.Errorf("maintenance definition %d of pool %d still exists", definitionID, poolID)
 			}

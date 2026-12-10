@@ -101,7 +101,7 @@ func (d *notificationSubscriptionUserSettingsDataSource) Read(ctx context.Contex
 		resp.Diagnostics.AddError("Invalid user_id", err.Error())
 		return
 	}
-	sub, err := notificationUserSettingsFind(d.client, subscriptionID, userID)
+	sub, err := notificationUserSettingsFind(ctx, d.client, subscriptionID, userID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading notification subscription user settings", err.Error())
 		return

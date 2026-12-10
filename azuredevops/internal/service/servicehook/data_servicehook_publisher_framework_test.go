@@ -37,7 +37,7 @@ func servicehookPublisherNewHooksFixture(t *testing.T, withRelease bool) service
 		org:     azdosdkmocks.NewMockServicehooksClient(ctrl),
 		release: azdosdkmocks.NewMockServicehooksClient(ctrl),
 	}
-	f.client = &client.AggregatedClient{ServiceHooksClient: f.org, Ctx: context.Background()}
+	f.client = &client.AggregatedClient{ServiceHooksClient: f.org}
 	if withRelease {
 		f.client.ServiceHooksReleaseClient = f.release
 	}

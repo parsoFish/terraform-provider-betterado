@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -75,7 +76,7 @@ func checkOrganizationPoliciesMatchTheAPI(node string) resource.TestCheckFunc {
 		}
 		attrs := res.Primary.Attributes
 		for i, name := range organizationPoliciesAcceptanceNames {
-			policy, err := clients.OrganizationPolicyClient.GetPolicy(clients.Ctx, adoorganizationpolicy.GetPolicyArgs{PolicyName: &name})
+			policy, err := clients.OrganizationPolicyClient.GetPolicy(context.Background(), adoorganizationpolicy.GetPolicyArgs{PolicyName: &name})
 			if err != nil {
 				return fmt.Errorf("reading policy %s: %w", name, err)
 			}

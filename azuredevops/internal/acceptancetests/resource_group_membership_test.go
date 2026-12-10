@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -96,7 +97,7 @@ resource "betterado_group_membership" "test" {
 func membershipGetDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // TestAccGroupMembership_Framework exercises betterado_group_membership via the muxed
@@ -171,7 +172,7 @@ func checkGroupMembershipDestroyedFramework(s *terraform.State) error {
 		}
 		groupDescriptor := res.Primary.Attributes["group"]
 		err := testutils.EventuallyGone(func() error {
-			memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+			memberships, err := clients.GraphClient.ListMemberships(context.Background(), graph.ListMembershipsArgs{
 				SubjectDescriptor: converter.String(groupDescriptor),
 				Direction:         &graph.GraphTraversalDirectionValues.Down,
 				Depth:             converter.Int(1),
@@ -210,7 +211,7 @@ func checkGroupMembershipContainsMember(tfNode, memberNode string) resource.Test
 		if err != nil {
 			return fmt.Errorf("building ADO client: %v", err)
 		}
-		memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+		memberships, err := clients.GraphClient.ListMemberships(context.Background(), graph.ListMembershipsArgs{
 			SubjectDescriptor: converter.String(res.Primary.Attributes["group"]),
 			Direction:         &graph.GraphTraversalDirectionValues.Down,
 			Depth:             converter.Int(1),
@@ -244,7 +245,7 @@ func captureMembershipEvidence(tfNode, groupName string) resource.TestCheckFunc 
 		if err != nil {
 			return nil //nolint:nilerr // best-effort evidence capture
 		}
-		memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+		memberships, err := clients.GraphClient.ListMemberships(context.Background(), graph.ListMembershipsArgs{
 			SubjectDescriptor: converter.String(groupDescriptor),
 			Direction:         &graph.GraphTraversalDirectionValues.Down,
 			Depth:             converter.Int(1),

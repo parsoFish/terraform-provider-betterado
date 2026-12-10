@@ -41,7 +41,7 @@ func tfvcFileTestResource(t *testing.T, tfvcMock *azdosdkmocks.MockTfvcClient) (
 	r := NewTfvcFileResource()
 	var cfgResp resource.ConfigureResponse
 	r.(resource.ResourceWithConfigure).Configure(context.Background(), resource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{TfvcClient: tfvcMock, Ctx: context.Background()},
+		ProviderData: &client.AggregatedClient{TfvcClient: tfvcMock},
 	}, &cfgResp)
 	require.False(t, cfgResp.Diagnostics.HasError(), "%v", cfgResp.Diagnostics)
 	return r, tfvcTestResourceSchema(t, r)

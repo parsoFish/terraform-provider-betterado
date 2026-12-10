@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -173,7 +174,7 @@ func checkVariableGroupVariableFromState(res *terraform.ResourceState) (bool, er
 	}
 
 	resp, err := clients.TaskAgentClient.GetVariableGroup(
-		clients.Ctx,
+		context.Background(),
 		taskagent.GetVariableGroupArgs{
 			GroupId: &groupId,
 			Project: &projectId,
@@ -209,7 +210,7 @@ func checkVariableGroupVariableReadOnlyInAPI(node string, want bool) resource.Te
 		if err != nil {
 			return fmt.Errorf("GetDirectClient: %v", err)
 		}
-		vg, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
+		vg, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{
 			GroupId: &groupID,
 			Project: &projectID,
 		})
@@ -348,7 +349,7 @@ func captureVariableGroupVariableEvidence(tfNode string) resource.TestCheckFunc 
 		if clientErr != nil {
 			return nil //nolint:nilerr // best-effort evidence capture
 		}
-		vg, getErr := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
+		vg, getErr := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{
 			GroupId: &vgID,
 			Project: &projectID,
 		})

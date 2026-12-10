@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -223,7 +224,7 @@ func captureTaskGroupDataSourceEvidence(tfResNode string) resource.TestCheckFunc
 		if err != nil {
 			return nil
 		}
-		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{
+		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{
 			Project:     &projectID,
 			TaskGroupId: &tgID,
 		})

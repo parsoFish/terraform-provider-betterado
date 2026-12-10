@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -63,7 +64,7 @@ func testSettingsListAccCheckDefaultSettings(node string) resource.TestCheckFunc
 		if err != nil {
 			return err
 		}
-		listed, err := clients.TestSettingsListClient.ListTestSettings(clients.Ctx, projectID)
+		listed, err := clients.TestSettingsListClient.ListTestSettings(context.Background(), projectID)
 		if err != nil {
 			return fmt.Errorf("ListTestSettings: %w", err)
 		}

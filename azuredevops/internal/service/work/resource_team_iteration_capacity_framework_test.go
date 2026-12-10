@@ -55,7 +55,7 @@ func teamIterationCapacityTestNewResource(t *testing.T) (*TeamIterationCapacityR
 
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	return &TeamIterationCapacityResource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}, work
+	return &TeamIterationCapacityResource{client: &client.AggregatedClient{WorkClient: work}}, work
 }
 
 // teamIterationCapacityTestMember is one planned member: activities as name to hours.
@@ -547,7 +547,7 @@ func TestTeamIterationCapacityFlatten_ReadsFloat32AsTheConfiguredDecimal(t *test
 func TestTeamIterationCapacityDataSource_Read_ListsEveryMemberWithTotals(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	d := &TeamIterationCapacityDataSource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}
+	d := &TeamIterationCapacityDataSource{client: &client.AggregatedClient{WorkClient: work}}
 	work.EXPECT().GetCapacitiesWithIdentityRefAndTotals(gomock.Any(), gomock.Any()).Return(
 		teamIterationCapacityTestAPI(
 			3, 0,
@@ -583,7 +583,7 @@ func TestTeamIterationCapacityDataSource_Read_ListsEveryMemberWithTotals(t *test
 func TestTeamIterationCapacityDataSource_Read_ErrorsWhenGone(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	d := &TeamIterationCapacityDataSource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}
+	d := &TeamIterationCapacityDataSource{client: &client.AggregatedClient{WorkClient: work}}
 	work.EXPECT().GetCapacitiesWithIdentityRefAndTotals(gomock.Any(), gomock.Any()).Return(nil, teamIterationCapacityTestNotFound())
 
 	var sresp datasource.SchemaResponse

@@ -49,7 +49,7 @@ func feedUpstreamingTestResource(t *testing.T, fake *feedUpstreamingFake) *feedP
 	fast, fastTimeout := feedPackageUpstreamingPollInterval, feedPackageUpstreamingPollTimeout
 	feedPackageUpstreamingPollInterval, feedPackageUpstreamingPollTimeout = time.Millisecond, 50*time.Millisecond
 	t.Cleanup(func() { feedPackageUpstreamingPollInterval, feedPackageUpstreamingPollTimeout = fast, fastTimeout })
-	return &feedPackageUpstreamingBehaviorResource{client: &client.AggregatedClient{PackageUpstreamingClient: fake, Ctx: context.Background()}}
+	return &feedPackageUpstreamingBehaviorResource{client: &client.AggregatedClient{PackageUpstreamingClient: fake}}
 }
 
 func feedUpstreamingTestModel(behavior string) feedPackageUpstreamingBehaviorModel {

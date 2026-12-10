@@ -214,7 +214,7 @@ func taskGroupPermsFixtureResource(t *testing.T, mockSec *azdosdkmocks.MockSecur
 	t.Helper()
 	return &scopedPermissionsResource{
 		spec:         taskGroupPermissionsSpec(),
-		client:       &client.AggregatedClient{SecurityClient: mockSec, IdentityClient: mockID, Ctx: context.Background()},
+		client:       &client.AggregatedClient{SecurityClient: mockSec, IdentityClient: mockID},
 		pollInterval: taskGroupPermsPollInterval,
 		pollTimeout:  time.Minute,
 	}

@@ -163,7 +163,7 @@ func (d *ProjectsDataSource) Read(ctx context.Context, req datasource.ReadReques
 	}
 	nameFilter := model.Name.ValueString()
 
-	projects, err := getProjectsForStateAndName(d.client, stateFilter, nameFilter)
+	projects, err := getProjectsForStateAndName(ctx, d.client, stateFilter, nameFilter)
 	if err != nil {
 		resp.Diagnostics.AddError("listing projects", fmt.Sprintf("Error listing projects: %v", err))
 		return

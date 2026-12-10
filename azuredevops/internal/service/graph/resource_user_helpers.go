@@ -156,7 +156,7 @@ func userReconcileMemberOf(ctx context.Context, c *client.AggregatedClient, desc
 			toRemove = append(toRemove, parentMembership(parent, descriptor))
 		}
 	}
-	return applyMembershipUpdate(c, &toAdd, &toRemove)
+	return applyMembershipUpdate(ctx, c, &toAdd, &toRemove)
 }
 
 func userDescriptorsOf(ctx context.Context, set types.Set, what string) ([]string, error) {

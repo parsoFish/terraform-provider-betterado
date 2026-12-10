@@ -269,7 +269,7 @@ func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	created, apiErr := r.client.BuildClient.CreateDefinition(r.client.Ctx, build.CreateDefinitionArgs{
+	created, apiErr := r.client.BuildClient.CreateDefinition(ctx, build.CreateDefinitionArgs{
 		Definition: def,
 		Project:    &projectID,
 	})
@@ -316,7 +316,7 @@ func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.Creat
 		}
 		branchName = strings.TrimPrefix(branchName, "refs/heads/")
 
-		_, runErr := r.client.PipelinesClient.RunPipeline(r.client.Ctx, pipelines.RunPipelineArgs{
+		_, runErr := r.client.PipelinesClient.RunPipeline(ctx, pipelines.RunPipelineArgs{
 			Project:    converter.String(projectID),
 			PipelineId: created.Id,
 			RunParameters: &pipelines.RunPipelineParameters{
@@ -415,7 +415,7 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
-	updated, updateErr := updateBdFwDefinition(r.client.Ctx, r.client.BuildClient, projectID, defID, def)
+	updated, updateErr := updateBdFwDefinition(ctx, r.client.BuildClient, projectID, defID, def)
 	if updateErr != nil {
 		resp.Diagnostics.AddError("Update error", updateErr.Error())
 		return
@@ -461,7 +461,7 @@ func (r *BuildDefinitionResource) Delete(ctx context.Context, req resource.Delet
 		return
 	}
 
-	if apiErr := r.client.BuildClient.DeleteDefinition(r.client.Ctx, build.DeleteDefinitionArgs{
+	if apiErr := r.client.BuildClient.DeleteDefinition(ctx, build.DeleteDefinitionArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
 	}); apiErr != nil {

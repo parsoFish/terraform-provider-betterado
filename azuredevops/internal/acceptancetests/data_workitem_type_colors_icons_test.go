@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -99,7 +100,7 @@ func captureWorkitemTypeColorsIconsEvidence(tfNode string) resource.TestCheckFun
 			return err
 		}
 		project := res.Primary.Attributes["project_name"]
-		apiResponse, err := agg.WitColorIconClient.GetWorkItemTypeColorAndIcons(agg.Ctx, &witcoloricon.ProjectArgs{ProjectName: &project})
+		apiResponse, err := agg.WitColorIconClient.GetWorkItemTypeColorAndIcons(context.Background(), &witcoloricon.ProjectArgs{ProjectName: &project})
 		if err != nil {
 			return err
 		}

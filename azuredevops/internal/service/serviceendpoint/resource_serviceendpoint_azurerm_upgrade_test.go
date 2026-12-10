@@ -66,9 +66,9 @@ func serviceEndpointAzureRMUpgradeCase(t *testing.T) upgradetest.Case {
 	}
 	return upgradetest.Case{
 		NewResource: func() resource.Resource {
-			return WithEnvelopeResources("betterado", []func() resource.Resource{NewServiceEndpointAzureRMResource})[0]()
+			return WithEnvelopeResources(context.Background(), "betterado", []func() resource.Resource{NewServiceEndpointAzureRMResource})[0]()
 		},
-		Client: &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()},
+		Client: &client.AggregatedClient{ServiceEndpointClient: se},
 		State:  state,
 		Config: config,
 	}
@@ -113,7 +113,7 @@ func TestServiceEndpointAzureRMUpgrade_importedConnectionGetsNoDefaultTheService
 	ep.IsShared = converter.Bool(false)
 	ep.ReadersGroup = &webapi.IdentityRef{Id: converter.String("readers-1"), DisplayName: converter.String("Readers")}
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil).AnyTimes()
-	c.Client = &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()}
+	c.Client = &client.AggregatedClient{ServiceEndpointClient: se}
 	c.State = map[string]any{"id": importTestEndpointID.String(), "project_id": importTestProjectID.String()}
 
 	r := upgradetest.Run(t, c)

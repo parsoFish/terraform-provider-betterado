@@ -68,7 +68,7 @@ func notifSubUpgradeCase(t *testing.T) upgradetest.Case {
 	).AnyTimes()
 	return upgradetest.Case{
 		NewResource: NewNotificationSubscriptionResource,
-		Client:      &client.AggregatedClient{NotificationClient: nc, Ctx: context.Background()},
+		Client:      &client.AggregatedClient{NotificationClient: nc},
 		State: map[string]any{
 			"id": "892726", "project_id": notifSubUpgradeProject.String(),
 			"subscription_type": "ms.vss-work.workitem-changed-event", "subscriber_id": "17322c13-6717-44ce-b225-be441c951738",

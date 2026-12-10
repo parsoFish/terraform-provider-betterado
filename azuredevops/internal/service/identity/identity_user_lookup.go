@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -50,8 +51,8 @@ func identityUserReadArgs(searchFilter, filterValue string, opts identityUserLoo
 
 // getIdentityUsersWithFilterValue fetches the identities matching the search
 // filter and filter value.
-func getIdentityUsersWithFilterValue(clients *client.AggregatedClient, searchFilter, filterValue string, opts identityUserLookupOptions) (*[]identity.Identity, error) {
-	return clients.IdentityClient.ReadIdentities(clients.Ctx, identityUserReadArgs(searchFilter, filterValue, opts))
+func getIdentityUsersWithFilterValue(ctx context.Context, clients *client.AggregatedClient, searchFilter, filterValue string, opts identityUserLookupOptions) (*[]identity.Identity, error) {
+	return clients.IdentityClient.ReadIdentities(ctx, identityUserReadArgs(searchFilter, filterValue, opts))
 }
 
 // identityUserPropertyString reads one entry of the identity property bag. The

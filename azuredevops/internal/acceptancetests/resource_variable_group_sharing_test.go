@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -34,7 +35,7 @@ func createScratchProject(t *testing.T, clients *client.AggregatedClient) uuid.U
 	t.Helper()
 	name := testutils.GenerateResourceName()
 
-	processes, err := clients.CoreClient.GetProcesses(clients.Ctx, core.GetProcessesArgs{})
+	processes, err := clients.CoreClient.GetProcesses(context.Background(), core.GetProcessesArgs{})
 	if err != nil {
 		t.Fatalf("listing processes: %v", err)
 	}
@@ -54,7 +55,7 @@ func createScratchProject(t *testing.T, clients *client.AggregatedClient) uuid.U
 		"versioncontrol":  {"sourceControlType": string(core.SourceControlTypesValues.Git)},
 		"processTemplate": {"templateTypeId": processID},
 	}
-	if _, err := clients.CoreClient.QueueCreateProject(clients.Ctx, core.QueueCreateProjectArgs{
+	if _, err := clients.CoreClient.QueueCreateProject(context.Background(), core.QueueCreateProjectArgs{
 		ProjectToCreate: &core.TeamProject{
 			Name:         converter.String(name),
 			Description:  converter.String("variable group sharing scratch project"),
@@ -68,7 +69,7 @@ func createScratchProject(t *testing.T, clients *client.AggregatedClient) uuid.U
 	var created *core.TeamProject
 	deadline := time.Now().Add(scratchProjectTimeout)
 	for time.Now().Before(deadline) {
-		p, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: converter.String(name)})
+		p, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: converter.String(name)})
 		if err == nil && p != nil && p.Id != nil && p.State != nil && *p.State == core.ProjectStateValues.WellFormed {
 			created = p
 			break
@@ -80,7 +81,7 @@ func createScratchProject(t *testing.T, clients *client.AggregatedClient) uuid.U
 	}
 
 	t.Cleanup(func() {
-		if _, err := clients.CoreClient.QueueDeleteProject(clients.Ctx, core.QueueDeleteProjectArgs{ProjectId: created.Id}); err != nil {
+		if _, err := clients.CoreClient.QueueDeleteProject(context.Background(), core.QueueDeleteProjectArgs{ProjectId: created.Id}); err != nil {
 			t.Errorf("deleting scratch project %s: %v", name, err)
 		}
 	})
@@ -118,7 +119,7 @@ func TestAccVariableGroup_updateKeepsSharedProjects(t *testing.T) {
 				return err
 			}
 			projectID := res.Primary.Attributes["project_id"]
-			vg, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
+			vg, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
 			if err != nil {
 				return err
 			}
@@ -158,7 +159,7 @@ func TestAccVariableGroup_updateKeepsSharedProjects(t *testing.T) {
 						return err
 					}
 					sharedWith = createScratchProject(t, clients)
-					return clients.TaskAgentClient.ShareVariableGroup(clients.Ctx, taskagent.ShareVariableGroupArgs{
+					return clients.TaskAgentClient.ShareVariableGroup(context.Background(), taskagent.ShareVariableGroupArgs{
 						VariableGroupId: &groupID,
 						VariableGroupProjectReferences: &[]taskagent.VariableGroupProjectReference{{
 							Name:             converter.String(vgName),

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -172,7 +173,7 @@ func checkGitPRStatusOnIterationRoute(state, description string) resource.TestCh
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		status, err := clients.GitReposClient.GetPullRequestIterationStatus(clients.Ctx, git.GetPullRequestIterationStatusArgs{
+		status, err := clients.GitReposClient.GetPullRequestIterationStatus(context.Background(), git.GetPullRequestIterationStatusArgs{
 			Project:       converter.String(attrs["project_id"]),
 			RepositoryId:  converter.String(attrs["repository_id"]),
 			PullRequestId: converter.Int(numbers["pull_request_id"]),
@@ -236,7 +237,7 @@ func gitPRStatusLiveStatuses(s *terraform.State) (*[]git.GitPullRequestStatus, m
 	if err != nil {
 		return nil, nil, fmt.Errorf("building direct client: %w", err)
 	}
-	statuses, err := clients.GitReposClient.GetPullRequestStatuses(clients.Ctx, git.GetPullRequestStatusesArgs{
+	statuses, err := clients.GitReposClient.GetPullRequestStatuses(context.Background(), git.GetPullRequestStatusesArgs{
 		Project:       converter.String(attrs["project_id"]),
 		RepositoryId:  converter.String(attrs["repository_id"]),
 		PullRequestId: converter.Int(pullRequestID),
@@ -311,7 +312,7 @@ func checkGitPRStatusRemovedFromThePullRequest() resource.TestCheckFunc {
 			return fmt.Errorf("building direct client: %w", err)
 		}
 		return testutils.EventuallyGone(func() error {
-			statuses, err := clients.GitReposClient.GetPullRequestStatuses(clients.Ctx, git.GetPullRequestStatusesArgs{
+			statuses, err := clients.GitReposClient.GetPullRequestStatuses(context.Background(), git.GetPullRequestStatusesArgs{
 				Project:       converter.String(pr.Primary.Attributes["project_id"]),
 				RepositoryId:  converter.String(pr.Primary.Attributes["repository_id"]),
 				PullRequestId: converter.Int(id),
@@ -348,7 +349,7 @@ func checkGitPRStatusDestroyed(s *terraform.State) error {
 			return fmt.Errorf("status_id %q: %w", attrs["status_id"], err)
 		}
 		err = testutils.EventuallyGone(func() error {
-			_, err := clients.GitReposClient.GetPullRequestStatus(clients.Ctx, git.GetPullRequestStatusArgs{
+			_, err := clients.GitReposClient.GetPullRequestStatus(context.Background(), git.GetPullRequestStatusArgs{
 				Project:       converter.String(attrs["project_id"]),
 				RepositoryId:  converter.String(attrs["repository_id"]),
 				PullRequestId: converter.Int(pullRequestID),

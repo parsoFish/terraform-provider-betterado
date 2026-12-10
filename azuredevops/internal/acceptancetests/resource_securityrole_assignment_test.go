@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -73,6 +74,7 @@ func sraConfig(c sraScopeCase, groupName, roleName string) string {
 // fixtures and CheckDestroy (ProtoV6 factories expose no provider Meta).
 func sraDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -172,7 +174,7 @@ func checkSecurityRoleAssignmentsDestroyed(s *terraform.State) error {
 		}
 		// The service can keep reporting a deleted assignment for a few seconds.
 		err = testutils.EventuallyGone(func() error {
-			assignment, err := clients.SecurityRolesClient.GetSecurityRoleAssignment(clients.Ctx, &sdkroles.GetSecurityRoleAssignmentArgs{
+			assignment, err := clients.SecurityRolesClient.GetSecurityRoleAssignment(context.Background(), &sdkroles.GetSecurityRoleAssignmentArgs{
 				Scope:      &scope,
 				ResourceId: &resourceID,
 				IdentityId: &identityID,

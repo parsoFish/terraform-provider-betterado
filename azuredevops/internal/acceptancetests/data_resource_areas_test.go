@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -27,15 +28,15 @@ func dataResourceAreasCheckAgainstHost(dsNode, host string) resource.TestCheckFu
 		if !ok {
 			return fmt.Errorf("%s not found in state", dsNode)
 		}
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		hostClient, err := clients.LocationHostClient(host)
+		hostClient, err := clients.LocationHostClient(context.Background(), host)
 		if err != nil {
 			return fmt.Errorf("binding the %s host: %w", host, err)
 		}
-		areas, err := hostClient.GetResourceAreas(clients.Ctx, location.GetResourceAreasArgs{})
+		areas, err := hostClient.GetResourceAreas(context.Background(), location.GetResourceAreasArgs{})
 		if err != nil {
 			return fmt.Errorf("listing the resource areas of the %s host: %w", host, err)
 		}

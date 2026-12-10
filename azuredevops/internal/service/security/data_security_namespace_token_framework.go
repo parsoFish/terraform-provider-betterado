@@ -152,7 +152,7 @@ func (d *securityNamespaceTokenDataSource) Read(ctx context.Context, req datasou
 		}
 	case hasNsName:
 		nsName := model.NamespaceName.ValueString()
-		namespaces, err := d.client.SecurityClient.QuerySecurityNamespaces(d.client.Ctx, security.QuerySecurityNamespacesArgs{})
+		namespaces, err := d.client.SecurityClient.QuerySecurityNamespaces(ctx, security.QuerySecurityNamespacesArgs{})
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("querying security namespaces: %v", err))
 			return
@@ -224,7 +224,7 @@ func (d *securityNamespaceTokenDataSource) Read(ctx context.Context, req datasou
 		}
 	}
 
-	token, err := template.BuildFunc(identifiers, d.client)
+	token, err := template.BuildFunc(ctx, identifiers, d.client)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("generating token: %v", err))
 		return

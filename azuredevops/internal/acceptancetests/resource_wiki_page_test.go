@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -40,7 +41,7 @@ func captureWikiPageEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		pageResp, err := clients.WikiClient.GetPageById(clients.Ctx, azwiki.GetPageByIdArgs{
+		pageResp, err := clients.WikiClient.GetPageById(context.Background(), azwiki.GetPageByIdArgs{
 			Project:        converter.String(projectID),
 			WikiIdentifier: converter.String(wikiID),
 			Id:             &id,
@@ -133,7 +134,7 @@ func checkWikiPageCommitComment(repoNode, pageNode, branch, comment string) reso
 		if branch != "" {
 			criteria.ItemVersion = &git.GitVersionDescriptor{VersionType: &vt, Version: converter.String(branch)}
 		}
-		commits, err := clients.GitReposClient.GetCommits(clients.Ctx, git.GetCommitsArgs{
+		commits, err := clients.GitReposClient.GetCommits(context.Background(), git.GetCommitsArgs{
 			RepositoryId:   converter.String(repo.Primary.ID),
 			Project:        converter.String(page.Primary.Attributes["project_id"]),
 			SearchCriteria: criteria,

@@ -63,7 +63,7 @@ func feedCargoYankTestResource(t *testing.T, fake *feedCargoYankFake) *feedCargo
 	fast, fastTimeout := feedCargoYankPollInterval, feedCargoYankPollTimeout
 	feedCargoYankPollInterval, feedCargoYankPollTimeout = time.Millisecond, 50*time.Millisecond
 	t.Cleanup(func() { feedCargoYankPollInterval, feedCargoYankPollTimeout = fast, fastTimeout })
-	return &feedCargoPackageVersionYankResource{client: &client.AggregatedClient{CargoClient: fake, Ctx: context.Background()}}
+	return &feedCargoPackageVersionYankResource{client: &client.AggregatedClient{CargoClient: fake}}
 }
 
 func feedCargoYankTestModel(yanked bool) feedCargoPackageVersionYankModel {

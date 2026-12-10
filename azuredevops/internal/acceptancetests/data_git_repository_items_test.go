@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -174,7 +175,7 @@ func gitRepositoryItemsEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		items, err := clients.GitReposClient.GetItems(clients.Ctx, git.GetItemsArgs{
+		items, err := clients.GitReposClient.GetItems(context.Background(), git.GetItemsArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			Project:      converter.String(rs.Primary.Attributes["project_id"]),
 			ScopePath:    converter.String("/"),

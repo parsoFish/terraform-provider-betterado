@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
 // This API is not publicly released, and the client is generated based on the
@@ -103,6 +105,12 @@ type ClientImpl struct {
 	baseURLErr error
 	// APIBaseURL replaces the organization-scoped VSSPS root (tests only).
 	APIBaseURL string
+	// OrgHostRoot is the root of the Organization area on the organization's own VSSPS host
+	// (https://<organization>.vssps.visualstudio.com/_apis/Organization), set for an
+	// organization URL in the legacy form. That host is the organization, so its routes carry
+	// no organization segment. Empty for https://dev.azure.com/<organization>, whose
+	// organization-scoped root is organizationAPIBaseURL.
+	OrgHostRoot string
 	// Vssps is bound to the vssps host of the organisation and VsspsUrl is its base URL.
 	Vssps    azuredevops.Client
 	VsspsUrl string
@@ -113,11 +121,12 @@ func NewClient(ctx context.Context, connection *azuredevops.Connection) Client {
 	baseURL, err := organizationVsspsBaseURL(connection.BaseUrl)
 	vssps, vsspsUrl := connection.GetVsspsClient()
 	return &ClientImpl{
-		Client:     *client,
-		BaseURL:    baseURL,
-		baseURLErr: err,
-		Vssps:      *vssps,
-		VsspsUrl:   vsspsUrl,
+		Client:      *client,
+		BaseURL:     baseURL,
+		baseURLErr:  err,
+		OrgHostRoot: organizationHostRoot(connection.BaseUrl),
+		Vssps:       *vssps,
+		VsspsUrl:    vsspsUrl,
 	}
 }
 
@@ -139,6 +148,22 @@ func organizationVsspsBaseURL(connectionBaseURL string) (string, error) {
 	return u.Scheme + "://" + host, nil
 }
 
+// organizationHostRoot is the root of the Organization area on the organization's own VSSPS host
+// for a legacy organization URL (https://<organization>.visualstudio.com), and empty for any
+// other URL: https://dev.azure.com/<organization> is served by the organization-scoped root of
+// organizationAPIBaseURL.
+func organizationHostRoot(connectionBaseURL string) string {
+	org, err := orgurl.Parse(connectionBaseURL)
+	if err != nil || org.Form != orgurl.Legacy {
+		return ""
+	}
+	vssps, err := org.ServiceURL("vssps")
+	if err != nil {
+		return ""
+	}
+	return vssps + "/_apis/Organization"
+}
+
 func (c ClientImpl) GetOrganization(ctx context.Context, organizationName string) (*Organization, error) {
 	if c.baseURLErr != nil {
 		return nil, c.baseURLErr
@@ -147,6 +172,9 @@ func (c ClientImpl) GetOrganization(ctx context.Context, organizationName string
 		return nil, fmt.Errorf("organization name must not be empty")
 	}
 	fullURL := fmt.Sprintf("%s/%s/%s", c.BaseURL, url.PathEscape(organizationName), collectionsMePath)
+	if c.OrgHostRoot != "" {
+		fullURL = c.OrgHostRoot + "/Collections/Me"
+	}
 	req, err := c.Client.CreateRequestMessage(ctx, http.MethodGet, fullURL, apiVersion, nil, "application/json", "application/json", nil)
 	if err != nil {
 		return nil, err
@@ -167,6 +195,9 @@ func (c ClientImpl) GetOrganization(ctx context.Context, organizationName string
 func (c ClientImpl) organizationAPIRoot(organizationName string) string {
 	if c.APIBaseURL != "" {
 		return strings.TrimRight(c.APIBaseURL, "/")
+	}
+	if c.OrgHostRoot != "" {
+		return c.OrgHostRoot
 	}
 	return fmt.Sprintf(organizationAPIBaseURL, url.PathEscape(organizationName))
 }

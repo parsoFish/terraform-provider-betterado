@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -86,7 +87,7 @@ func checkServicePrincipalsReadBack(tfNode string) resource.TestCheckFunc {
 		count := 0
 		args := graph.ListServicePrincipalsArgs{}
 		for {
-			page, err := clients.GraphClient.ListServicePrincipals(clients.Ctx, args)
+			page, err := clients.GraphClient.ListServicePrincipals(context.Background(), args)
 			if err != nil || page == nil {
 				return fmt.Errorf("listing service principals: %v", err)
 			}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -70,7 +71,7 @@ data "betterado_feed_views" "by_name" {
 							return fmt.Errorf("getting direct client: %v", err)
 						}
 						feedID, projectID := res.Primary.ID, res.Primary.Attributes["project_id"]
-						got, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID)})
+						got, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID)})
 						if err != nil || got == nil || got.DefaultViewId == nil {
 							return fmt.Errorf("reading the default view of feed %s: %v", feedID, err)
 						}
@@ -103,7 +104,7 @@ func feedViewsDataSourceEvidence(feedNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort
 		}
-		views, err := clients.FeedClient.GetFeedViews(clients.Ctx, feedapi.GetFeedViewsArgs{FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID)})
+		views, err := clients.FeedClient.GetFeedViews(context.Background(), feedapi.GetFeedViewsArgs{FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID)})
 		if err != nil || views == nil {
 			return nil
 		}

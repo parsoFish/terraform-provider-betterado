@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -67,7 +68,7 @@ func feedUpstreamingLiveOf(feedID, projectID, protocol, packageName, want string
 		Protocol: packageupstreaming.Protocol(protocol), Project: projectID, FeedID: feedID, PackageName: packageName,
 	}
 	return testutils.EventuallyGone(func() error {
-		got, gerr := clients.PackageUpstreamingClient.Get(clients.Ctx, args)
+		got, gerr := clients.PackageUpstreamingClient.Get(context.Background(), args)
 		if gerr != nil {
 			return fmt.Errorf("reading the upstreaming behaviour: %w", gerr)
 		}
@@ -93,7 +94,7 @@ func feedUpstreamingPriorSet(protocol, packageName string) resource.TestCheckFun
 		args := packageupstreaming.PackageArgs{
 			Protocol: packageupstreaming.Protocol(protocol), Project: fs.Primary.Attributes["project_id"], FeedID: fs.Primary.ID, PackageName: packageName,
 		}
-		if err := clients.PackageUpstreamingClient.Set(clients.Ctx, args, packageupstreaming.BehaviorAllowExternalVersions); err != nil {
+		if err := clients.PackageUpstreamingClient.Set(context.Background(), args, packageupstreaming.BehaviorAllowExternalVersions); err != nil {
 			return fmt.Errorf("setting the upstreaming behaviour before the resource adopts it: %w", err)
 		}
 		return feedUpstreamingLiveOf(fs.Primary.ID, fs.Primary.Attributes["project_id"], protocol, packageName, packageupstreaming.BehaviorAllowExternalVersions)

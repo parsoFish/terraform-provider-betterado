@@ -159,7 +159,7 @@ func (r *BuildFolderResource) Create(ctx context.Context, req resource.CreateReq
 	path := model.Path.ValueString()
 	description := model.Description.ValueString()
 
-	created, err := createBuildFolder(r.client, path, projectID, description)
+	created, err := createBuildFolder(ctx, r.client, path, projectID, description)
 	if err != nil {
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("creating build folder: %s", err))
 		return
@@ -211,7 +211,7 @@ func (r *BuildFolderResource) Read(ctx context.Context, req resource.ReadRequest
 	projectID := model.ProjectID.ValueString()
 	path := model.Path.ValueString()
 
-	folder, err := buildFolderGet(r.client, projectID, path)
+	folder, err := buildFolderGet(ctx, r.client, projectID, path)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading build folder (path: %s): %s", path, err))
 		return
@@ -265,7 +265,7 @@ func (r *BuildFolderResource) Update(ctx context.Context, req resource.UpdateReq
 	newPath := plan.Path.ValueString()
 	description := plan.Description.ValueString()
 
-	updated, err := r.client.BuildClient.UpdateFolder(r.client.Ctx, build.UpdateFolderArgs{
+	updated, err := r.client.BuildClient.UpdateFolder(ctx, build.UpdateFolderArgs{
 		Project: &projectID,
 		Path:    converter.String(oldPath),
 		Folder: &build.Folder{
@@ -332,7 +332,7 @@ func (r *BuildFolderResource) Delete(ctx context.Context, req resource.DeleteReq
 	projectID := model.ProjectID.ValueString()
 	path := model.Path.ValueString()
 
-	if err := r.client.BuildClient.DeleteFolder(r.client.Ctx, build.DeleteFolderArgs{
+	if err := r.client.BuildClient.DeleteFolder(ctx, build.DeleteFolderArgs{
 		Project: converter.ToPtr(projectID),
 		Path:    converter.ToPtr(path),
 	}); err != nil {
@@ -421,13 +421,13 @@ func (bfRequiresReplaceImpl) PlanModifyString(_ context.Context, req planmodifie
 }
 
 // create a Folder object to pass to the API
-func createBuildFolder(clients *client.AggregatedClient, path string, project string, description string) (*build.Folder, error) {
+func createBuildFolder(ctx context.Context, clients *client.AggregatedClient, path string, project string, description string) (*build.Folder, error) {
 	projectUuid, err := uuid.Parse(project)
 	if err != nil {
 		return nil, err
 	}
 
-	createdBuild, err := clients.BuildClient.CreateFolder(clients.Ctx, build.CreateFolderArgs{
+	createdBuild, err := clients.BuildClient.CreateFolder(ctx, build.CreateFolderArgs{
 		Folder: &build.Folder{
 			Description: &description,
 			Path:        &path,

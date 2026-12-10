@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -90,7 +91,7 @@ func checkGitMergeBasesAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		bases, err := clients.GitReposClient.GetMergeBases(clients.Ctx, git.GetMergeBasesArgs{
+		bases, err := clients.GitReposClient.GetMergeBases(context.Background(), git.GetMergeBasesArgs{
 			Project:            converter.String(attrs["project_id"]),
 			RepositoryNameOrId: converter.String(attrs["repository_id"]),
 			CommitId:           converter.String(attrs["commit_id"]),

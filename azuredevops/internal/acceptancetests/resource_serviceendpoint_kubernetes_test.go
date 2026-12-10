@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -479,7 +480,7 @@ func checkSvcEpKubernetesAPI(tfNode string, want map[string]string) resource.Tes
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 			serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("reading service endpoint %s: %w", id, err)

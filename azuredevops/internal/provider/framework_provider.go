@@ -247,7 +247,7 @@ func (p *BetteradoFrameworkProvider) Configure(ctx context.Context, req provider
 		return
 	}
 
-	agg, err := client.GetAzdoClient(authProvider, cfg.OrgServiceURL)
+	agg, err := client.GetAzdoClient(ctx, authProvider, cfg.OrgServiceURL)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Failed to configure Azure DevOps client",

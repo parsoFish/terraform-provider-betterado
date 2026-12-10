@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -104,7 +105,7 @@ func captureBuildDefinitionFrameworkDSEvidence(tfDataNode string) resource.TestC
 		}
 
 		// Perform a live GET for the definition.
-		defResp, err := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+		defResp, err := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{
 			Project:      &projectID,
 			DefinitionId: &defID,
 		})

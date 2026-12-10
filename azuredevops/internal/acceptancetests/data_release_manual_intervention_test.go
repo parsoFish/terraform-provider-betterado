@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -68,7 +69,7 @@ func checkDataReleaseManualInterventionMatchesAPI(tfDataNode string, fixture rel
 		if err != nil {
 			return err
 		}
-		mi, err := clients.ReleaseClient.GetManualIntervention(clients.Ctx, releaseapi.GetManualInterventionArgs{
+		mi, err := clients.ReleaseClient.GetManualIntervention(context.Background(), releaseapi.GetManualInterventionArgs{
 			Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID, ManualInterventionId: &fixture.InterventionID,
 		})
 		if err != nil {

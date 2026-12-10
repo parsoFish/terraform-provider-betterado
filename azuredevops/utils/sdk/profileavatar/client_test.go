@@ -115,3 +115,9 @@ func TestProfileAvatarErrors(t *testing.T) {
 	_, err = noBase.GetAvatar(context.Background(), GetAvatarArgs{})
 	require.ErrorContains(t, err, "no base URL")
 }
+
+func TestProfileAvatarVsspsBaseURL_LegacyOrganization(t *testing.T) {
+	require.Equal(t, "https://fabrikam.vssps.visualstudio.com", VsspsBaseURL("https://Fabrikam.visualstudio.com/"))
+	require.Equal(t, "https://fabrikam.vssps.visualstudio.com", VsspsBaseURL("https://fabrikam.visualstudio.com/DefaultCollection"))
+	require.Equal(t, globalVsspsURL, VsspsBaseURL("https://app.vssps.visualstudio.com"))
+}

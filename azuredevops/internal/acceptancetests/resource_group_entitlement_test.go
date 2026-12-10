@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -352,7 +353,7 @@ func checkGroupEntitlementRuleAttributes(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("failed to build ADO client: %v", err)
 		}
-		rule, err := clients.LicensingRuleClient.GetGroupLicensingRule(clients.Ctx,
+		rule, err := clients.LicensingRuleClient.GetGroupLicensingRule(context.Background(),
 			licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: groupEntitlement.Group.Descriptor})
 		if err != nil && !utils.ResponseWasNotFound(err) {
 			return fmt.Errorf("reading the licensing rule of %s: %v", *groupEntitlement.Group.Descriptor, err)

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -107,7 +108,7 @@ func captureReleaseFolderEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort; do not fail the test on evidence capture
 		}
-		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx,
+		folders, err := clients.ReleaseClient.GetFolders(context.Background(),
 			releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
 		if err != nil || folders == nil || len(*folders) == 0 {
 			return nil

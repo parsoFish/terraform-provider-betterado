@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -83,20 +84,20 @@ func resolveProjectPermissionsFixtureProject(t *testing.T) string {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	clients, err := client.GetAzdoClient(authProvider, orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 	if err != nil {
 		t.Fatalf("resolveProjectPermissionsFixtureProject: GetAzdoClient: %v", err)
 	}
 
 	// Prefer the canonical shared fixture project.
-	if existing, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+	if existing, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 		ProjectId: converter.String(SharedFixtureProjectName),
 	}); err == nil && existing != nil && existing.Id != nil {
 		return existing.Id.String()
 	}
 
 	// Fall back: pick the first WellFormed project in the org.
-	resp, err := clients.CoreClient.GetProjects(clients.Ctx, core.GetProjectsArgs{
+	resp, err := clients.CoreClient.GetProjects(context.Background(), core.GetProjectsArgs{
 		StateFilter: converter.ToPtr(core.ProjectStateValues.WellFormed),
 	})
 	if err != nil {

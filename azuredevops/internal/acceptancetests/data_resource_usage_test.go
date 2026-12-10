@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -60,7 +61,7 @@ data "betterado_resource_usage" "public" {
 					taskagent23CaptureEvidence("acceptance-data-resource-usage", "_apis/distributedtask/resourceusage?parallelismTag=Private&poolIsHosted=false&api-version=7.1-preview.2",
 						func(c *client.AggregatedClient) (interface{}, error) {
 							tag, hosted := "Private", false
-							return c.TaskAgentUsageClient.GetResourceUsage(c.Ctx, taskagentusage.GetResourceUsageArgs{ParallelismTag: &tag, PoolIsHosted: &hosted})
+							return c.TaskAgentUsageClient.GetResourceUsage(context.Background(), taskagentusage.GetResourceUsageArgs{ParallelismTag: &tag, PoolIsHosted: &hosted})
 						}),
 				),
 			},

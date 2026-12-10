@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -59,7 +60,7 @@ func checkBuildInformationNodesMatchAPI(tfNode string, buildID int) resource.Tes
 		if err != nil {
 			return err
 		}
-		want, err := clients.BuildRunExtrasClient.GetInformationNodes(clients.Ctx, buildrunextras.GetInformationNodesArgs{
+		want, err := clients.BuildRunExtrasClient.GetInformationNodes(context.Background(), buildrunextras.GetInformationNodesArgs{
 			Project: converter.String(SharedFixtureProjectName),
 			BuildID: converter.Int(buildID),
 		})

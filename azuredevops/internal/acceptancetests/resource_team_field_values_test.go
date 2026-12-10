@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -107,7 +108,7 @@ func teamFieldValuesAccLive(s *terraform.State, tfNode string) (*adowork.TeamFie
 		return nil, "", fmt.Errorf("building the client: %w", err)
 	}
 	projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
-	got, err := clients.WorkClient.GetTeamFieldValues(clients.Ctx, adowork.GetTeamFieldValuesArgs{
+	got, err := clients.WorkClient.GetTeamFieldValues(context.Background(), adowork.GetTeamFieldValuesArgs{
 		Project: converter.String(projectID),
 		Team:    converter.String(teamID),
 	})
@@ -182,7 +183,7 @@ func teamFieldValuesAccCheckDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
 		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, listErr := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(teamTopForDestroyCheck),
 			})
@@ -335,7 +336,7 @@ func teamFieldValuesAccRecordPrior(t *testing.T, p *teamFieldValuesAccPrior) res
 			return fmt.Errorf("building the client: %w", err)
 		}
 		args := adowork.GetTeamFieldValuesArgs{Project: converter.String(p.project), Team: converter.String(p.team)}
-		got, err := clients.WorkClient.GetTeamFieldValues(clients.Ctx, args)
+		got, err := clients.WorkClient.GetTeamFieldValues(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("reading the area paths before the test: %w", err)
 		}
@@ -345,7 +346,7 @@ func teamFieldValuesAccRecordPrior(t *testing.T, p *teamFieldValuesAccPrior) res
 			if got == nil || got.Values == nil || len(*got.Values) == 0 {
 				return
 			}
-			if _, err := clients.WorkClient.UpdateTeamFieldValues(clients.Ctx, adowork.UpdateTeamFieldValuesArgs{
+			if _, err := clients.WorkClient.UpdateTeamFieldValues(context.Background(), adowork.UpdateTeamFieldValuesArgs{
 				Project: args.Project, Team: args.Team,
 				Patch: &adowork.TeamFieldValuesPatch{DefaultValue: got.DefaultValue, Values: got.Values},
 			}); err != nil {
@@ -368,7 +369,7 @@ func teamFieldValuesAccCheckRestored(p *teamFieldValuesAccPrior) resource.TestCh
 			return fmt.Errorf("building the client: %w", err)
 		}
 		return testutils.EventuallyGone(func() error {
-			got, err := clients.WorkClient.GetTeamFieldValues(clients.Ctx, adowork.GetTeamFieldValuesArgs{
+			got, err := clients.WorkClient.GetTeamFieldValues(context.Background(), adowork.GetTeamFieldValuesArgs{
 				Project: converter.String(p.project), Team: converter.String(p.team),
 			})
 			if err != nil {

@@ -197,7 +197,7 @@ func TestWorkItemPlanParentLinks(t *testing.T) {
 func TestWorkItemPlanAttachments_uploadsAndLinks(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
-	clients := &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}
+	clients := &client.AggregatedClient{WorkItemTrackingClient: mock}
 	content := base64.StdEncoding.EncodeToString([]byte("hello"))
 
 	mock.EXPECT().CreateAttachment(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -225,7 +225,7 @@ func TestWorkItemPlanAttachments_uploadsAndLinks(t *testing.T) {
 
 func TestWorkItemPlanAttachments_removedFileUnlinksByName(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	clients := &client.AggregatedClient{WorkItemTrackingClient: azdosdkmocks.NewMockWorkitemtrackingClient(ctrl), Ctx: context.Background()}
+	clients := &client.AggregatedClient{WorkItemTrackingClient: azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)}
 	current := []workitemtracking.WorkItemRelation{
 		workItemTestRel("Hyperlink", "https://example.com", nil),
 		workItemTestRel("AttachedFile", "https://x/_apis/wit/attachments/abc", map[string]interface{}{"name": "a.txt"}),
@@ -241,7 +241,7 @@ func TestWorkItemPlanAttachments_removedFileUnlinksByName(t *testing.T) {
 
 func TestWorkItemPlanAttachments_invalidBase64IsAnError(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	clients := &client.AggregatedClient{WorkItemTrackingClient: azdosdkmocks.NewMockWorkitemtrackingClient(ctrl), Ctx: context.Background()}
+	clients := &client.AggregatedClient{WorkItemTrackingClient: azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)}
 	plan := workItemTestAttachmentSet(workItemAttachmentModel{
 		FileName: types.StringValue("a.txt"), ContentBase64: types.StringValue("***"), Comment: types.StringNull(),
 	})

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -35,7 +36,7 @@ func envelopeEndpoint(s *terraform.State, node string) (*serviceendpoint.Service
 	}
 	projectID := res.Primary.Attributes["project_id"]
 	clients := testutils.GetCheckClient()
-	return clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
+	return clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(), serviceendpoint.GetServiceEndpointDetailsArgs{
 		EndpointId: &id,
 		Project:    &projectID,
 	})
@@ -104,7 +105,7 @@ func envelopeCheckDestroy(resourceType string) resource.TestCheckFunc {
 			}
 			projectID := res.Primary.Attributes["project_id"]
 			err = testutils.EventuallyGone(func() error {
-				ep, getErr := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
+				ep, getErr := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(), serviceendpoint.GetServiceEndpointDetailsArgs{
 					EndpointId: &id,
 					Project:    &projectID,
 				})

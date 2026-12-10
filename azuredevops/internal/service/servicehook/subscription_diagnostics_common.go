@@ -129,7 +129,7 @@ func diagnosticsParametersFor(p diagnosticsPrior) *notification.UpdateSubscripit
 // flattenTracing converts one API setting to an object value. The service
 // omits a setting that is switched off, so a missing one is an object with
 // enabled = false and no dates or counts.
-func flattenTracing(t *notification.SubscriptionTracing) (types.Object, diag.Diagnostics) {
+func flattenTracing(ctx context.Context, t *notification.SubscriptionTracing) (types.Object, diag.Diagnostics) {
 	if t == nil {
 		t = &notification.SubscriptionTracing{}
 	}
@@ -140,23 +140,23 @@ func flattenTracing(t *notification.SubscriptionTracing) (types.Object, diag.Dia
 		MaxTracedEntries: intPointerValue(t.MaxTracedEntries),
 		TracedEntries:    intPointerValue(t.TracedEntries),
 	}
-	return types.ObjectValueFrom(context.Background(), tracingAttrTypes, m)
+	return types.ObjectValueFrom(ctx, tracingAttrTypes, m)
 }
 
 // flattenDiagnostics writes the API object into the model, keeping id and
 // subscription_id as they are.
-func flattenDiagnostics(subscriptionID string, d *notification.SubscriptionDiagnostics, model *subscriptionDiagnosticsModel) diag.Diagnostics {
+func flattenDiagnostics(ctx context.Context, subscriptionID string, d *notification.SubscriptionDiagnostics, model *subscriptionDiagnosticsModel) diag.Diagnostics {
 	var diags, dd diag.Diagnostics
 	if d == nil {
 		d = &notification.SubscriptionDiagnostics{}
 	}
 	model.ID = types.StringValue(subscriptionID)
 	model.SubscriptionID = types.StringValue(subscriptionID)
-	model.DeliveryResults, dd = flattenTracing(d.DeliveryResults)
+	model.DeliveryResults, dd = flattenTracing(ctx, d.DeliveryResults)
 	diags.Append(dd...)
-	model.DeliveryTracing, dd = flattenTracing(d.DeliveryTracing)
+	model.DeliveryTracing, dd = flattenTracing(ctx, d.DeliveryTracing)
 	diags.Append(dd...)
-	model.EvaluationTracing, dd = flattenTracing(d.EvaluationTracing)
+	model.EvaluationTracing, dd = flattenTracing(ctx, d.EvaluationTracing)
 	diags.Append(dd...)
 	return diags
 }

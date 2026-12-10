@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -40,9 +41,10 @@ func taggingParseImportID(id string) (projectID, principal string, err error) {
 
 // newTaggingPermissionsNamespace builds the Tagging security namespace on the token of a project, or on the
 // organisation root when projectID is empty.
-func newTaggingPermissionsNamespace(c *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
+func newTaggingPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
 	token := taggingTokenForProject(projectID)
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.Tagging,
 		func(_ *client.AggregatedClient) (string, error) {

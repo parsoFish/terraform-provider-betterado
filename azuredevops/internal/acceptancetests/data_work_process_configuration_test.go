@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -112,7 +113,7 @@ func checkWorkProcessConfigurationMatchesService(tfNode string) resource.TestChe
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		pc, err := clients.WorkClient.GetProcessConfiguration(clients.Ctx, adowork.GetProcessConfigurationArgs{
+		pc, err := clients.WorkClient.GetProcessConfiguration(context.Background(), adowork.GetProcessConfigurationArgs{
 			Project: converter.String(attrs["project_id"]),
 		})
 		if err != nil {

@@ -245,7 +245,6 @@ func TestUnitTestSuite_Read404(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	notFoundErr := azuredevops.WrappedError{
@@ -259,7 +258,7 @@ func TestUnitTestSuite_Read404(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+		GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 			SuiteId: &suiteID,
@@ -270,7 +269,7 @@ func TestUnitTestSuite_Read404(t *testing.T) {
 	// Validate isNotFound identifies 404.
 	assert.True(t, isNotFound(notFoundErr))
 
-	gotSuite, gotErr := clients.TestPlanClient.GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+	gotSuite, gotErr := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 		SuiteId: &suiteID,
@@ -338,7 +337,6 @@ func TestUnitTestSuite_Create_Error(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	projectID := "some-project"
@@ -346,7 +344,7 @@ func TestUnitTestSuite_Create_Error(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		CreateTestSuite(clients.Ctx, gomock.Any()).
+		CreateTestSuite(context.Background(), gomock.Any()).
 		Return(nil, errors.New("API error")).
 		Times(1)
 
@@ -361,7 +359,7 @@ func TestUnitTestSuite_Create_Error(t *testing.T) {
 
 	createParams, err := expandTestSuite(&model)
 	require.NoError(t, err)
-	_, err = clients.TestPlanClient.CreateTestSuite(clients.Ctx, testplan.CreateTestSuiteArgs{
+	_, err = clients.TestPlanClient.CreateTestSuite(context.Background(), testplan.CreateTestSuiteArgs{
 		Project:               &projectID,
 		PlanId:                &planID,
 		TestSuiteCreateParams: createParams,

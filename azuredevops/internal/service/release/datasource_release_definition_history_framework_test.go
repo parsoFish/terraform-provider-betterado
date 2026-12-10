@@ -31,14 +31,14 @@ func TestReleaseDefinitionHistoryDataSource_ReadExposesRevisionIdentityAndAPIVer
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 
 	projectID := uuid.NewString()
 	defID := 7
 	changedAt := time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC)
 	change := releaseapi.AuditActionValues.Update
 	releaseClient.EXPECT().
-		GetReleaseDefinitionHistory(clients.Ctx, releaseapi.GetReleaseDefinitionHistoryArgs{Project: &projectID, DefinitionId: &defID}).
+		GetReleaseDefinitionHistory(context.Background(), releaseapi.GetReleaseDefinitionHistoryArgs{Project: &projectID, DefinitionId: &defID}).
 		Return(&[]releaseapi.ReleaseDefinitionRevision{
 			{
 				ApiVersion: converter.String("7.1"),
@@ -87,8 +87,8 @@ func TestReleaseDefinitionHistoryDataSource_ReadSurfacesServiceError(t *testing.
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
-	releaseClient.EXPECT().GetReleaseDefinitionHistory(clients.Ctx, gomock.Any()).Return(nil, errors.New("boom"))
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
+	releaseClient.EXPECT().GetReleaseDefinitionHistory(context.Background(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseDataSourceTestRead(t, NewReleaseDefinitionHistoryDataSource(), clients, &releaseDefinitionHistoryDataModel{
 		ProjectID:           types.StringValue(uuid.NewString()),

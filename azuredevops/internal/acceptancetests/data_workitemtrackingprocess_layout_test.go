@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -63,7 +64,7 @@ func TestAccWorkitemtrackingprocessLayout_DataSource(t *testing.T) {
 							if err != nil {
 								return "", nil, err
 							}
-							layout, err := c.WorkItemTrackingProcessClient.GetFormLayout(c.Ctx, workitemtrackingprocess.GetFormLayoutArgs{
+							layout, err := c.WorkItemTrackingProcessClient.GetFormLayout(context.Background(), workitemtrackingprocess.GetFormLayoutArgs{
 								ProcessId:  converter.UUID(processID),
 								WitRefName: converter.String("Microsoft.VSTS.WorkItemTypes.Epic"),
 							})

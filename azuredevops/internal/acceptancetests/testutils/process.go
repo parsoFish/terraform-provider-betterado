@@ -28,7 +28,7 @@ func CheckProcessDestroyed(s *terraform.State) error {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	clients, err := client.GetAzdoClient(authProvider, orgURL)
+	clients, err := client.GetAzdoClient(checkContext(), authProvider, orgURL)
 	if err != nil {
 		return fmt.Errorf("CheckProcessDestroyed: building client: %w", err)
 	}
@@ -46,7 +46,7 @@ func CheckProcessDestroyed(s *terraform.State) error {
 			return err
 		}
 
-		err = retry.Retry(clients.Ctx, retry.Options{
+		err = retry.Retry(checkContext(), retry.Options{
 			What:      fmt.Sprintf("process %s to be gone", id),
 			Timeout:   timeout,
 			Retryable: func(err error) bool { return errors.Is(err, errProcessStillExists) },
@@ -76,7 +76,7 @@ func CheckProcessDestroyed(s *terraform.State) error {
 var errProcessStillExists = errors.New("the process is still served")
 
 func readProcess(clients *client.AggregatedClient, identifier uuid.UUID) (*core.Process, error) {
-	return clients.CoreClient.GetProcessById(clients.Ctx, core.GetProcessByIdArgs{
+	return clients.CoreClient.GetProcessById(checkContext(), core.GetProcessByIdArgs{
 		ProcessId: &identifier,
 	})
 }

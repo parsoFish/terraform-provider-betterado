@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -69,7 +71,7 @@ func lookupServiceEndpoint(
 			Project:    &project,
 		})
 		if err != nil {
-			if endpointGone(err) {
+			if utils.ResponseWasNotFound(err) {
 				return nil, fmt.Errorf("no service endpoint with ID %s found in project %q", endpointID, project)
 			}
 			return nil, fmt.Errorf("reading service endpoint %s: %w", endpointID, err)

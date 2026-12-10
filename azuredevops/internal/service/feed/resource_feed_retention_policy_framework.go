@@ -160,7 +160,7 @@ func (r *feedRetentionPolicyFrameworkResource) Create(ctx context.Context, req r
 // is built from the write's own response; only when the response does not carry
 // both values is the read polled until it reflects what was written.
 func (r *feedRetentionPolicyFrameworkResource) writePolicy(ctx context.Context, feedID, projectID string, countLimit, days int) (*feedapi.FeedRetentionPolicy, error) {
-	written, err := r.client.FeedClient.SetFeedRetentionPolicies(r.client.Ctx, feedapi.SetFeedRetentionPoliciesArgs{
+	written, err := r.client.FeedClient.SetFeedRetentionPolicies(ctx, feedapi.SetFeedRetentionPoliciesArgs{
 		Policy: &feedapi.FeedRetentionPolicy{
 			CountLimit:                           converter.Int(countLimit),
 			DaysToKeepRecentlyDownloadedPackages: converter.Int(days),
@@ -282,7 +282,7 @@ func (r *feedRetentionPolicyFrameworkResource) Delete(ctx context.Context, req r
 	feedID := model.ID.ValueString()
 	projectID := model.ProjectID.ValueString()
 
-	err := r.client.FeedClient.DeleteFeedRetentionPolicies(r.client.Ctx, feedapi.DeleteFeedRetentionPoliciesArgs{
+	err := r.client.FeedClient.DeleteFeedRetentionPolicies(ctx, feedapi.DeleteFeedRetentionPoliciesArgs{
 		FeedId:  &feedID,
 		Project: nilIfEmpty(projectID),
 	})

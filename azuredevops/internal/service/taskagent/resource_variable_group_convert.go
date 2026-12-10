@@ -107,7 +107,7 @@ func (r *VariableGroupResource) expandToParams(ctx context.Context, plan *variab
 					"name": v.Name.ValueString(),
 				})
 			}
-			kvSecrets, invalidSecrets, err := searchAzureKVSecrets(r.client, projectID, kvName, seID, kvVarList, depth)
+			kvSecrets, invalidSecrets, err := searchAzureKVSecrets(ctx, r.client, projectID, kvName, seID, kvVarList, depth)
 			if err != nil {
 				diags.AddError("Error fetching Key Vault secrets", err.Error())
 				return nil, diags

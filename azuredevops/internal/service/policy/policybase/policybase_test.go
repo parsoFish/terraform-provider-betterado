@@ -73,7 +73,7 @@ type mockedPolicyClient struct {
 func newMockedClient(t *testing.T) mockedPolicyClient {
 	t.Helper()
 	m := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	return mockedPolicyClient{mock: m, agg: &client.AggregatedClient{PolicyClient: m, Ctx: context.Background()}}
+	return mockedPolicyClient{mock: m, agg: &client.AggregatedClient{PolicyClient: m}}
 }
 
 func intPtr(i int) *int    { return &i }

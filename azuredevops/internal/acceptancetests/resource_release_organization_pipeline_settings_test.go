@@ -36,7 +36,7 @@ func TestAccReleaseOrganizationPipelineSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build direct client: %v", err)
 	}
-	original, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(clients.Ctx)
+	original, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(context.Background())
 	if err != nil || original.OrgEnforceJobAuthScope == nil {
 		t.Fatalf("read the organization's release pipeline settings: %v", err)
 	}
@@ -116,7 +116,7 @@ func checkReleaseOrgPipelineSettingsServed(tfNode string, want bool) resource.Te
 		if err != nil {
 			return err
 		}
-		got, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(clients.Ctx)
+		got, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(context.Background())
 		if err != nil {
 			return fmt.Errorf("reading the organization release pipeline settings: %w", err)
 		}
@@ -140,7 +140,7 @@ func checkReleaseOrgPipelineSettingsRestored(prior bool) resource.TestCheckFunc 
 			if err != nil {
 				return err
 			}
-			got, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(clients.Ctx)
+			got, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(context.Background())
 			if err != nil {
 				return fmt.Errorf("reading the organization release pipeline settings: %w", err)
 			}

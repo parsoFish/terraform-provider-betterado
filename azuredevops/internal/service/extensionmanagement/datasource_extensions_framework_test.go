@@ -36,7 +36,7 @@ func TestExtensionsDataSource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mgmt := azdosdkmocks.NewMockExtensionmanagementClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionManagementClient: mgmt, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ExtensionManagementClient: mgmt}
 
 	registration := uuid.MustParse("dbbdff5f-f89f-42af-a59d-eb94d26677da")
 	instance := uuid.MustParse("00000000-0000-8888-8000-000000000000")
@@ -45,7 +45,7 @@ func TestExtensionsDataSource_Read(t *testing.T) {
 	extFlags := extensionmanagement.ExtensionFlags("builtIn, trusted")
 	issueType := extensionmanagement.InstalledExtensionStateIssueTypeValues.Error
 	mgmt.EXPECT().
-		GetInstalledExtensions(clients.Ctx, extensionmanagement.GetInstalledExtensionsArgs{
+		GetInstalledExtensions(context.Background(), extensionmanagement.GetInstalledExtensionsArgs{
 			IncludeDisabledExtensions: converter.Bool(true),
 			IncludeErrors:             converter.Bool(true),
 			AssetTypes:                &[]string{"Microsoft.VisualStudio.Services.Icons.Default", "*"},
@@ -138,8 +138,8 @@ func TestExtensionsDataSource_Read_NoFilters(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mgmt := azdosdkmocks.NewMockExtensionmanagementClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionManagementClient: mgmt, Ctx: context.Background()}
-	mgmt.EXPECT().GetInstalledExtensions(clients.Ctx, extensionmanagement.GetInstalledExtensionsArgs{}).Return(nil, nil).Times(1)
+	clients := &client.AggregatedClient{ExtensionManagementClient: mgmt}
+	mgmt.EXPECT().GetInstalledExtensions(context.Background(), extensionmanagement.GetInstalledExtensionsArgs{}).Return(nil, nil).Times(1)
 
 	var out extensionsDataModel
 	resp := extensionReadsTestRead(t, NewExtensionsDataSource(), clients, &extensionsDataModel{}, &out)
@@ -153,8 +153,8 @@ func TestExtensionsDataSource_Read_APIError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mgmt := azdosdkmocks.NewMockExtensionmanagementClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionManagementClient: mgmt, Ctx: context.Background()}
-	mgmt.EXPECT().GetInstalledExtensions(clients.Ctx, gomock.Any()).Return(nil, errors.New("boom")).Times(1)
+	clients := &client.AggregatedClient{ExtensionManagementClient: mgmt}
+	mgmt.EXPECT().GetInstalledExtensions(context.Background(), gomock.Any()).Return(nil, errors.New("boom")).Times(1)
 
 	resp := extensionReadsTestRead(t, NewExtensionsDataSource(), clients, &extensionsDataModel{}, nil)
 	require.True(t, resp.Diagnostics.HasError())

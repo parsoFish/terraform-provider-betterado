@@ -180,7 +180,7 @@ func (r *feedPermissionFrameworkResource) Create(ctx context.Context, req resour
 	displayName := model.DisplayName.ValueString()
 
 	// Resolve the identity.
-	identityResp, err := r.resolveIdentity(identityDescriptor)
+	identityResp, err := r.resolveIdentity(ctx, identityDescriptor)
 	if err != nil {
 		resp.Diagnostics.AddError("Identity resolution error",
 			fmt.Sprintf("resolving identity %s: %s", identityDescriptor, err))
@@ -188,7 +188,7 @@ func (r *feedPermissionFrameworkResource) Create(ctx context.Context, req resour
 	}
 
 	// Check for conflict — permission must not already exist.
-	existing, findErr := r.findPermission(feedID, projectID, *identityResp.Descriptor)
+	existing, findErr := r.findPermission(ctx, feedID, projectID, *identityResp.Descriptor)
 	if findErr != nil && !utils.ResponseWasNotFound(findErr) {
 		resp.Diagnostics.AddError("Pre-create check error",
 			fmt.Sprintf("checking existing feed permission for feed %s / identity %s: %s", feedID, identityDescriptor, findErr))
@@ -200,7 +200,7 @@ func (r *feedPermissionFrameworkResource) Create(ctx context.Context, req resour
 		return
 	}
 
-	_, err = r.client.FeedClient.SetFeedPermissions(r.client.Ctx, feedapi.SetFeedPermissionsArgs{
+	_, err = r.client.FeedClient.SetFeedPermissions(ctx, feedapi.SetFeedPermissionsArgs{
 		FeedId:  &feedID,
 		Project: nilIfEmpty(projectID),
 		FeedPermission: &[]feedapi.FeedPermission{
@@ -253,7 +253,7 @@ func (r *feedPermissionFrameworkResource) Read(ctx context.Context, req resource
 	identityDescriptor := model.IdentityDescriptor.ValueString()
 	projectID := model.ProjectID.ValueString()
 
-	identityResp, err := r.resolveIdentity(identityDescriptor)
+	identityResp, err := r.resolveIdentity(ctx, identityDescriptor)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -264,7 +264,7 @@ func (r *feedPermissionFrameworkResource) Read(ctx context.Context, req resource
 		return
 	}
 
-	perm, err := r.findPermission(feedID, projectID, *identityResp.Descriptor)
+	perm, err := r.findPermission(ctx, feedID, projectID, *identityResp.Descriptor)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -317,14 +317,14 @@ func (r *feedPermissionFrameworkResource) Update(ctx context.Context, req resour
 	projectID := state.ProjectID.ValueString()
 	displayName := plan.DisplayName.ValueString()
 
-	identityResp, err := r.resolveIdentity(identityDescriptor)
+	identityResp, err := r.resolveIdentity(ctx, identityDescriptor)
 	if err != nil {
 		resp.Diagnostics.AddError("Identity error",
 			fmt.Sprintf("resolving identity %s during update: %s", identityDescriptor, err))
 		return
 	}
 
-	_, err = r.client.FeedClient.SetFeedPermissions(r.client.Ctx, feedapi.SetFeedPermissionsArgs{
+	_, err = r.client.FeedClient.SetFeedPermissions(ctx, feedapi.SetFeedPermissionsArgs{
 		FeedId:  &feedID,
 		Project: nilIfEmpty(projectID),
 		FeedPermission: &[]feedapi.FeedPermission{
@@ -386,14 +386,14 @@ func (r *feedPermissionFrameworkResource) Delete(ctx context.Context, req resour
 	projectID := model.ProjectID.ValueString()
 	noneRole := feedapi.FeedRoleValues.None
 
-	identityResp, err := r.resolveIdentity(identityDescriptor)
+	identityResp, err := r.resolveIdentity(ctx, identityDescriptor)
 	if err != nil {
 		resp.Diagnostics.AddError("Identity error",
 			fmt.Sprintf("resolving identity %s during delete: %s", identityDescriptor, err))
 		return
 	}
 
-	_, err = r.client.FeedClient.SetFeedPermissions(r.client.Ctx, feedapi.SetFeedPermissionsArgs{
+	_, err = r.client.FeedClient.SetFeedPermissions(ctx, feedapi.SetFeedPermissionsArgs{
 		FeedId:  &feedID,
 		Project: nilIfEmpty(projectID),
 		FeedPermission: &[]feedapi.FeedPermission{
@@ -444,15 +444,15 @@ func (r *feedPermissionFrameworkResource) ImportState(ctx context.Context, req r
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 // resolveIdentity resolves a subject descriptor to a full Identity.
-func (r *feedPermissionFrameworkResource) resolveIdentity(descriptor string) (*identity.Identity, error) {
-	storageKey, err := r.client.GraphClient.GetStorageKey(r.client.Ctx, graph.GetStorageKeyArgs{
+func (r *feedPermissionFrameworkResource) resolveIdentity(ctx context.Context, descriptor string) (*identity.Identity, error) {
+	storageKey, err := r.client.GraphClient.GetStorageKey(ctx, graph.GetStorageKeyArgs{
 		SubjectDescriptor: &descriptor,
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	id, err := r.client.IdentityClient.ReadIdentity(r.client.Ctx, identity.ReadIdentityArgs{
+	id, err := r.client.IdentityClient.ReadIdentity(ctx, identity.ReadIdentityArgs{
 		IdentityId: converter.String(storageKey.Value.String()),
 	})
 	if err != nil {
@@ -470,8 +470,8 @@ func (r *feedPermissionFrameworkResource) resolveIdentity(descriptor string) (*i
 // an inherited role indistinguishable from the one this resource set. Instead
 // the rows are matched here: an inherited row, or a row whose role is none
 // (what Delete leaves behind), is not a permission this resource owns.
-func (r *feedPermissionFrameworkResource) findPermission(feedID, projectID, identityDescriptor string) (*feedapi.FeedPermission, error) {
-	rows, err := r.identityRows(feedID, projectID, identityDescriptor)
+func (r *feedPermissionFrameworkResource) findPermission(ctx context.Context, feedID, projectID, identityDescriptor string) (*feedapi.FeedPermission, error) {
+	rows, err := r.identityRows(ctx, feedID, projectID, identityDescriptor)
 	if err != nil {
 		return nil, err
 	}
@@ -490,8 +490,8 @@ func (r *feedPermissionFrameworkResource) findPermission(feedID, projectID, iden
 
 // identityRows lists the permission rows of one identity descriptor, inherited
 // ones included. A 404 on the feed is returned as a 404 WrappedError.
-func (r *feedPermissionFrameworkResource) identityRows(feedID, projectID, identityDescriptor string) ([]feedapi.FeedPermission, error) {
-	permissions, err := r.client.FeedClient.GetFeedPermissions(r.client.Ctx, feedapi.GetFeedPermissionsArgs{
+func (r *feedPermissionFrameworkResource) identityRows(ctx context.Context, feedID, projectID, identityDescriptor string) ([]feedapi.FeedPermission, error) {
+	permissions, err := r.client.FeedClient.GetFeedPermissions(ctx, feedapi.GetFeedPermissionsArgs{
 		FeedId:             &feedID,
 		Project:            nilIfEmpty(projectID),
 		IdentityDescriptor: &identityDescriptor,
@@ -535,7 +535,7 @@ func (r *feedPermissionFrameworkResource) waitForPermission(ctx context.Context,
 		Interval:  interval,
 		Retryable: utils.ResponseWasNotFound,
 	}, func(context.Context) (*feedapi.FeedPermission, bool, error) {
-		perm, err := r.findPermission(feedID, projectID, identityDescriptor)
+		perm, err := r.findPermission(ctx, feedID, projectID, identityDescriptor)
 		if err != nil {
 			return nil, false, err
 		}
@@ -550,7 +550,7 @@ func (r *feedPermissionFrameworkResource) waitForPermission(ctx context.Context,
 	})
 	if err != nil {
 		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
-			if rows, rowsErr := r.identityRows(feedID, projectID, identityDescriptor); rowsErr == nil {
+			if rows, rowsErr := r.identityRows(ctx, feedID, projectID, identityDescriptor); rowsErr == nil {
 				lastSeen = feedPermissionDescribeRows(rows)
 			}
 			return fmt.Sprintf("timed out after %s waiting for role %q to be set directly on feed %s for identity %s (service shows: %s)",

@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -47,7 +48,7 @@ func getGitRepoWithParent(s *terraform.State, node string) (*git.GitRepository, 
 	if err != nil {
 		return nil, fmt.Errorf("building direct client: %w", err)
 	}
-	return clients.GitReposClient.GetRepositoryWithParent(clients.Ctx, git.GetRepositoryWithParentArgs{
+	return clients.GitReposClient.GetRepositoryWithParent(context.Background(), git.GetRepositoryWithParentArgs{
 		RepositoryId:  converter.String(rs.Primary.ID),
 		IncludeParent: converter.Bool(true),
 		Project:       converter.String(rs.Primary.Attributes["project_id"]),
@@ -264,7 +265,7 @@ func checkGitForkBranches(node string, want, unwanted []string) resource.TestChe
 		if err != nil {
 			return err
 		}
-		refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+		refs, err := clients.GitReposClient.GetRefs(context.Background(), git.GetRefsArgs{
 			RepositoryId: converter.String(rs.Primary.ID),
 			Filter:       converter.String("heads/"),
 		})
@@ -368,7 +369,7 @@ func serviceEndpointStillServed(projectID, endpointID string) error {
 	if err != nil {
 		return fmt.Errorf("parsing service connection id %q: %w", endpointID, err)
 	}
-	endpoint, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
+	endpoint, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(), serviceendpoint.GetServiceEndpointDetailsArgs{
 		Project:    converter.String(projectID),
 		EndpointId: &id,
 	})

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -70,7 +71,7 @@ func checkTfvcChangesetsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		found, err := clients.TfvcClient.GetChangesets(clients.Ctx, tfvc.GetChangesetsArgs{Top: converter.Int(3)})
+		found, err := clients.TfvcClient.GetChangesets(context.Background(), tfvc.GetChangesetsArgs{Top: converter.Int(3)})
 		if err != nil {
 			return fmt.Errorf("reading the changesets: %w", err)
 		}

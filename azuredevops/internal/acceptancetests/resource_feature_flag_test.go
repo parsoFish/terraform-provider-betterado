@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -211,7 +212,7 @@ func featureFlagOrganizationState(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("building ADO client: %v", err)
 	}
-	state, err := clients.FeatureManagementClient.GetFeatureState(clients.Ctx, featuremanagementapi.GetFeatureStateArgs{
+	state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
 		FeatureId: converter.String(featureFlagOrgTestFeatureID),
 		UserScope: converter.String("host"),
 	})
@@ -242,7 +243,7 @@ func checkFeatureFlagIDAndReadBack(tfNode, wantState string) resource.TestCheckF
 		if err != nil {
 			return fmt.Errorf("building ADO client: %v", err)
 		}
-		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(clients.Ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
+		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
 			FeatureId:  converter.String(attrs["feature_id"]),
 			UserScope:  converter.String("host"),
 			ScopeName:  converter.String(attrs["scope_name"]),
@@ -265,7 +266,7 @@ func checkFeatureFlagOrganizationReadBack(tfNode, wantState string) resource.Tes
 		if err != nil {
 			return fmt.Errorf("building ADO client: %v", err)
 		}
-		state, err := clients.FeatureManagementClient.GetFeatureState(clients.Ctx, featuremanagementapi.GetFeatureStateArgs{
+		state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
 			FeatureId: converter.String(res.Primary.Attributes["feature_id"]),
 			UserScope: converter.String("host"),
 		})
@@ -302,13 +303,13 @@ func featureFlagAccProjectPrior(t *testing.T, featureID string) string {
 	if err != nil {
 		t.Fatalf("building ADO client: %v", err)
 	}
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("resolving the shared fixture project %s: %v", SharedFixtureProjectName, err)
 	}
 	projectID := project.Id.String()
 	read := func() (string, error) {
-		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(clients.Ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
+		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
 			FeatureId:  converter.String(featureID),
 			UserScope:  converter.String("host"),
 			ScopeName:  converter.String("project"),
@@ -331,7 +332,7 @@ func featureFlagAccProjectPrior(t *testing.T, featureID string) string {
 			return
 		}
 		state := featuremanagementapi.ContributedFeatureEnabledValue(prior)
-		_, err := clients.FeatureManagementClient.SetFeatureStateForScope(clients.Ctx, featuremanagementapi.SetFeatureStateForScopeArgs{
+		_, err := clients.FeatureManagementClient.SetFeatureStateForScope(context.Background(), featuremanagementapi.SetFeatureStateForScopeArgs{
 			Feature: &featuremanagementapi.ContributedFeatureState{
 				FeatureId: converter.String(featureID),
 				State:     &state,
@@ -362,7 +363,7 @@ func featureFlagAccOrganizationPrior(t *testing.T, featureID string) string {
 			return
 		}
 		state := featuremanagementapi.ContributedFeatureEnabledValue(prior)
-		_, err := clients.FeatureManagementClient.SetFeatureState(clients.Ctx, featuremanagementapi.SetFeatureStateArgs{
+		_, err := clients.FeatureManagementClient.SetFeatureState(context.Background(), featuremanagementapi.SetFeatureStateArgs{
 			Feature: &featuremanagementapi.ContributedFeatureState{
 				FeatureId: converter.String(featureID),
 				State:     &state,
@@ -379,7 +380,7 @@ func featureFlagAccOrganizationPrior(t *testing.T, featureID string) string {
 }
 
 func featureFlagOrganizationStateOrEmpty(clients *client.AggregatedClient, featureID string) string {
-	state, err := clients.FeatureManagementClient.GetFeatureState(clients.Ctx, featuremanagementapi.GetFeatureStateArgs{
+	state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
 		FeatureId: converter.String(featureID),
 		UserScope: converter.String("host"),
 	})
@@ -405,7 +406,7 @@ func checkFeatureFlagDestroyed(prior string) resource.TestCheckFunc {
 			}
 			attrs := res.Primary.Attributes
 			err := testutils.EventuallyGone(func() error {
-				state, err := clients.FeatureManagementClient.GetFeatureStateForScope(clients.Ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
+				state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
 					FeatureId:  converter.String(attrs["feature_id"]),
 					UserScope:  converter.String("host"),
 					ScopeName:  converter.String(attrs["scope_name"]),
@@ -434,7 +435,7 @@ func checkFeatureFlagOrganizationDestroyed(prior string) resource.TestCheckFunc 
 			}
 			featureID := res.Primary.Attributes["feature_id"]
 			err := testutils.EventuallyGone(func() error {
-				state, err := clients.FeatureManagementClient.GetFeatureState(clients.Ctx, featuremanagementapi.GetFeatureStateArgs{
+				state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
 					FeatureId: converter.String(featureID),
 					UserScope: converter.String("host"),
 				})
@@ -475,7 +476,7 @@ func captureFeatureFlagEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort
 		}
-		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(clients.Ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
+		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
 			FeatureId:  converter.String(attrs["feature_id"]),
 			UserScope:  converter.String("host"),
 			ScopeName:  converter.String(attrs["scope_name"]),
@@ -507,7 +508,7 @@ func captureFeatureFlagOrganizationEvidence() resource.TestCheckFunc {
 			return nil // best-effort
 		}
 		featureID := res.Primary.Attributes["feature_id"]
-		state, err := clients.FeatureManagementClient.GetFeatureState(clients.Ctx, featuremanagementapi.GetFeatureStateArgs{
+		state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
 			FeatureId: converter.String(featureID),
 			UserScope: converter.String("host"),
 		})

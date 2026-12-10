@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -21,6 +22,7 @@ import (
 // harness starts runs in another process.
 func dashboardGroupAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -37,7 +39,7 @@ func dashboardGroupAccRead(s *terraform.State, node string) (*azdodashboard.Dash
 		return nil, "", fmt.Errorf("getting client: %w", err)
 	}
 	project, team := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
-	group, err := clients.DashboardGroupClient.GetDashboardGroup(clients.Ctx, dashboardgroup.GetDashboardGroupArgs{
+	group, err := clients.DashboardGroupClient.GetDashboardGroup(context.Background(), dashboardgroup.GetDashboardGroupArgs{
 		Project: converter.String(project),
 		Team:    converter.String(team),
 	})
@@ -67,7 +69,7 @@ func checkDashboardGroupDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := res.Primary.Attributes["project_id"], res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			teams, err := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, err := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(dashboardGroupTeamListTop),
 			})

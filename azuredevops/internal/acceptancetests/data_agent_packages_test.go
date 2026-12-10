@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -37,7 +38,7 @@ func agentPackagesLiveVersions(platform string) ([]string, error) {
 		return nil, err
 	}
 	packageType := "agent"
-	list, err := clients.AgentPackagesClient.GetPackages(clients.Ctx, agentpackages.GetPackagesArgs{PackageType: &packageType, Platform: &platform})
+	list, err := clients.AgentPackagesClient.GetPackages(context.Background(), agentpackages.GetPackagesArgs{PackageType: &packageType, Platform: &platform})
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +59,7 @@ func agentPackagesCheckReadBack(platform string) resource.TestCheckFunc {
 			return err
 		}
 		packageType := "agent"
-		list, err := clients.AgentPackagesClient.GetPackages(clients.Ctx, agentpackages.GetPackagesArgs{PackageType: &packageType, Platform: &platform})
+		list, err := clients.AgentPackagesClient.GetPackages(context.Background(), agentpackages.GetPackagesArgs{PackageType: &packageType, Platform: &platform})
 		if err != nil {
 			return fmt.Errorf("reading %s packages: %w", platform, err)
 		}

@@ -53,7 +53,7 @@ func iterationDataTestRead(t *testing.T, cfg iterationDataModel, node *workitemt
 			return node, nil
 		},
 	)
-	d := &IterationDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}
+	d := &IterationDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}
 
 	s := iterationDataTestSchema(t)
 	cfgState := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}

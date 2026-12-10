@@ -101,7 +101,7 @@ func sqpEmptyState(t *testing.T) tfsdk.State {
 func sqpNewResource(t *testing.T) (*servicehookStorageQueuePipelinesResource, *azdosdkmocks.MockServicehooksClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockServicehooksClient(gomock.NewController(t))
-	return &servicehookStorageQueuePipelinesResource{client: &client.AggregatedClient{ServiceHooksClient: m, Ctx: context.Background()}}, m
+	return &servicehookStorageQueuePipelinesResource{client: &client.AggregatedClient{ServiceHooksClient: m}}, m
 }
 
 func sqpIdentity(id string) *webapi.IdentityRef {

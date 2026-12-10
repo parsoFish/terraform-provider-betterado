@@ -33,7 +33,7 @@ func poolAgentDataConfig(poolID int64, agentID types.Int64, name types.String) p
 
 func readPoolAgentDataSource(t *testing.T, mock *azdosdkmocks.MockTaskagentClient, cfg poolAgentDataModel) (*datasource.ReadResponse, poolAgentDataModel) {
 	t.Helper()
-	d := &AgentDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
+	d := &AgentDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
 	schemaResp := datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)

@@ -49,7 +49,7 @@ func bbValue(t *testing.T, vals map[string]any) (resource.SchemaResponse, tftype
 func bbResource(t *testing.T, ctrl *gomock.Controller) (*endpointResource, *azdosdkmocks.MockServiceendpointClient) {
 	t.Helper()
 	se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
-	r := endpointResourceWithClient(serviceEndpointBitBucketSpec(), &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()})
+	r := endpointResourceWithClient(serviceEndpointBitBucketSpec(), &client.AggregatedClient{ServiceEndpointClient: se})
 	return r, se
 }
 
@@ -392,7 +392,7 @@ func TestServiceEndpointBitBucket_DataSourceExposesUsernameAndDescription(t *tes
 		t.Run(name, func(t *testing.T) {
 			se := azdosdkmocks.NewMockServiceendpointClient(gomock.NewController(t))
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ep, nil)
-			d := endpointDataSourceWithClient(serviceEndpointBitBucketSpec(), &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()})
+			d := endpointDataSourceWithClient(serviceEndpointBitBucketSpec(), &client.AggregatedClient{ServiceEndpointClient: se})
 
 			ctx := context.Background()
 			sResp := datasource.SchemaResponse{}

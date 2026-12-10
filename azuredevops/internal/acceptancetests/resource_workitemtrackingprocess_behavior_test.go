@@ -146,7 +146,7 @@ resource "betterado_workitemtrackingprocess_behavior" "test" {
 }
 
 func behaviorAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // behaviorAccCheckRemote reads the behavior back from the service and compares
@@ -168,7 +168,7 @@ func behaviorAccCheckRemote(tfNode, name, color string) resource.TestCheckFunc {
 		ref := res.Primary.Attributes["reference_name"]
 		// The service is eventually consistent after a write: wait for it to show the change.
 		return testutils.EventuallyGone(func() error {
-			got, err := agg.WorkItemTrackingProcessClient.GetProcessBehavior(agg.Ctx, workitemtrackingprocess.GetProcessBehaviorArgs{
+			got, err := agg.WorkItemTrackingProcessClient.GetProcessBehavior(context.Background(), workitemtrackingprocess.GetProcessBehaviorArgs{
 				ProcessId: &processID, BehaviorRefName: &ref,
 			})
 			if err != nil {
@@ -204,7 +204,7 @@ func behaviorAccCaptureEvidence(tfNode string) resource.TestCheckFunc {
 		// read the behavior. This direct read is the test's own and goes to whichever replica answers: for a
 		// moment after the create the service can still answer VS403192 "behavior does not exist". Wait for it,
 		// bounded; any other error is final.
-		apiResponse, err := retry.UntilValue(agg.Ctx, retry.Options{
+		apiResponse, err := retry.UntilValue(context.Background(), retry.Options{
 			What:      fmt.Sprintf("the service to serve the behavior %s it created", ref),
 			Timeout:   behaviorAccReadLagTimeout,
 			Interval:  behaviorAccReadLagInterval,
@@ -241,7 +241,7 @@ func behaviorAccCheckDestroyed(s *terraform.State) error {
 		}
 		ref := res.Primary.Attributes["reference_name"]
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := agg.WorkItemTrackingProcessClient.GetProcessBehavior(agg.Ctx, workitemtrackingprocess.GetProcessBehaviorArgs{
+			_, getErr := agg.WorkItemTrackingProcessClient.GetProcessBehavior(context.Background(), workitemtrackingprocess.GetProcessBehaviorArgs{
 				ProcessId: &processID, BehaviorRefName: &ref,
 			})
 			if getErr == nil {

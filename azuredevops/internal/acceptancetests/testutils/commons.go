@@ -1,6 +1,7 @@
 package testutils
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -51,7 +52,7 @@ func ensureCheckClient(t *testing.T) {
 func GetDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azdosdk.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(checkContext(), azdosdk.NewAuthProviderPAT(pat), orgURL)
 }
 
 // GetMuxProviderFactories returns a ProtoV6ProviderFactories map that serves the
@@ -199,4 +200,12 @@ func TestCheckAttrGreaterThan(addr, key string, count int) resource.TestCheckFun
 		}
 		return nil
 	})
+}
+
+// checkContext is the context of a CheckDestroy, evidence or fixture helper.
+// No context.Background() call is needed elsewhere in these helpers: they run
+// after Terraform has finished its request, so there is no request context to
+// carry, and nothing here is bounded by a resource timeout.
+func checkContext() context.Context {
+	return context.Background()
 }

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -120,7 +121,7 @@ func checkGitPRStatusesAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		statuses, err := clients.GitReposClient.GetPullRequestStatuses(clients.Ctx, git.GetPullRequestStatusesArgs{
+		statuses, err := clients.GitReposClient.GetPullRequestStatuses(context.Background(), git.GetPullRequestStatusesArgs{
 			Project:       converter.String(attrs["project_id"]),
 			RepositoryId:  converter.String(attrs["repository_id"]),
 			PullRequestId: converter.Int(id),

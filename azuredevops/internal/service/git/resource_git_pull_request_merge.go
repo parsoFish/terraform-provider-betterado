@@ -133,11 +133,11 @@ func gitPullRequestMergeOptionsChanged(ctx context.Context, plan, state basetype
 
 // flattenGitPullRequestMergeOptions maps the merge options. A write response without them keeps the
 // planned object, with the options the plan left open settled to false; a read without them has none.
-func flattenGitPullRequestMergeOptions(prev types.Object, api *git.GitPullRequestMergeOptions, fromWrite bool) (types.Object, diag.Diagnostics) {
+func flattenGitPullRequestMergeOptions(ctx context.Context, prev types.Object, api *git.GitPullRequestMergeOptions, fromWrite bool) (types.Object, diag.Diagnostics) {
 	null := types.ObjectNull(gitPullRequestMergeOptionsAttrTypes)
 	var prevModel gitPullRequestMergeOptionsModel
 	if gitPullRequestKnown(prev) {
-		if diags := prev.As(context.Background(), &prevModel, basetypes.ObjectAsOptions{}); diags.HasError() {
+		if diags := prev.As(ctx, &prevModel, basetypes.ObjectAsOptions{}); diags.HasError() {
 			return null, diags
 		}
 	}

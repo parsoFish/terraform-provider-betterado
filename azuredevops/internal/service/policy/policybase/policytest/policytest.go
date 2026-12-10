@@ -20,7 +20,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase"
 )
 
-// NewResource returns the resource of spec configured with c.
+// NewResource returns the resource of spec configured with c. Configure here is
+// a unit-test setup call: there is no request, so it takes context.Background().
 func NewResource(spec policybase.Spec, c *client.AggregatedClient) resource.Resource {
 	r := policybase.NewResource(spec)
 	if rc, ok := r.(resource.ResourceWithConfigure); ok {
@@ -29,7 +30,8 @@ func NewResource(spec policybase.Spec, c *client.AggregatedClient) resource.Reso
 	return r
 }
 
-// NewDataSource returns the data source of spec configured with c.
+// NewDataSource returns the data source of spec configured with c, with
+// context.Background() for the same reason as NewResource.
 func NewDataSource(spec policybase.Spec, c *client.AggregatedClient) datasource.DataSource {
 	d := policybase.NewDataSource(spec)
 	if dc, ok := d.(datasource.DataSourceWithConfigure); ok {

@@ -350,7 +350,7 @@ func TestACLPermissionsDecisions_aMissingNamespaceDefinitionIsAnError(t *testing
 	notFound := azuredevops.WrappedError{StatusCode: converter.Int(http.StatusNotFound)}
 	sec.EXPECT().QuerySecurityNamespaces(gomock.Any(), gomock.Any()).Return(nil, notFound).AnyTimes()
 	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{{Descriptor: converter.String("d")}}, nil).AnyTimes()
-	f := &libraryPermissionsFakes{security: sec, client: &client.AggregatedClient{Ctx: context.Background(), SecurityClient: sec, IdentityClient: ident}}
+	f := &libraryPermissionsFakes{security: sec, client: &client.AggregatedClient{SecurityClient: sec, IdentityClient: ident}}
 	spec := libraryPermissionsSpec()
 	state := aclPermissionsTestState(t, spec, map[string]string{"project_id": libraryPermissionsTestProject}, map[string]string{"View": "allow"})
 

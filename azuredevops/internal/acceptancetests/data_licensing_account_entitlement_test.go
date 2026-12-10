@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -72,7 +73,7 @@ data "betterado_licensing_account_entitlement" "by_id" {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					licensingAccountEntitlementAccCheck(me, "licensing/entitlements/me", func(c *client.AggregatedClient) (*licensingreads.AccountEntitlement, error) {
-						return c.LicensingReadsClient.GetMyAccountEntitlement(c.Ctx)
+						return c.LicensingReadsClient.GetMyAccountEntitlement(context.Background())
 					}),
 					// The calling identity's rights are computed by the service.
 					resource.TestCheckResourceAttrSet(me, "rights.level"),

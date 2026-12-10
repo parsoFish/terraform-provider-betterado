@@ -193,7 +193,7 @@ func (d *WorkItemDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 	project := cfg.ProjectID.ValueString()
-	workItem, err := workItemGet(d.client, project, id)
+	workItem, err := workItemGet(ctx, d.client, project, id)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Work item not found",

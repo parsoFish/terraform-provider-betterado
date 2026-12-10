@@ -162,13 +162,13 @@ func (d *ElasticPoolDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	poolID, err := d.resolvePoolID(model)
+	poolID, err := d.resolvePoolID(ctx, model)
 	if err != nil {
 		resp.Diagnostics.AddError("Elastic pool not found", err.Error())
 		return
 	}
 
-	ep, err := d.client.ElasticClient.GetElasticPool(d.client.Ctx, elastic.GetElasticPoolArgs{PoolId: &poolID})
+	ep, err := d.client.ElasticClient.GetElasticPool(ctx, elastic.GetElasticPoolArgs{PoolId: &poolID})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Elastic pool not found",
@@ -182,7 +182,7 @@ func (d *ElasticPoolDataSource) Read(ctx context.Context, req datasource.ReadReq
 		resp.Diagnostics.AddError("Elastic pool not found", fmt.Sprintf("Unable to find an elastic pool with id %d", poolID))
 		return
 	}
-	pool, err := d.client.TaskAgentClient.GetAgentPool(d.client.Ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
+	pool, err := d.client.TaskAgentClient.GetAgentPool(ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading agent pool", fmt.Sprintf("looking up Agent Pool with ID %d: %v", poolID, err))
 		return
@@ -191,7 +191,7 @@ func (d *ElasticPoolDataSource) Read(ctx context.Context, req datasource.ReadReq
 		resp.Diagnostics.AddError("Elastic pool not found", fmt.Sprintf("Unable to find the agent pool of elastic pool %d", poolID))
 		return
 	}
-	autoSize, err := lookupAgentPoolAutoSize(d.client.Ctx, d.client.TaskAgentClient, poolID, pool)
+	autoSize, err := lookupAgentPoolAutoSize(ctx, d.client.TaskAgentClient, poolID, pool)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading agent pool",
 			fmt.Sprintf("looking up auto size of Agent Pool %d: %v", poolID, err))
@@ -207,12 +207,12 @@ func (d *ElasticPoolDataSource) Read(ctx context.Context, req datasource.ReadReq
 }
 
 // resolvePoolID returns pool_id, or the id of the pool named in name.
-func (d *ElasticPoolDataSource) resolvePoolID(model elasticPoolDataModel) (int, error) {
+func (d *ElasticPoolDataSource) resolvePoolID(ctx context.Context, model elasticPoolDataModel) (int, error) {
 	if !model.PoolID.IsNull() && !model.PoolID.IsUnknown() {
 		return int(model.PoolID.ValueInt64()), nil
 	}
 	name := model.Name.ValueString()
-	pools, err := d.client.TaskAgentClient.GetAgentPools(d.client.Ctx, taskagent.GetAgentPoolsArgs{PoolName: converter.String(name)})
+	pools, err := d.client.TaskAgentClient.GetAgentPools(ctx, taskagent.GetAgentPoolsArgs{PoolName: converter.String(name)})
 	if err != nil {
 		return 0, fmt.Errorf("looking up agent pools named %q: %w", name, err)
 	}

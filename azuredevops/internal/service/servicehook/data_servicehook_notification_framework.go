@@ -97,7 +97,7 @@ func (d *servicehookNotificationDataSource) Read(ctx context.Context, req dataso
 	notificationID := int(notification.ValueInt64())
 
 	found, err := onSubscriptionHosts(d.client, func(hooks servicehooks.Client) (*servicehooks.Notification, error) {
-		return hooks.GetNotification(d.client.Ctx, servicehooks.GetNotificationArgs{
+		return hooks.GetNotification(ctx, servicehooks.GetNotificationArgs{
 			SubscriptionId: &subscriptionID,
 			NotificationId: &notificationID,
 		})

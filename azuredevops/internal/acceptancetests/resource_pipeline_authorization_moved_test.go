@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -116,12 +117,12 @@ func pipelineAuthorizationMoveCreateDefinition(t *testing.T) int {
 	if err != nil {
 		t.Fatalf("direct client: %v", err)
 	}
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("looking up the shared fixture project: %v", err)
 	}
 	projectID := project.Id.String()
-	repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{
+	repo, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{
 		Project: converter.String(projectID), RepositoryId: converter.String(SharedFixtureProjectName),
 	})
 	if err != nil || repo == nil || repo.Id == nil {
@@ -133,7 +134,7 @@ func pipelineAuthorizationMoveCreateDefinition(t *testing.T) int {
 	}
 	definitionID := *created.Id
 	t.Cleanup(func() {
-		err := clients.BuildClient.DeleteDefinition(clients.Ctx, build.DeleteDefinitionArgs{
+		err := clients.BuildClient.DeleteDefinition(context.Background(), build.DeleteDefinitionArgs{
 			Project: converter.String(projectID), DefinitionId: converter.Int(definitionID),
 		})
 		if err != nil && !utils.ResponseWasNotFound(err) {

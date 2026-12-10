@@ -84,7 +84,7 @@ func TestOrganizationPolicyDataSource_ReadsValueAndDescription(t *testing.T) {
 	fake := organizationPolicyFake(true)
 	fake.policy.EffectiveValue = false
 	fake.policy.IsValueUndefined = true
-	resp := organizationPolicyDataRead(t, &client.AggregatedClient{OrgPolicyValuesClient: fake, Ctx: context.Background()}, organizationPolicyTestName)
+	resp := organizationPolicyDataRead(t, &client.AggregatedClient{OrgPolicyValuesClient: fake}, organizationPolicyTestName)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var got organizationPolicyDataModel
@@ -100,9 +100,9 @@ func TestOrganizationPolicyDataSource_ReadsValueAndDescription(t *testing.T) {
 func TestOrganizationPolicyDataSource_Errors(t *testing.T) {
 	fake := organizationPolicyFake(true)
 	fake.known = false
-	resp := organizationPolicyDataRead(t, &client.AggregatedClient{OrgPolicyValuesClient: fake, Ctx: context.Background()}, organizationPolicyTestName)
+	resp := organizationPolicyDataRead(t, &client.AggregatedClient{OrgPolicyValuesClient: fake}, organizationPolicyTestName)
 	assert.True(t, resp.Diagnostics.HasError(), "a policy the service does not list is an error")
 
-	resp = organizationPolicyDataRead(t, &client.AggregatedClient{Ctx: context.Background()}, organizationPolicyTestName)
+	resp = organizationPolicyDataRead(t, &client.AggregatedClient{}, organizationPolicyTestName)
 	assert.True(t, resp.Diagnostics.HasError(), "an unconfigured provider is an error")
 }

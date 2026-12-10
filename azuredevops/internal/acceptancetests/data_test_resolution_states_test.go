@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -53,7 +54,7 @@ func testResolutionStatesMatchLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("testResolutionStatesMatchLive: building the client: %w", err)
 		}
-		live, err := clients.TestLookupsClient.GetResolutionStates(clients.Ctx, projectID)
+		live, err := clients.TestLookupsClient.GetResolutionStates(context.Background(), projectID)
 		if err != nil {
 			return fmt.Errorf("testResolutionStatesMatchLive: listing the resolution states: %w", err)
 		}

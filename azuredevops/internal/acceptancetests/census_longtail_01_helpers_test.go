@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -24,7 +25,7 @@ func censusLongtail01SharedProjectID(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("build client: %v", err)
 	}
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("looking up the shared fixture project %q: %v", SharedFixtureProjectName, err)
 	}
@@ -55,7 +56,7 @@ func checkAdvancedSecurityRepositoryMatchesTheAPI(node, evidenceLabel string) re
 		}
 		attrs := res.Primary.Attributes
 		project, repository := attrs["project_id"], attrs["repository_id"]
-		got, err := clients.AdvancedSecurityClient.GetRepositoryEnablement(clients.Ctx, project, repository)
+		got, err := clients.AdvancedSecurityClient.GetRepositoryEnablement(context.Background(), project, repository)
 		if err != nil {
 			return fmt.Errorf("reading the repository enablement: %w", err)
 		}

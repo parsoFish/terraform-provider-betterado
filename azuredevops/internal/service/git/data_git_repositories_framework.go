@@ -210,7 +210,7 @@ func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.Rea
 
 	includeAllURLs := config.IncludeAllURLs.ValueBool()
 
-	projectRepos, err := getGitRepositoriesByNameAndProject(d.client, name, projectID, includeHidden, includeAllURLs)
+	projectRepos, err := getGitRepositoriesByNameAndProject(ctx, d.client, name, projectID, includeHidden, includeAllURLs)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			// Return empty list on not-found; the data source is a list query.

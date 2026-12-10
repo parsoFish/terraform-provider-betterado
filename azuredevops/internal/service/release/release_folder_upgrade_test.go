@@ -3,7 +3,6 @@
 package release
 
 import (
-	"context"
 	"testing"
 
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -26,7 +25,7 @@ func releaseFolderUpgradeCase(t *testing.T) upgradetest.Case {
 	}}, nil).AnyTimes()
 	return upgradetest.Case{
 		NewResource: NewReleaseFolderResource,
-		Client:      &client.AggregatedClient{ReleaseClient: rc, Ctx: context.Background()},
+		Client:      &client.AggregatedClient{ReleaseClient: rc},
 		State: map[string]any{
 			"id": `\upgraded`, "project_id": releaseFolderTestProject, "path": `\upgraded`, "description": "a folder",
 		},

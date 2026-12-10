@@ -4,6 +4,7 @@ package security
 // functions of betterado_security_namespace_token.
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -23,16 +24,16 @@ type TokenTemplate struct {
 	// OptionalIdentifiers are the identifiers that may be provided
 	OptionalIdentifiers []string
 	// BuildFunc is the function to build the token (receives identifiers and API clients)
-	BuildFunc func(identifiers map[string]string, clients *client.AggregatedClient) (string, error)
+	BuildFunc func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error)
 }
 
 // createClassificationNodeToken constructs an ACL token for an Azure DevOps
 // classification node (Area or Iteration).
-func createClassificationNodeToken(clients *client.AggregatedClient, projectID string, path string, structureGroup workitemtracking.TreeStructureGroup) (string, error) {
+func createClassificationNodeToken(ctx context.Context, clients *client.AggregatedClient, projectID string, path string, structureGroup workitemtracking.TreeStructureGroup) (string, error) {
 	const aclClassificationNodeTokenPrefix = "vstfs:///Classification/Node/"
 
 	// Get the root ClassificationNode
-	rootClassificationNode, err := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+	rootClassificationNode, err := clients.WorkItemTrackingClient.GetClassificationNode(ctx, workitemtracking.GetClassificationNodeArgs{
 		Project:        &projectID,
 		StructureGroup: &structureGroup,
 		Depth:          converter.Int(1),
@@ -70,7 +71,7 @@ func createClassificationNodeToken(clients *client.AggregatedClient, projectID s
 
 			for i := range pathElem {
 				pathItem := strings.Join(pathElem[:i+1], "/")
-				node, err := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+				node, err := clients.WorkItemTrackingClient.GetClassificationNode(ctx, workitemtracking.GetClassificationNodeArgs{
 					Project:        &projectID,
 					Path:           &pathItem,
 					StructureGroup: &structureGroup,
@@ -89,7 +90,7 @@ func createClassificationNodeToken(clients *client.AggregatedClient, projectID s
 }
 
 // getQueryIDsFromPath resolves a path string to a list of query/folder IDs.
-func getQueryIDsFromPath(clients *client.AggregatedClient, projectID string, path string) ([]string, error) {
+func getQueryIDsFromPath(ctx context.Context, clients *client.AggregatedClient, projectID string, path string) ([]string, error) {
 	path = strings.TrimSpace(path)
 
 	// Parse path segments, filtering out empty strings
@@ -101,7 +102,7 @@ func getQueryIDsFromPath(clients *client.AggregatedClient, projectID string, pat
 	}
 
 	// Start with "Shared Queries" folder
-	qry, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+	qry, err := clients.WorkItemTrackingClient.GetQuery(ctx, workitemtracking.GetQueryArgs{
 		Project: &projectID,
 		Query:   converter.String("Shared Queries"),
 		Depth:   converter.Int(1),
@@ -137,7 +138,7 @@ func getQueryIDsFromPath(clients *client.AggregatedClient, projectID string, pat
 		}
 
 		// Get the child query/folder with depth 1
-		qry, err = clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+		qry, err = clients.WorkItemTrackingClient.GetQuery(ctx, workitemtracking.GetQueryArgs{
 			Project: &projectID,
 			Query:   converter.String((*qry.Children)[childIdx].Id.String()),
 			Depth:   converter.Int(1),
@@ -170,7 +171,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.GitRepositories: {
 		RequiredIdentifiers: []string{"project_id"},
 		OptionalIdentifiers: []string{"repository_id", "ref_name"},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			if _, hasRef := identifiers["ref_name"]; hasRef {
 				if _, hasRepo := identifiers["repository_id"]; !hasRepo {
 					return "", fmt.Errorf("ref_name provided without repository_id; ref_name needs it's parent repository_id to build the token")
@@ -204,7 +205,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.Project: {
 		RequiredIdentifiers: []string{"project_id"},
 		OptionalIdentifiers: []string{},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			return fmt.Sprintf("$PROJECT:vstfs:///Classification/TeamProject/%s", identifiers["project_id"]), nil
 		},
 	},
@@ -217,7 +218,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.Build: {
 		RequiredIdentifiers: []string{"project_id"},
 		OptionalIdentifiers: []string{"path", "definition_id"},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			projectID := identifiers["project_id"]
 			path, hasPath := identifiers["path"]
 			definitionID, hasDefinitionID := identifiers["definition_id"]
@@ -229,7 +230,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 					return "", fmt.Errorf("invalid definition_id: %w", err)
 				}
 
-				definition, err := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+				definition, err := clients.BuildClient.GetDefinition(ctx, build.GetDefinitionArgs{
 					Project:      converter.String(projectID),
 					DefinitionId: converter.Int(defIDInt),
 				})
@@ -267,10 +268,10 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.CSS: {
 		RequiredIdentifiers: []string{"project_id"},
 		OptionalIdentifiers: []string{"path"},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			projectID := identifiers["project_id"]
 			path := identifiers["path"]
-			return createClassificationNodeToken(clients, projectID, path, workitemtracking.TreeStructureGroupValues.Areas)
+			return createClassificationNodeToken(ctx, clients, projectID, path, workitemtracking.TreeStructureGroupValues.Areas)
 		},
 	},
 	// Iteration namespace
@@ -278,17 +279,17 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.Iteration: {
 		RequiredIdentifiers: []string{"project_id"},
 		OptionalIdentifiers: []string{"path"},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			projectID := identifiers["project_id"]
 			path := identifiers["path"]
-			return createClassificationNodeToken(clients, projectID, path, workitemtracking.TreeStructureGroupValues.Iterations)
+			return createClassificationNodeToken(ctx, clients, projectID, path, workitemtracking.TreeStructureGroupValues.Iterations)
 		},
 	},
 	// Tagging namespace
 	utils.SecurityNamespaceIDValues.Tagging: {
 		RequiredIdentifiers: []string{},
 		OptionalIdentifiers: []string{"project_id"},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			if projectID, hasProject := identifiers["project_id"]; hasProject {
 				return fmt.Sprintf("/%s", projectID), nil
 			}
@@ -299,7 +300,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.ServiceHooks: {
 		RequiredIdentifiers: []string{},
 		OptionalIdentifiers: []string{"project_id"},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			if projectID, hasProject := identifiers["project_id"]; hasProject {
 				return fmt.Sprintf("PublisherSecurity/%s", projectID), nil
 			}
@@ -311,12 +312,12 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.WorkItemQueryFolders: {
 		RequiredIdentifiers: []string{"project_id"},
 		OptionalIdentifiers: []string{"path"},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			projectID := identifiers["project_id"]
 			aclToken := fmt.Sprintf("$/%s", projectID)
 
 			if path, hasPath := identifiers["path"]; hasPath && path != "" {
-				idList, err := getQueryIDsFromPath(clients, projectID, path)
+				idList, err := getQueryIDsFromPath(ctx, clients, projectID, path)
 				if err != nil {
 					return "", err
 				}
@@ -330,7 +331,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.Analytics: {
 		RequiredIdentifiers: []string{"project_id"},
 		OptionalIdentifiers: []string{},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			return fmt.Sprintf("$/%s", identifiers["project_id"]), nil
 		},
 	},
@@ -338,7 +339,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.AnalyticsViews: {
 		RequiredIdentifiers: []string{"project_id"},
 		OptionalIdentifiers: []string{},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			return fmt.Sprintf("$/Shared/%s", identifiers["project_id"]), nil
 		},
 	},
@@ -346,7 +347,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.Collection: {
 		RequiredIdentifiers: []string{},
 		OptionalIdentifiers: []string{},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			return "NAMESPACE:", nil
 		},
 	},
@@ -354,7 +355,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.Process: {
 		RequiredIdentifiers: []string{},
 		OptionalIdentifiers: []string{"workitem_template_id", "process_id"},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			// if process_id is given but not workitem_template_id, throw an error
 			if _, hasProcess := identifiers["process_id"]; hasProcess {
 				if _, hasTemplate := identifiers["workitem_template_id"]; !hasTemplate {
@@ -374,7 +375,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.AuditLog: {
 		RequiredIdentifiers: []string{},
 		OptionalIdentifiers: []string{},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			return "AllPermissions", nil
 		},
 	},
@@ -382,7 +383,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.BuildAdministration: {
 		RequiredIdentifiers: []string{},
 		OptionalIdentifiers: []string{},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			return "BuildPrivileges", nil
 		},
 	},
@@ -390,7 +391,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.Server: {
 		RequiredIdentifiers: []string{},
 		OptionalIdentifiers: []string{},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			return "FrameworkGlobalSecurity", nil
 		},
 	},
@@ -398,7 +399,7 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 	utils.SecurityNamespaceIDValues.VersionControlPrivileges: {
 		RequiredIdentifiers: []string{},
 		OptionalIdentifiers: []string{},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+		BuildFunc: func(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 			return "Global", nil
 		},
 	},

@@ -284,6 +284,7 @@ func (r *poolProjectResource) poolCreateLastResort(ctx context.Context, api pool
 // (the one soft-delete the pool keeps).
 func (r *poolProjectResource) poolGiveBack(api poolAPI, lock *poolFileLock, id uuid.UUID, seeded bool) error {
 	timeout := r.opts.DeleteWait + r.opts.RenameWait + r.opts.ClaimWait + r.opts.TeamWait + 2*r.opts.PollInterval
+	// No request: the project pool serves a test fixture outside any Terraform operation.
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if seeded {

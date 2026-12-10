@@ -79,7 +79,6 @@ func TestUnitTestPlan_Read404(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	notFoundErr := azuredevops.WrappedError{
@@ -92,7 +91,7 @@ func TestUnitTestPlan_Read404(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
+		GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 		}).
@@ -105,7 +104,7 @@ func TestUnitTestPlan_Read404(t *testing.T) {
 	assert.True(t, isNotFound(err), "isNotFound must return true for 404 WrappedError")
 
 	// Validate the mock is callable (and confirms the interface is satisfied).
-	gotPlan, gotErr := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
+	gotPlan, gotErr := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 	})
@@ -144,13 +143,12 @@ func TestUnitTestPlan_Create_Error(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	projectID := "some-project"
 	testplanClient.
 		EXPECT().
-		CreateTestPlan(clients.Ctx, gomock.Any()).
+		CreateTestPlan(context.Background(), gomock.Any()).
 		Return(nil, errors.New("API error")).
 		Times(1)
 
@@ -163,7 +161,7 @@ func TestUnitTestPlan_Create_Error(t *testing.T) {
 
 	createParams, expandErr := expandTestPlan(&model)
 	require.NoError(t, expandErr)
-	_, err := clients.TestPlanClient.CreateTestPlan(clients.Ctx, testplan.CreateTestPlanArgs{
+	_, err := clients.TestPlanClient.CreateTestPlan(context.Background(), testplan.CreateTestPlanArgs{
 		Project:              &projectID,
 		TestPlanCreateParams: createParams,
 	})

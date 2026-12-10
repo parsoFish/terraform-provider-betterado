@@ -208,7 +208,7 @@ func (d *WikiPageDataSource) Read(ctx context.Context, req datasource.ReadReques
 			resp.Diagnostics.AddAttributeError(path.Root("id"), "Invalid page id", convErr.Error())
 			return
 		}
-		result, err = d.client.WikiClient.GetPageById(d.client.Ctx, azwiki.GetPageByIdArgs{
+		result, err = d.client.WikiClient.GetPageById(ctx, azwiki.GetPageByIdArgs{
 			Project:        project,
 			WikiIdentifier: wikiID,
 			Id:             converter.Int(id),
@@ -220,7 +220,7 @@ func (d *WikiPageDataSource) Read(ctx context.Context, req datasource.ReadReques
 		if !model.Version.IsNull() && !model.Version.IsUnknown() {
 			version = model.Version.ValueString()
 		}
-		result, err = d.client.WikiClient.GetPage(d.client.Ctx, azwiki.GetPageArgs{
+		result, err = d.client.WikiClient.GetPage(ctx, azwiki.GetPageArgs{
 			Project:           project,
 			WikiIdentifier:    wikiID,
 			Path:              converter.String(model.Path.ValueString()),

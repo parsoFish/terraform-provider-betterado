@@ -36,7 +36,7 @@ func (f *test09LookupsFake) GetResolutionStates(_ context.Context, project strin
 }
 
 func test09LookupsClient(f *test09LookupsFake) *client.AggregatedClient {
-	return &client.AggregatedClient{TestLookupsClient: f, Ctx: context.Background()}
+	return &client.AggregatedClient{TestLookupsClient: f}
 }
 
 func test09LookupElems(t *testing.T, list types.List) (ids []int64, names []string) {

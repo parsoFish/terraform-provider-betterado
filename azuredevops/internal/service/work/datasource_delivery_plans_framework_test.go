@@ -46,7 +46,7 @@ func deliveryPlansTestRead(t *testing.T, mock *azdosdkmocks.MockWorkClient) *dat
 	st := tfsdk.State{Schema: s, Raw: raw}
 	require.False(t, st.SetAttribute(context.Background(), path.Root("project_id"), deliveryPlansTestProjectID).HasError())
 
-	d := &DeliveryPlansDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	d := &DeliveryPlansDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: raw}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: st.Raw}}, resp)
 	return resp

@@ -167,7 +167,7 @@ func (r *GroupMembershipResource) Create(ctx context.Context, req resource.Creat
 	// in ADO but are not in the desired set).
 	membersToRemove := []string{}
 	if strings.EqualFold("overwrite", mode) {
-		existing, err := getGroupMemberships(r.client, group)
+		existing, err := getGroupMemberships(ctx, r.client, group)
 		if err != nil {
 			resp.Diagnostics.AddError("Failed to read existing memberships", fmt.Sprintf("reading group memberships during create: %+v", err))
 			return
@@ -182,12 +182,12 @@ func (r *GroupMembershipResource) Create(ctx context.Context, req resource.Creat
 
 	toAdd := expandGroupMembersFromList(group, membersToAdd)
 	toRemove := expandGroupMembersFromList(group, membersToRemove)
-	if err := applyMembershipUpdate(r.client, &toAdd, &toRemove); err != nil {
+	if err := applyMembershipUpdate(ctx, r.client, &toAdd, &toRemove); err != nil {
 		resp.Diagnostics.AddError("Failed to apply membership update", fmt.Sprintf("adding group memberships during create: %+v", err))
 		return
 	}
 
-	if err := r.waitForMembershipSync(group, membersToAdd, membersToRemove, 2); err != nil {
+	if err := r.waitForMembershipSync(ctx, group, membersToAdd, membersToRemove, 2); err != nil {
 		resp.Diagnostics.AddError("Timeout waiting for membership sync", err.Error())
 		return
 	}
@@ -265,12 +265,12 @@ func (r *GroupMembershipResource) Update(ctx context.Context, req resource.Updat
 
 	toAddList := expandGroupMembersFromList(group, toAdd)
 	toRemoveList := expandGroupMembersFromList(group, toRemove)
-	if err := applyMembershipUpdate(r.client, &toAddList, &toRemoveList); err != nil {
+	if err := applyMembershipUpdate(ctx, r.client, &toAddList, &toRemoveList); err != nil {
 		resp.Diagnostics.AddError("Failed to update group memberships", err.Error())
 		return
 	}
 
-	if err := r.waitForMembershipSync(group, toAdd, toRemove, 3); err != nil {
+	if err := r.waitForMembershipSync(ctx, group, toAdd, toRemove, 3); err != nil {
 		resp.Diagnostics.AddError("Timeout waiting for membership sync", err.Error())
 		return
 	}
@@ -306,12 +306,12 @@ func (r *GroupMembershipResource) Delete(ctx context.Context, req resource.Delet
 	}
 
 	toRemove := expandGroupMembersFromList(group, membersToRemove)
-	if err := removeMembers(r.client, &toRemove); err != nil {
+	if err := removeMembers(ctx, r.client, &toRemove); err != nil {
 		resp.Diagnostics.AddError("Failed to remove group memberships", fmt.Sprintf("removing group memberships during delete: %+v", err))
 		return
 	}
 
-	if err := r.waitForMembershipSync(group, nil, membersToRemove, 2); err != nil {
+	if err := r.waitForMembershipSync(ctx, group, nil, membersToRemove, 2); err != nil {
 		resp.Diagnostics.AddError("Timeout waiting for membership sync after delete", err.Error())
 		return
 	}
@@ -326,7 +326,7 @@ func (r *GroupMembershipResource) readMembershipsIntoModel(ctx context.Context, 
 	group := current.Group.ValueString()
 	mode := current.Mode.ValueString()
 
-	actualMemberships, err := getGroupMemberships(r.client, group)
+	actualMemberships, err := getGroupMemberships(ctx, r.client, group)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return groupMembershipResourceModel{}, true, diags
@@ -399,11 +399,11 @@ func (r *GroupMembershipResource) settledMembershipsIntoModel(ctx context.Contex
 
 // waitForMembershipSync polls ADO until the desired membership changes are reflected
 // or the timeout is reached.
-func (r *GroupMembershipResource) waitForMembershipSync(group string, toAdd, toRemove []string, continuousOccurrences int) error {
+func (r *GroupMembershipResource) waitForMembershipSync(ctx context.Context, group string, toAdd, toRemove []string, continuousOccurrences int) error {
 	toAddSet := toStringSet(toAdd)
 	toRemoveSet := toStringSet(toRemove)
 
-	err := retry.Until(r.client.Ctx, retry.Options{
+	err := retry.Until(ctx, retry.Options{
 		What: fmt.Sprintf("memberships of group [%s] to sync", group),
 		// The sync of an Entra ID (AAD) backed group can take many minutes; the 60 minutes were
 		// inherited from the provider this one forked and kept.
@@ -412,7 +412,7 @@ func (r *GroupMembershipResource) waitForMembershipSync(group string, toAdd, toR
 		Interval: 5 * time.Second,
 		Stable:   continuousOccurrences,
 	}, func(context.Context) (bool, error) {
-		actual, err := getGroupMemberships(r.client, group)
+		actual, err := getGroupMemberships(ctx, r.client, group)
 		if err != nil {
 			return false, fmt.Errorf("reading group memberships: %+v", err)
 		}

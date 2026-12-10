@@ -114,7 +114,7 @@ func feedCargoYankLive(feedID, projectID, name, version string, want bool) error
 	}
 	ref := cargo.VersionRef{PackageRef: cargo.PackageRef{Project: projectID, FeedID: feedID, Name: name}, Version: version}
 	return testutils.EventuallyGone(func() error {
-		yanked, found, gerr := clients.CargoClient.IsYanked(clients.Ctx, ref)
+		yanked, found, gerr := clients.CargoClient.IsYanked(context.Background(), ref)
 		if gerr != nil {
 			return fmt.Errorf("reading the index: %w", gerr)
 		}
@@ -144,7 +144,7 @@ func feedCargoYankPrior(feedID, projectID, name, version string) error {
 		return fmt.Errorf("building the API client: %w", err)
 	}
 	ref := cargo.VersionRef{PackageRef: cargo.PackageRef{Project: projectID, FeedID: feedID, Name: name}, Version: version}
-	if err := clients.CargoClient.Yank(clients.Ctx, ref); err != nil {
+	if err := clients.CargoClient.Yank(context.Background(), ref); err != nil {
 		return fmt.Errorf("yanking %s %s before the resource adopts it: %w", name, version, err)
 	}
 	return feedCargoYankLive(feedID, projectID, name, version, true)

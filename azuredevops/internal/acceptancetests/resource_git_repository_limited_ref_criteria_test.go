@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -22,7 +23,7 @@ import (
 )
 
 func gitLimitedRefAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // hclGitLimitedRefCriteria creates a repository in the shared fixture project and sets its ref
@@ -86,7 +87,7 @@ func checkGitLimitedRefCriteriaPriorSet(repoNode string) resource.TestCheckFunc 
 		if err != nil {
 			return err
 		}
-		_, err = clients.GitExtrasClient.SetLimitedRefCriteria(clients.Ctx, gitextras.SetLimitedRefCriteriaArgs{
+		_, err = clients.GitExtrasClient.SetLimitedRefCriteria(context.Background(), gitextras.SetLimitedRefCriteriaArgs{
 			Project:      converter.String(rs.Primary.Attributes["project_id"]),
 			RepositoryID: converter.String(rs.Primary.ID),
 			Criteria:     &gitextras.LimitedRefCriteria{RefExactMatches: gitLimitedRefPriorExact, RefNamespaces: gitLimitedRefPriorNamespaces},
@@ -117,7 +118,7 @@ func checkGitLimitedRefCriteriaHeld(projectID, repositoryID string, wantExact, w
 		return err
 	}
 	return testutils.EventuallyGone(func() error {
-		got, getErr := clients.GitExtrasClient.GetLimitedRefCriteria(clients.Ctx, gitextras.GetLimitedRefCriteriaArgs{
+		got, getErr := clients.GitExtrasClient.GetLimitedRefCriteria(context.Background(), gitextras.GetLimitedRefCriteriaArgs{
 			Project:      converter.String(projectID),
 			RepositoryID: converter.String(repositoryID),
 		})
@@ -142,7 +143,7 @@ func checkGitLimitedRefCriteriaLive(tfNode string, wantExact, wantNamespaces []s
 		if err != nil {
 			return err
 		}
-		got, err := clients.GitExtrasClient.GetLimitedRefCriteria(clients.Ctx, gitextras.GetLimitedRefCriteriaArgs{
+		got, err := clients.GitExtrasClient.GetLimitedRefCriteria(context.Background(), gitextras.GetLimitedRefCriteriaArgs{
 			Project:      converter.String(rs.Primary.Attributes["project_id"]),
 			RepositoryID: converter.String(rs.Primary.Attributes["repository_id"]),
 		})
@@ -190,7 +191,7 @@ func checkGitLimitedRefCriteriaDestroyed(s *terraform.State) error {
 			continue
 		}
 		if err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{RepositoryId: converter.String(res.Primary.ID)})
+			_, getErr := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{RepositoryId: converter.String(res.Primary.ID)})
 			if getErr == nil {
 				return fmt.Errorf("repository %s still exists after destroy", res.Primary.ID)
 			}

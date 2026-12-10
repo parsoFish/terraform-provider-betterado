@@ -102,7 +102,6 @@ func newWitProcessPermissionsFakes(t *testing.T, parent *uuid.UUID) *witProcessP
 		security: sec,
 		process:  proc,
 		client: &client.AggregatedClient{
-			Ctx:                           context.Background(),
 			SecurityClient:                sec,
 			IdentityClient:                ident,
 			WorkItemTrackingProcessClient: proc,
@@ -388,7 +387,6 @@ func TestWitProcessPermissions_readRemovesTheResourceWhenTheProcessIsGone(t *tes
 	proc := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
 	proc.EXPECT().GetProcessByItsId(gomock.Any(), gomock.Any()).Return(nil, witProcessPermissionsNotFound())
 	c := &client.AggregatedClient{
-		Ctx:                           context.Background(),
 		SecurityClient:                azdosdkmocks.NewMockSecurityClient(ctrl),
 		IdentityClient:                azdosdkmocks.NewMockIdentityClient(ctrl),
 		WorkItemTrackingProcessClient: proc,
@@ -409,7 +407,6 @@ func TestWitProcessPermissions_readReturnsOtherProcessLookupErrors(t *testing.T)
 	proc.EXPECT().GetProcessByItsId(gomock.Any(), gomock.Any()).
 		Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(http.StatusInternalServerError)})
 	c := &client.AggregatedClient{
-		Ctx:                           context.Background(),
 		SecurityClient:                azdosdkmocks.NewMockSecurityClient(ctrl),
 		IdentityClient:                azdosdkmocks.NewMockIdentityClient(ctrl),
 		WorkItemTrackingProcessClient: proc,
@@ -475,7 +472,6 @@ func TestWitProcessPermissions_deleteOfAGoneProcessSucceedsWithoutWriting(t *tes
 	proc.EXPECT().GetProcessByItsId(gomock.Any(), gomock.Any()).Return(nil, witProcessPermissionsNotFound())
 	// no expectation on the security client: any call fails the test
 	c := &client.AggregatedClient{
-		Ctx:                           context.Background(),
 		SecurityClient:                azdosdkmocks.NewMockSecurityClient(ctrl),
 		IdentityClient:                azdosdkmocks.NewMockIdentityClient(ctrl),
 		WorkItemTrackingProcessClient: proc,
@@ -562,7 +558,6 @@ func TestWitProcessPermissions_importOfAMissingProcessIsAnError(t *testing.T) {
 	proc := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
 	proc.EXPECT().GetProcessByItsId(gomock.Any(), gomock.Any()).Return(nil, witProcessPermissionsNotFound())
 	c := &client.AggregatedClient{
-		Ctx:                           context.Background(),
 		SecurityClient:                azdosdkmocks.NewMockSecurityClient(ctrl),
 		IdentityClient:                azdosdkmocks.NewMockIdentityClient(ctrl),
 		WorkItemTrackingProcessClient: proc,
@@ -642,7 +637,6 @@ func TestWitProcessPermissionsDataSource_aMissingProcessIsAnError(t *testing.T) 
 	proc := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
 	proc.EXPECT().GetProcessByItsId(gomock.Any(), gomock.Any()).Return(nil, witProcessPermissionsNotFound())
 	c := &client.AggregatedClient{
-		Ctx:                           context.Background(),
 		SecurityClient:                azdosdkmocks.NewMockSecurityClient(ctrl),
 		IdentityClient:                azdosdkmocks.NewMockIdentityClient(ctrl),
 		WorkItemTrackingProcessClient: proc,

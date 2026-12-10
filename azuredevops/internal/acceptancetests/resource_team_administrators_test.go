@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -168,7 +169,7 @@ func checkTeamAdministratorsTeamGone(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
 		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, listErr := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(teamAdministratorsTeamsTop),
 			})
@@ -209,7 +210,7 @@ func captureTeamAdministratorsEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		team, err := clients.CoreClient.GetTeam(clients.Ctx, adocore.GetTeamArgs{
+		team, err := clients.CoreClient.GetTeam(context.Background(), adocore.GetTeamArgs{
 			ProjectId: &projectID,
 			TeamId:    &teamID,
 		})

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -86,11 +87,11 @@ func smokeResolveProject(t *testing.T) (string, string) {
 	if name := os.Getenv("AZDO_TEST_EXISTING_PROJECT"); name != "" {
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 		if err != nil {
 			t.Fatalf("smokeResolveProject: GetAzdoClient: %v", err)
 		}
-		p, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+		p, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 			ProjectId: &name,
 		})
 		if err != nil {
@@ -102,14 +103,14 @@ func smokeResolveProject(t *testing.T) (string, string) {
 	// Auto-discover: pick the first wellFormed project.
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Fatalf("smokeResolveProject: GetAzdoClient: %v", err)
 	}
 
 	stateFilter := core.ProjectStateValues.WellFormed
 	top := 1
-	resp, err := clients.CoreClient.GetProjects(clients.Ctx, core.GetProjectsArgs{
+	resp, err := clients.CoreClient.GetProjects(context.Background(), core.GetProjectsArgs{
 		StateFilter: &stateFilter,
 		Top:         &top,
 	})
@@ -186,7 +187,7 @@ func checkTaskGroupSmokeDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 
-		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{
+		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{
 			Project:     &projectID,
 			TaskGroupId: &tgID,
 		})
@@ -221,7 +222,7 @@ func captureTaskGroupSmokeEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil // best-effort: client build failure does not fail the test
 		}
-		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{
+		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{
 			Project:     &projectID,
 			TaskGroupId: &tgID,
 		})

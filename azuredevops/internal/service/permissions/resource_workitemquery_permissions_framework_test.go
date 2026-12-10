@@ -115,7 +115,6 @@ func newWiqPermsFakes(t *testing.T) *wiqPermsFakes {
 		security: sec,
 		wit:      wit,
 		client: &client.AggregatedClient{
-			Ctx:                    context.Background(),
 			SecurityClient:         sec,
 			IdentityClient:         ident,
 			WorkItemTrackingClient: wit,
@@ -144,7 +143,7 @@ func wiqPermsTestToken() string {
 
 func wiqPermsTestNamespace(t *testing.T, f *wiqPermsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := securityhelper.NewSecurityNamespace(f.client, securityhelper.SecurityNamespaceIDValues.WorkItemQueryFolders, func(*client.AggregatedClient) (string, error) { return wiqPermsTestToken(), nil })
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), f.client, securityhelper.SecurityNamespaceIDValues.WorkItemQueryFolders, func(*client.AggregatedClient) (string, error) { return wiqPermsTestToken(), nil })
 	require.NoError(t, err)
 	return sn
 }

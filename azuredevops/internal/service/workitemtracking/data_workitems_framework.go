@@ -273,7 +273,7 @@ func (d *WorkItemsDataSource) resolveIDs(ctx context.Context, model witItemsMode
 		if project != "" {
 			args.Project = &project
 		}
-		res, err := d.client.WorkItemTrackingClient.QueryByWiql(d.client.Ctx, args)
+		res, err := d.client.WorkItemTrackingClient.QueryByWiql(ctx, args)
 		if err != nil {
 			return nil, "", fmt.Errorf("running the WIQL query failed: %+v", err)
 		}
@@ -288,7 +288,7 @@ func (d *WorkItemsDataSource) resolveIDs(ctx context.Context, model witItemsMode
 		if project != "" {
 			args.Project = &project
 		}
-		res, err := d.client.WorkItemTrackingClient.QueryById(d.client.Ctx, args)
+		res, err := d.client.WorkItemTrackingClient.QueryById(ctx, args)
 		if err != nil {
 			return nil, "", fmt.Errorf("running the saved query %s failed: %+v", qid, err)
 		}
@@ -371,7 +371,7 @@ func (d *WorkItemsDataSource) fetch(ctx context.Context, model witItemsModel, id
 	for start := 0; start < len(ids); start += witItemsBatchSize {
 		end := min(start+witItemsBatchSize, len(ids))
 		chunk := append([]int(nil), ids[start:end]...)
-		got, err := d.client.WorkItemTrackingClient.GetWorkItemsBatch(d.client.Ctx, workitemtracking.GetWorkItemsBatchArgs{
+		got, err := d.client.WorkItemTrackingClient.GetWorkItemsBatch(ctx, workitemtracking.GetWorkItemsBatchArgs{
 			Project: project,
 			WorkItemGetRequest: &workitemtracking.WorkItemBatchGetRequest{
 				Ids:         &chunk,

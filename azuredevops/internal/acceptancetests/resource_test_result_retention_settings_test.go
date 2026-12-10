@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -29,7 +30,7 @@ func testResultRetentionAccRead(projectID string) (*test.ResultRetentionSettings
 	if err != nil {
 		return nil, err
 	}
-	return clients.TestClient.GetResultRetentionSettings(clients.Ctx, test.GetResultRetentionSettingsArgs{Project: converter.String(projectID)})
+	return clients.TestClient.GetResultRetentionSettings(context.Background(), test.GetResultRetentionSettingsArgs{Project: converter.String(projectID)})
 }
 
 // testResultRetentionAccRecord reads the settings the fixture project holds now.

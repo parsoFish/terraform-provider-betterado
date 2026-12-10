@@ -84,7 +84,7 @@ func getSvcEndpointFromState(resource *terraform.ResourceState) (*serviceendpoin
 
 	projectID := resource.Primary.Attributes["project_id"]
 	clients := GetCheckClient()
-	return clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
+	return clients.ServiceEndpointClient.GetServiceEndpointDetails(checkContext(), serviceendpoint.GetServiceEndpointDetailsArgs{
 		Project:    &projectID,
 		EndpointId: &serviceEndpointDefID,
 	})

@@ -57,7 +57,7 @@ func TestReleaseManualInterventionsDataSource_ReadMapsEveryIntervention(t *testi
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 
 	project, releaseID := "Contoso Web", 12
 	task := uuid.New()
@@ -99,7 +99,7 @@ func TestReleaseManualInterventionsDataSource_ReadOfAReleaseWithoutInterventions
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetManualInterventions(gomock.Any(), gomock.Any()).Return(&[]releaseapi.ManualIntervention{}, nil)
 
 	var out releaseManualInterventionsDataModel
@@ -115,7 +115,7 @@ func TestReleaseManualInterventionsDataSource_ReadSurfacesServiceError(t *testin
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetManualInterventions(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseManualInterventionsDataSource(), clients, &releaseManualInterventionsDataModel{
@@ -139,7 +139,7 @@ func TestReleaseManualInterventionDataSource_ReadMapsTheIntervention(t *testing.
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 
 	project, releaseID, interventionID := "Contoso Web", 12, 3
 	task := uuid.New()
@@ -170,7 +170,7 @@ func TestReleaseManualInterventionDataSource_ReadSurfacesServiceError(t *testing
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetManualIntervention(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseManualInterventionDataSource(), clients, &releaseManualInterventionDataModel{

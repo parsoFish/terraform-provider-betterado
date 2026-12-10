@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -48,7 +49,7 @@ func checkOAuthWhitelistEntriesMatchTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		listed, err := clients.OAuthWhitelistClient.ListEntries(clients.Ctx)
+		listed, err := clients.OAuthWhitelistClient.ListEntries(context.Background())
 		if err != nil {
 			return fmt.Errorf("listing the OAuth whitelist: %w", err)
 		}

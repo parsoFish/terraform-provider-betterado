@@ -25,7 +25,7 @@ import (
 func notifSubDataTestRead(t *testing.T, mock *azdosdkmocks.MockNotificationClient, id string, flags []string) (notificationSubscriptionDataModel, datasource.ReadResponse) {
 	t.Helper()
 	ctx := context.Background()
-	ds := &notificationSubscriptionDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: ctx}}
+	ds := &notificationSubscriptionDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	var schemaResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
 

@@ -125,7 +125,7 @@ func (d *BoardCardRulesDataSource) Read(ctx context.Context, req datasource.Read
 	}
 
 	project, team, board := cfg.ProjectID.ValueString(), cfg.TeamID.ValueString(), cfg.Board.ValueString()
-	got, err := d.client.WorkClient.GetBoardCardRuleSettings(d.client.Ctx, adowork.GetBoardCardRuleSettingsArgs{
+	got, err := d.client.WorkClient.GetBoardCardRuleSettings(ctx, adowork.GetBoardCardRuleSettingsArgs{
 		Project: converter.String(project),
 		Team:    converter.String(team),
 		Board:   converter.String(board),

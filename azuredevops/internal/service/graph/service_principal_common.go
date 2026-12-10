@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -29,11 +30,11 @@ func servicePrincipalBool(b *bool) types.Bool {
 
 // servicePrincipalStorageKey returns the storage key (the service principal's
 // UUID inside the organisation) of the subject with the given descriptor.
-func servicePrincipalStorageKey(clients *client.AggregatedClient, descriptor *string) (types.String, error) {
+func servicePrincipalStorageKey(ctx context.Context, clients *client.AggregatedClient, descriptor *string) (types.String, error) {
 	if descriptor == nil || *descriptor == "" {
 		return types.StringNull(), fmt.Errorf("the service principal has no descriptor to look up the storage key of")
 	}
-	key, err := clients.GraphClient.GetStorageKey(clients.Ctx, graph.GetStorageKeyArgs{
+	key, err := clients.GraphClient.GetStorageKey(ctx, graph.GetStorageKeyArgs{
 		SubjectDescriptor: descriptor,
 	})
 	if err != nil {

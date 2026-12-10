@@ -51,9 +51,9 @@ func TestExtensionScopesDataSource_Read_ByID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockExtensionmgmtreadsClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads}
 	reads.EXPECT().
-		GetExtensionScopes(clients.Ctx, extensionmgmtreads.GetExtensionScopesArgs{ExtensionId: converter.String("aws-vsts-tools")}).
+		GetExtensionScopes(context.Background(), extensionmgmtreads.GetExtensionScopesArgs{ExtensionId: converter.String("aws-vsts-tools")}).
 		Return(extensionScopesTestScopes(), nil).
 		Times(1)
 
@@ -70,9 +70,9 @@ func TestExtensionScopesDataSource_Read_ByName(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockExtensionmgmtreadsClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads}
 	reads.EXPECT().
-		GetExtensionScopesByName(clients.Ctx, extensionmgmtreads.GetExtensionScopesByNameArgs{
+		GetExtensionScopesByName(context.Background(), extensionmgmtreads.GetExtensionScopesByNameArgs{
 			PublisherName: converter.String("AmazonWebServices"),
 			ExtensionName: converter.String("aws-vsts-tools"),
 			Version:       converter.String("1.27.0"),
@@ -95,10 +95,10 @@ func TestExtensionScopesDataSource_Read_NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockExtensionmgmtreadsClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads}
 	status := http.StatusNotFound
 	reads.EXPECT().
-		GetExtensionScopes(clients.Ctx, gomock.Any()).
+		GetExtensionScopes(context.Background(), gomock.Any()).
 		Return(nil, azuredevops.WrappedError{StatusCode: &status, Message: converter.String("gone")}).
 		Times(1)
 
@@ -113,10 +113,10 @@ func TestExtensionScopesDataSource_Read_APIError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockExtensionmgmtreadsClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads}
 	status := http.StatusUnauthorized
 	reads.EXPECT().
-		GetExtensionScopesByName(clients.Ctx, gomock.Any()).
+		GetExtensionScopesByName(context.Background(), gomock.Any()).
 		Return(nil, azuredevops.WrappedError{StatusCode: &status, Message: converter.String("denied")}).
 		Times(1)
 

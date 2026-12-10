@@ -66,14 +66,18 @@ func TestResponseWasNotFound(t *testing.T) {
 			Result: true,
 		},
 		{
-			Name:   "400FieldNotFound",
+			// Not "gone" any more: a caller whose route answers this for a deleted object
+			// opts in with ResponseWasNotFoundOrCode (see HttpResponse_forms_test.go).
+			Name:   "400FieldNotContained",
 			Error:  GetError(400, "VS402806: Work item type does not contain field"),
-			Result: true,
+			Result: false,
 		},
 		{
-			Name:   "400WorkItemTypeNotFound",
+			// "...or you do not have permission": it cannot tell a missing object from a missing
+			// permission, so it is not "gone".
+			Name:   "400WorkItemTypeNotFoundOrNoPermission",
 			Error:  GetError(400, "VS1640142: Work item type not found or you do not have permission in the process"),
-			Result: true,
+			Result: false,
 		},
 		{
 			Name:   "400Different",

@@ -119,7 +119,7 @@ func newFilePathPatternTestHarness(t *testing.T) filePathPatternTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return filePathPatternTestHarness{
-		r:      policytest.NewResource(filePathPatternsSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
+		r:      policytest.NewResource(filePathPatternsSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: filePathPatternTestSchema(t),
 	}
@@ -278,7 +278,7 @@ func TestUnitFilePathPatterns_Schema_NewAttributes(t *testing.T) {
 func filePathPatternTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := policytest.NewDataSource(filePathPatternsSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
+	ds := policytest.NewDataSource(filePathPatternsSpec, &client.AggregatedClient{PolicyClient: mock})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

@@ -77,7 +77,7 @@ func projectListClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.Mo
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockCoreClient(ctrl)
-	return &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}, mock
+	return &client.AggregatedClient{CoreClient: mock}, mock
 }
 
 func TestGetDefaultTeamImageURL(t *testing.T) {
@@ -106,7 +106,7 @@ func TestGetDefaultTeamImageURL(t *testing.T) {
 				},
 			),
 		)
-		got, err := getDefaultTeamImageURL(agg, testProjectID)
+		got, err := getDefaultTeamImageURL(context.Background(), agg, testProjectID)
 		require.NoError(t, err)
 		assert.Equal(t, testImageURL, got.ValueString())
 	})
@@ -115,7 +115,7 @@ func TestGetDefaultTeamImageURL(t *testing.T) {
 		agg, mock := projectListClient(t)
 		mock.EXPECT().GetProjects(gomock.Any(), gomock.Any()).
 			Return(&core.GetProjectsResponseValue{Value: []core.TeamProjectReference{{Id: &other}}}, nil)
-		got, err := getDefaultTeamImageURL(agg, testProjectID)
+		got, err := getDefaultTeamImageURL(context.Background(), agg, testProjectID)
 		require.NoError(t, err)
 		assert.True(t, got.IsNull())
 	})
@@ -124,7 +124,7 @@ func TestGetDefaultTeamImageURL(t *testing.T) {
 		agg, mock := projectListClient(t)
 		mock.EXPECT().GetProjects(gomock.Any(), gomock.Any()).
 			Return(&core.GetProjectsResponseValue{Value: []core.TeamProjectReference{{Id: &testProjectID}}}, nil)
-		got, err := getDefaultTeamImageURL(agg, testProjectID)
+		got, err := getDefaultTeamImageURL(context.Background(), agg, testProjectID)
 		require.NoError(t, err)
 		assert.True(t, got.IsNull())
 	})
@@ -132,7 +132,7 @@ func TestGetDefaultTeamImageURL(t *testing.T) {
 	t.Run("a list error is returned", func(t *testing.T) {
 		agg, mock := projectListClient(t)
 		mock.EXPECT().GetProjects(gomock.Any(), gomock.Any()).Return(nil, errors.New("denied"))
-		_, err := getDefaultTeamImageURL(agg, testProjectID)
+		_, err := getDefaultTeamImageURL(context.Background(), agg, testProjectID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "denied")
 	})
@@ -141,7 +141,7 @@ func TestGetDefaultTeamImageURL(t *testing.T) {
 		agg, mock := projectListClient(t)
 		mock.EXPECT().GetProjects(gomock.Any(), gomock.Any()).
 			Return(&core.GetProjectsResponseValue{ContinuationToken: "next"}, nil)
-		_, err := getDefaultTeamImageURL(agg, testProjectID)
+		_, err := getDefaultTeamImageURL(context.Background(), agg, testProjectID)
 		require.Error(t, err)
 	})
 }
@@ -161,7 +161,7 @@ func operationClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.Mock
 	fastProjectPolling(t)
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockOperationsClient(ctrl)
-	return &client.AggregatedClient{OperationsClient: mock, Ctx: context.Background()}, mock
+	return &client.AggregatedClient{OperationsClient: mock}, mock
 }
 
 func TestWaitForProjectOperation(t *testing.T) {
@@ -174,14 +174,14 @@ func TestWaitForProjectOperation(t *testing.T) {
 			mock.EXPECT().GetOperation(gomock.Any(), gomock.Any()).Return(operationWithStatus(operations.OperationStatusValues.InProgress, ""), nil),
 			mock.EXPECT().GetOperation(gomock.Any(), gomock.Any()).Return(operationWithStatus(operations.OperationStatusValues.Succeeded, ""), nil),
 		)
-		require.NoError(t, waitForProjectOperation(agg, ref, time.Minute))
+		require.NoError(t, waitForProjectOperation(context.Background(), agg, ref, time.Minute))
 	})
 
 	t.Run("a failed or cancelled operation is an error with the service's message", func(t *testing.T) {
 		for _, status := range []operations.OperationStatus{operations.OperationStatusValues.Failed, operations.OperationStatusValues.Cancelled} {
 			agg, mock := operationClient(t)
 			mock.EXPECT().GetOperation(gomock.Any(), gomock.Any()).Return(operationWithStatus(status, "quota exceeded"), nil)
-			err := waitForProjectOperation(agg, ref, time.Minute)
+			err := waitForProjectOperation(context.Background(), agg, ref, time.Minute)
 			require.Error(t, err, string(status))
 			assert.Contains(t, err.Error(), "quota exceeded")
 			assert.Contains(t, err.Error(), string(status))
@@ -191,7 +191,7 @@ func TestWaitForProjectOperation(t *testing.T) {
 	t.Run("a polling error is returned", func(t *testing.T) {
 		agg, mock := operationClient(t)
 		mock.EXPECT().GetOperation(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{Message: converter.String("denied")})
-		err := waitForProjectOperation(agg, ref, time.Minute)
+		err := waitForProjectOperation(context.Background(), agg, ref, time.Minute)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "denied")
 	})
@@ -207,7 +207,7 @@ func TestWaitForProjectOperation(t *testing.T) {
 		).AnyTimes()
 
 		start := time.Now()
-		err := waitForProjectOperation(agg, ref, 700*time.Millisecond)
+		err := waitForProjectOperation(context.Background(), agg, ref, 700*time.Millisecond)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "timeout")
 		assert.Less(t, time.Since(start), 5*time.Second)

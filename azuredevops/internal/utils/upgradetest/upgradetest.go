@@ -99,7 +99,7 @@ func Run(t *testing.T, c Case) Result {
 // apply: it must already answer with what the configuration means.
 func Settles(t *testing.T, c Case) (first, second Result) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	h := newHarness(t, c)
 	config := h.value(c.Config)
 	first, applyInput := h.run(h.value(c.State), config)
@@ -127,7 +127,7 @@ func Settles(t *testing.T, c Case) (first, second Result) {
 // of the Case are used as the configuration only; State is ignored.
 func AssertCreateSettles(t *testing.T, c Case) Result {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	h := newHarness(t, c)
 	config := h.value(c.Config)
 	nothing := tftypes.NewValue(h.objType, nil)
@@ -162,7 +162,7 @@ type applyInput struct {
 // run refreshes prior and plans config against the result.
 func (h *harness) run(prior, config tftypes.Value) (Result, applyInput) {
 	h.t.Helper()
-	ctx := context.Background()
+	ctx := h.t.Context()
 	var res Result
 	var in applyInput
 	readResp, err := h.server.ReadResource(ctx, &tfprotov6.ReadResourceRequest{
@@ -315,7 +315,7 @@ type harness struct {
 
 func newHarness(t *testing.T, c Case) *harness {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	require.NotNil(t, c.NewResource, "Case.NewResource is required")
 	var meta resource.MetadataResponse
 	c.NewResource().Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)

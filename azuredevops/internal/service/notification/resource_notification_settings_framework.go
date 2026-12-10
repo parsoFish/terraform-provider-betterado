@@ -134,7 +134,7 @@ func (r *notificationSettingsResource) create(ctx context.Context, planned tfsdk
 		diags.AddError("Provider not configured", "NotificationClient is nil; cannot write.")
 		return diags
 	}
-	current, err := r.client.NotificationClient.GetSettings(r.client.Ctx, notificationapi.GetSettingsArgs{})
+	current, err := r.client.NotificationClient.GetSettings(ctx, notificationapi.GetSettingsArgs{})
 	if err != nil {
 		diags.AddError("Error reading the notification settings before adopting them", err.Error())
 		return diags
@@ -167,7 +167,7 @@ func (r *notificationSettingsResource) Read(ctx context.Context, req resource.Re
 		resp.Diagnostics.AddError("Provider not configured", "NotificationClient is nil; cannot read.")
 		return
 	}
-	settings, err := r.client.NotificationClient.GetSettings(r.client.Ctx, notificationapi.GetSettingsArgs{})
+	settings, err := r.client.NotificationClient.GetSettings(ctx, notificationapi.GetSettingsArgs{})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading notification settings", err.Error())
 		return
@@ -197,7 +197,7 @@ func (r *notificationSettingsResource) restore(ctx context.Context, private adop
 		Key:  notificationSettingsPriorKey,
 		Put: func(ctx context.Context, want notificationSettingsPrior) error {
 			preference := notificationapi.DefaultGroupDeliveryPreference(want.Preference)
-			if _, err := r.client.NotificationClient.UpdateSettings(r.client.Ctx, notificationapi.UpdateSettingsArgs{
+			if _, err := r.client.NotificationClient.UpdateSettings(ctx, notificationapi.UpdateSettingsArgs{
 				UpdateParameters: &notificationapi.NotificationAdminSettingsUpdateParameters{
 					DefaultGroupDeliveryPreference: &preference,
 				},
@@ -207,7 +207,7 @@ func (r *notificationSettingsResource) restore(ctx context.Context, private adop
 			return r.waitSettled(ctx, preference)
 		},
 		Get: func(context.Context) (notificationSettingsPrior, error) {
-			settings, err := r.client.NotificationClient.GetSettings(r.client.Ctx, notificationapi.GetSettingsArgs{})
+			settings, err := r.client.NotificationClient.GetSettings(ctx, notificationapi.GetSettingsArgs{})
 			if err != nil {
 				return notificationSettingsPrior{}, err
 			}
@@ -244,7 +244,7 @@ func (r *notificationSettingsResource) apply(ctx context.Context, plan notificat
 		return
 	}
 	preference := notificationapi.DefaultGroupDeliveryPreference(plan.DefaultGroupDeliveryPreference.ValueString())
-	out, err := r.client.NotificationClient.UpdateSettings(r.client.Ctx, notificationapi.UpdateSettingsArgs{
+	out, err := r.client.NotificationClient.UpdateSettings(ctx, notificationapi.UpdateSettingsArgs{
 		UpdateParameters: &notificationapi.NotificationAdminSettingsUpdateParameters{
 			DefaultGroupDeliveryPreference: &preference,
 		},
@@ -281,7 +281,7 @@ func (r *notificationSettingsResource) waitSettled(ctx context.Context, want not
 		Interval: r.settleInterval,
 		Stable:   notificationSettingsSettleReads,
 	}, func(context.Context) (bool, error) {
-		settings, err := r.client.NotificationClient.GetSettings(r.client.Ctx, notificationapi.GetSettingsArgs{})
+		settings, err := r.client.NotificationClient.GetSettings(ctx, notificationapi.GetSettingsArgs{})
 		if err != nil {
 			return false, fmt.Errorf("reading the settings after the write: %w", err)
 		}

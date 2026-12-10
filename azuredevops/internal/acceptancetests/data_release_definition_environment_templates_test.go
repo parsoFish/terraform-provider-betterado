@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -92,7 +93,7 @@ func captureReleaseEnvironmentTemplatesEvidence(node string) resource.TestCheckF
 		if err != nil {
 			return nil // best-effort evidence
 		}
-		got, err := clients.ReleaseReadsClient.ListEnvironmentTemplates(clients.Ctx, releasereads.ListEnvironmentTemplatesArgs{Project: &projectID})
+		got, err := clients.ReleaseReadsClient.ListEnvironmentTemplates(context.Background(), releasereads.ListEnvironmentTemplatesArgs{Project: &projectID})
 		if err != nil || got == nil {
 			return nil
 		}

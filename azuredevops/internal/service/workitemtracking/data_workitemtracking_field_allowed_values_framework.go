@@ -126,7 +126,7 @@ func (d *WorkItemTrackingFieldAllowedValuesDataSource) Read(ctx context.Context,
 	field := model.FieldName.ValueString()
 	expand := workitemtracking.WorkItemTypeFieldsExpandLevelValues.AllowedValues
 
-	got, err := d.client.WorkItemTrackingClient.GetWorkItemTypeFieldWithReferences(d.client.Ctx, workitemtracking.GetWorkItemTypeFieldWithReferencesArgs{
+	got, err := d.client.WorkItemTrackingClient.GetWorkItemTypeFieldWithReferences(ctx, workitemtracking.GetWorkItemTypeFieldWithReferencesArgs{
 		Project: &project,
 		Type:    &witType,
 		Field:   &field,

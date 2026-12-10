@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -30,7 +31,7 @@ func checkBuildRunPropertiesLive(run *build06AccRun) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.BuildClient.GetBuildProperties(clients.Ctx, build.GetBuildPropertiesArgs{
+		got, err := clients.BuildClient.GetBuildProperties(context.Background(), build.GetBuildPropertiesArgs{
 			Project: converter.String(run.ProjectID), BuildId: converter.Int(run.BuildID),
 		})
 		if err != nil {

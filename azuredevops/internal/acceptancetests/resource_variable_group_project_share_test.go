@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -117,7 +118,7 @@ func variableGroupProjectShareVisible(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		group, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
+		group, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("reading variable group %d from project %s: %v", groupID, projectID, err)
 		}
@@ -148,7 +149,7 @@ func variableGroupProjectShareDestroyed(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		return testutils.EventuallyGone(func() error {
-			group, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
+			group, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -23,7 +24,7 @@ import (
 // workItemTagAccClient builds an AggregatedClient from the AZDO env vars, for the
 // read-back and destroy checks (the provider factories do not expose Meta).
 func workItemTagAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // workItemTagAccHCL tags a work item of the shared fixture project and adopts the
@@ -66,7 +67,7 @@ func workItemTagAccLive(s *terraform.State, node string) (*workitemtracking.Work
 		return nil, err
 	}
 	project, id := res.Primary.Attributes["project_id"], res.Primary.ID
-	return clients.WorkItemTrackingClient.GetTag(clients.Ctx, workitemtracking.GetTagArgs{Project: &project, TagIdOrName: &id})
+	return clients.WorkItemTrackingClient.GetTag(context.Background(), workitemtracking.GetTagArgs{Project: &project, TagIdOrName: &id})
 }
 
 // workItemTagAccCheckLive asserts the live tag carries the name and the id of the
@@ -114,7 +115,7 @@ func workItemTagAccDestroyed(s *terraform.State) error {
 		}
 		project, id := res.Primary.Attributes["project_id"], res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.WorkItemTrackingClient.GetTag(clients.Ctx, workitemtracking.GetTagArgs{Project: &project, TagIdOrName: &id})
+			_, getErr := clients.WorkItemTrackingClient.GetTag(context.Background(), workitemtracking.GetTagArgs{Project: &project, TagIdOrName: &id})
 			if getErr == nil {
 				return fmt.Errorf("tag %s still exists after destroy", id)
 			}

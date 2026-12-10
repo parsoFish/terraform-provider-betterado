@@ -128,7 +128,7 @@ func (d *EnvironmentResourceVirtualMachineDataSource) Read(ctx context.Context, 
 
 	// The service answers a single-machine GET with 501 Not Implemented, so the
 	// environment's machine list is searched.
-	machines, err := d.client.EnvironmentVMClient.ListVirtualMachineResources(d.client.Ctx, project, environmentID)
+	machines, err := d.client.EnvironmentVMClient.ListVirtualMachineResources(ctx, project, environmentID)
 	if err != nil {
 		if environmentVMIsNotFound(err) {
 			resp.Diagnostics.AddError("Environment not found",
@@ -187,7 +187,7 @@ func (d *EnvironmentResourceVirtualMachineDataSource) Read(ctx context.Context, 
 	model.Tags = tags
 
 	model.PoolID = types.Int64Null()
-	pool, err := d.client.EnvironmentVMClient.GetVirtualMachinePool(d.client.Ctx, project, environmentID)
+	pool, err := d.client.EnvironmentVMClient.GetVirtualMachinePool(ctx, project, environmentID)
 	switch {
 	case err == nil:
 		if pool != nil && pool.Id != nil {

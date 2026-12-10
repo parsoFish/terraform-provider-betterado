@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"sort"
@@ -28,7 +29,7 @@ func releaseDefinitionStageParityIdentities(t *testing.T, projectID string) (str
 	if err != nil {
 		t.Fatalf("building client: %v", err)
 	}
-	groups, err := clients.IdentityClient.ListGroups(clients.Ctx, identity.ListGroupsArgs{ScopeIds: &projectID})
+	groups, err := clients.IdentityClient.ListGroups(context.Background(), identity.ListGroupsArgs{ScopeIds: &projectID})
 	if err != nil {
 		t.Fatalf("listing the groups of the project: %v", err)
 	}
@@ -353,7 +354,7 @@ func releaseDefinitionStageParityCreateRelease(t *testing.T, projectID string, d
 	if err != nil {
 		t.Fatalf("building client: %v", err)
 	}
-	created, err := clients.ReleaseClient.CreateRelease(clients.Ctx, release.CreateReleaseArgs{
+	created, err := clients.ReleaseClient.CreateRelease(context.Background(), release.CreateReleaseArgs{
 		Project: &projectID,
 		ReleaseStartMetadata: &release.ReleaseStartMetadata{
 			DefinitionId: definitionID,
@@ -365,7 +366,7 @@ func releaseDefinitionStageParityCreateRelease(t *testing.T, projectID string, d
 	}
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		def, err := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, release.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: definitionID})
+		def, err := clients.ReleaseClient.GetReleaseDefinition(context.Background(), release.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: definitionID})
 		if err != nil {
 			t.Fatalf("reading definition %d: %v", *definitionID, err)
 		}

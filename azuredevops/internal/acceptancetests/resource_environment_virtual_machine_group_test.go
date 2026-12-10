@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -122,7 +123,7 @@ func checkEnvironmentVirtualMachineGroupLive(tfNode, wantName string) resource.T
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		group, err := clients.EnvironmentVMClient.GetVirtualMachineGroup(clients.Ctx, project, environmentID, groupID)
+		group, err := clients.EnvironmentVMClient.GetVirtualMachineGroup(context.Background(), project, environmentID, groupID)
 		if err != nil {
 			return fmt.Errorf("reading group %d: %w", groupID, err)
 		}
@@ -154,7 +155,7 @@ func checkEnvironmentVirtualMachineGroupDestroyed(s *terraform.State) error {
 			return err
 		}
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.EnvironmentVMClient.GetVirtualMachineGroup(clients.Ctx, project, environmentID, groupID)
+			_, getErr := clients.EnvironmentVMClient.GetVirtualMachineGroup(context.Background(), project, environmentID, groupID)
 			if getErr == nil {
 				return fmt.Errorf("virtual machine group %d should not exist", groupID)
 			}

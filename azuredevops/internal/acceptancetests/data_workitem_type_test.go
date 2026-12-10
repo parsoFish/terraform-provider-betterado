@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -27,7 +28,7 @@ func witTypeFromAPI(projectID, typeName string) (*workitemtracking.WorkItemType,
 	if err != nil {
 		return nil, err
 	}
-	workItemType, err := clients.WorkItemTrackingClient.GetWorkItemType(clients.Ctx, workitemtracking.GetWorkItemTypeArgs{Project: &projectID, Type: &typeName})
+	workItemType, err := clients.WorkItemTrackingClient.GetWorkItemType(context.Background(), workitemtracking.GetWorkItemTypeArgs{Project: &projectID, Type: &typeName})
 	if err != nil || workItemType == nil {
 		return nil, fmt.Errorf("GetWorkItemType(%s, %s): %v", projectID, typeName, err)
 	}

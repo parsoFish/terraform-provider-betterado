@@ -138,9 +138,9 @@ func (d *ExclusiveLockDataSource) Read(ctx context.Context, req datasource.ReadR
 	var check *pipelineschecksextras.CheckConfiguration
 	var err error
 	if !model.ID.IsNull() {
-		check, err = d.readByID(projectID, model.ID.ValueString())
+		check, err = d.readByID(ctx, projectID, model.ID.ValueString())
 	} else {
-		check, err = d.readByTarget(projectID, model.TargetResourceID.ValueString(), model.TargetResourceType.ValueString())
+		check, err = d.readByTarget(ctx, projectID, model.TargetResourceID.ValueString(), model.TargetResourceType.ValueString())
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading exclusive lock check", err.Error())
@@ -153,12 +153,12 @@ func (d *ExclusiveLockDataSource) Read(ctx context.Context, req datasource.ReadR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-func (d *ExclusiveLockDataSource) readByID(projectID, rawID string) (*pipelineschecksextras.CheckConfiguration, error) {
+func (d *ExclusiveLockDataSource) readByID(ctx context.Context, projectID, rawID string) (*pipelineschecksextras.CheckConfiguration, error) {
 	id, err := strconv.Atoi(rawID)
 	if err != nil {
 		return nil, fmt.Errorf("check id must be an integer, got %q", rawID)
 	}
-	check, notFound, err := readCheckFromAPI(d.client, projectID, id)
+	check, notFound, err := readCheckFromAPI(ctx, d.client, projectID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -171,9 +171,9 @@ func (d *ExclusiveLockDataSource) readByID(projectID, rawID string) (*pipelinesc
 	return check, nil
 }
 
-func (d *ExclusiveLockDataSource) readByTarget(projectID, targetID, targetType string) (*pipelineschecksextras.CheckConfiguration, error) {
+func (d *ExclusiveLockDataSource) readByTarget(ctx context.Context, projectID, targetID, targetType string) (*pipelineschecksextras.CheckConfiguration, error) {
 	expand := pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings
-	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(d.client.Ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
+	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
 		Project: &projectID, ResourceType: &targetType, ResourceId: &targetID, Expand: &expand,
 	})
 	if err != nil {

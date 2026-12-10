@@ -193,8 +193,8 @@ type SecurityNamespace struct {
 type TokenCreatorFunc func(clients *client.AggregatedClient) (string, error)
 
 // NewSecurityNamespace Creates a new instance of a security namespace
-func NewSecurityNamespace(clients *client.AggregatedClient, namespaceID SecurityNamespaceID, tokenCreator TokenCreatorFunc) (*SecurityNamespace, error) {
-	if nil == clients.Ctx {
+func NewSecurityNamespace(ctx context.Context, clients *client.AggregatedClient, namespaceID SecurityNamespaceID, tokenCreator TokenCreatorFunc) (*SecurityNamespace, error) {
+	if nil == ctx {
 		return nil, fmt.Errorf("context is nil")
 	}
 	if nil == clients.SecurityClient {
@@ -204,7 +204,7 @@ func NewSecurityNamespace(clients *client.AggregatedClient, namespaceID Security
 		return nil, fmt.Errorf("identityClient is nil")
 	}
 	sn := new(SecurityNamespace)
-	sn.context = clients.Ctx
+	sn.context = ctx
 	sn.namespaceID = uuid.UUID(namespaceID)
 	sn.securityClient = clients.SecurityClient
 	sn.identityClient = clients.IdentityClient
@@ -296,8 +296,9 @@ func (sn *SecurityNamespace) GetAccessControlList(descriptorList *[]string) (*se
 	return &(*acl)[0], nil
 }
 
-// WithContext returns the namespace with every call it makes bound to ctx, for a caller that has the context of
-// its own request: the namespace is opened with the provider's context.
+// WithContext returns the namespace with every call it makes bound to ctx, for a caller that holds a namespace
+// opened under another context (the one passed to NewSecurityNamespace) and now has the context of its own
+// request, for example one bounded by an operation timeout.
 func (sn *SecurityNamespace) WithContext(ctx context.Context) *SecurityNamespace {
 	bound := *sn
 	bound.context = ctx

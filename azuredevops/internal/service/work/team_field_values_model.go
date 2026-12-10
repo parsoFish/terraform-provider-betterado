@@ -137,13 +137,13 @@ func teamFieldValuesFieldReference(got *adowork.TeamFieldValues) types.String {
 
 // teamFieldValuesFlattenResource builds the resource model from what the service
 // returned. The ids come from the caller, who asked for them.
-func teamFieldValuesFlattenResource(projectID, teamID string, got *adowork.TeamFieldValues) (teamFieldValuesResourceModel, diag.Diagnostics) {
+func teamFieldValuesFlattenResource(ctx context.Context, projectID, teamID string, got *adowork.TeamFieldValues) (teamFieldValuesResourceModel, diag.Diagnostics) {
 	if got == nil {
 		var diags diag.Diagnostics
 		diags.AddError("Reading the team field values", "the service returned no team field values")
 		return teamFieldValuesResourceModel{}, diags
 	}
-	set, diags := types.SetValueFrom(context.Background(), teamFieldValuesElementType, teamFieldValuesWireElements(got))
+	set, diags := types.SetValueFrom(ctx, teamFieldValuesElementType, teamFieldValuesWireElements(got))
 	return teamFieldValuesResourceModel{
 		ID:                 types.StringValue(teamFieldValuesResourceID(projectID, teamID)),
 		ProjectID:          types.StringValue(projectID),
@@ -155,13 +155,13 @@ func teamFieldValuesFlattenResource(projectID, teamID string, got *adowork.TeamF
 }
 
 // teamFieldValuesFlattenDataSource builds the data source model.
-func teamFieldValuesFlattenDataSource(projectID, teamID string, got *adowork.TeamFieldValues) (teamFieldValuesDataSourceModel, diag.Diagnostics) {
+func teamFieldValuesFlattenDataSource(ctx context.Context, projectID, teamID string, got *adowork.TeamFieldValues) (teamFieldValuesDataSourceModel, diag.Diagnostics) {
 	if got == nil {
 		var diags diag.Diagnostics
 		diags.AddError("Reading the team field values", "the service returned no team field values")
 		return teamFieldValuesDataSourceModel{}, diags
 	}
-	list, diags := types.ListValueFrom(context.Background(), teamFieldValuesElementType, teamFieldValuesWireElements(got))
+	list, diags := types.ListValueFrom(ctx, teamFieldValuesElementType, teamFieldValuesWireElements(got))
 	return teamFieldValuesDataSourceModel{
 		ID:                 types.StringValue(teamFieldValuesResourceID(projectID, teamID)),
 		ProjectID:          types.StringValue(projectID),

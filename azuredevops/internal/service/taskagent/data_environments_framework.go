@@ -170,7 +170,7 @@ func (d *EnvironmentsDataSource) listAll(ctx context.Context, projectID string, 
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		response, err := d.client.TaskAgentClient.GetEnvironments(d.client.Ctx, taskagent.GetEnvironmentsArgs{
+		response, err := d.client.TaskAgentClient.GetEnvironments(ctx, taskagent.GetEnvironmentsArgs{
 			Project:           &projectID,
 			Name:              name,
 			ContinuationToken: token,

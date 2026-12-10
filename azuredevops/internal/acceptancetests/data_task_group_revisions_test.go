@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -116,7 +117,7 @@ func captureTaskGroupRevisionsEvidence(tfRes string, want int) resource.TestChec
 		if err != nil {
 			return err
 		}
-		revisions, err := clients.TaskAgentLibraryClient.ListTaskGroupRevisions(clients.Ctx, &taskagentlibrary.ListTaskGroupRevisionsArgs{
+		revisions, err := clients.TaskAgentLibraryClient.ListTaskGroupRevisions(context.Background(), &taskagentlibrary.ListTaskGroupRevisionsArgs{
 			Project:     &projectID,
 			TaskGroupID: &taskGroupID,
 		})

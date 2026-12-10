@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -162,7 +163,7 @@ func pipelineRunFixtureQueueAndWait(name string, fixture *pipelineRunFixture, re
 		if err != nil {
 			return fmt.Errorf("building the direct client: %w", err)
 		}
-		run, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		run, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project:       &fixture.projectID,
 			PipelineId:    &fixture.pipelineID,
 			RunParameters: &adoPipelines.RunPipelineParameters{},
@@ -177,7 +178,7 @@ func pipelineRunFixtureQueueAndWait(name string, fixture *pipelineRunFixture, re
 
 		deadline := time.Now().Add(pipelineRunFixtureTimeout)
 		for {
-			current, err := clients.PipelinesClient.GetRun(clients.Ctx, adoPipelines.GetRunArgs{
+			current, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{
 				Project: &fixture.projectID, PipelineId: &fixture.pipelineID, RunId: &fixture.runID,
 			})
 			if err != nil {
@@ -195,7 +196,7 @@ func pipelineRunFixtureQueueAndWait(name string, fixture *pipelineRunFixture, re
 			time.Sleep(pipelineRunFixturePollInterval)
 		}
 
-		logs, err := clients.PipelinesClient.ListLogs(clients.Ctx, adoPipelines.ListLogsArgs{
+		logs, err := clients.PipelinesClient.ListLogs(context.Background(), adoPipelines.ListLogsArgs{
 			Project: &fixture.projectID, PipelineId: &fixture.pipelineID, RunId: &fixture.runID,
 		})
 		if err != nil {

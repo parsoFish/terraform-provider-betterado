@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -24,6 +25,7 @@ import (
 
 func getWikiAttachmentDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -44,7 +46,7 @@ func wikiAttachmentBytes(clients *client.AggregatedClient, wikiNode, attNode str
 }
 
 func readAttachmentFile(clients *client.AggregatedClient, repoID, path, branch string) ([]byte, error) {
-	stream, err := clients.GitReposClient.GetItemContent(clients.Ctx, git.GetItemContentArgs{
+	stream, err := clients.GitReposClient.GetItemContent(context.Background(), git.GetItemContentArgs{
 		RepositoryId: converter.String(repoID),
 		Path:         converter.String(path),
 		VersionDescriptor: &git.GitVersionDescriptor{
@@ -80,7 +82,7 @@ func checkWikiAttachmentStored(wikiNode, attNode string, want []byte) resource.T
 		attRes := s.RootModule().Resources[attNode]
 		wikiRes := s.RootModule().Resources[wikiNode]
 		repoID := wikiRes.Primary.Attributes["repository_id"]
-		item, itemErr := clients.GitReposClient.GetItem(clients.Ctx, git.GetItemArgs{
+		item, itemErr := clients.GitReposClient.GetItem(context.Background(), git.GetItemArgs{
 			RepositoryId: converter.String(repoID),
 			Path:         converter.String(attRes.Primary.Attributes["path"]),
 			VersionDescriptor: &git.GitVersionDescriptor{
@@ -128,7 +130,7 @@ func checkWikiAttachmentDestroyed(s *terraform.State) error {
 		if res.Type != "betterado_wiki_attachment" {
 			continue
 		}
-		wiki, err := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{
+		wiki, err := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{
 			WikiIdentifier: converter.String(res.Primary.Attributes["wiki_id"]),
 			Project:        converter.String(res.Primary.Attributes["project_id"]),
 		})

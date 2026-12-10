@@ -129,7 +129,7 @@ func (r *ProjectPropertiesResource) Create(ctx context.Context, req resource.Cre
 
 	// A project always has a property bag, and a managed name may already be in
 	// it: record what it holds for those names before the write.
-	current, err := r.readAll(projectID)
+	current, err := r.readAll(ctx, projectID)
 	if err != nil {
 		resp.Diagnostics.AddError("reading project properties before creating them", err.Error())
 		return
@@ -139,7 +139,7 @@ func (r *ProjectPropertiesResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
-	if err := r.patch(projectID, projectPropertiesPatch(nil, want)); err != nil {
+	if err := r.patch(ctx, projectID, projectPropertiesPatch(nil, want)); err != nil {
 		resp.Diagnostics.AddError("creating project properties", err.Error())
 		return
 	}
@@ -166,7 +166,7 @@ func (r *ProjectPropertiesResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 
-	current, err := r.readManaged(projectID, model.Properties)
+	current, err := r.readManaged(ctx, projectID, model.Properties)
 	if err != nil {
 		// The project was deleted outside Terraform.
 		if utils.ResponseWasNotFound(err) {
@@ -213,7 +213,7 @@ func (r *ProjectPropertiesResource) Update(ctx context.Context, req resource.Upd
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.patch(projectID, projectPropertiesPatch(old, want)); err != nil {
+	if err := r.patch(ctx, projectID, projectPropertiesPatch(old, want)); err != nil {
 		resp.Diagnostics.AddError("updating project properties", err.Error())
 		return
 	}
@@ -250,7 +250,7 @@ func (r *ProjectPropertiesResource) ImportState(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("invalid import id", fmt.Sprintf("expected the project id (a UUID), got %q", req.ID))
 		return
 	}
-	current, err := r.readManaged(projectID, types.MapNull(types.StringType))
+	current, err := r.readManaged(ctx, projectID, types.MapNull(types.StringType))
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("importing project properties", fmt.Sprintf("project %s was not found", projectID))
@@ -320,11 +320,11 @@ func sortedKeys(m map[string]string) []string {
 }
 
 // patch sends the operations; an empty document is not sent, the service rejects it.
-func (r *ProjectPropertiesResource) patch(projectID uuid.UUID, ops []webapi.JsonPatchOperation) error {
+func (r *ProjectPropertiesResource) patch(ctx context.Context, projectID uuid.UUID, ops []webapi.JsonPatchOperation) error {
 	if len(ops) == 0 {
 		return nil
 	}
-	return r.client.CoreClient.SetProjectProperties(r.client.Ctx, adocore.SetProjectPropertiesArgs{
+	return r.client.CoreClient.SetProjectProperties(ctx, adocore.SetProjectPropertiesArgs{
 		PatchDocument: &ops,
 		ProjectId:     &projectID,
 	})
@@ -334,8 +334,8 @@ func (r *ProjectPropertiesResource) patch(projectID uuid.UUID, ops []webapi.Json
 // null state map (an import) that is every manageable property; otherwise it is
 // the managed names the service still holds, so a property removed outside
 // Terraform is absent and shows as a diff.
-func (r *ProjectPropertiesResource) readManaged(projectID uuid.UUID, managed types.Map) (map[string]string, error) {
-	props, err := r.client.CoreClient.GetProjectProperties(r.client.Ctx, adocore.GetProjectPropertiesArgs{ProjectId: &projectID})
+func (r *ProjectPropertiesResource) readManaged(ctx context.Context, projectID uuid.UUID, managed types.Map) (map[string]string, error) {
+	props, err := r.client.CoreClient.GetProjectProperties(ctx, adocore.GetProjectPropertiesArgs{ProjectId: &projectID})
 	if err != nil {
 		return nil, err
 	}
@@ -382,7 +382,7 @@ var defaultProjectPropertiesConverge = teamConvergeConfig{
 
 func (r *ProjectPropertiesResource) settle(ctx context.Context, projectID uuid.UUID, want map[string]string, removed []string) error {
 	return waitForProjectProperties(ctx, want, removed, func() (map[string]string, error) {
-		props, err := r.client.CoreClient.GetProjectProperties(r.client.Ctx, adocore.GetProjectPropertiesArgs{ProjectId: &projectID})
+		props, err := r.client.CoreClient.GetProjectProperties(ctx, adocore.GetProjectPropertiesArgs{ProjectId: &projectID})
 		if err != nil {
 			return nil, err
 		}

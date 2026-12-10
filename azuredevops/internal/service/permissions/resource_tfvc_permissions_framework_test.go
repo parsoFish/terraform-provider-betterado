@@ -158,7 +158,7 @@ func tfvcPermsResource(t *testing.T, f *tfvcPermsSecurityFake) (resource.Resourc
 	r.Schema(context.Background(), resource.SchemaRequest{}, &sr)
 	var cr resource.ConfigureResponse
 	r.(resource.ResourceWithConfigure).Configure(context.Background(), resource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{Ctx: context.Background(), SecurityClient: f, IdentityClient: tfvcPermsIdentityFake{}},
+		ProviderData: &client.AggregatedClient{SecurityClient: f, IdentityClient: tfvcPermsIdentityFake{}},
 	}, &cr)
 	require.False(t, cr.Diagnostics.HasError(), "%v", cr.Diagnostics)
 	return r, sr

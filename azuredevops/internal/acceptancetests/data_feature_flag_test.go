@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -95,7 +96,7 @@ func checkFeatureFlagDataSourceReadBack(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building ADO client: %v", err)
 		}
-		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(clients.Ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
+		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
 			FeatureId:  converter.String(attrs["feature_id"]),
 			UserScope:  converter.String("host"),
 			ScopeName:  converter.String(attrs["scope_name"]),

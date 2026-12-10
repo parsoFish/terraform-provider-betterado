@@ -32,7 +32,7 @@ func TestReleaseTagsDataSource_ReadReturnsTheTagsInServiceOrder(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 
 	project, releaseID := "AdventureWorks", 9
 	reads.EXPECT().
@@ -57,7 +57,7 @@ func TestReleaseTagsDataSource_ReadOfAReleaseWithoutTagsIsAnEmptyList(t *testing
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 	reads.EXPECT().GetReleaseTags(gomock.Any(), gomock.Any()).Return(&[]string{}, nil)
 
 	var out releaseTagsDataModel
@@ -73,7 +73,7 @@ func TestReleaseTagsDataSource_ReadSurfacesServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 	reads.EXPECT().GetReleaseTags(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseTagsDataSource(), clients, &releaseTagsDataModel{

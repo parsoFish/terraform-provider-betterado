@@ -85,7 +85,6 @@ func newPermissionsReplaceFakes(t *testing.T) *permissionsReplaceFakes {
 	return &permissionsReplaceFakes{
 		security: sec,
 		client: &client.AggregatedClient{
-			Ctx:                           context.Background(),
 			SecurityClient:                sec,
 			IdentityClient:                ident,
 			WorkItemTrackingClient:        wit,
@@ -109,7 +108,7 @@ func (f *permissionsReplaceFakes) holds(allow, deny int) {
 
 func (f *permissionsReplaceFakes) namespace() permissionsNamespaceFunc {
 	return func() (*securityhelper.SecurityNamespace, error) {
-		return securityhelper.NewSecurityNamespace(f.client, securityhelper.SecurityNamespaceIDValues.Library,
+		return securityhelper.NewSecurityNamespace(context.Background(), f.client, securityhelper.SecurityNamespaceIDValues.Library,
 			func(_ *client.AggregatedClient) (string, error) {
 				return "Library/test", nil
 			})

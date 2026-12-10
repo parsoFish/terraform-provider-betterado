@@ -3,6 +3,7 @@
 package client
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,9 +20,11 @@ func TestFeatureManagementHostURL(t *testing.T) {
 		{name: "every host", orgURL: "https://dev.azure.com/contoso", host: "auditservice", want: "https://auditservice.dev.azure.com/contoso"},
 		{name: "unknown host", orgURL: "https://dev.azure.com/contoso", host: "bogus", wantErr: "unknown service host"},
 		{name: "empty host", orgURL: "https://dev.azure.com/contoso", host: "", wantErr: "unknown service host"},
-		{name: "legacy org url", orgURL: "https://contoso.visualstudio.com", host: "vsrm", wantErr: "dev.azure.com"},
+		{name: "legacy org url", orgURL: "https://contoso.visualstudio.com", host: "vsrm", want: "https://contoso.vsrm.visualstudio.com"},
+		{name: "legacy org url, org host", orgURL: "https://Contoso.visualstudio.com/", host: "dev", want: "https://contoso.visualstudio.com"},
+		{name: "on premises server", orgURL: "https://tfs.fabrikam.example/tfs/DefaultCollection", host: "vsrm", wantErr: "Azure DevOps Server"},
 		{name: "no org segment", orgURL: "https://dev.azure.com", host: "vsrm", wantErr: "must be of the form"},
-		{name: "extra path", orgURL: "https://dev.azure.com/contoso/extra", host: "vsrm", wantErr: "must be of the form"},
+		{name: "a path after the organization is ignored", orgURL: "https://contoso.visualstudio.com/DefaultCollection", host: "vsrm", want: "https://contoso.vsrm.visualstudio.com"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -39,10 +42,10 @@ func TestFeatureManagementHostURL(t *testing.T) {
 
 func TestFeatureManagementHostClientFactory(t *testing.T) {
 	factory := newFeatureManagementHostClientFactory(nil, "https://dev.azure.com/contoso")
-	c, err := factory("vsaex")
+	c, err := factory(context.Background(), "vsaex")
 	require.NoError(t, err)
 	assert.NotNil(t, c)
 
-	_, err = factory("bogus")
+	_, err = factory(context.Background(), "bogus")
 	require.Error(t, err)
 }

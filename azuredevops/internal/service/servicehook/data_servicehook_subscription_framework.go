@@ -101,7 +101,7 @@ func (d *servicehookSubscriptionDataSource) Read(ctx context.Context, req dataso
 		return
 	}
 
-	sub, err := getSubscription(d.client.Ctx, d.client, subscriptionID, "")
+	sub, err := getSubscription(ctx, d.client, subscriptionID, "")
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Subscription not found", fmt.Sprintf("no service hooks subscription with id %s", subscriptionID))

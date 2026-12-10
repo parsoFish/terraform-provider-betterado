@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -59,7 +60,7 @@ func checkPermissionsReportsMatchLive(ds string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		reports, err := clients.PermissionsReportClient.ListPermissionsReports(clients.Ctx)
+		reports, err := clients.PermissionsReportClient.ListPermissionsReports(context.Background())
 		if err != nil {
 			return fmt.Errorf("listing permissions reports live: %w", err)
 		}

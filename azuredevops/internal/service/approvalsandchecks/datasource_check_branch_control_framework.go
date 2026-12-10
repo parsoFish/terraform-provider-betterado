@@ -132,7 +132,7 @@ func (d *BranchControlDataSource) Read(ctx context.Context, req datasource.ReadR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	check, err := d.find(&model)
+	check, err := d.find(ctx, &model)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading branch control check", err.Error())
 		return
@@ -145,14 +145,14 @@ func (d *BranchControlDataSource) Read(ctx context.Context, req datasource.ReadR
 }
 
 // find returns the check the configuration names.
-func (d *BranchControlDataSource) find(model *branchControlModel) (*pipelineschecksextras.CheckConfiguration, error) {
+func (d *BranchControlDataSource) find(ctx context.Context, model *branchControlModel) (*pipelineschecksextras.CheckConfiguration, error) {
 	projectID := model.ProjectID.ValueString()
 	if !model.ID.IsNull() {
 		id, err := strconv.Atoi(model.ID.ValueString())
 		if err != nil {
 			return nil, fmt.Errorf("id must be an integer, got %q", model.ID.ValueString())
 		}
-		check, notFound, err := readCheckFromAPI(d.client, projectID, id)
+		check, notFound, err := readCheckFromAPI(ctx, d.client, projectID, id)
 		if err != nil {
 			return nil, err
 		}
@@ -166,7 +166,7 @@ func (d *BranchControlDataSource) find(model *branchControlModel) (*pipelinesche
 	}
 
 	targetID, targetType := model.TargetResourceID.ValueString(), model.TargetResourceType.ValueString()
-	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(d.client.Ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
+	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
 		Project:      converter.String(projectID),
 		ResourceType: converter.String(targetType),
 		ResourceId:   converter.String(targetID),

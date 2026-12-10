@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -69,7 +70,7 @@ func checkFeatureAvailabilityFlagsListMatchesAPI(email string) resource.TestChec
 		if email != "" {
 			args.UserEmail = converter.String(email)
 		}
-		flags, err := clients.FeatureAvailabilityClient.GetAllFeatureFlags(clients.Ctx, args)
+		flags, err := clients.FeatureAvailabilityClient.GetAllFeatureFlags(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("GetAllFeatureFlags: %w", err)
 		}

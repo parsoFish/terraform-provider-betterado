@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestAccCommercePackageDataSource_basic(t *testing.T) {
 					if err != nil {
 						return err
 					}
-					want, err := clients.CommerceReadsClient.GetCommercePackage(clients.Ctx)
+					want, err := clients.CommerceReadsClient.GetCommercePackage(context.Background())
 					if err != nil {
 						return fmt.Errorf("reading the commerce package from the API: %w", err)
 					}

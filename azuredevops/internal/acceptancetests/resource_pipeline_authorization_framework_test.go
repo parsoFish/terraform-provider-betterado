@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -106,7 +107,7 @@ func capturePipelineAuthorizationFrameworkEvidence(tfNode string) resource.TestC
 
 		// Read back via the live API.
 		permResp, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(
-			clients.Ctx,
+			context.Background(),
 			pipelinepermissions.GetPipelinePermissionsForResourceArgs{
 				Project:      &projectID,
 				ResourceType: &resType,

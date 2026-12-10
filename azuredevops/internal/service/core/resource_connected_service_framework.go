@@ -138,7 +138,7 @@ func (r *ConnectedServiceResource) Create(ctx context.Context, req resource.Crea
 	}
 
 	projectID, name := plan.ProjectID.ValueString(), plan.Name.ValueString()
-	_, err := r.client.CoreClient.CreateConnectedService(r.client.Ctx, core.CreateConnectedServiceArgs{
+	_, err := r.client.CoreClient.CreateConnectedService(ctx, core.CreateConnectedServiceArgs{
 		ProjectId:                    converter.String(projectID),
 		ConnectedServiceCreationData: expandConnectedService(plan),
 	})
@@ -166,7 +166,7 @@ func (r *ConnectedServiceResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 
-	details, err := r.client.CoreClient.GetConnectedServiceDetails(r.client.Ctx, core.GetConnectedServiceDetailsArgs{
+	details, err := r.client.CoreClient.GetConnectedServiceDetails(ctx, core.GetConnectedServiceDetailsArgs{
 		ProjectId: converter.String(state.ProjectID.ValueString()),
 		Name:      converter.String(state.Name.ValueString()),
 	})
@@ -190,9 +190,9 @@ func (r *ConnectedServiceResource) Update(_ context.Context, _ resource.UpdateRe
 // Delete only removes the service from state: the service serves no DELETE for
 // a connected service (it answers "does not support http method 'DELETE'"), so a
 // created connected service stays in its project until the project is deleted.
-func (r *ConnectedServiceResource) Delete(_ context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+func (r *ConnectedServiceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state connectedServiceModel
-	resp.Diagnostics.Append(req.State.Get(context.Background(), &state)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -210,7 +210,7 @@ func (r *ConnectedServiceResource) ImportState(ctx context.Context, req resource
 		resp.Diagnostics.AddError("importing connected service", fmt.Sprintf("the import id must be `<project_id>/<name>`, got %q", req.ID))
 		return
 	}
-	details, err := r.client.CoreClient.GetConnectedServiceDetails(r.client.Ctx, core.GetConnectedServiceDetailsArgs{
+	details, err := r.client.CoreClient.GetConnectedServiceDetails(ctx, core.GetConnectedServiceDetailsArgs{
 		ProjectId: converter.String(projectID),
 		Name:      converter.String(name),
 	})

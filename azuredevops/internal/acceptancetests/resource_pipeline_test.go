@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -201,7 +202,7 @@ func pipelineAccFetch(s *terraform.State, tfNode string) (*adoPipelines.Pipeline
 	if err != nil {
 		return nil, fmt.Errorf("failed to build ADO client: %v", err)
 	}
-	return clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
+	return clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
 		Project:    &projectID,
 		PipelineId: &pipelineID,
 	})
@@ -270,7 +271,7 @@ func checkPipelineDestroyed(s *terraform.State) error {
 		projectID := res.Primary.Attributes["project_id"]
 
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
+			_, getErr := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
 				Project:    &projectID,
 				PipelineId: &pipelineID,
 			})
@@ -312,7 +313,7 @@ func capturePipelineEvidence(tfNode string) resource.TestCheckFunc {
 			return nil // best-effort: client build failure does not fail the test
 		}
 
-		pipeline, err := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
+		pipeline, err := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
 			Project:    &projectID,
 			PipelineId: &pipelineID,
 		})

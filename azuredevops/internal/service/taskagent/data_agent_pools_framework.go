@@ -280,14 +280,14 @@ func (d *AgentPoolsDataSource) listPools(ctx context.Context, model agentPoolsDa
 		for _, id := range ids {
 			poolIDs = append(poolIDs, int(id))
 		}
-		pools, err := d.client.TaskAgentClient.GetAgentPoolsByIds(d.client.Ctx, taskagent.GetAgentPoolsByIdsArgs{
+		pools, err := d.client.TaskAgentClient.GetAgentPoolsByIds(ctx, taskagent.GetAgentPoolsByIdsArgs{
 			PoolIds:      &poolIDs,
 			ActionFilter: actionFilter,
 		})
 		if err != nil {
 			return nil, err
 		}
-		return d.fillAutoSize(derefAgentPools(pools))
+		return d.fillAutoSize(ctx, derefAgentPools(pools))
 	}
 
 	args := taskagent.GetAgentPoolsArgs{ActionFilter: actionFilter}
@@ -306,7 +306,7 @@ func (d *AgentPoolsDataSource) listPools(ctx context.Context, model agentPoolsDa
 		}
 		args.Properties = &names
 	}
-	pools, err := d.client.TaskAgentClient.GetAgentPools(d.client.Ctx, args)
+	pools, err := d.client.TaskAgentClient.GetAgentPools(ctx, args)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +316,7 @@ func (d *AgentPoolsDataSource) listPools(ctx context.Context, model agentPoolsDa
 // fillAutoSize completes the autoSize the by-ids call never returns (like the
 // single-pool GET, only the pool list reports it) from one unfiltered list call,
 // made only when a pool lacks it. A pool the list does not know keeps it null.
-func (d *AgentPoolsDataSource) fillAutoSize(pools []taskagent.TaskAgentPool) ([]taskagent.TaskAgentPool, error) {
+func (d *AgentPoolsDataSource) fillAutoSize(ctx context.Context, pools []taskagent.TaskAgentPool) ([]taskagent.TaskAgentPool, error) {
 	missing := false
 	for _, p := range pools {
 		if p.AutoSize == nil {
@@ -327,7 +327,7 @@ func (d *AgentPoolsDataSource) fillAutoSize(pools []taskagent.TaskAgentPool) ([]
 	if !missing {
 		return pools, nil
 	}
-	listed, err := d.client.TaskAgentClient.GetAgentPools(d.client.Ctx, taskagent.GetAgentPoolsArgs{})
+	listed, err := d.client.TaskAgentClient.GetAgentPools(ctx, taskagent.GetAgentPoolsArgs{})
 	if err != nil {
 		return nil, fmt.Errorf("looking up the auto size of the pools: %w", err)
 	}

@@ -283,7 +283,7 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 	}
 
 	projectID := model.ProjectID.ValueString()
-	def, findDiags := d.bddsDsFindDefinition(model)
+	def, findDiags := d.bddsDsFindDefinition(ctx, model)
 	resp.Diagnostics.Append(findDiags...)
 	if resp.Diagnostics.HasError() {
 		return

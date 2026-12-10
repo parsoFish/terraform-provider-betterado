@@ -42,7 +42,7 @@ func graph12Run(t *testing.T, ds datasource.DataSource, mock *azdosdkmocks.MockG
 
 	if c, ok := ds.(datasource.DataSourceWithConfigure); ok {
 		var cresp datasource.ConfigureResponse
-		c.Configure(ctx, datasource.ConfigureRequest{ProviderData: &client.AggregatedClient{GraphClient: mock, Ctx: ctx}}, &cresp)
+		c.Configure(ctx, datasource.ConfigureRequest{ProviderData: &client.AggregatedClient{GraphClient: mock}}, &cresp)
 		require.False(t, cresp.Diagnostics.HasError())
 	}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sresp.Schema, Raw: tftypes.NewValue(objType, nil)}}

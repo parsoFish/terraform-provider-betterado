@@ -115,7 +115,7 @@ func (d *CommerceOfferMetersDataSource) Read(ctx context.Context, req datasource
 
 	model.Meters = make([]commerceOfferMeterItemModel, 0, len(names))
 	for _, name := range names {
-		usage, err := d.client.CommerceReadsClient.GetMeter(d.client.Ctx, commercereads.GetMeterArgs{ResourceName: &name})
+		usage, err := d.client.CommerceReadsClient.GetMeter(ctx, commercereads.GetMeterArgs{ResourceName: &name})
 		if err != nil {
 			resp.Diagnostics.AddError("Error reading offer meter", fmt.Sprintf("Resource %q: %s", name, err))
 			return

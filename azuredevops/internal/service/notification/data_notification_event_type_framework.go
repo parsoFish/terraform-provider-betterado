@@ -72,7 +72,7 @@ func (d *notificationEventTypeDataSource) Read(ctx context.Context, req datasour
 	}
 
 	eventType := config.EventType.ValueString()
-	et, err := d.client.NotificationClient.GetEventType(d.client.Ctx, notificationapi.GetEventTypeArgs{EventType: &eventType})
+	et, err := d.client.NotificationClient.GetEventType(ctx, notificationapi.GetEventTypeArgs{EventType: &eventType})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Notification event type not found",

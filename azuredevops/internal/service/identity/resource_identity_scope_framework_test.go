@@ -61,7 +61,7 @@ func identityScopeNewResource(t *testing.T) (*identityScopeResource, *azdosdkmoc
 	t.Cleanup(func() { identityScopePollInterval, identityScopePollTimeout = fast, slow })
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockIdentityClient(ctrl)
-	return &identityScopeResource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}, mock
+	return &identityScopeResource{client: &client.AggregatedClient{IdentityClient: mock}}, mock
 }
 
 func identityScopeAPI(name string) *identity.IdentityScope {
@@ -368,7 +368,7 @@ func TestIdentityScopeResource_ImportState(t *testing.T) {
 func identityScopeReadData(t *testing.T, mock *azdosdkmocks.MockIdentityClient, cfg map[string]string) *datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()
-	ds := &identityScopeDataSource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: ctx}}
+	ds := &identityScopeDataSource{client: &client.AggregatedClient{IdentityClient: mock}}
 	sResp := &datasource.SchemaResponse{}
 	ds.Schema(ctx, datasource.SchemaRequest{}, sResp)
 	require.False(t, sResp.Diagnostics.HasError())

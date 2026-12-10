@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -117,7 +118,7 @@ func captureFeedPermissionsEvidence(feedNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		perms, err := clients.FeedClient.GetFeedPermissions(clients.Ctx, feedapi.GetFeedPermissionsArgs{
+		perms, err := clients.FeedClient.GetFeedPermissions(context.Background(), feedapi.GetFeedPermissionsArgs{
 			FeedId: &feedID, Project: feedBinNilIfEmpty(projectID),
 		})
 		if err != nil {

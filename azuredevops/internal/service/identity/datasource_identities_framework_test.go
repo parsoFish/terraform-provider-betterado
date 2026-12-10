@@ -49,7 +49,7 @@ func identitiesTestConfig(t *testing.T, overrides map[string]tftypes.Value) (dat
 func identitiesTestRead(t *testing.T, mock *azdosdkmocks.MockIdentityClient, overrides map[string]tftypes.Value) (*datasource.ReadResponse, identitiesDataSourceModel) {
 	t.Helper()
 	sch, cfg, objType := identitiesTestConfig(t, overrides)
-	ds := &identitiesDataSource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}
+	ds := &identitiesDataSource{client: &client.AggregatedClient{IdentityClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tftypes.NewValue(objType, nil)}}
 	ds.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)
 	var got identitiesDataSourceModel

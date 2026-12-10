@@ -86,7 +86,7 @@ func (d *CheckConfigurationDataSource) Read(ctx context.Context, req datasource.
 		return
 	}
 
-	check, notFound, err := readCheckFromAPI(d.client, projectID, id)
+	check, notFound, err := readCheckFromAPI(ctx, d.client, projectID, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading check configuration", err.Error())
 		return

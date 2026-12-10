@@ -97,7 +97,6 @@ func newVariableGroupPermissionsFakes(t *testing.T) *variableGroupPermissionsFak
 	return &variableGroupPermissionsFakes{
 		security: sec,
 		client: &client.AggregatedClient{
-			Ctx:            context.Background(),
 			SecurityClient: sec,
 			IdentityClient: ident,
 		},
@@ -121,7 +120,7 @@ func variableGroupPermissionsACL(allow, deny int, ext *security.AceExtendedInfor
 
 func variableGroupPermissionsTestNamespace(t *testing.T, f *variableGroupPermissionsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newVariableGroupPermissionsNamespace(f.client, variableGroupPermissionsTestProject, variableGroupPermissionsTestVG)
+	sn, err := newVariableGroupPermissionsNamespace(context.Background(), f.client, variableGroupPermissionsTestProject, variableGroupPermissionsTestVG)
 	require.NoError(t, err)
 	return sn
 }

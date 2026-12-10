@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -33,7 +34,7 @@ func TestAccDataReleaseIssues_Basic(t *testing.T) {
 		t.Fatalf("build client: %v", err)
 	}
 	projectID := resolveOrCreateFixtureProject(t, clients).Id.String()
-	builds, err := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{Project: &projectID, Top: converter.Int(1)})
+	builds, err := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{Project: &projectID, Top: converter.Int(1)})
 	if err != nil {
 		t.Fatalf("listing the builds of the fixture project: %v", err)
 	}
@@ -77,7 +78,7 @@ func checkDataReleaseIssuesMatchAPI(tfDataNode, projectID string, buildID int) r
 		if err != nil {
 			return err
 		}
-		issues, err := clients.ReleaseRuntimeReadsClient.GetBuildIssues(clients.Ctx, releaseruntimereads.GetBuildIssuesArgs{Project: &projectID, BuildId: &buildID})
+		issues, err := clients.ReleaseRuntimeReadsClient.GetBuildIssues(context.Background(), releaseruntimereads.GetBuildIssuesArgs{Project: &projectID, BuildId: &buildID})
 		if err != nil {
 			return err
 		}

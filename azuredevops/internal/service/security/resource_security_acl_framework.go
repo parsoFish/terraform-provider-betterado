@@ -177,7 +177,7 @@ func (r *securityACLResource) desired(ctx context.Context, model securityACLMode
 	if len(entries) == 0 {
 		return snap, nil
 	}
-	actions, err := securityACLActionMap(r.client, namespaceID)
+	actions, err := securityACLActionMap(ctx, r.client, namespaceID)
 	if err != nil {
 		return snap, err
 	}
@@ -191,7 +191,7 @@ func (r *securityACLResource) desired(ctx context.Context, model securityACLMode
 		if err != nil {
 			return snap, fmt.Errorf("principal %q: %w", principal, err)
 		}
-		descriptor, err := resolveIdentityDescriptor(r.client, principal)
+		descriptor, err := resolveIdentityDescriptor(ctx, r.client, principal)
 		if err != nil {
 			return snap, fmt.Errorf("resolving principal %q: %w", principal, err)
 		}
@@ -204,8 +204,8 @@ func (r *securityACLResource) desired(ctx context.Context, model securityACLMode
 }
 
 // fetch reads the ACL of the token; found is false when the token has none.
-func (r *securityACLResource) fetch(namespaceID uuid.UUID, token string) (securityACLSnapshot, bool, error) {
-	acls, err := r.client.SecurityClient.QueryAccessControlLists(r.client.Ctx, security.QueryAccessControlListsArgs{
+func (r *securityACLResource) fetch(ctx context.Context, namespaceID uuid.UUID, token string) (securityACLSnapshot, bool, error) {
+	acls, err := r.client.SecurityClient.QueryAccessControlLists(ctx, security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &token,
 	})
@@ -259,7 +259,7 @@ func (r *securityACLResource) wait(ctx context.Context, namespaceID uuid.UUID, t
 		Interval: securityACLPollInterval,
 		Stable:   securityACLConfirmations,
 	}, func(context.Context) (bool, error) {
-		snap, found, err := r.fetch(namespaceID, token)
+		snap, found, err := r.fetch(ctx, namespaceID, token)
 		if err != nil {
 			return false, fmt.Errorf("polling the ACL: %w", err)
 		}
@@ -294,7 +294,7 @@ func (r *securityACLResource) write(ctx context.Context, op string, plan securit
 	}
 	inherit := want.Inherit
 	count := 1
-	err = r.client.SecurityClient.SetAccessControlLists(r.client.Ctx, security.SetAccessControlListsArgs{
+	err = r.client.SecurityClient.SetAccessControlLists(ctx, security.SetAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		AccessControlLists: &azuredevops.VssJsonCollectionWrapper{
 			Count: &count,
@@ -358,7 +358,7 @@ func (r *securityACLResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 	token := model.Token.ValueString()
-	snap, found, err := r.fetch(namespaceID, token)
+	snap, found, err := r.fetch(ctx, namespaceID, token)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -368,7 +368,7 @@ func (r *securityACLResource) Read(ctx context.Context, req resource.ReadRequest
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	actions, err := securityACLActionMap(r.client, namespaceID)
+	actions, err := securityACLActionMap(ctx, r.client, namespaceID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -377,7 +377,7 @@ func (r *securityACLResource) Read(ctx context.Context, req resource.ReadRequest
 	for d := range snap.ACEs {
 		descriptors = append(descriptors, d)
 	}
-	subjects, err := securityACLSubjectsByDescriptor(r.client, descriptors)
+	subjects, err := securityACLSubjectsByDescriptor(ctx, r.client, descriptors)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -417,14 +417,14 @@ func (r *securityACLResource) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 	token := model.Token.ValueString()
-	if _, found, err := r.fetch(namespaceID, token); err != nil {
+	if _, found, err := r.fetch(ctx, namespaceID, token); err != nil {
 		resp.Diagnostics.AddError("Delete error", err.Error())
 		return
 	} else if !found {
 		return
 	}
 	recurse := false
-	removed, err := r.client.SecurityClient.RemoveAccessControlLists(r.client.Ctx, security.RemoveAccessControlListsArgs{
+	removed, err := r.client.SecurityClient.RemoveAccessControlLists(ctx, security.RemoveAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Tokens:              &token,
 		Recurse:             &recurse,

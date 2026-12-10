@@ -214,7 +214,7 @@ func (p *speTestPlanProvider) Schema(_ context.Context, _ provider.SchemaRequest
 }
 
 func (p *speTestPlanProvider) Configure(_ context.Context, _ provider.ConfigureRequest, resp *provider.ConfigureResponse) {
-	agg := &client.AggregatedClient{MemberEntitleManagementClient: p.service, Ctx: context.Background()}
+	agg := &client.AggregatedClient{MemberEntitleManagementClient: p.service}
 	resp.ResourceData = agg
 	resp.DataSourceData = agg
 }

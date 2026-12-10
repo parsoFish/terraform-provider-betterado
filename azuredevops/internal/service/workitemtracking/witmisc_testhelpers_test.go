@@ -30,7 +30,7 @@ const (
 func witMiscTestClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockWorkitemtrackingClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(gomock.NewController(t))
-	return &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}, mock
+	return &client.AggregatedClient{WorkItemTrackingClient: mock}, mock
 }
 
 // witMiscTestShortPoll makes the wait for the service finish quickly and restores it.

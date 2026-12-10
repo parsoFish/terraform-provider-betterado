@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -19,9 +20,10 @@ func releaseDefinitionPermissionsToken(projectID, definitionID string) string {
 }
 
 // newReleaseDefinitionPermissionsNamespace builds the ReleaseManagement2 security namespace on a token.
-func newReleaseDefinitionPermissionsNamespace(c *client.AggregatedClient, projectID, definitionID string) (*securityhelper.SecurityNamespace, error) {
+func newReleaseDefinitionPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, projectID, definitionID string) (*securityhelper.SecurityNamespace, error) {
 	token := releaseDefinitionPermissionsToken(projectID, definitionID)
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
 		func(_ *client.AggregatedClient) (string, error) {

@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -13,9 +14,10 @@ import (
 const projectPermissionsTokenPrefix = "$PROJECT:vstfs:///Classification/TeamProject/"
 
 // newProjectPermissionsNamespace builds the Project security namespace on the token of a project.
-func newProjectPermissionsNamespace(c *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
+func newProjectPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
 	token := projectPermissionsTokenPrefix + projectID
 	return securityhelper.NewSecurityNamespace(
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.Project,
 		func(_ *client.AggregatedClient) (string, error) {

@@ -60,7 +60,7 @@ func testSuiteEntryOrderAdopted(t *testing.T) (*TestSuiteEntryOrderResource, *re
 	m := testSuiteEntryOrderModelOf("Fabrikam", "10", testSuiteEntryOrderSub, testSuiteEntryOrderCase2, testSuiteEntryOrderCase1)
 	resp, got := testSuiteEntryOrderCreate(t, tp, m)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	r := &TestSuiteEntryOrderResource{client: &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()}}
+	r := &TestSuiteEntryOrderResource{client: &client.AggregatedClient{TestPlanClient: tp}}
 	return r, resp, tp, got
 }
 

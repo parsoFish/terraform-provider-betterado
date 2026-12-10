@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -57,7 +58,7 @@ func tenantPolicyDataMatchesTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		policy, err := clients.TenantPolicyValuesClient.GetPolicy(clients.Ctx, tenantPolicyDataPolicy)
+		policy, err := clients.TenantPolicyValuesClient.GetPolicy(context.Background(), tenantPolicyDataPolicy)
 		if err != nil {
 			return fmt.Errorf("reading tenant policy %s: %w", tenantPolicyDataPolicy, err)
 		}

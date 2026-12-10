@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -110,7 +111,7 @@ func checkIdentityScopeLive(tfNode, wantName string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building ADO client: %w", err)
 		}
-		scope, err := clients.IdentityClient.GetScopeById(clients.Ctx, identity.GetScopeByIdArgs{ScopeId: &id})
+		scope, err := clients.IdentityClient.GetScopeById(context.Background(), identity.GetScopeByIdArgs{ScopeId: &id})
 		if err != nil {
 			return fmt.Errorf("reading scope %s: %w", id, err)
 		}
@@ -146,7 +147,7 @@ func checkIdentityScopeDestroyed(s *terraform.State) error {
 			return fmt.Errorf("scope id %q is not a UUID: %w", rs.Primary.ID, err)
 		}
 		err = testutils.EventuallyGone(func() error {
-			scope, getErr := clients.IdentityClient.GetScopeById(clients.Ctx, identity.GetScopeByIdArgs{ScopeId: &id})
+			scope, getErr := clients.IdentityClient.GetScopeById(context.Background(), identity.GetScopeByIdArgs{ScopeId: &id})
 			if getErr != nil {
 				if utils.ResponseWasNotFound(getErr) {
 					return nil

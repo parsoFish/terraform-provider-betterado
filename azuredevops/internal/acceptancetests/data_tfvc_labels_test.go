@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -58,7 +59,7 @@ func checkTfvcLabelsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		labels, err := clients.TfvcClient.GetLabels(clients.Ctx, tfvc.GetLabelsArgs{
+		labels, err := clients.TfvcClient.GetLabels(context.Background(), tfvc.GetLabelsArgs{
 			Project:     converter.String(strings.TrimSuffix(attrs["id"], "/labels")),
 			RequestData: &git.TfvcLabelRequestData{},
 		})

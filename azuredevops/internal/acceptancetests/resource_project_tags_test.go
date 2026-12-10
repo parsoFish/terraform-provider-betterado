@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -23,7 +24,7 @@ import (
 func buildTestClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // TestAccProjectTags_basic operates on the betterado-standing-demo fixture project
@@ -91,7 +92,7 @@ func captureProjectTagsEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil
 		}
-		props, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
+		props, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{
 			ProjectId: &projectID,
 			Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
 		})
@@ -203,7 +204,7 @@ func checkProjectTagsDestroyed(s *terraform.State) error {
 		}
 
 		err = testutils.EventuallyGone(func() error {
-			tags, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
+			tags, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{
 				ProjectId: &projectID,
 				Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
 			})
@@ -242,7 +243,7 @@ func CheckProjectTagsExist() resource.TestCheckFunc {
 			return err
 		}
 
-		_, err = clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
+		_, err = clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{
 			ProjectId: &projectID,
 			Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
 		})

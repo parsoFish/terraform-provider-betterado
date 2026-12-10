@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -36,7 +37,7 @@ func iterationCapacitiesAccLive(s *terraform.State, tfNode string) (*work.Iterat
 	if err != nil {
 		return nil, "", fmt.Errorf("iteration_id %q: %w", iterationID, err)
 	}
-	got, err := clients.WorkClient.GetTotalIterationCapacities(clients.Ctx, work.GetTotalIterationCapacitiesArgs{
+	got, err := clients.WorkClient.GetTotalIterationCapacities(context.Background(), work.GetTotalIterationCapacitiesArgs{
 		Project:     converter.String(projectID),
 		IterationId: &id,
 	})
@@ -202,7 +203,7 @@ func iterationCapacitiesAccCheckIterationGone(s *terraform.State) error {
 		projectID := rs.Primary.Attributes["project_id"]
 		apiPath := strings.Trim(rs.Primary.Attributes["full_path"], "/")
 		err := testutils.EventuallyGone(func() error {
-			got, getErr := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+			got, getErr := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 				Project:        &projectID,
 				StructureGroup: &structure,
 				Path:           &apiPath,

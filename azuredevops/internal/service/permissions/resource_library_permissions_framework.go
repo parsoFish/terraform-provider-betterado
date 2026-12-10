@@ -29,8 +29,8 @@ func libraryPermissionsSpec() aclPermissionsSpec {
 			DataOf: "the library token", DataNull: "the token", DataSetOn: "the library token",
 		},
 		Scope: []aclScope{aclProjectIDScope(true, "The ID of the project.")},
-		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
-			return newLibraryPermissionsNamespace(c, scope["project_id"])
+		Namespace: func(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
+			return newLibraryPermissionsNamespace(ctx, c, scope["project_id"])
 		},
 		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			token, principal, err := parseLibraryPermissionsID(id)

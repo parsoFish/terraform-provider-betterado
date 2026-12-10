@@ -211,7 +211,7 @@ func (d *AgentQueuesDataSource) listQueues(ctx context.Context, model agentQueue
 			return nil, diags
 		}
 		queueIDs := agentQueuesInts(ids)
-		queues, err = d.client.TaskAgentClient.GetAgentQueuesByIds(d.client.Ctx, taskagent.GetAgentQueuesByIdsArgs{
+		queues, err = d.client.TaskAgentClient.GetAgentQueuesByIds(ctx, taskagent.GetAgentQueuesByIdsArgs{
 			Project: &projectID, QueueIds: &queueIDs, ActionFilter: actionFilter,
 		})
 	case agentQueuesSetIsConfigured(model.QueueNames):
@@ -221,7 +221,7 @@ func (d *AgentQueuesDataSource) listQueues(ctx context.Context, model agentQueue
 			return nil, diags
 		}
 		sort.Strings(names)
-		queues, err = d.client.TaskAgentClient.GetAgentQueuesByNames(d.client.Ctx, taskagent.GetAgentQueuesByNamesArgs{
+		queues, err = d.client.TaskAgentClient.GetAgentQueuesByNames(ctx, taskagent.GetAgentQueuesByNamesArgs{
 			Project: &projectID, QueueNames: &names, ActionFilter: actionFilter,
 		})
 	case agentQueuesSetIsConfigured(model.PoolIDs):
@@ -231,11 +231,11 @@ func (d *AgentQueuesDataSource) listQueues(ctx context.Context, model agentQueue
 			return nil, diags
 		}
 		poolIDs := agentQueuesInts(ids)
-		queues, err = d.client.TaskAgentClient.GetAgentQueuesForPools(d.client.Ctx, taskagent.GetAgentQueuesForPoolsArgs{
+		queues, err = d.client.TaskAgentClient.GetAgentQueuesForPools(ctx, taskagent.GetAgentQueuesForPoolsArgs{
 			Project: &projectID, PoolIds: &poolIDs, ActionFilter: actionFilter,
 		})
 	default:
-		queues, err = d.client.TaskAgentClient.GetAgentQueues(d.client.Ctx, taskagent.GetAgentQueuesArgs{
+		queues, err = d.client.TaskAgentClient.GetAgentQueues(ctx, taskagent.GetAgentQueuesArgs{
 			Project: &projectID, ActionFilter: actionFilter,
 		})
 	}

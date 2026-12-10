@@ -23,7 +23,7 @@ func teamDeleteTestResource(t *testing.T) (*TeamResource, *azdosdkmocks.MockCore
 	ctrl := gomock.NewController(t)
 	coreMock := azdosdkmocks.NewMockCoreClient(ctrl)
 	dashMock := azdosdkmocks.NewMockDashboardClient(ctrl)
-	return &TeamResource{client: &client.AggregatedClient{CoreClient: coreMock, DashboardClient: dashMock, Ctx: context.Background()}}, coreMock, dashMock
+	return &TeamResource{client: &client.AggregatedClient{CoreClient: coreMock, DashboardClient: dashMock}}, coreMock, dashMock
 }
 
 func TestSettleTeamDeleted_WaitsUntilTheTeamAndItsDashboardsAreGone(t *testing.T) {

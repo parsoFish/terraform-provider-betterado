@@ -69,8 +69,8 @@ type gitBranchObservation struct {
 
 // gitBranchObserve reads one branch: the tip commit from the branch statistics, and the
 // lock state, creator and statuses from the ref listing.
-func gitBranchObserve(c *client.AggregatedClient, repoID, name string) (gitBranchObservation, error) {
-	stats, err := c.GitReposClient.GetBranch(c.Ctx, git.GetBranchArgs{
+func gitBranchObserve(ctx context.Context, c *client.AggregatedClient, repoID, name string) (gitBranchObservation, error) {
+	stats, err := c.GitReposClient.GetBranch(ctx, git.GetBranchArgs{
 		RepositoryId: &repoID,
 		Name:         &name,
 	})
@@ -82,7 +82,7 @@ func gitBranchObserve(c *client.AggregatedClient, repoID, name string) (gitBranc
 	}
 
 	refSpec := REF_BRANCH_PREFIX + name
-	refs, err := c.GitReposClient.GetRefs(c.Ctx, git.GetRefsArgs{
+	refs, err := c.GitReposClient.GetRefs(ctx, git.GetRefsArgs{
 		RepositoryId:       converter.String(repoID),
 		Filter:             converter.String("heads/" + name),
 		IncludeStatuses:    converter.Bool(true),
@@ -149,7 +149,7 @@ func gitBranchWaitFor(ctx context.Context, c *client.AggregatedClient, repoID, n
 		Interval:  gitBranchPollInterval,
 		Retryable: func(err error) bool { return gitBranchIsGone(err, repoID, name) },
 	}, func(context.Context) (gitBranchObservation, bool, error) {
-		obs, err := gitBranchObserve(c, repoID, name)
+		obs, err := gitBranchObserve(ctx, c, repoID, name)
 		switch {
 		case err != nil:
 			last = "branch not served yet"
@@ -169,8 +169,8 @@ func gitBranchWaitFor(ctx context.Context, c *client.AggregatedClient, repoID, n
 }
 
 // gitBranchSetLock locks or unlocks a branch.
-func gitBranchSetLock(c *client.AggregatedClient, repoID, name string, locked bool) error {
-	if _, err := c.GitReposClient.UpdateRef(c.Ctx, git.UpdateRefArgs{
+func gitBranchSetLock(ctx context.Context, c *client.AggregatedClient, repoID, name string, locked bool) error {
+	if _, err := c.GitReposClient.UpdateRef(ctx, git.UpdateRefArgs{
 		NewRefInfo:   &git.GitRefUpdate{IsLocked: &locked},
 		RepositoryId: &repoID,
 		Filter:       converter.String("heads/" + name),

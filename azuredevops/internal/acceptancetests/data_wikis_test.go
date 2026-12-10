@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -24,11 +25,11 @@ func captureWikisEvidence(dsNode string) resource.TestCheckFunc {
 			return nil
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return nil
 		}
-		wikis, err := clients.WikiClient.GetAllWikis(clients.Ctx, azwiki.GetAllWikisArgs{Project: converter.String(projectID)})
+		wikis, err := clients.WikiClient.GetAllWikis(context.Background(), azwiki.GetAllWikisArgs{Project: converter.String(projectID)})
 		if err != nil || wikis == nil {
 			return nil
 		}

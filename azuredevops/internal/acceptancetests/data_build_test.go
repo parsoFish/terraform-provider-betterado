@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -102,7 +103,7 @@ func checkBuildMatchesAPI(tfNode string, run *build04AccRun) resource.TestCheckF
 		if err != nil {
 			return err
 		}
-		got, err := clients.BuildClient.GetBuild(clients.Ctx, build.GetBuildArgs{
+		got, err := clients.BuildClient.GetBuild(context.Background(), build.GetBuildArgs{
 			Project: converter.String(SharedFixtureProjectName), BuildId: converter.Int(run.BuildID),
 		})
 		if err != nil {

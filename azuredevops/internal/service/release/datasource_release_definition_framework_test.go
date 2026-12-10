@@ -195,7 +195,7 @@ func TestReleaseDefinitionDataSource_readByNameReturnsTheDefinition(t *testing.T
 	tags := []string{"blue", "green"}
 	rc.EXPECT().GetDefinitionTags(ctx, gomock.Any()).Return(&tags, nil)
 
-	d := &releaseDefinitionDataSource{client: &client.AggregatedClient{Ctx: ctx, ReleaseClient: rc}}
+	d := &releaseDefinitionDataSource{client: &client.AggregatedClient{ReleaseClient: rc}}
 	req := datasource.ReadRequest{Config: releaseDefinitionDataSourceTestConfig(t, s, map[string]tftypes.Value{
 		"project_id": tftypes.NewValue(tftypes.String, "proj"),
 		"name":       tftypes.NewValue(tftypes.String, "Deploy"),
@@ -255,7 +255,7 @@ func TestReleaseDefinitionDataSource_readByNameFailures(t *testing.T) {
 			for k, v := range tc.values {
 				values[k] = v
 			}
-			d := &releaseDefinitionDataSource{client: &client.AggregatedClient{Ctx: ctx, ReleaseClient: rc}}
+			d := &releaseDefinitionDataSource{client: &client.AggregatedClient{ReleaseClient: rc}}
 			resp := datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}}
 			d.Read(ctx, datasource.ReadRequest{Config: releaseDefinitionDataSourceTestConfig(t, s, values)}, &resp)
 			require.True(t, resp.Diagnostics.HasError())
@@ -275,7 +275,7 @@ func TestReleaseDefinitionDataSource_readByIDRejectsAnotherFolder(t *testing.T) 
 	rc.EXPECT().GetReleaseDefinition(ctx, gomock.Any()).Return(
 		&releaseapi.ReleaseDefinition{Id: converter.Int(9), Name: converter.String("Deploy"), Path: converter.String(`\Alpha`)}, nil,
 	)
-	d := &releaseDefinitionDataSource{client: &client.AggregatedClient{Ctx: ctx, ReleaseClient: rc}}
+	d := &releaseDefinitionDataSource{client: &client.AggregatedClient{ReleaseClient: rc}}
 	resp := datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}}
 	d.Read(ctx, datasource.ReadRequest{Config: releaseDefinitionDataSourceTestConfig(t, s, map[string]tftypes.Value{
 		"project_id":            tftypes.NewValue(tftypes.String, "proj"),

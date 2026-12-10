@@ -56,7 +56,7 @@ func testVariableWriteState(t *testing.T, m *testVariableModel) tfsdk.State {
 func testVariableWriteResource(t *testing.T) (*TestVariableResource, *azdosdkmocks.MockTestplanClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
-	return &TestVariableResource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}, m
+	return &TestVariableResource{client: &client.AggregatedClient{TestPlanClient: m}}, m
 }
 
 func testVariableWriteList(t *testing.T, values ...string) types.List {

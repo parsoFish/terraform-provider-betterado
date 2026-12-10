@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -31,7 +32,7 @@ func deploymentTargetsRequireClassicPipelines(t *testing.T) {
 		t.Fatalf("building direct client: %v", err)
 	}
 	canaryName := testutils.GenerateResourceName()
-	canary, err := clients.TaskAgentClient.AddDeploymentGroup(clients.Ctx, taskagent.AddDeploymentGroupArgs{
+	canary, err := clients.TaskAgentClient.AddDeploymentGroup(context.Background(), taskagent.AddDeploymentGroupArgs{
 		Project:         converter.String(SharedFixtureProjectName),
 		DeploymentGroup: &taskagent.DeploymentGroupCreateParameter{Name: &canaryName},
 	})
@@ -42,7 +43,7 @@ func deploymentTargetsRequireClassicPipelines(t *testing.T) {
 		t.Fatalf("canary deployment group: %v", err)
 	}
 	if canary != nil && canary.Id != nil {
-		if err := clients.TaskAgentClient.DeleteDeploymentGroup(clients.Ctx, taskagent.DeleteDeploymentGroupArgs{
+		if err := clients.TaskAgentClient.DeleteDeploymentGroup(context.Background(), taskagent.DeleteDeploymentGroupArgs{
 			Project:           converter.String(SharedFixtureProjectName),
 			DeploymentGroupId: canary.Id,
 		}); err != nil {
@@ -66,7 +67,7 @@ func checkDeploymentTargetsGroupDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.TaskAgentClient.GetDeploymentGroup(clients.Ctx, taskagent.GetDeploymentGroupArgs{
+			_, getErr := clients.TaskAgentClient.GetDeploymentGroup(context.Background(), taskagent.GetDeploymentGroupArgs{
 				Project: &projectID, DeploymentGroupId: &id,
 			})
 			if getErr == nil {
@@ -96,7 +97,7 @@ func checkDeploymentTargetsEvidence(groupNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil //nolint:nilerr // best-effort
 		}
-		targets, err := clients.TaskAgentClient.GetDeploymentTargets(clients.Ctx, taskagent.GetDeploymentTargetsArgs{
+		targets, err := clients.TaskAgentClient.GetDeploymentTargets(context.Background(), taskagent.GetDeploymentTargetsArgs{
 			Project: &projectID, DeploymentGroupId: &id,
 		})
 		if err != nil || targets == nil {
@@ -297,7 +298,7 @@ func checkDeploymentTargetsAbsentGroupEvidence() resource.TestCheckFunc {
 		}
 		project := SharedFixtureProjectName
 		group := deploymentTargetsAbsentGroupID
-		targets, err := clients.TaskAgentClient.GetDeploymentTargets(clients.Ctx, taskagent.GetDeploymentTargetsArgs{
+		targets, err := clients.TaskAgentClient.GetDeploymentTargets(context.Background(), taskagent.GetDeploymentTargetsArgs{
 			Project: &project, DeploymentGroupId: &group,
 		})
 		if err != nil || targets == nil {

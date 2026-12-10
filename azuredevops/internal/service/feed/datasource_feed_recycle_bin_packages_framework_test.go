@@ -29,7 +29,7 @@ var (
 func feedRecycleBinTestSource(t *testing.T) (*feedRecycleBinPackagesDataSource, *azdosdkmocks.MockFeedClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockFeedClient(gomock.NewController(t))
-	return &feedRecycleBinPackagesDataSource{client: &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}}, mock
+	return &feedRecycleBinPackagesDataSource{client: &client.AggregatedClient{FeedClient: mock}}, mock
 }
 
 func feedRecycleBinTestConfig(feed string) feedRecycleBinPackagesDataSourceModel {

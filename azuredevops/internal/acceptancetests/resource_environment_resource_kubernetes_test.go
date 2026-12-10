@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -208,7 +209,7 @@ func checkEnvironmentKubernetesDestroyed(s *terraform.State) error {
 // readEnvironmentKubernetes looks up a KubernetesResource by project, environment, and resource ID.
 func readEnvironmentKubernetes(clients *client.AggregatedClient, projectId string, environmentId int, resourceId int) (*taskagent.KubernetesResource, error) {
 	return clients.TaskAgentClient.GetKubernetesResource(
-		clients.Ctx,
+		context.Background(),
 		taskagent.GetKubernetesResourceArgs{
 			Project:       &projectId,
 			EnvironmentId: &environmentId,

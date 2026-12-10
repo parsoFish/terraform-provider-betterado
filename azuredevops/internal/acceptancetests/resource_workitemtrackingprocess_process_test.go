@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -215,12 +216,12 @@ func captureProcessEvidence(tfNode string) resource.TestCheckFunc {
 
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 		if err != nil {
 			return nil // best-effort: client build failure does not fail the test
 		}
 
-		process, err := agg.WorkItemTrackingProcessClient.GetProcessByItsId(agg.Ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
+		process, err := agg.WorkItemTrackingProcessClient.GetProcessByItsId(context.Background(), workitemtrackingprocess.GetProcessByItsIdArgs{
 			ProcessTypeId: converter.UUID(processID),
 			Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.None,
 		})

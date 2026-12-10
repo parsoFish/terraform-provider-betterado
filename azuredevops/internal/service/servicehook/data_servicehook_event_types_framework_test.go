@@ -34,7 +34,7 @@ func newEventTypesFixture(t *testing.T) eventTypesFixture {
 	org := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	release := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	return eventTypesFixture{
-		client:  &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release, Ctx: context.Background()},
+		client:  &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release},
 		org:     org,
 		release: release,
 	}

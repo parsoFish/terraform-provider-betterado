@@ -181,7 +181,7 @@ func (d *TeamsDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		listReq.Top = converter.Int(int(model.Top.ValueInt64()))
 	}
 
-	teamList, err := listTeamsForDataSource(d.client, listReq)
+	teamList, err := listTeamsForDataSource(ctx, d.client, listReq)
 	if err != nil {
 		resp.Diagnostics.AddError("listing teams", err.Error())
 		return
@@ -196,17 +196,17 @@ func (d *TeamsDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 			return
 		}
 
-		members, err := getTeamMembers(d.client, team)
+		members, err := getTeamMembers(ctx, d.client, team)
 		if err != nil {
 			resp.Diagnostics.AddError("reading team members", err.Error())
 			return
 		}
-		admins, err := getTeamAdministrators(d.client, team)
+		admins, err := getTeamAdministrators(ctx, d.client, team)
 		if err != nil {
 			resp.Diagnostics.AddError("reading team administrators", err.Error())
 			return
 		}
-		descriptor, err := d.client.GraphClient.GetDescriptor(d.client.Ctx, graph.GetDescriptorArgs{StorageKey: team.Id})
+		descriptor, err := d.client.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{StorageKey: team.Id})
 		if err != nil {
 			resp.Diagnostics.AddError("reading team descriptor", fmt.Sprintf("team %s: %v", team.Id, err))
 			return

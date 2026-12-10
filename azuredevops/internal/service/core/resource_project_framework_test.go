@@ -61,7 +61,7 @@ func newProjectResource(t *testing.T) (*ProjectResource, projectMocks) {
 	fastProjectPolling(t)
 	ctrl := gomock.NewController(t)
 	mocks := projectMocks{core: azdosdkmocks.NewMockCoreClient(ctrl), ops: azdosdkmocks.NewMockOperationsClient(ctrl)}
-	agg := &client.AggregatedClient{CoreClient: mocks.core, OperationsClient: mocks.ops, Ctx: context.Background()}
+	agg := &client.AggregatedClient{CoreClient: mocks.core, OperationsClient: mocks.ops}
 	return &ProjectResource{client: agg}, mocks
 }
 

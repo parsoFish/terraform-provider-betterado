@@ -254,7 +254,7 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 			resp.Diagnostics.AddError("Invalid scope UUID", fmt.Sprintf("Parsing scope: %+v", err))
 			return
 		}
-		desc, err := r.client.GraphClient.GetDescriptor(r.client.Ctx, graph.GetDescriptorArgs{
+		desc, err := r.client.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{
 			StorageKey: &scopeUid,
 		})
 		if err != nil {
@@ -283,7 +283,7 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 		if !plan.Description.IsNull() && !plan.Description.IsUnknown() {
 			description = plan.Description.ValueString()
 		}
-		g, err := r.client.GraphClient.CreateGroupVsts(r.client.Ctx, graph.CreateGroupVstsArgs{
+		g, err := r.client.GraphClient.CreateGroupVsts(ctx, graph.CreateGroupVstsArgs{
 			CreationContext: &graph.GraphGroupVstsCreationContext{
 				StorageKey:  storageKey,
 				DisplayName: converter.String(plan.DisplayName.ValueString()),
@@ -300,7 +300,7 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 		grp = g
 
 	case !plan.OriginID.IsNull() && !plan.OriginID.IsUnknown() && plan.OriginID.ValueString() != "":
-		g, err := r.client.GraphClient.CreateGroupOriginId(r.client.Ctx, graph.CreateGroupOriginIdArgs{
+		g, err := r.client.GraphClient.CreateGroupOriginId(ctx, graph.CreateGroupOriginIdArgs{
 			CreationContext: &graph.GraphGroupOriginIdCreationContext{
 				StorageKey: storageKey,
 				OriginId:   converter.String(plan.OriginID.ValueString()),
@@ -315,7 +315,7 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 		grp = g
 
 	case !plan.Mail.IsNull() && !plan.Mail.IsUnknown() && plan.Mail.ValueString() != "":
-		g, err := r.client.GraphClient.CreateGroupMailAddress(r.client.Ctx, graph.CreateGroupMailAddressArgs{
+		g, err := r.client.GraphClient.CreateGroupMailAddress(ctx, graph.CreateGroupMailAddressArgs{
 			CreationContext: &graph.GraphGroupMailAddressCreationContext{
 				StorageKey:  storageKey,
 				MailAddress: converter.String(plan.Mail.ValueString()),
@@ -343,7 +343,7 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 		}
 		if len(memberList) > 0 {
 			members := expandGroupMembersFromList(*grp.Descriptor, memberList)
-			if err := addMembers(r.client, &members); err != nil {
+			if err := addMembers(ctx, r.client, &members); err != nil {
 				resp.Diagnostics.AddError("Failed to add members", fmt.Sprintf("adding group memberships during create: %+v", err))
 				return
 			}
@@ -375,7 +375,7 @@ func (r *GroupResource) Read(ctx context.Context, req resource.ReadRequest, resp
 
 	descriptor := state.ID.ValueString()
 
-	grp, err := r.client.GraphClient.GetGroup(r.client.Ctx, graph.GetGroupArgs{
+	grp, err := r.client.GraphClient.GetGroup(ctx, graph.GetGroupArgs{
 		GroupDescriptor: converter.String(descriptor),
 	})
 	if err != nil {
@@ -392,7 +392,7 @@ func (r *GroupResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
-	newState, stateDiags := r.readGroupIntoModel(descriptor, state)
+	newState, stateDiags := r.readGroupIntoModel(ctx, descriptor, state)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -418,7 +418,7 @@ func (r *GroupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	descriptor := state.ID.ValueString()
 
 	// Update display_name / description if changed.
-	if err := r.patchGroup(descriptor, plan, state); err != nil {
+	if err := r.patchGroup(ctx, descriptor, plan, state); err != nil {
 		resp.Diagnostics.AddError("Failed to update group", err.Error())
 		return
 	}
@@ -457,7 +457,7 @@ func (r *GroupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 		toAddList := expandGroupMembersFromList(descriptor, toAdd)
 		toRemoveList := expandGroupMembersFromList(descriptor, toRemove)
-		if err := applyMembershipUpdate(r.client, &toAddList, &toRemoveList); err != nil {
+		if err := applyMembershipUpdate(ctx, r.client, &toAddList, &toRemoveList); err != nil {
 			resp.Diagnostics.AddError("Failed to update members", err.Error())
 			return
 		}
@@ -483,7 +483,7 @@ func (r *GroupResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 	descriptor := state.ID.ValueString()
 
-	err := r.client.GraphClient.DeleteGroup(r.client.Ctx, graph.DeleteGroupArgs{
+	err := r.client.GraphClient.DeleteGroup(ctx, graph.DeleteGroupArgs{
 		GroupDescriptor: converter.String(descriptor),
 	})
 	if err != nil {
@@ -500,10 +500,10 @@ func (r *GroupResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 // readGroupIntoModel reads the group from ADO and populates a groupResourceModel.
 // It preserves user-supplied values from current where appropriate.
-func (r *GroupResource) readGroupIntoModel(descriptor string, current groupResourceModel) (groupResourceModel, diag.Diagnostics) {
+func (r *GroupResource) readGroupIntoModel(ctx context.Context, descriptor string, current groupResourceModel) (groupResourceModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
-	grp, err := r.client.GraphClient.GetGroup(r.client.Ctx, graph.GetGroupArgs{
+	grp, err := r.client.GraphClient.GetGroup(ctx, graph.GetGroupArgs{
 		GroupDescriptor: converter.String(descriptor),
 	})
 	if err != nil {
@@ -512,7 +512,7 @@ func (r *GroupResource) readGroupIntoModel(descriptor string, current groupResou
 	}
 
 	// Read members.
-	members, err := groupReadMembers(descriptor, r.client)
+	members, err := groupReadMembers(ctx, descriptor, r.client)
 	if err != nil {
 		diags.AddError("Failed to read group members", err.Error())
 		return groupResourceModel{}, diags
@@ -529,7 +529,7 @@ func (r *GroupResource) readGroupIntoModel(descriptor string, current groupResou
 	}
 
 	// Fetch storage key for group_id.
-	storageKey, err := r.client.GraphClient.GetStorageKey(r.client.Ctx, graph.GetStorageKeyArgs{
+	storageKey, err := r.client.GraphClient.GetStorageKey(ctx, graph.GetStorageKeyArgs{
 		SubjectDescriptor: grp.Descriptor,
 	})
 	if err != nil {
@@ -542,7 +542,7 @@ func (r *GroupResource) readGroupIntoModel(descriptor string, current groupResou
 	}
 
 	// Read the groups this group is directly a member of.
-	parents, err := groupReadParents(descriptor, r.client)
+	parents, err := groupReadParents(ctx, descriptor, r.client)
 	if err != nil {
 		diags.AddError("Failed to read group parent memberships", err.Error())
 		return groupResourceModel{}, diags
@@ -642,7 +642,7 @@ func (r *GroupResource) readGroupIntoModel(descriptor string, current groupResou
 // patchGroup sends a JSON-patch update for the display_name / description that
 // differ between plan and state. A description removed from configuration is
 // sent as an empty string, the only way the API clears it.
-func (r *GroupResource) patchGroup(descriptor string, plan, state groupResourceModel) error {
+func (r *GroupResource) patchGroup(ctx context.Context, descriptor string, plan, state groupResourceModel) error {
 	var patchOps []webapi.JsonPatchOperation
 	if !plan.DisplayName.IsNull() && !plan.DisplayName.IsUnknown() && !plan.DisplayName.Equal(state.DisplayName) {
 		patchOps = append(patchOps, webapi.JsonPatchOperation{
@@ -664,7 +664,7 @@ func (r *GroupResource) patchGroup(descriptor string, plan, state groupResourceM
 		return nil
 	}
 
-	_, err := r.client.GraphClient.UpdateGroup(r.client.Ctx, graph.UpdateGroupArgs{
+	_, err := r.client.GraphClient.UpdateGroup(ctx, graph.UpdateGroupArgs{
 		GroupDescriptor: converter.String(descriptor),
 		PatchDocument:   &patchOps,
 	})
@@ -699,7 +699,7 @@ func (r *GroupResource) updateMemberOf(ctx context.Context, descriptor string, p
 			toRemove = append(toRemove, parentMembership(parent, descriptor))
 		}
 	}
-	return applyMembershipUpdate(r.client, &toAdd, &toRemove)
+	return applyMembershipUpdate(ctx, r.client, &toAdd, &toRemove)
 }
 
 // managedParents narrows the parent groups the service reports to the ones the

@@ -198,7 +198,7 @@ func (d *servicehookNotificationsSummaryDataSource) Read(ctx context.Context, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	summary, results, err := queryNotifications(d.client, query, model.PublisherID.ValueString())
+	summary, results, err := queryNotifications(ctx, d.client, query, model.PublisherID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -280,7 +280,7 @@ func expandNotificationsQuery(ctx context.Context, model notificationsSummaryDat
 
 // queryNotifications runs the query on the host that serves the publisher, or
 // on both hosts when no publisher is named, and combines the answers without repeating a subscription or a notification.
-func queryNotifications(c *client.AggregatedClient, query servicehooks.NotificationsQuery, publisherID string) ([]servicehooks.NotificationSummary, []servicehooks.Notification, error) {
+func queryNotifications(ctx context.Context, c *client.AggregatedClient, query servicehooks.NotificationsQuery, publisherID string) ([]servicehooks.NotificationSummary, []servicehooks.Notification, error) {
 	if c.ServiceHooksClient == nil {
 		return nil, nil, fmt.Errorf("provider has no service hooks client")
 	}
@@ -308,7 +308,7 @@ func queryNotifications(c *client.AggregatedClient, query servicehooks.Notificat
 	var results []servicehooks.Notification
 	for _, h := range hosts {
 		request := query // each host gets its own copy of the request
-		answer, err := h.client.QueryNotifications(c.Ctx, servicehooks.QueryNotificationsArgs{Query: &request})
+		answer, err := h.client.QueryNotifications(ctx, servicehooks.QueryNotificationsArgs{Query: &request})
 		if err != nil {
 			return nil, nil, fmt.Errorf("querying the notifications of the %s host: %w", h.name, err)
 		}

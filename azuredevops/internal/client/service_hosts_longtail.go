@@ -2,10 +2,11 @@ package client
 
 import (
 	"fmt"
-	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tokenrevocationrules"
 )
@@ -18,21 +19,30 @@ const (
 )
 
 // organizationServiceHostURL derives the base URL of a service host of the
-// organisation (https://dev.azure.com/<org> -> https://<host>.dev.azure.com/<org>).
-// Only organisations on dev.azure.com have these hosts.
+// organisation, in the form its URL has (https://dev.azure.com/<org> ->
+// https://<host>.dev.azure.com/<org>, https://<org>.visualstudio.com ->
+// https://<org>.<host>.visualstudio.com). Only Azure DevOps Services has these
+// hosts: any other URL gets the diagnostic of orgurl.NotServicesError. A path after the
+// organization (https://<org>.visualstudio.com/DefaultCollection, a legacy shape) is ignored, as
+// in every other reader of the organization URL: they all use orgurl.Parse.
 func organizationServiceHostURL(organizationURL, host string) (string, error) {
-	parsed, err := url.Parse(strings.TrimRight(organizationURL, "/"))
+	org, err := orgurl.Parse(organizationURL)
 	if err != nil {
-		return "", fmt.Errorf("parsing organization URL: %w", err)
+		return "", fmt.Errorf("the %s service host: %w", host, err)
 	}
-	if !strings.EqualFold(parsed.Hostname(), "dev.azure.com") {
-		return "", fmt.Errorf("the %s service host can only be derived for organizations on dev.azure.com, got host %q", host, parsed.Hostname())
+	return org.ServiceURL(host)
+}
+
+// knownServiceHostURL is organizationServiceHostURL for a host that must be one of known;
+// orgHost names the organisation host itself.
+func knownServiceHostURL(organizationURL, host string, known []string, orgHost string) (string, error) {
+	if !slices.Contains(known, host) {
+		return "", fmt.Errorf("unknown service host %q: expected one of %s", host, strings.Join(known, ", "))
 	}
-	org := strings.Trim(parsed.Path, "/")
-	if org == "" || strings.Contains(org, "/") {
-		return "", fmt.Errorf("organization URL %q must be of the form https://dev.azure.com/<organization>", organizationURL)
+	if host == orgHost {
+		host = ""
 	}
-	return fmt.Sprintf("https://%s.dev.azure.com/%s", host, org), nil
+	return organizationServiceHostURL(organizationURL, host)
 }
 
 // newOrganizationServiceHostConnection opens a connection, with the

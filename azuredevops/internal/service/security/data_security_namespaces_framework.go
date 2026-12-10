@@ -200,7 +200,7 @@ func (d *securityNamespacesDataSource) Read(ctx context.Context, req datasource.
 	if !model.LocalOnly.IsNull() && !model.LocalOnly.IsUnknown() {
 		args.LocalOnly = model.LocalOnly.ValueBoolPointer()
 	}
-	allNamespaces, err := d.client.SecurityClient.QuerySecurityNamespaces(d.client.Ctx, args)
+	allNamespaces, err := d.client.SecurityClient.QuerySecurityNamespaces(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("querying security namespaces: %v", err))
 		return

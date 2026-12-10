@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -190,7 +191,7 @@ func checkServiceEndpointDockerRegistryDestroyed(resourceType string) resource.T
 				return fmt.Errorf("invalid service endpoint ID %q: %w", res.Primary.ID, err)
 			}
 			projectID := res.Primary.Attributes["project_id"]
-			ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+			ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 				serviceendpoint.GetServiceEndpointDetailsArgs{
 					EndpointId: &id,
 					Project:    &projectID,
@@ -222,7 +223,7 @@ func captureServiceEndpointDockerRegistryEvidence(tfNode string) resource.TestCh
 		if err != nil {
 			return nil
 		}
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 			serviceendpoint.GetServiceEndpointDetailsArgs{
 				EndpointId: &id,
 				Project:    &projectID,

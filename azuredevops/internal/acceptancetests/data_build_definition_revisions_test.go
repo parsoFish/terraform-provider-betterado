@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -103,7 +104,7 @@ func checkBuildDefinitionRevisionsMatchAPI(tfNode string, minRevisions int, curr
 		if err != nil {
 			return err
 		}
-		list, err := clients.BuildClient.GetDefinitionRevisions(clients.Ctx, build.GetDefinitionRevisionsArgs{
+		list, err := clients.BuildClient.GetDefinitionRevisions(context.Background(), build.GetDefinitionRevisionsArgs{
 			Project: converter.String(SharedFixtureProjectName), DefinitionId: &defID,
 		})
 		if err != nil {
@@ -144,7 +145,7 @@ func checkBuild04AccDefinitionsDestroyed(s *terraform.State) error {
 		}
 		project := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{Project: &project, DefinitionId: &defID})
+			_, getErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{Project: &project, DefinitionId: &defID})
 			return build04AccGone(getErr, fmt.Sprintf("build definition %d", defID))
 		}); err != nil {
 			return err

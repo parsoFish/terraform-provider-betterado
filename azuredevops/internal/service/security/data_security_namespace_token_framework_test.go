@@ -36,7 +36,7 @@ func nsTokenBuild(t *testing.T, id utils.SecurityNamespaceID, ids map[string]str
 	t.Helper()
 	template, ok := namespaceTokenTemplates[id]
 	require.True(t, ok, "namespace %s has no token template", uuid.UUID(id))
-	return template.BuildFunc(ids, c)
+	return template.BuildFunc(context.Background(), ids, c)
 }
 
 func TestSecurityNamespaceToken_templates(t *testing.T) {
@@ -126,24 +126,24 @@ func TestSecurityNamespaceToken_releaseDefinitionFolderFromAPI(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 
 	releaseClient.EXPECT().
-		GetReleaseDefinition(clients.Ctx, release.GetReleaseDefinitionArgs{Project: converter.String(nsTokenProject), DefinitionId: converter.Int(12)}).
+		GetReleaseDefinition(context.Background(), release.GetReleaseDefinitionArgs{Project: converter.String(nsTokenProject), DefinitionId: converter.Int(12)}).
 		Return(&release.ReleaseDefinition{Path: converter.String("\\Ops\\Prod")}, nil).Times(1)
 	got, err := nsTokenBuild(t, utils.SecurityNamespaceIDValues.ReleaseManagement2, map[string]string{"project_id": nsTokenProject, "definition_id": "12"}, clients)
 	require.NoError(t, err)
 	require.Equal(t, nsTokenProject+"/Ops/Prod/12", got)
 
 	releaseClient.EXPECT().
-		GetReleaseDefinition(clients.Ctx, release.GetReleaseDefinitionArgs{Project: converter.String(nsTokenProject), DefinitionId: converter.Int(13)}).
+		GetReleaseDefinition(context.Background(), release.GetReleaseDefinitionArgs{Project: converter.String(nsTokenProject), DefinitionId: converter.Int(13)}).
 		Return(&release.ReleaseDefinition{Path: converter.String("\\")}, nil).Times(1)
 	got, err = nsTokenBuild(t, utils.SecurityNamespaceIDValues.ReleaseManagement2, map[string]string{"project_id": nsTokenProject, "definition_id": "13"}, clients)
 	require.NoError(t, err)
 	require.Equal(t, nsTokenProject+"/13", got)
 
 	releaseClient.EXPECT().
-		GetReleaseDefinition(clients.Ctx, release.GetReleaseDefinitionArgs{Project: converter.String(nsTokenProject), DefinitionId: converter.Int(14)}).
+		GetReleaseDefinition(context.Background(), release.GetReleaseDefinitionArgs{Project: converter.String(nsTokenProject), DefinitionId: converter.Int(14)}).
 		Return(nil, errors.New("boom")).Times(1)
 	_, err = nsTokenBuild(t, utils.SecurityNamespaceIDValues.ReleaseManagement2, map[string]string{"project_id": nsTokenProject, "definition_id": "14"}, clients)
 	require.ErrorContains(t, err, "boom")
@@ -278,9 +278,9 @@ func TestSecurityNamespaceToken_readByNameWithMissingRequiredIdentifier(t *testi
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	securityClient := azdosdkmocks.NewMockSecurityClient(ctrl)
-	clients := &client.AggregatedClient{SecurityClient: securityClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{SecurityClient: securityClient}
 	namespaces := []security.SecurityNamespaceDescription{nsTokenDescription("ServiceEndpoints", "49b48001-ca20-4adc-8111-5b60c903a50c")}
-	securityClient.EXPECT().QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{}).Return(&namespaces, nil).AnyTimes()
+	securityClient.EXPECT().QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{}).Return(&namespaces, nil).AnyTimes()
 
 	str := func(s string) tftypes.Value { return tftypes.NewValue(tftypes.String, s) }
 
@@ -301,7 +301,7 @@ func TestSecurityNamespaceToken_readByNameWithMissingRequiredIdentifier(t *testi
 
 func TestSecurityNamespaceToken_returnIdentifierInfoForNewTemplates(t *testing.T) {
 	str := func(s string) tftypes.Value { return tftypes.NewValue(tftypes.String, s) }
-	clients := &client.AggregatedClient{Ctx: context.Background()}
+	clients := &client.AggregatedClient{}
 	resp, _ := nsTokenRead(t, clients, map[string]tftypes.Value{
 		"namespace_id":           str("83d4c2e6-e57d-4d6e-892b-b87222b7ad20"),
 		"return_identifier_info": tftypes.NewValue(tftypes.Bool, true),

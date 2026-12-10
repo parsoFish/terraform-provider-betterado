@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -25,12 +26,12 @@ func captureWikiPagesEvidence(dsNode string) resource.TestCheckFunc {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		wikiID := res.Primary.Attributes["wiki_id"]
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return nil
 		}
 		// A GET of a page by path returns the same page detail the batch lists.
-		page, err := clients.WikiClient.GetPage(clients.Ctx, azwiki.GetPageArgs{
+		page, err := clients.WikiClient.GetPage(context.Background(), azwiki.GetPageArgs{
 			Project:        converter.String(projectID),
 			WikiIdentifier: converter.String(wikiID),
 			Path:           converter.String("/test-page"),

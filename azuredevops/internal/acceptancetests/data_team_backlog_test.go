@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -144,7 +145,7 @@ func checkTeamBacklogMatchesService(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		level, err := clients.WorkClient.GetBacklog(clients.Ctx, adowork.GetBacklogArgs{
+		level, err := clients.WorkClient.GetBacklog(context.Background(), adowork.GetBacklogArgs{
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 			Id:      converter.String(attrs["backlog_id"]),

@@ -48,7 +48,7 @@ func paDataTestRead(t *testing.T, m *azdosdkmocks.MockPipelinepermissionsClient,
 	raw := tfsdk.Config{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}
 	state := tfsdk.State{Schema: s, Raw: raw.Raw}
 	require.False(t, state.Set(context.Background(), &cfg).HasError())
-	d := &PipelineAuthorizationDataSource{client: &client.AggregatedClient{PipelinePermissionsClient: m, Ctx: context.Background()}}
+	d := &PipelineAuthorizationDataSource{client: &client.AggregatedClient{PipelinePermissionsClient: m}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: raw.Raw}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: state.Raw}}, resp)
 	return resp

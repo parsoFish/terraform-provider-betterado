@@ -23,7 +23,7 @@ import (
 func deletedFeedsTestSource(t *testing.T) (*deletedFeedsDataSource, *azdosdkmocks.MockFeedClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockFeedClient(gomock.NewController(t))
-	return &deletedFeedsDataSource{client: &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}}, mock
+	return &deletedFeedsDataSource{client: &client.AggregatedClient{FeedClient: mock}}, mock
 }
 
 func deletedFeedsTestConfig(project string) deletedFeedsDataSourceModel {

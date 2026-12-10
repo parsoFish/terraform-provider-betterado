@@ -257,7 +257,7 @@ func (r *DashboardGroupResource) applyThen(ctx context.Context, plan dashboardGr
 	}
 
 	// A planned list is reported back as planned (which dashboards, in which order); only an unset one reports all.
-	entries, d := dashboardGroupFlattenEntries(group, dashboardGroupDesiredIDs(desired), plan.DashboardEntries.IsNull() || plan.DashboardEntries.IsUnknown())
+	entries, d := dashboardGroupFlattenEntries(ctx, group, dashboardGroupDesiredIDs(desired), plan.DashboardEntries.IsNull() || plan.DashboardEntries.IsUnknown())
 	diags.Append(d...)
 	if d.HasError() {
 		return plan, false
@@ -295,7 +295,7 @@ func (r *DashboardGroupResource) Read(ctx context.Context, req resource.ReadRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	entries, diags := dashboardGroupFlattenEntries(group, dashboardGroupDesiredIDs(managed), state.DashboardEntries.IsNull() || state.DashboardEntries.IsUnknown())
+	entries, diags := dashboardGroupFlattenEntries(ctx, group, dashboardGroupDesiredIDs(managed), state.DashboardEntries.IsNull() || state.DashboardEntries.IsUnknown())
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

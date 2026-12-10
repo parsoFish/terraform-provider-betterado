@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -48,7 +49,7 @@ func testConfigurationFetch(s *terraform.State, tfNode string) (*testplan.TestCo
 	if err != nil {
 		return nil, "", fmt.Errorf("build ADO client: %w", err)
 	}
-	cfg, err := clients.TestPlanClient.GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+	cfg, err := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 		Project:             &projectID,
 		TestConfigurationId: &id,
 	})
@@ -126,7 +127,7 @@ func testConfigurationCheckDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			cfg, err := clients.TestPlanClient.GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+			cfg, err := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 				Project:             &projectID,
 				TestConfigurationId: &id,
 			})

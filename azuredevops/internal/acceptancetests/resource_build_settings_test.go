@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -26,7 +27,7 @@ func build04AccSettingsRecord(t *testing.T) *build.BuildSettings {
 		t.Fatalf("reading the build settings of %s: %v", SharedFixtureProjectName, err)
 	}
 	t.Cleanup(func() {
-		if _, err := clients.BuildClient.UpdateBuildSettings(clients.Ctx, build.UpdateBuildSettingsArgs{
+		if _, err := clients.BuildClient.UpdateBuildSettings(context.Background(), build.UpdateBuildSettingsArgs{
 			Project: converter.String(SharedFixtureProjectName), Settings: prior,
 		}); err != nil {
 			t.Errorf("restoring the build settings of %s: %v", SharedFixtureProjectName, err)
@@ -160,7 +161,7 @@ func TestAccBuildSettings_basic(t *testing.T) {
 
 // build04AccSettingsRead reads the fixture project's settings from the service.
 func build04AccSettingsRead(clients *client.AggregatedClient) (*build.BuildSettings, error) {
-	return clients.BuildClient.GetBuildSettings(clients.Ctx, build.GetBuildSettingsArgs{Project: converter.String(SharedFixtureProjectName)})
+	return clients.BuildClient.GetBuildSettings(context.Background(), build.GetBuildSettingsArgs{Project: converter.String(SharedFixtureProjectName)})
 }
 
 // checkBuildSettingsLive compares the service's settings with the values a step set.

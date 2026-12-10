@@ -25,7 +25,7 @@ import (
 func environmentsDataSourceFixture(t *testing.T) (*EnvironmentsDataSource, *azdosdkmocks.MockTaskagentClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockTaskagentClient(gomock.NewController(t))
-	return &EnvironmentsDataSource{client: &client.AggregatedClient{TaskAgentClient: m, Ctx: context.Background()}}, m
+	return &EnvironmentsDataSource{client: &client.AggregatedClient{TaskAgentClient: m}}, m
 }
 
 func environmentsConfig(projectID string, name types.String) environmentsDataModel {

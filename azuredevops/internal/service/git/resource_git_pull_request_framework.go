@@ -158,7 +158,7 @@ func (r *gitPullRequestResource) Create(ctx context.Context, req resource.Create
 	unwritten.Labels = types.SetUnknown(types.StringType)
 	unwritten.Properties = types.MapUnknown(types.StringType)
 	unwritten.WorkItemIDs = types.SetUnknown(types.Int64Type)
-	base, diags := flattenGitPullRequest(unwritten, created, true)
+	base, diags := flattenGitPullRequest(ctx, unwritten, created, true)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -217,7 +217,7 @@ func (r *gitPullRequestResource) Read(ctx context.Context, req resource.ReadRequ
 		resp.Diagnostics.AddError("Error reading pull request", err.Error())
 		return
 	}
-	next, diags := flattenGitPullRequest(state, pr, false)
+	next, diags := flattenGitPullRequest(ctx, state, pr, false)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -461,7 +461,7 @@ func (r *gitPullRequestResource) applyChanges(
 		written = pr
 	}
 
-	next, d := flattenGitPullRequest(plan, written, true)
+	next, d := flattenGitPullRequest(ctx, plan, written, true)
 	diags.Append(d...)
 	if diags.HasError() {
 		return nil, diags

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -168,7 +169,7 @@ func feedDataSourceMatchesAPI(dsNode string) resource.TestCheckFunc {
 		}
 		id := res.Primary.Attributes["feed_id"]
 		return testutils.EventuallyGone(func() error {
-			f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+			f, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 				FeedId:  &id,
 				Project: nilIfEmptyStr(res.Primary.Attributes["project_id"]),
 			})
@@ -214,12 +215,12 @@ func captureFeedDataSourceEvidence(dsNode string) resource.TestCheckFunc {
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 		if err != nil {
 			return nil // best-effort
 		}
 
-		feedDetail, err := agg.FeedClient.GetFeed(agg.Ctx, feedapi.GetFeedArgs{
+		feedDetail, err := agg.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 			FeedId:  &feedID,
 			Project: nilIfEmptyStr(projectID),
 		})

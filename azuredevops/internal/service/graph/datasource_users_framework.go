@@ -237,7 +237,7 @@ func (d *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	var allUsers []graph.GraphUser
 	var currentToken string
 	for hasMore := true; hasMore; {
-		newUsers, latestToken, err := getUsersWithContinuationToken(d.client, &subjectTypes, model.ScopeDescriptor.ValueString(), currentToken)
+		newUsers, latestToken, err := getUsersWithContinuationToken(ctx, d.client, &subjectTypes, model.ScopeDescriptor.ValueString(), currentToken)
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("Listing users: %s", err))
 			return
@@ -313,7 +313,7 @@ func (d *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		go func() {
 			defer wg.Done()
 			for descriptor := range workCh {
-				sk, err := d.client.GraphClient.GetStorageKey(d.client.Ctx, graph.GetStorageKeyArgs{
+				sk, err := d.client.GraphClient.GetStorageKey(ctx, graph.GetStorageKeyArgs{
 					SubjectDescriptor: converter.String(descriptor),
 				})
 				if err != nil {

@@ -215,7 +215,7 @@ func (r *WikiResource) Create(ctx context.Context, req resource.CreateRequest, r
 		wikiArgs.Version = &git.GitVersionDescriptor{Version: converter.String(versions[0])}
 	}
 
-	created, err := r.client.WikiClient.CreateWiki(r.client.Ctx, azwiki.CreateWikiArgs{WikiCreateParams: wikiArgs})
+	created, err := r.client.WikiClient.CreateWiki(ctx, azwiki.CreateWikiArgs{WikiCreateParams: wikiArgs})
 	if err != nil {
 		if wikiType == azwiki.WikiTypeValues.ProjectWiki && strings.Contains(err.Error(), "already exists") {
 			// A project allows one project wiki. Never adopt (and later delete) a
@@ -236,7 +236,7 @@ func (r *WikiResource) Create(ctx context.Context, req resource.CreateRequest, r
 
 	if len(versions) > 1 {
 		project := projectArg(created, model.ProjectID)
-		_, err := r.client.WikiClient.UpdateWiki(r.client.Ctx, azwiki.UpdateWikiArgs{
+		_, err := r.client.WikiClient.UpdateWiki(ctx, azwiki.UpdateWikiArgs{
 			WikiIdentifier:   converter.String(created.Id.String()),
 			Project:          project,
 			UpdateParameters: &azwiki.WikiUpdateParameters{Versions: ptrTo(versionDescriptors(versions))},
@@ -311,7 +311,7 @@ func (r *WikiResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		changed = true
 	}
 	if changed {
-		_, err := r.client.WikiClient.UpdateWiki(r.client.Ctx, azwiki.UpdateWikiArgs{
+		_, err := r.client.WikiClient.UpdateWiki(ctx, azwiki.UpdateWikiArgs{
 			WikiIdentifier:   converter.String(state.ID.ValueString()),
 			Project:          converter.String(state.ProjectID.ValueString()),
 			UpdateParameters: params,

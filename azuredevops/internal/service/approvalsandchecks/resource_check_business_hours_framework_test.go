@@ -38,7 +38,7 @@ func businessHoursResourceSchema(t *testing.T) resource.SchemaResponse {
 func businessHoursTestResource(t *testing.T) (*BusinessHoursResource, *azdosdkmocks.MockPipelineschecksextrasClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockPipelineschecksextrasClient(gomock.NewController(t))
-	return &BusinessHoursResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: m, Ctx: context.Background()}}, m
+	return &BusinessHoursResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: m}}, m
 }
 
 func businessHoursNullRaw(t *testing.T) tftypes.Value {

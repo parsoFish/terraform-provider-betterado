@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -131,7 +132,7 @@ func flattenParentRepositoryID(repo *git.GitRepository, prev types.String) types
 // importParameters builds the import request parameters. For a Git source that
 // authenticates with username and password it first creates the service connection
 // the import runs through.
-func (r *gitRepositoryResource) importParameters(initialization *repoInitializationMeta, projectID string) (*git.GitImportRequestParameters, error) {
+func (r *gitRepositoryResource) importParameters(ctx context.Context, initialization *repoInitializationMeta, projectID string) (*git.GitImportRequestParameters, error) {
 	if strings.EqualFold(initialization.sourceType, sourceTypeTfvc) {
 		return &git.GitImportRequestParameters{
 			TfvcSource: &git.GitImportTfvcSource{
@@ -162,7 +163,7 @@ func (r *gitRepositoryResource) importParameters(initialization *repoInitializat
 			return nil, fmt.Errorf("invalid project id %q: %w", projectID, err)
 		}
 		se, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(
-			r.client.Ctx,
+			ctx,
 			serviceendpoint.CreateServiceEndpointArgs{
 				Endpoint: &serviceendpoint.ServiceEndpoint{
 					Authorization: &serviceendpoint.EndpointAuthorization{
@@ -202,18 +203,18 @@ func boolOrDefault(v *bool, def bool) *bool {
 	return converter.Bool(*v)
 }
 
-func (r *gitRepositoryResource) initializeRepository(initialization *repoInitializationMeta, repository *git.GitRepository, projectID string) error {
+func (r *gitRepositoryResource) initializeRepository(ctx context.Context, initialization *repoInitializationMeta, repository *git.GitRepository, projectID string) error {
 	if initialization == nil {
 		return nil
 	}
 	isImport := strings.EqualFold(initialization.initType, string(RepoInitTypeValues.Import))
 	if isImport && (strings.EqualFold(initialization.sourceType, sourceTypeGit) || strings.EqualFold(initialization.sourceType, sourceTypeTfvc)) {
-		params, err := r.importParameters(initialization, projectID)
+		params, err := r.importParameters(ctx, initialization, projectID)
 		if err != nil {
 			return err
 		}
 		importRequest := git.GitImportRequest{Parameters: params, Repository: repository}
-		_, importErr := r.client.GitReposClient.CreateImportRequest(r.client.Ctx, git.CreateImportRequestArgs{
+		_, importErr := r.client.GitReposClient.CreateImportRequest(ctx, git.CreateImportRequestArgs{
 			ImportRequest: &importRequest,
 			Project:       &projectID,
 			RepositoryId:  repository.Name,
@@ -225,17 +226,22 @@ func (r *gitRepositoryResource) initializeRepository(initialization *repoInitial
 					return fmt.Errorf("Import repository in Azure DevOps: %+v \nImport request cannot be processed due to one of the following reasons:\n\n\tClone URL is incorrect.\n\tClone URL requires authorization.\n", importErr)
 				}
 			}
-			cleanupErr := r.client.GitReposClient.DeleteRepository(r.client.Ctx, git.DeleteRepositoryArgs{
+			// A cancelled apply still removes the repository it half made: the cleanup does not run
+			// on the request's cancellation, only on its own bound.
+			cleanup, done := utils.CleanupContext(ctx)
+			defer done()
+			cleanupErr := r.client.GitReposClient.DeleteRepository(cleanup, git.DeleteRepositoryArgs{
 				RepositoryId: repository.Id,
 			})
 			if cleanupErr != nil {
-				return fmt.Errorf("Creating repository in Azure DevOps: %+v", cleanupErr)
+				// Both failures are reported: the cleanup's must not hide why the import failed.
+				return fmt.Errorf("Import repository in Azure DevOps: %+v ; removing the repository it created also failed: %+v", importErr, cleanupErr)
 			}
 			return fmt.Errorf("Import repository in Azure DevOps: %+v ", importErr)
 		}
 	}
 	if strings.EqualFold(initialization.initType, string(RepoInitTypeValues.Clean)) {
-		if err := initializeGitRepository(r.client, repository, repository.DefaultBranch); err != nil {
+		if err := initializeGitRepository(ctx, r.client, repository, repository.DefaultBranch); err != nil {
 			return fmt.Errorf("initializing repository in Azure DevOps: %+v", err)
 		}
 	}

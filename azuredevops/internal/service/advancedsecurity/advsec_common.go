@@ -94,8 +94,8 @@ var advsecRepositoryObjectType = types.ObjectType{AttrTypes: map[string]attr.Typ
 // advsecRepositoriesList converts the repositories of a scope to the list the
 // organisation and project models hold. The list is a types.List, not a slice,
 // because the plan holds it as unknown until the apply has read it.
-func advsecRepositoriesList(list *[]advancedsecurity.RepoEnablement) (types.List, error) {
-	value, diags := types.ListValueFrom(context.Background(), advsecRepositoryObjectType, advsecRepositoryEntries(list))
+func advsecRepositoriesList(ctx context.Context, list *[]advancedsecurity.RepoEnablement) (types.List, error) {
+	value, diags := types.ListValueFrom(ctx, advsecRepositoryObjectType, advsecRepositoryEntries(list))
 	if diags.HasError() {
 		return types.ListNull(advsecRepositoryObjectType), fmt.Errorf("converting the repositories to state: %v", diags.Errors())
 	}

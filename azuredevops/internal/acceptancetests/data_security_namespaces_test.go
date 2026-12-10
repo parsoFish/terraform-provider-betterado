@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -82,7 +83,7 @@ func dataSecurityNamespacesQueryAPI(localOnly *bool) ([]security.SecurityNamespa
 	if err != nil {
 		return nil, err
 	}
-	list, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{LocalOnly: localOnly})
+	list, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{LocalOnly: localOnly})
 	if err != nil {
 		return nil, err
 	}

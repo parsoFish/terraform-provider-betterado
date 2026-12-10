@@ -37,7 +37,7 @@ func identityGroupsRead(t *testing.T, cfg identityGroupsConfig, setup func(m *az
 	t.Helper()
 	m := azdosdkmocks.NewMockIdentityClient(gomock.NewController(t))
 	setup(m)
-	d := &identityGroupsDataSource{client: &client.AggregatedClient{IdentityClient: m, Ctx: context.Background()}}
+	d := &identityGroupsDataSource{client: &client.AggregatedClient{IdentityClient: m}}
 
 	schemaResp := &datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)

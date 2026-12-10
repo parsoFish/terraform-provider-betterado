@@ -74,7 +74,7 @@ func newQueueResource(t *testing.T) (*AgentQueueResource, *azdosdkmocks.MockTask
 	agent := azdosdkmocks.NewMockTaskagentClient(ctrl)
 	perms := azdosdkmocks.NewMockPipelinepermissionsClient(ctrl)
 	return &AgentQueueResource{client: &client.AggregatedClient{
-		TaskAgentClient: agent, PipelinePermissionsClient: perms, Ctx: context.Background(),
+		TaskAgentClient: agent, PipelinePermissionsClient: perms,
 	}}, agent, perms
 }
 
@@ -496,7 +496,7 @@ func queueDataConfig(t *testing.T, m agentQueueDataModel) tfsdk.Config {
 
 func runQueueDataSource(t *testing.T, agent *azdosdkmocks.MockTaskagentClient, cfg agentQueueDataModel) (*datasource.ReadResponse, agentQueueDataModel) {
 	t.Helper()
-	d := &AgentQueueDataSource{client: &client.AggregatedClient{TaskAgentClient: agent, Ctx: context.Background()}}
+	d := &AgentQueueDataSource{client: &client.AggregatedClient{TaskAgentClient: agent}}
 	s := queueDataSchema(t).Schema
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: queueDataConfig(t, cfg)}, resp)

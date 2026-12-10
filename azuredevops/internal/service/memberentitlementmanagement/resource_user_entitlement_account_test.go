@@ -43,7 +43,7 @@ func TestUserEntitlementAccount_FlattenToleratesMissingParts(t *testing.T) {
 
 func TestUserEntitlementAccount_FetchOutcomes(t *testing.T) {
 	agg, _, _ := uetestAggregated(t)
-	obj, diags := userEntitlementAccountFetch(agg, uetestEntitlementID)
+	obj, diags := userEntitlementAccountFetch(context.Background(), agg, uetestEntitlementID)
 	require.False(t, diags.HasError(), "%v", diags)
 	require.Equal(t, "express", obj.Attributes()["rights_level"].(types.String).ValueString())
 	require.Equal(t, []string{uetestEntitlementID.String()}, uetestRequested(uetestLicensingOf(t, agg)))
@@ -51,19 +51,19 @@ func TestUserEntitlementAccount_FetchOutcomes(t *testing.T) {
 	// The licensing service not knowing the user is a null object, not an error.
 	agg, _, _ = uetestAggregated(t)
 	uetestLicensingOf(t, agg).entitlement, uetestLicensingOf(t, agg).err = nil, uetestNotFound()
-	obj, diags = userEntitlementAccountFetch(agg, uetestEntitlementID)
+	obj, diags = userEntitlementAccountFetch(context.Background(), agg, uetestEntitlementID)
 	require.False(t, diags.HasError(), "%v", diags)
 	require.True(t, obj.IsNull())
 
 	// Any other failure is reported and never turned into an empty value.
 	agg, _, _ = uetestAggregated(t)
 	uetestLicensingOf(t, agg).entitlement, uetestLicensingOf(t, agg).err = nil, errors.New("503 upstream")
-	_, diags = userEntitlementAccountFetch(agg, uetestEntitlementID)
+	_, diags = userEntitlementAccountFetch(context.Background(), agg, uetestEntitlementID)
 	require.True(t, diags.HasError())
 	require.Contains(t, diags.Errors()[0].Detail(), "503 upstream")
 
 	// A provider without the licensing client says so.
-	_, diags = userEntitlementAccountFetch(&client.AggregatedClient{Ctx: context.Background()}, uetestEntitlementID)
+	_, diags = userEntitlementAccountFetch(context.Background(), &client.AggregatedClient{}, uetestEntitlementID)
 	require.True(t, diags.HasError())
 }
 

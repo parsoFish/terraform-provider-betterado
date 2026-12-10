@@ -91,7 +91,7 @@ func TestOrganizationPoliciesDataSource_ReadsEveryNameOrderedByName(t *testing.T
 			EffectiveValue: organizationPoliciesValue("True"),
 		},
 	}}
-	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake, Ctx: context.Background()},
+	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake},
 		[]string{"Policy.DisallowSecureShell", "Policy.AllowAnonymousAccess"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.ElementsMatch(t, []string{"Policy.AllowAnonymousAccess", "Policy.DisallowSecureShell"}, fake.asked)
@@ -114,7 +114,7 @@ func TestOrganizationPoliciesDataSource_ReadsEveryNameOrderedByName(t *testing.T
 
 func TestOrganizationPoliciesDataSource_AnEmptyAnswerKeepsTheNameAsked(t *testing.T) {
 	fake := &organizationPoliciesFakeClient{policies: map[string]*adoorganizationpolicy.Policy{"Policy.Unlisted": {}}}
-	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake, Ctx: context.Background()}, []string{"Policy.Unlisted"})
+	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake}, []string{"Policy.Unlisted"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var policies []organizationPoliciesEntry
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("policies"), &policies).HasError())
@@ -126,7 +126,7 @@ func TestOrganizationPoliciesDataSource_AnEmptyAnswerKeepsTheNameAsked(t *testin
 
 func TestOrganizationPoliciesDataSource_AFailedReadNamesThePolicy(t *testing.T) {
 	fake := &organizationPoliciesFakeClient{policies: map[string]*adoorganizationpolicy.Policy{}, failOn: "Policy.LogAuditEvents"}
-	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake, Ctx: context.Background()}, []string{"Policy.LogAuditEvents"})
+	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake}, []string{"Policy.LogAuditEvents"})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "Policy.LogAuditEvents")
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "service says no")

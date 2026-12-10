@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -23,7 +24,7 @@ import (
 func getQueryFolderDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // checkQueryFolderDestroyed verifies all betterado_workitemquery_folder resources in state have
@@ -40,7 +41,7 @@ func checkQueryFolderDestroyed(s *terraform.State) error {
 		id := res.Primary.ID
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+			_, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{
 				Project: &projectID,
 				Query:   &id,
 			})
@@ -72,7 +73,7 @@ func captureQueryFolderEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return nil //nolint:nilerr // best-effort
 		}
-		q, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+		q, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{
 			Project: &projectID,
 			Query:   &id,
 		})
@@ -139,7 +140,7 @@ func queryFolderLive(tfNode string, s *terraform.State) (*workitemtracking.Query
 	projectID := res.Primary.Attributes["project_id"]
 	id := res.Primary.ID
 	depth := 1
-	return clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+	return clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{
 		Project: &projectID,
 		Query:   &id,
 		Depth:   &depth,
@@ -169,7 +170,7 @@ func queryFolderDeleteOutOfBand(tfNode string, ref *string) func() {
 			panic(fmt.Sprintf("queryFolderDeleteOutOfBand: %v", err))
 		}
 		projectID := queryFolderProjectID(clients)
-		if err := clients.WorkItemTrackingClient.DeleteQuery(clients.Ctx, workitemtracking.DeleteQueryArgs{
+		if err := clients.WorkItemTrackingClient.DeleteQuery(context.Background(), workitemtracking.DeleteQueryArgs{
 			Project: &projectID,
 			Query:   ref,
 		}); err != nil {
@@ -181,7 +182,7 @@ func queryFolderDeleteOutOfBand(tfNode string, ref *string) func() {
 // queryFolderProjectID resolves the shared fixture project id.
 func queryFolderProjectID(clients *client.AggregatedClient) string {
 	name := SharedFixtureProjectName
-	p, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: &name})
+	p, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: &name})
 	if err != nil || p == nil || p.Id == nil {
 		panic(fmt.Sprintf("queryFolderProjectID: cannot resolve %s: %v", name, err))
 	}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -20,6 +21,7 @@ import (
 
 func dashboardDataAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -50,7 +52,7 @@ func dashboardDataAccDestroyed(s *terraform.State) error {
 		}
 		for attempt := 1; ; attempt++ {
 			err = testutils.EventuallyGone(func() error {
-				if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
+				if _, err := clients.DashboardClient.GetDashboard(context.Background(), args); err == nil {
 					return fmt.Errorf("Dashboard with ID %s should not exist", id)
 				}
 				return nil
@@ -87,7 +89,7 @@ func dashboardDataAccEvidence(tfNode string) resource.TestCheckFunc {
 		if team := res.Primary.Attributes["team_id"]; team != "" {
 			args.Team = converter.String(team)
 		}
-		got, err := clients.DashboardClient.GetDashboard(clients.Ctx, args)
+		got, err := clients.DashboardClient.GetDashboard(context.Background(), args)
 		if err != nil {
 			return err
 		}

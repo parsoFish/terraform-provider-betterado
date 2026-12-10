@@ -86,7 +86,7 @@ func TestUnitTestPointsDataSource_ReadPassesFiltersAndMapsPoints(t *testing.T) {
 			return &testplan.GetPointsListResponseValue{Value: []testplan.TestPoint{test09PointFixture(1, "tester-1")}}, nil
 		},
 	)
-	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PointsInput()
 	in.TestCaseID = types.StringValue("900")
@@ -130,7 +130,7 @@ func TestUnitTestPointsDataSource_ReadUnassignedPointHasNullTester(t *testing.T)
 			return &testplan.GetPointsListResponseValue{Value: []testplan.TestPoint{test09PointFixture(1, "")}}, nil
 		},
 	)
-	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PointsInput()
 	var out testPointsDataModel
@@ -156,7 +156,7 @@ func TestUnitTestPointsDataSource_ReadPages(t *testing.T) {
 			},
 		),
 	)
-	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PointsInput()
 	var out testPointsDataModel
@@ -173,7 +173,7 @@ func TestUnitTestPointsDataSource_ReadRejectsANonNumericPlanOrSuite(t *testing.T
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
-			ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+			ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 			in := test09PointsInput()
 			mutate(&in)
 			var out testPointsDataModel
@@ -187,7 +187,7 @@ func TestUnitTestPointsDataSource_ReadRejectsANonNumericPlanOrSuite(t *testing.T
 func TestUnitTestPointsDataSource_ReadReturnsTheAPIError(t *testing.T) {
 	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
 	m.EXPECT().GetPointsList(gomock.Any(), gomock.Any()).Return(nil, errors.New("denied"))
-	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PointsInput()
 	var out testPointsDataModel

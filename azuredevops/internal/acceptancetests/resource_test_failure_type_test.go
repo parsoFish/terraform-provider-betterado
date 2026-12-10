@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -86,7 +87,7 @@ func testFailureTypeCheckListed(node, wantName string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the direct client: %w", err)
 		}
-		list, err := clients.TestResultsClient.GetFailureTypes(clients.Ctx, testresults.GetFailureTypesArgs{Project: &projectID})
+		list, err := clients.TestResultsClient.GetFailureTypes(context.Background(), testresults.GetFailureTypesArgs{Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("listing failure types: %w", err)
 		}
@@ -124,7 +125,7 @@ func testFailureTypeCheckDestroyed(s *terraform.State) error {
 		}
 		projectID := rs.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			list, err := clients.TestResultsClient.GetFailureTypes(clients.Ctx, testresults.GetFailureTypesArgs{Project: &projectID})
+			list, err := clients.TestResultsClient.GetFailureTypes(context.Background(), testresults.GetFailureTypesArgs{Project: &projectID})
 			if err != nil {
 				return fmt.Errorf("listing failure types after destroy: %w", err)
 			}

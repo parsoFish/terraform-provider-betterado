@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -130,7 +131,7 @@ func checkFeedRetentionPolicyLive(tfNode string, wantCount, wantDays int) resour
 		if err != nil {
 			return fmt.Errorf("getting direct client: %v", err)
 		}
-		policy, err := clients.FeedClient.GetFeedRetentionPolicies(clients.Ctx, feedapi.GetFeedRetentionPoliciesArgs{
+		policy, err := clients.FeedClient.GetFeedRetentionPolicies(context.Background(), feedapi.GetFeedRetentionPoliciesArgs{
 			FeedId:  &feedID,
 			Project: feedRetentionPolicyNilIfEmpty(projectID),
 		})

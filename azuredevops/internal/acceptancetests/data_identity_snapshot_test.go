@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -33,11 +34,11 @@ func identitySnapshotAccResolve(t *testing.T) identitySnapshotAccFixture {
 		t.Fatalf("identity snapshot: building the API client: %v", err)
 	}
 	name := SharedFixtureProjectName
-	project, err := clients.CoreClient.GetProject(clients.Ctx, adocore.GetProjectArgs{ProjectId: &name})
+	project, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: &name})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("identity snapshot: looking up the shared fixture project: %v", err)
 	}
-	scope, err := clients.IdentityClient.GetScopeById(clients.Ctx, identity.GetScopeByIdArgs{ScopeId: project.Id})
+	scope, err := clients.IdentityClient.GetScopeById(context.Background(), identity.GetScopeByIdArgs{ScopeId: project.Id})
 	if err != nil || scope == nil || scope.Id == nil {
 		t.Fatalf("identity snapshot: looking up the identity scope of project %s: %v", project.Id, err)
 	}
@@ -123,7 +124,7 @@ func identitySnapshotAccCheckMatchesAPI(node string, fixture identitySnapshotAcc
 		}
 
 		scopeID := fixture.scope.Id.String()
-		snapshot, err := fixture.clients.IdentityClient.GetIdentitySnapshot(fixture.clients.Ctx,
+		snapshot, err := fixture.clients.IdentityClient.GetIdentitySnapshot(context.Background(),
 			identity.GetIdentitySnapshotArgs{ScopeId: &scopeID})
 		if err != nil || snapshot == nil {
 			return fmt.Errorf("reading the snapshot of scope %s from the API: %v", scopeID, err)

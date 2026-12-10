@@ -32,7 +32,7 @@ func (f *testRecycleBinFake) ListDeletedTestSuites(_ context.Context, args testr
 }
 
 func newTestSuitesRecycleBinDataSourceFor(c testrecyclebin.Client) *TestSuitesRecycleBinDataSource {
-	return &TestSuitesRecycleBinDataSource{client: &client.AggregatedClient{TestRecycleBinClient: c, Ctx: context.Background()}}
+	return &TestSuitesRecycleBinDataSource{client: &client.AggregatedClient{TestRecycleBinClient: c}}
 }
 
 func testSuitesRecycleBinConfig(projectID string, planID, suiteID *int64) map[string]tftypes.Value {

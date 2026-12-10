@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -35,7 +36,7 @@ func locationServiceDefinitionRequireWrite(t *testing.T) {
 }
 
 func locationServiceDefinitionClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // locationServiceDefinitionLive reads the definition behind a resource node
@@ -54,7 +55,7 @@ func locationServiceDefinitionLive(s *terraform.State, node string) (*location.S
 	if err != nil {
 		return nil, err
 	}
-	def, err := clients.LocationClient.GetServiceDefinition(clients.Ctx, location.GetServiceDefinitionArgs{ServiceType: &serviceType, Identifier: &identifier})
+	def, err := clients.LocationClient.GetServiceDefinition(context.Background(), location.GetServiceDefinitionArgs{ServiceType: &serviceType, Identifier: &identifier})
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -116,7 +117,7 @@ func notificationSubscriptionsAccSubscriber(t *testing.T) (email, identityID str
 
 	resolve := func(mail string) string {
 		filter := "MailAddress"
-		found, readErr := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SearchFilter: &filter, FilterValue: &mail})
+		found, readErr := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SearchFilter: &filter, FilterValue: &mail})
 		if readErr != nil || found == nil {
 			return ""
 		}
@@ -143,7 +144,7 @@ func notificationSubscriptionsAccSubscriber(t *testing.T) (email, identityID str
 		if token != "" {
 			args.ContinuationToken = &token
 		}
-		page, listErr := clients.GraphClient.ListUsers(clients.Ctx, args)
+		page, listErr := clients.GraphClient.ListUsers(context.Background(), args)
 		if listErr != nil {
 			t.Fatalf("notificationSubscriptionsAccSubscriber: listing users: %v", listErr)
 		}
@@ -271,7 +272,7 @@ func notificationSubscriptionsAccMatchesAPI(dsNode string) resource.TestCheckFun
 		}
 		flags := notificationapi.SubscriptionQueryFlagsValues.IncludeFilterDetails
 		ids := []string{created.Primary.ID}
-		listed, err := clients.NotificationClient.ListSubscriptions(clients.Ctx, notificationapi.ListSubscriptionsArgs{Ids: &ids, QueryFlags: &flags})
+		listed, err := clients.NotificationClient.ListSubscriptions(context.Background(), notificationapi.ListSubscriptionsArgs{Ids: &ids, QueryFlags: &flags})
 		if err != nil {
 			return fmt.Errorf("listing the subscription directly: %w", err)
 		}
@@ -332,7 +333,7 @@ func notificationSubscriptionsAccCheckDestroyed(s *terraform.State) error {
 		}
 		id := res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			sub, getErr := clients.NotificationClient.GetSubscription(clients.Ctx, notificationapi.GetSubscriptionArgs{SubscriptionId: &id})
+			sub, getErr := clients.NotificationClient.GetSubscription(context.Background(), notificationapi.GetSubscriptionArgs{SubscriptionId: &id})
 			if getErr != nil {
 				if utils.ResponseWasNotFound(getErr) {
 					return nil

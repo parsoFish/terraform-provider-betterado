@@ -64,7 +64,7 @@ func (r *servicehookStorageQueuePipelinesResource) Create(ctx context.Context, r
 	}
 
 	subscription := r.expandModel(model)
-	created, err := r.client.ServiceHooksClient.CreateSubscription(r.client.Ctx, servicehooks.CreateSubscriptionArgs{
+	created, err := r.client.ServiceHooksClient.CreateSubscription(ctx, servicehooks.CreateSubscriptionArgs{
 		Subscription: subscription,
 	})
 	if err != nil {
@@ -78,7 +78,7 @@ func (r *servicehookStorageQueuePipelinesResource) Create(ctx context.Context, r
 	var statusErr error
 	if wanted := sqpWantedStatus(model); wanted != "" && !sqpHasStatus(created, wanted) && created.Id != nil {
 		subscription.Id = created.Id
-		final, statusErr = r.client.ServiceHooksClient.ReplaceSubscription(r.client.Ctx, servicehooks.ReplaceSubscriptionArgs{
+		final, statusErr = r.client.ServiceHooksClient.ReplaceSubscription(ctx, servicehooks.ReplaceSubscriptionArgs{
 			Subscription:   subscription,
 			SubscriptionId: created.Id,
 		})
@@ -121,7 +121,7 @@ func (r *servicehookStorageQueuePipelinesResource) Read(ctx context.Context, req
 		return
 	}
 	subscriptionID := &subscriptionUUID
-	subscription, err := r.client.ServiceHooksClient.GetSubscription(r.client.Ctx, servicehooks.GetSubscriptionArgs{
+	subscription, err := r.client.ServiceHooksClient.GetSubscription(ctx, servicehooks.GetSubscriptionArgs{
 		SubscriptionId: subscriptionID,
 	})
 	if err != nil {
@@ -168,7 +168,7 @@ func (r *servicehookStorageQueuePipelinesResource) Update(ctx context.Context, r
 	}
 	subscription.Id = &parsedID
 
-	updated, err := r.client.ServiceHooksClient.ReplaceSubscription(r.client.Ctx, servicehooks.ReplaceSubscriptionArgs{
+	updated, err := r.client.ServiceHooksClient.ReplaceSubscription(ctx, servicehooks.ReplaceSubscriptionArgs{
 		Subscription:   subscription,
 		SubscriptionId: &parsedID,
 	})
@@ -202,7 +202,7 @@ func (r *servicehookStorageQueuePipelinesResource) Delete(ctx context.Context, r
 		return
 	}
 	subscriptionID := &subscriptionUUID
-	if err := r.client.ServiceHooksClient.DeleteSubscription(r.client.Ctx, servicehooks.DeleteSubscriptionArgs{
+	if err := r.client.ServiceHooksClient.DeleteSubscription(ctx, servicehooks.DeleteSubscriptionArgs{
 		SubscriptionId: subscriptionID,
 	}); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting servicehook storage queue pipelines subscription: %s", err))

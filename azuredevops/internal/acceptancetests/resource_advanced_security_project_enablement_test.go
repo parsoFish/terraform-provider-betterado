@@ -45,7 +45,7 @@ func advancedSecurityProjectPreCheck(t *testing.T, prior *advancedSecurityPrior)
 	if err != nil {
 		t.Fatalf("build client: %v", err)
 	}
-	got, err := clients.AdvancedSecurityClient.GetProjectEnablement(clients.Ctx, SharedFixtureProjectName)
+	got, err := clients.AdvancedSecurityClient.GetProjectEnablement(context.Background(), SharedFixtureProjectName)
 	if err != nil {
 		t.Fatalf("reading the project enablement: %v", err)
 	}
@@ -144,7 +144,7 @@ func checkAdvancedSecurityProjectSettingsMatchTheAPI(node string) resource.TestC
 			return fmt.Errorf("%s not found in state", node)
 		}
 		project := res.Primary.Attributes["project_id"]
-		got, err := clients.AdvancedSecurityClient.GetProjectEnablement(clients.Ctx, project)
+		got, err := clients.AdvancedSecurityClient.GetProjectEnablement(context.Background(), project)
 		if err != nil {
 			return fmt.Errorf("reading the project enablement: %w", err)
 		}

@@ -102,14 +102,14 @@ func identityRecordUUID(v *uuid.UUID) types.String {
 	return types.StringValue(v.String())
 }
 
-func identityRecordStringList(v *[]string) (types.List, diag.Diagnostics) {
+func identityRecordStringList(ctx context.Context, v *[]string) (types.List, diag.Diagnostics) {
 	if v == nil {
 		return types.ListNull(types.StringType), nil
 	}
-	return types.ListValueFrom(context.Background(), types.StringType, *v)
+	return types.ListValueFrom(ctx, types.StringType, *v)
 }
 
-func identityRecordUUIDList(v *[]uuid.UUID) (types.List, diag.Diagnostics) {
+func identityRecordUUIDList(ctx context.Context, v *[]uuid.UUID) (types.List, diag.Diagnostics) {
 	if v == nil {
 		return types.ListNull(types.StringType), nil
 	}
@@ -117,7 +117,7 @@ func identityRecordUUIDList(v *[]uuid.UUID) (types.List, diag.Diagnostics) {
 	for _, id := range *v {
 		ids = append(ids, id.String())
 	}
-	return types.ListValueFrom(context.Background(), types.StringType, ids)
+	return types.ListValueFrom(ctx, types.StringType, ids)
 }
 
 // identityRecordPresent reports whether the service returned an identity: an unknown

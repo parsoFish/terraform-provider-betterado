@@ -75,12 +75,12 @@ func serviceEndpointAwsTerraformSpec() endpointSpec {
 				"region":   plan.str("region").ValueString(),
 			}, nil), nil
 		},
-		WriteState: func(_ context.Context, plan, _ endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error) {
+		WriteState: func(ctx context.Context, plan, _ endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error) {
 			url := types.StringValue(serviceEndpointAwsTerraformURL)
 			if written.Url != nil && *written.Url != "" {
 				url = types.StringValue(*written.Url)
 			}
-			return plan.with("url", url).with(attrEndpointAuth, authorizationMap(context.Background(), wire.Scheme)), nil
+			return plan.with("url", url).with(attrEndpointAuth, authorizationMap(ctx, wire.Scheme)), nil
 		},
 		Refresh: func(_ context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
 			// The access key ID and region are not confidential and come back; the secret never does.

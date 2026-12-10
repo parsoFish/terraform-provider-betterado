@@ -118,7 +118,7 @@ func testPlanFieldsResource(t *testing.T) (*TestPlanResource, *azdosdkmocks.Mock
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	m := azdosdkmocks.NewMockTestplanClient(ctrl)
-	return &TestPlanResource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}, m
+	return &TestPlanResource{client: &client.AggregatedClient{TestPlanClient: m}}, m
 }
 
 // ── schema ────────────────────────────────────────────────────────────────────

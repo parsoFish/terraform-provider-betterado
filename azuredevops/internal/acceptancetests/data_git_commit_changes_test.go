@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -63,7 +64,7 @@ func checkGitCommitChangesLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		got, err := clients.GitReposClient.GetChanges(clients.Ctx, git.GetChangesArgs{
+		got, err := clients.GitReposClient.GetChanges(context.Background(), git.GetChangesArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			CommitId:     converter.String(rs.Primary.Attributes["commit_id"]),
 		})

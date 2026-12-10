@@ -128,7 +128,7 @@ func (r *WikiPageResource) Create(ctx context.Context, req resource.CreateReques
 	if !model.Version.IsNull() && !model.Version.IsUnknown() {
 		version = model.Version.ValueString()
 	}
-	result, err := r.client.WikiClient.CreateOrUpdatePage(r.client.Ctx, azwiki.CreateOrUpdatePageArgs{
+	result, err := r.client.WikiClient.CreateOrUpdatePage(ctx, azwiki.CreateOrUpdatePageArgs{
 		Parameters: &azwiki.WikiPageCreateOrUpdateParameters{
 			Content: converter.String(model.Content.ValueString()),
 		},
@@ -157,13 +157,13 @@ func (r *WikiPageResource) Create(ctx context.Context, req resource.CreateReques
 
 	// A new page is appended after its siblings; move it when a position is asked for.
 	if order := model.plannedOrder(); order != nil {
-		if err := moveWikiPage(r.client.Ctx, r.client.WikiClient, addr, addr.Path, order, optionalString(model.Comment)); err != nil {
+		if err := moveWikiPage(ctx, r.client.WikiClient, addr, addr.Path, order, optionalString(model.Comment)); err != nil {
 			resp.Diagnostics.AddError("Error ordering wiki page", err.Error())
 			return
 		}
 	}
 
-	page, err := readWikiPage(r.client.Ctx, r.client.WikiClient, addr)
+	page, err := readWikiPage(ctx, r.client.WikiClient, addr)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading wiki page after create", err.Error())
 		return
@@ -185,7 +185,7 @@ func (r *WikiPageResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	result, err := readWikiPage(r.client.Ctx, r.client.WikiClient, addr)
+	result, err := readWikiPage(ctx, r.client.WikiClient, addr)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -227,13 +227,13 @@ func (r *WikiPageResource) Update(ctx context.Context, req resource.UpdateReques
 		if !orderChanged {
 			order = nil
 		}
-		if err := moveWikiPage(r.client.Ctx, r.client.WikiClient, addr, newPath, order, comment); err != nil {
+		if err := moveWikiPage(ctx, r.client.WikiClient, addr, newPath, order, comment); err != nil {
 			resp.Diagnostics.AddError("Error moving wiki page", err.Error())
 			return
 		}
 		addr.Path = newPath
 		// A move changes the page version: take the new ETag before editing the content.
-		moved, err := readWikiPage(r.client.Ctx, r.client.WikiClient, addr)
+		moved, err := readWikiPage(ctx, r.client.WikiClient, addr)
 		if err != nil {
 			resp.Diagnostics.AddError("Error reading wiki page after move", err.Error())
 			return
@@ -242,13 +242,13 @@ func (r *WikiPageResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 
 	if plan.Content.ValueString() != state.Content.ValueString() {
-		if err := updateWikiPageContent(r.client.Ctx, r.client.WikiClient, addr, plan.Content.ValueString(), etag, comment); err != nil {
+		if err := updateWikiPageContent(ctx, r.client.WikiClient, addr, plan.Content.ValueString(), etag, comment); err != nil {
 			resp.Diagnostics.AddError("Error updating wiki page", err.Error())
 			return
 		}
 	}
 
-	result, err := readWikiPage(r.client.Ctx, r.client.WikiClient, addr)
+	result, err := readWikiPage(ctx, r.client.WikiClient, addr)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading wiki page after update", err.Error())
 		return
@@ -276,7 +276,7 @@ func (r *WikiPageResource) Delete(ctx context.Context, req resource.DeleteReques
 	pageLock.Lock()
 	defer pageLock.Unlock()
 
-	if err := deleteWikiPage(r.client.Ctx, r.client.WikiClient, addr, optionalString(model.Comment)); err != nil {
+	if err := deleteWikiPage(ctx, r.client.WikiClient, addr, optionalString(model.Comment)); err != nil {
 		if !utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Error deleting wiki page", err.Error())
 		}
@@ -295,7 +295,7 @@ func (r *WikiPageResource) ImportState(ctx context.Context, req resource.ImportS
 
 	// A code wiki page is addressed by its branch: take it from the wiki.
 	version := ""
-	wikiResp, err := r.client.WikiClient.GetWiki(r.client.Ctx, azwiki.GetWikiArgs{
+	wikiResp, err := r.client.WikiClient.GetWiki(ctx, azwiki.GetWikiArgs{
 		Project:        converter.String(projectID),
 		WikiIdentifier: converter.String(wikiID),
 	})

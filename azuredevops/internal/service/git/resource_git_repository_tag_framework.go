@@ -82,7 +82,7 @@ func (r *gitRepositoryTagResource) Create(ctx context.Context, req resource.Crea
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		projectID, err := gitTagProjectID(r.clients, repoID)
+		projectID, err := gitTagProjectID(ctx, r.clients, repoID)
 		if err != nil {
 			resp.Diagnostics.AddError("Error resolving the project of the repository", err.Error())
 			return
@@ -107,7 +107,7 @@ func (r *gitRepositoryTagResource) Create(ctx context.Context, req resource.Crea
 	// Creating an annotated tag creates refs/tags/<name> as well (a second ref update fails with staleOldObjectId);
 	// only a lightweight tag needs the ref written here.
 	if plan.AnnotatedTag.IsNull() {
-		if err := updateRefsFramework(r.clients, git.UpdateRefsArgs{
+		if err := updateRefsFramework(ctx, r.clients, git.UpdateRefsArgs{
 			RefUpdates: &[]git.GitRefUpdate{{
 				Name:        converter.String(REF_TAG_PREFIX + name),
 				NewObjectId: converter.String(snap.ObjectID),
@@ -151,7 +151,7 @@ func (r *gitRepositoryTagResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 
-	snap, err := gitTagLookup(r.clients, repoID, name)
+	snap, err := gitTagLookup(ctx, r.clients, repoID, name)
 	if err != nil {
 		if errors.Is(err, gitTagNotFound) {
 			resp.State.RemoveResource(ctx)
@@ -192,7 +192,7 @@ func (r *gitRepositoryTagResource) Delete(ctx context.Context, req resource.Dele
 		return
 	}
 
-	snap, err := gitTagLookup(r.clients, repoID, name)
+	snap, err := gitTagLookup(ctx, r.clients, repoID, name)
 	if err != nil {
 		if errors.Is(err, gitTagNotFound) {
 			return
@@ -201,7 +201,7 @@ func (r *gitRepositoryTagResource) Delete(ctx context.Context, req resource.Dele
 		return
 	}
 
-	if err := updateRefsFramework(r.clients, git.UpdateRefsArgs{
+	if err := updateRefsFramework(ctx, r.clients, git.UpdateRefsArgs{
 		RefUpdates: &[]git.GitRefUpdate{{
 			Name:        converter.String(REF_TAG_PREFIX + name),
 			OldObjectId: converter.String(snap.ObjectID),

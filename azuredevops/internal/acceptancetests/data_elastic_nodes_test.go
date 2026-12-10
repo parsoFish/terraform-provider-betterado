@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -41,7 +42,7 @@ func TestAccElasticNodes_dataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(dsNode, "nodes.#", "0"),
 					taskagent23CaptureEvidence("acceptance-data-elastic-nodes", "_apis/distributedtask/elasticpools/{poolId}/nodes?api-version=7.1-preview.1",
 						func(c *client.AggregatedClient) (interface{}, error) {
-							return c.ElasticClient.GetElasticNodes(c.Ctx, elastic.GetElasticNodesArgs{PoolId: converter.Int(1)})
+							return c.ElasticClient.GetElasticNodes(context.Background(), elastic.GetElasticNodesArgs{PoolId: converter.Int(1)})
 						}),
 				),
 			},
@@ -90,7 +91,7 @@ data "betterado_elastic_nodes" "test" {
 					if err != nil {
 						return fmt.Errorf("building direct client: %v", err)
 					}
-					nodes, err := clients.ElasticClient.GetElasticNodes(clients.Ctx, elastic.GetElasticNodesArgs{PoolId: &poolID})
+					nodes, err := clients.ElasticClient.GetElasticNodes(context.Background(), elastic.GetElasticNodesArgs{PoolId: &poolID})
 					if err != nil {
 						return fmt.Errorf("listing the nodes of pool %d: %v", poolID, err)
 					}
@@ -136,7 +137,7 @@ func taskagent23ElasticNodesPoolDestroyed(s *terraform.State) error {
 			return fmt.Errorf("agent pool ID=%s cannot be parsed: %v", res.Primary.ID, err)
 		}
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &id})
+			_, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &id})
 			if err == nil {
 				return fmt.Errorf("agent pool ID %d should not exist", id)
 			}
