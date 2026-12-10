@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -374,9 +375,16 @@ func TestAccDashboard_team_requireImportError(t *testing.T) {
 	})
 }
 
-// dashboardTeamGoneAttempts is how many times a team-scoped dashboard is waited
-// on (testutils.EventuallyGone each) before it counts as not deleted.
-const dashboardTeamGoneAttempts = 8
+// dashboardTeamGoneTimeout bounds the wait for a team-scoped dashboard to leave the
+// service. The service never deletes the last dashboard of a team on its own: it
+// goes when the team's deletion finishes, which the service runs in the background
+// and which has taken longer than six minutes in live runs (and under a minute in
+// others). The provider's Delete is correct (it removes the dashboard from state with
+// a warning), so the check waits for the service to agree instead of failing early.
+const dashboardTeamGoneTimeout = 20 * time.Minute
+
+// dashboardTeamGonePoll is the pause between reads while waiting.
+const dashboardTeamGonePoll = 10 * time.Second
 
 func checkDashboardDestroyed(s *terraform.State) error {
 	clients, err := getDirectDashboardClient()
@@ -405,30 +413,38 @@ func checkDashboardDestroyed(s *terraform.State) error {
 			args.Team = converter.String(v)
 		}
 		// The service can still return a deleted dashboard for a few seconds.
-		// A dashboard still present after that should fail the test.
-		attempts := 1
-		if args.Team != nil {
-			// The last dashboard of a team is deleted with the team (the service
-			// refuses to delete it on its own), and the team's deletion lags by
-			// minutes when several teams are deleted at once.
-			attempts = dashboardTeamGoneAttempts
-		}
-		for attempt := 1; ; attempt++ {
-			err = testutils.EventuallyGone(func() error {
-				if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
-					return fmt.Errorf("Dashboard with ID %s should not exist", id)
-				}
-				return nil
-			})
-			if err == nil || attempt >= attempts {
-				break
+		// A dashboard still present after that should fail the test. A team's
+		// last dashboard goes with the team, whose deletion lags (see
+		// dashboardTeamGoneTimeout).
+		gone := func() error {
+			if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
+				return fmt.Errorf("Dashboard with ID %s should not exist", id)
 			}
+			return nil
+		}
+		if args.Team != nil {
+			err = dashboardWaitTeamGone(gone, dashboardTeamGoneTimeout, dashboardTeamGonePoll)
+		} else {
+			err = testutils.EventuallyGone(gone)
 		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// dashboardWaitTeamGone runs gone until it returns nil or the timeout passes, and
+// returns its last error.
+func dashboardWaitTeamGone(gone func() error, timeout, poll time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		err := gone()
+		if err == nil || !time.Now().Before(deadline) {
+			return err
+		}
+		time.Sleep(poll)
+	}
 }
 
 func checkDashboardExist(expectedName string) resource.TestCheckFunc {
