@@ -102,3 +102,17 @@ func TestTenantPolicyValuesUnavailableClient(t *testing.T) {
 	_, err := UnavailableClient{}.GetPolicy(context.Background(), "x")
 	require.Error(t, err)
 }
+
+// A cancelled apply (Ctrl-C) must stop the call the vendored SDK client makes: it fails with
+// context.Canceled and no request reaches the server.
+func TestTenantPolicyValuesClient_ACancelledContextStopsTheHTTPCall(t *testing.T) {
+	var seen tenantPolicyValuesSeen
+	c := tenantPolicyValuesTestClient(t, http.StatusOK, `{"name":"Policy.X","value":true}`, &seen)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := c.GetPolicy(ctx, "Policy.X")
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, seen.method, "no request is sent for a cancelled context")
+}
