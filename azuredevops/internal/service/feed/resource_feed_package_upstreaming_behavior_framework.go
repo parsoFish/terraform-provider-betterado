@@ -282,7 +282,7 @@ func (r *feedPackageUpstreamingBehaviorResource) Delete(ctx context.Context, req
 		Put:     func(ctx context.Context, want string) error { return c.Set(ctx, args, want) },
 		Get:     func(ctx context.Context) (string, error) { return c.Get(ctx, args) },
 		Matches: func(want, got string) bool { return want == got },
-		Gone:    func(err error) bool { return utils.ResponseWasNotFound(err) },
+		Gone:    utils.ResponseWasNotFound,
 		Timeout: feedPackageUpstreamingPollTimeout, Interval: feedPackageUpstreamingPollInterval,
 	})...)
 }

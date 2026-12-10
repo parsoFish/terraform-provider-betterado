@@ -3,10 +3,11 @@ package testplan
 import (
 	"context"
 	"fmt"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"

@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"net/http"
 	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 

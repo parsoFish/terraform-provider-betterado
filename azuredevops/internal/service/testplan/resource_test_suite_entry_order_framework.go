@@ -3,9 +3,10 @@ package testplan
 import (
 	"context"
 	"fmt"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"net/http"
 	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"

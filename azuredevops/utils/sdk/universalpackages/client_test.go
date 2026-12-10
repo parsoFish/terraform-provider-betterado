@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestUniversalPackagesThePointerFormOfTheServiceErrorIsRecognised(t *testing.T) {
+func TestUniversalPackagesAsWrappedErrorValue(t *testing.T) {
 	status := 404
 	wrapped := &azuredevops.WrappedError{StatusCode: &status}
 

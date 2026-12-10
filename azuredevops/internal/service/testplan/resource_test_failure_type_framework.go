@@ -3,11 +3,12 @@ package testplan
 import (
 	"context"
 	"fmt"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"

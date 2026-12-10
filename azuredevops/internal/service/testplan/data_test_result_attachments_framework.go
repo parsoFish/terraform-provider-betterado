@@ -3,8 +3,9 @@ package testplan
 import (
 	"context"
 	"fmt"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"net/http"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
