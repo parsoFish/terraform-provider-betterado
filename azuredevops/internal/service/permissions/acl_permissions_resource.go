@@ -269,7 +269,8 @@ func (r *aclPermissionsResource) ImportState(ctx context.Context, req resource.I
 			return
 		}
 	}
-	details, err := sn.GetPrincipalACEDetails(id.Principal)
+	// An import adopts what it reads, so it reads through the same settle as a refresh.
+	details, err := aclPermissionsSettledDetails(ctx, sn, id.Principal)
 	if err != nil {
 		resp.Diagnostics.AddError("Import error", fmt.Sprintf("getting principal permissions: %s", err))
 		return

@@ -487,7 +487,7 @@ func TestLibraryPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) 
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView, libraryPermissionsBitUse, ext, true), nil)
+		Return(libraryPermissionsACL(libraryPermissionsBitView, libraryPermissionsBitUse, ext, true), nil).AnyTimes()
 	r := libraryPermissionsTestResource(t, f.client)
 
 	resp := libraryPermissionsEmptyImportResponse(t)
@@ -512,7 +512,7 @@ func TestLibraryPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) 
 
 func TestLibraryPermissions_importRejectsAMalformedIDOrAMissingACL(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := libraryPermissionsTestResource(t, f.client)
 	for _, id := range []string{
 		"nogroup",

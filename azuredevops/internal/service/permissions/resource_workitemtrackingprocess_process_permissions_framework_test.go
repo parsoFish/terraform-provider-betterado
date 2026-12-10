@@ -520,7 +520,7 @@ func TestWitProcessPermissions_importAdoptsEveryPermissionTheACESets(t *testing.
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit, witProcessPermissionsBitDelete, ext, true), nil)
+		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit, witProcessPermissionsBitDelete, ext, true), nil).AnyTimes()
 	r := witProcessPermissionsTestResource(t, f.client)
 	token := "$PROCESS:" + witProcessPermissionsTestParent + ":" + witProcessPermissionsTestProcess + ":"
 

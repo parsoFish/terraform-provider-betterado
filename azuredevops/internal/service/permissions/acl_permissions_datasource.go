@@ -108,7 +108,7 @@ var (
 // timeout passes (the last read is then returned: the entry may simply be changing). Two reads from replicas that
 // both still lag are the same too, so a read whose effective result lags its own entry (see
 // aclPermissionsEffectiveLags) never counts as settled. The data source and the write path of the resources
-// (applyPermissions) both read through it.
+// (applyPermissions), Read and ImportState all read through it.
 func aclPermissionsSettledDetails(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string) (*securityhelper.PrincipalACEDetails, error) {
 	details, err := retry.UntilAgree(ctx, retry.Options{
 		What:     fmt.Sprintf("the entry of %q to stop changing", principal),
