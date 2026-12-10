@@ -85,7 +85,7 @@ func TestAccDataPipelineRunDetails(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "variables.%", "1"),
 					resource.TestCheckResourceAttr(node, "variables.queueVar.value", "queued"),
 					resource.TestCheckResourceAttr(node, "variables.queueVar.is_secret", "false"),
-					resource.TestCheckResourceAttr(node, "resources_repositories.self.ref_name", "refs/heads/master"),
+					resource.TestCheckResourceAttr(node, "resources_repositories.self.ref_name", "refs/heads/main"),
 					resource.TestCheckResourceAttr(node, "resources_repositories.self.repository_type", "azureReposGit"),
 					resource.TestCheckResourceAttrSet(node, "resources_repositories.self.version"),
 					resource.TestCheckResourceAttrSet(node, "resources_repositories.self.repository_id"),
@@ -136,9 +136,9 @@ func pipelineRunDetailsFile(label, path, content, dependsOn string) string {
 	}
 	return fmt.Sprintf(`
 resource "betterado_git_repository_file" %[1]q {
-  repository_id       = betterado_git_repository.test.id
+  repository_id       = data.betterado_git_repository.test.id
   file                = %[2]q
-  branch              = "refs/heads/master"
+  branch              = "refs/heads/main"
   commit_message      = "test-acc %[2]s"
   overwrite_on_create = true
   content             = <<-EOT
@@ -149,8 +149,8 @@ EOT%[4]s
 }
 
 func hclPipelineRunDetailsPipelines(name string) string {
-	upYaml := "trigger: none\npool:\n  vmImage: ubuntu-latest\nsteps:\n- script: echo upstream\n"
-	stepsYaml := "steps:\n- script: echo steps\n"
+	upYaml := "trigger: none\npool:\n  vmImage: ubuntu-latest\nsteps:\n- checkout: none\n- script: echo upstream\n"
+	stepsYaml := "steps:\n- checkout: none\n- script: echo steps\n"
 	baseYaml := "parameters:\n- name: env\n  type: string\n  default: dev\njobs:\n- job: j\n  steps:\n  - template: " + name + "-steps.yml\n"
 	mainYaml := fmt.Sprintf("trigger: none\npool:\n  vmImage: ubuntu-latest\nparameters:\n- name: env\n  type: string\n  default: dev\n"+
 		"resources:\n  containers:\n  - container: cache\n    image: ubuntu:22.04\n    options: --cpus 1\n"+
@@ -161,12 +161,9 @@ data "betterado_project" "test" {
   name = %[1]q
 }
 
-resource "betterado_git_repository" "test" {
+data "betterado_git_repository" "test" {
   project_id = data.betterado_project.test.id
-  name       = %[6]q
-  initialization {
-    init_type = "Clean"
-  }
+  name       = %[1]q
 }
 %[2]s
 %[3]s
@@ -178,7 +175,7 @@ resource "betterado_pipeline" "up" {
   name               = "%[6]s-up"
   folder             = "\\tf-acc-run"
   configuration_type = "yaml"
-  repo_id            = betterado_git_repository.test.id
+  repo_id            = data.betterado_git_repository.test.id
   yaml_path          = "/%[6]s-up.yml"
   depends_on         = [betterado_git_repository_file.main]
 }
@@ -190,8 +187,8 @@ resource "betterado_build_definition" "test" {
 
   repository {
     repo_type   = "TfsGit"
-    repo_id     = betterado_git_repository.test.id
-    branch_name = "refs/heads/master"
+    repo_id     = data.betterado_git_repository.test.id
+    branch_name = "refs/heads/main"
     yml_path    = "%[6]s.yml"
   }
 
