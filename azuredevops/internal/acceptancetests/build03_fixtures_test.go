@@ -196,12 +196,20 @@ func build03AccOrgURL() string {
 	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 }
 
-// build03AccPublishYAML is a pipeline that publishes one artifact (named build03AccArtifactName).
+// build03AccPublishYAML is a pipeline that publishes one artifact (named build03AccArtifactName). It
+// needs no sources, so it skips the checkout (`checkout: none`): the standing project's build identity
+// cannot read repositories (TF401019) and a checkout would fail the run. The artifact is a file the job
+// writes itself.
 const build03AccPublishYAML = `pool:
   vmImage: ubuntu-latest
 
 steps:
-  - publish: azure-pipelines.yml
+  - checkout: none
+  - script: |
+      mkdir -p $(Build.ArtifactStagingDirectory)
+      echo betterado > $(Build.ArtifactStagingDirectory)/note.txt
+    displayName: Write the artifact
+  - publish: $(Build.ArtifactStagingDirectory)
     artifact: ` + build03AccArtifactName + `
 `
 
