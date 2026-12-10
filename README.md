@@ -5,6 +5,10 @@
 (`betterado_task_group`), backed by the Azure DevOps Release Management REST API
 (`vsrm.dev.azure.com`), alongside the full set of core Azure DevOps resources.
 
+Version 3.0.0 serves **296 resources and 520 data sources**, one documented page and one
+example each. Upgrading from 2.0.2: read "Upgrading from 2.0.2" in
+[`CHANGELOG.md`](./CHANGELOG.md) first.
+
 > betterado began as a fork of the official Microsoft Azure DevOps provider and adds
 > the classic release pipeline resources Microsoft never shipped.
 
@@ -53,7 +57,7 @@ resource "betterado_release_definition" "release" {
 
 ## Developer Requirements
 
-* [Terraform](https://www.terraform.io/downloads.html) version 0.13.x +
+* [Terraform](https://www.terraform.io/downloads.html) version 1.0 or later (the provider speaks protocol 6; 1.8 or later to carry state between types with a `moved` block)
 * [Go](https://golang.org/doc/install) version 1.24.x (to build the provider plugin)
 
 If you're on Windows you'll also need:
