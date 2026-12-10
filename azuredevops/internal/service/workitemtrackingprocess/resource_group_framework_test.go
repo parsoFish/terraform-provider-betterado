@@ -5,6 +5,7 @@ package workitemtrackingprocess
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -15,9 +16,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -139,6 +142,14 @@ func TestUnitGroupResource_ReadNotFoundRemovesResource(t *testing.T) {
 	cases := map[string]func(*azdosdkmocks.MockWorkitemtrackingprocessClient){
 		"work item type 404": func(m *azdosdkmocks.MockWorkitemtrackingprocessClient) {
 			m.EXPECT().GetProcessWorkItemType(gomock.Any(), gomock.Any()).Return(nil, notFoundErr())
+		},
+		// A deleted work item type answers 500 with this type key, not 404: witNotFound maps it.
+		"work item type deleted, 500 ProcessWorkItemTypeNotFoundException": func(m *azdosdkmocks.MockWorkitemtrackingprocessClient) {
+			m.EXPECT().GetProcessWorkItemType(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{
+				StatusCode: converter.Int(http.StatusInternalServerError),
+				TypeKey:    converter.String("ProcessWorkItemTypeNotFoundException"),
+				Message:    converter.String("VS1640142: Work item type not found or you do not have permission in the process"),
+			})
 		},
 		"group absent from layout": func(m *azdosdkmocks.MockWorkitemtrackingprocessClient) {
 			m.EXPECT().GetProcessWorkItemType(gomock.Any(), gomock.Any()).Return(groupTestEmptyLayout(), nil)
