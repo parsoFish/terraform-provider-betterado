@@ -78,7 +78,7 @@ func RunMoveState(t *testing.T, factory func() resource.Resource, call MoveState
 // resources.
 func RunMoveStateOnProvider(t *testing.T, p provider.Provider, call MoveStateCall) MoveStateOutcome {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	server := providerserver.NewProtocol6(p)()
 	schemas, err := server.GetProviderSchema(ctx, &tfprotov6.GetProviderSchemaRequest{})

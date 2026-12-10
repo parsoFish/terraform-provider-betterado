@@ -121,3 +121,16 @@ func (positiveDurationValidator) ValidateString(_ context.Context, req validator
 		resp.Diagnostics.AddAttributeError(req.Path, "invalid timeout", err.Error())
 	}
 }
+
+// projectOperationContext bounds ctx by the timeout of operation, once, at the top
+// of the operation: every API call the operation makes shares that deadline, and a
+// cancelled apply stops them. The duration is returned for the polls that take one.
+// The caller must call the returned cancel function.
+func projectOperationContext(ctx context.Context, timeouts types.Object, operation string, def time.Duration) (context.Context, context.CancelFunc, time.Duration, diag.Diagnostics) {
+	timeout, diags := projectTimeout(timeouts, operation, def)
+	if diags.HasError() {
+		return ctx, func() {}, timeout, diags
+	}
+	bounded, cancel := context.WithTimeout(ctx, timeout)
+	return bounded, cancel, timeout, diags
+}

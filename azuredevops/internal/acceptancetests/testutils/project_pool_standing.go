@@ -269,6 +269,7 @@ func poolClaimOptions(opts poolOptions) poolOptions {
 // back to its standing name. A project seen under any other name is not touched, and a
 // failure is logged with the id (TestAccProjectPoolRelease returns it).
 func poolUndoClaim(api poolAPI, pick poolProject, name string, opts poolOptions) {
+	// No request: the project pool serves a test fixture outside any Terraform operation.
 	ctx, cancel := context.WithTimeout(context.Background(), opts.ClaimWait)
 	defer cancel()
 	info, err := api.Get(ctx, pick.ID)

@@ -1,7 +1,6 @@
 package testutils
 
 import (
-	"context"
 	"os"
 	"strings"
 	"testing"
@@ -23,12 +22,12 @@ func EnsureExtensionInstalled(t *testing.T, publisherId, extensionId string) {
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(checkContext(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Fatalf("EnsureExtensionInstalled: build client: %v", err)
 	}
 
-	ctx := context.Background()
+	ctx := checkContext()
 	_, err = clients.ExtensionManagementClient.GetInstalledExtensionByName(ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
 		PublisherName: &publisherId,
 		ExtensionName: &extensionId,
@@ -66,13 +65,13 @@ func EnsureExtensionUninstalled(t *testing.T, publisherId, extensionId string) {
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(checkContext(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Logf("EnsureExtensionUninstalled: build client: %v (skipping uninstall)", err)
 		return
 	}
 
-	ctx := context.Background()
+	ctx := checkContext()
 	uninstallErr := clients.ExtensionManagementClient.UninstallExtensionByName(ctx, extensionmanagement.UninstallExtensionByNameArgs{
 		PublisherName: &publisherId,
 		ExtensionName: &extensionId,

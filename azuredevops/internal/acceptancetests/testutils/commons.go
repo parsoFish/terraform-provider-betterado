@@ -50,10 +50,9 @@ func ensureCheckClient(t *testing.T) {
 // Used by CheckDestroy and evidence helpers, which run outside the provider
 // process the framework test harness starts.
 func GetDirectClient() (*client.AggregatedClient, error) {
-	// A check helper runs outside any Terraform request: there is no request context.
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(context.Background(), azdosdk.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(checkContext(), azdosdk.NewAuthProviderPAT(pat), orgURL)
 }
 
 // GetMuxProviderFactories returns a ProtoV6ProviderFactories map that serves the
@@ -201,4 +200,12 @@ func TestCheckAttrGreaterThan(addr, key string, count int) resource.TestCheckFun
 		}
 		return nil
 	})
+}
+
+// checkContext is the context of a CheckDestroy, evidence or fixture helper.
+// No context.Background() call is needed elsewhere in these helpers: they run
+// after Terraform has finished its request, so there is no request context to
+// carry, and nothing here is bounded by a resource timeout.
+func checkContext() context.Context {
+	return context.Background()
 }

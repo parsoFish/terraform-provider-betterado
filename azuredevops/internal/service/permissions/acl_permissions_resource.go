@@ -118,6 +118,9 @@ func (r *aclPermissionsResource) write(ctx context.Context, op string, plan tfsd
 	if diags.HasError() {
 		return
 	}
+	// This timeout is the length of the write-convergence wait, applied by the retry
+	// helper under the request context. It is not a deadline on the whole operation:
+	// that would end the wait with a context error instead of its "timed out" report.
 	var timeout time.Duration
 	if op == "Create" {
 		timeout, d = planned.Create(ctx, aclPermissionsDefaultTimeout)

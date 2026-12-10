@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -254,11 +253,12 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	createTimeout, d := projectTimeout(model.Timeouts, projectTimeoutCreate, defaultProjectCreateTimeout)
+	ctx, cancel, createTimeout, d := projectOperationContext(ctx, model.Timeouts, projectTimeoutCreate, defaultProjectCreateTimeout)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defer cancel()
 
 	name := model.Name.ValueString()
 	description := model.Description.ValueString()
@@ -300,7 +300,6 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 		project.Abbreviation = &abbreviation
 	}
 
-	started := time.Now()
 	operationRef, err := r.client.CoreClient.QueueCreateProject(ctx, core.QueueCreateProjectArgs{
 		ProjectToCreate: project,
 	})
@@ -314,7 +313,7 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	created, err := getProject(ctx, r.client, "", name, remainingTimeout(createTimeout, started))
+	created, err := getProject(ctx, r.client, "", name, createTimeout)
 	if err != nil {
 		resp.Diagnostics.AddError("reading project after create", err.Error())
 		return
@@ -338,17 +337,16 @@ func (r *ProjectResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 
-	readTimeout, d := projectTimeout(model.Timeouts, projectTimeoutRead, defaultProjectReadTimeout)
+	ctx, cancel, _, d := projectOperationContext(ctx, model.Timeouts, projectTimeoutRead, defaultProjectReadTimeout)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	readCtx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 
 	identifier := model.ID.ValueString()
 
-	project, err := r.client.CoreClient.GetProject(readCtx, core.GetProjectArgs{
+	project, err := r.client.CoreClient.GetProject(ctx, core.GetProjectArgs{
 		ProjectId:           &identifier,
 		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),
@@ -380,11 +378,12 @@ func (r *ProjectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	updateTimeout, d := projectTimeout(plan.Timeouts, projectTimeoutUpdate, defaultProjectUpdateTimeout)
+	ctx, cancel, updateTimeout, d := projectOperationContext(ctx, plan.Timeouts, projectTimeoutUpdate, defaultProjectUpdateTimeout)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defer cancel()
 
 	projectID, err := uuid.Parse(state.ID.ValueString())
 	if err != nil {
@@ -450,11 +449,12 @@ func (r *ProjectResource) Delete(ctx context.Context, req resource.DeleteRequest
 		return
 	}
 
-	deleteTimeout, d := projectTimeout(model.Timeouts, projectTimeoutDelete, defaultProjectDeleteTimeout)
+	ctx, cancel, deleteTimeout, d := projectOperationContext(ctx, model.Timeouts, projectTimeoutDelete, defaultProjectDeleteTimeout)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defer cancel()
 
 	id := model.ID.ValueString()
 	if err := deleteProject(ctx, r.client, id, deleteTimeout); err != nil {
@@ -495,15 +495,6 @@ func (r *ProjectResource) ImportState(ctx context.Context, req resource.ImportSt
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-// remainingTimeout is what is left of total since started, never less than a minute so
-// a follow-up read still gets a fair attempt.
-func remainingTimeout(total time.Duration, started time.Time) time.Duration {
-	if left := total - time.Since(started); left > time.Minute {
-		return left
-	}
-	return time.Minute
-}
 
 // flattenIntoModel populates a projectModel from an ADO TeamProject.
 func (r *ProjectResource) flattenIntoModel(ctx context.Context, project *core.TeamProject, model *projectModel, diags *diag.Diagnostics) {

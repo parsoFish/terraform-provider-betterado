@@ -369,6 +369,7 @@ func poolProbeRelease(api poolAPI, id uuid.UUID, restored bool, opts poolOptions
 	if !restored {
 		return nil
 	}
+	// No request: the project pool serves a test fixture outside any Terraform operation.
 	ctx, cancel := context.WithTimeout(context.Background(), opts.DeleteWait+opts.PollInterval)
 	defer cancel()
 	if err := poolSoftDeleteRestored(ctx, api, id, opts); err != nil {

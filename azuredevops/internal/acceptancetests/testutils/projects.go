@@ -1,7 +1,6 @@
 package testutils
 
 import (
-	"context"
 	"fmt"
 	"time"
 
@@ -119,7 +118,7 @@ func checkProjectsGone(s *terraform.State, read func(id string) error, timeout, 
 }
 
 func readProject(clients *client.AggregatedClient, identifier string) (*core.TeamProject, error) {
-	return clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
+	return clients.CoreClient.GetProject(checkContext(), core.GetProjectArgs{
 		ProjectId:           &identifier,
 		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),

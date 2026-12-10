@@ -490,6 +490,7 @@ func poolRenameProject(ctx context.Context, api poolAPI, id uuid.UUID, name stri
 // poolPutBack soft-deletes a project the pool restored and cannot use, and returns
 // cause (joined with the failure to put it back, if any).
 func poolPutBack(api poolAPI, id uuid.UUID, opts poolOptions, cause error) error {
+	// No request: the project pool serves a test fixture outside any Terraform operation.
 	ctx, cancel := context.WithTimeout(context.Background(), opts.DeleteWait+opts.PollInterval)
 	defer cancel()
 	if err := poolSoftDeleteRestored(ctx, api, id, opts); err != nil {

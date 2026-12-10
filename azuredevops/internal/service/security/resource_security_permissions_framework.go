@@ -187,6 +187,9 @@ func (r *securityPermissionsFrameworkResource) Create(ctx context.Context, req r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// This timeout is the length of the write-convergence wait, applied by the retry
+	// helper under the request context. It is not a deadline on the whole operation:
+	// that would end the wait with a context error instead of its "timed out" report.
 	timeout, diags := model.Timeouts.Create(ctx, defaultSecurityPermissionsConverge.timeout)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {

@@ -25,7 +25,7 @@ func EventuallyGone(check func() error) error {
 }
 
 func eventuallyGone(timeout, interval time.Duration, check func() error) error {
-	err := retry.Retry(context.Background(), retry.Options{
+	err := retry.Retry(checkContext(), retry.Options{
 		What:      "the deleted object to stop being served",
 		Timeout:   timeout,
 		Interval:  interval,

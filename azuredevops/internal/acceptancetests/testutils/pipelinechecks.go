@@ -1,7 +1,6 @@
 package testutils
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -70,8 +69,7 @@ func GetADOClientsFromEnv() (*client.AggregatedClient, error) {
 		return nil, fmt.Errorf("AZDO_ORG_SERVICE_URL and AZDO_PERSONAL_ACCESS_TOKEN must be set")
 	}
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	// A check helper runs outside any Terraform request: there is no request context.
-	return client.GetAzdoClient(context.Background(), authProvider, orgURL)
+	return client.GetAzdoClient(checkContext(), authProvider, orgURL)
 }
 
 // getADOClientsFromEnv is an unexported alias of GetADOClientsFromEnv for use within
@@ -95,7 +93,7 @@ func getCheckFromState(resource *terraform.ResourceState) (*pipelineschecksextra
 	if err != nil {
 		return nil, err
 	}
-	ctx := context.Background()
+	ctx := checkContext()
 	return clients.PipelinesChecksClientExtras.GetCheckConfiguration(ctx, pipelineschecksextras.GetCheckConfigurationArgs{
 		Project: &projectID,
 		Id:      &branchControlCheckID,
