@@ -9,18 +9,16 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinepermissions"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
 	// queuePermissionResourceType is the pipeline-permissions resource type of an agent queue.
 	queuePermissionResourceType = "queue"
-	// queueAuthorizationTimeout bounds how long Create/Update wait for the all-pipelines
-	// authorization to become visible: the permissions service is eventually consistent.
-	queueAuthorizationTimeout = 2 * time.Minute
 )
 
 // queueAuthorizationPollInterval is a variable so unit tests can poll quickly.
-var queueAuthorizationPollInterval = 2 * time.Second
+var queueAuthorizationPollInterval time.Duration // zero: the retry package's default
 
 // readQueueAuthorization reports whether every pipeline of the project is authorized
 // to use the queue (the "authorize for all pipelines" toggle of the queue).
@@ -60,23 +58,21 @@ func writeQueueAuthorization(ctx context.Context, c *client.AggregatedClient, pr
 
 // waitForQueueAuthorization polls until the queue's all-pipelines authorization equals want.
 func waitForQueueAuthorization(ctx context.Context, c *client.AggregatedClient, projectID string, queueID int, want bool) error {
-	deadline := time.Now().Add(queueAuthorizationTimeout)
-	for {
-		got, err := readQueueAuthorization(ctx, c, projectID, queueID)
-		if err != nil {
-			return err
-		}
-		if got == want {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("authorize_pipelines of queue %d is still %t after %s, wanted %t",
-				queueID, got, queueAuthorizationTimeout, want)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(queueAuthorizationPollInterval):
-		}
-	}
+	var got bool
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("authorize_pipelines of queue %d to be %t", queueID, want),
+		Timeout:  queueAuthorizationTimeout,
+		Interval: queueAuthorizationPollInterval,
+	}, func(ctx context.Context) (bool, error) {
+		var err error
+		got, err = readQueueAuthorization(ctx, c, projectID, queueID)
+		return got == want, err
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("authorize_pipelines of queue %d is still %t after %s, wanted %t", queueID, got, timeout.Timeout, want)
+	})
 }
+
+// queueAuthorizationTimeout bounds how long Create/Update wait for the all-pipelines
+// authorization to become visible: the permissions service is eventually consistent.
+const queueAuthorizationTimeout = 2 * time.Minute

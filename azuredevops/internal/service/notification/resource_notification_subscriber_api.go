@@ -10,6 +10,7 @@ import (
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ── API calls ─────────────────────────────────────────────────────────────────
@@ -30,8 +31,8 @@ func notificationSubscriberGet(ctx context.Context, c *client.AggregatedClient, 
 // serve what it just wrote: a read straight after a write can return the old
 // settings. They are variables so tests can shorten them.
 var (
-	notificationSubscriberSettleTimeout  = 60 * time.Second
-	notificationSubscriberSettleInterval = 2 * time.Second
+	notificationSubscriberSettleTimeout  time.Duration // zero: the retry package's default
+	notificationSubscriberSettleInterval time.Duration // zero: the retry package's default
 )
 
 // notificationSubscriberPatch writes the settings and waits until a read serves
@@ -66,27 +67,25 @@ func notificationSubscriberPatchThen(ctx context.Context, c *client.AggregatedCl
 // It stops with an error at the timeout, when the context ends, or on a read
 // error.
 func notificationSubscriberWaitFor(ctx context.Context, c *client.AggregatedClient, id string, sent *notificationapi.NotificationSubscriberUpdateParameters) (*notificationapi.NotificationSubscriber, error) {
-	deadline := time.Now().Add(notificationSubscriberSettleTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("subscriber %s to reflect the write", id),
+		Timeout:  notificationSubscriberSettleTimeout,
+		Interval: notificationSubscriberSettleInterval,
+	}, func(ctx context.Context) (*notificationapi.NotificationSubscriber, bool, error) {
 		got, err := notificationSubscriberGet(ctx, c, id)
 		if err != nil {
-			return nil, fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, err)
+			return nil, false, fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, err)
 		}
-		if notificationSubscriberServes(got, sent) {
-			return got, nil
-		}
-		if !time.Now().Before(deadline) {
+		return got, notificationSubscriberServes(got, sent), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
 			have := notificationSubscriberPriorOf(got)
-			return nil, fmt.Errorf("subscriber %s still serves delivery preference %q and email %q after %s; the write sent %s",
-				id, have.DeliveryPreference, have.PreferredEmailAddress,
-				notificationSubscriberSettleTimeout, notificationSubscriberDescribeSent(sent))
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, ctx.Err())
-		case <-time.After(notificationSubscriberSettleInterval):
-		}
+			return fmt.Sprintf("subscriber %s still serves delivery preference %q and email %q after %s; the write sent %s",
+				id, have.DeliveryPreference, have.PreferredEmailAddress, t.Timeout, notificationSubscriberDescribeSent(sent))
+		})
 	}
+	return got, nil
 }
 
 // notificationSubscriberServes reports whether s carries every value set in sent.

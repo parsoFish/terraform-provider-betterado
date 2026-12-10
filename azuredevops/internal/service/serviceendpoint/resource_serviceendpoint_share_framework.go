@@ -17,6 +17,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -29,11 +30,6 @@ var (
 )
 
 const (
-	// serviceEndpointShareDefaultTimeout bounds the wait for a share to show
-	// up on a read after the service accepted it: reads lag writes.
-	serviceEndpointShareDefaultTimeout = 2 * time.Minute
-	// serviceEndpointShareDefaultInterval is the pause between those reads.
-	serviceEndpointShareDefaultInterval = 2 * time.Second
 	// serviceEndpointShareImportParts is the number of segments of an import ID.
 	serviceEndpointShareImportParts = 3
 )
@@ -195,40 +191,27 @@ func (r *ServiceEndpointShareResource) seShareGet(ctx context.Context, project, 
 	return ep, nil
 }
 
-func (r *ServiceEndpointShareResource) waitSettings() (time.Duration, time.Duration) {
-	timeout, interval := r.timeout, r.interval
-	if timeout <= 0 {
-		timeout = serviceEndpointShareDefaultTimeout
-	}
-	if interval <= 0 {
-		interval = serviceEndpointShareDefaultInterval
-	}
-	return timeout, interval
-}
-
 // seShareWait reads until the endpoint lists the shared project, the context
 // ends or the timeout passes: the service answers reads from before a write
 // for a while after it.
 func (r *ServiceEndpointShareResource) seShareWait(ctx context.Context, project, endpoint, shared uuid.UUID) error {
-	timeout, interval := r.waitSettings()
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("service endpoint %s to be shared into project %s", endpoint, shared),
+		Timeout:  retry.Or(r.timeout, serviceEndpointShareDefaultTimeout),
+		Interval: r.interval,
+	}, func(ctx context.Context) (bool, error) {
 		ep, err := r.seShareGet(ctx, project, endpoint)
 		if err != nil {
-			return err
+			return false, err
 		}
-		if seShareReference(ep, shared) != nil {
-			return nil
+		return seShareReference(ep, shared) != nil, nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		if t.ByContext {
+			return t.Error()
 		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for service endpoint %s to be shared into project %s: %w", endpoint, shared, ctx.Err())
-		case <-deadline.C:
-			return fmt.Errorf("service endpoint %s did not show as shared into project %s within %s of the service accepting the share", endpoint, shared, timeout)
-		case <-time.After(interval):
-		}
-	}
+		return fmt.Sprintf("service endpoint %s did not show as shared into project %s within %s of the service accepting the share", endpoint, shared, t.Timeout)
+	})
 }
 
 func (r *ServiceEndpointShareResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -391,3 +374,7 @@ func (r *ServiceEndpointShareResource) Delete(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Error removing the service endpoint from the shared project", err.Error())
 	}
 }
+
+// serviceEndpointShareDefaultTimeout bounds the wait for a share to show up on a read after
+// the service accepted it: reads lag writes.
+const serviceEndpointShareDefaultTimeout = 2 * time.Minute

@@ -22,6 +22,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgcollection"
 )
 
@@ -202,31 +203,32 @@ func collectionPropertiesShown(bag, managed map[string]string) bool {
 // records, or the confirm window ends, and returns the last read. Keys still
 // missing then are gone, and values still different are drift.
 func (r *collectionPropertiesResource) confirmed(ctx context.Context, managed map[string]string) (string, map[string]string, error) {
-	cfg := r.settle.withDefaults()
-	if cfg.timeout > collectionPropertiesConfirmTimeout {
+	cfg := r.settle
+	if cfg.timeout == 0 || cfg.timeout > collectionPropertiesConfirmTimeout {
 		cfg.timeout = collectionPropertiesConfirmTimeout
 	}
 	var id string
-	var bag map[string]string
-	timeout := time.NewTimer(cfg.timeout)
-	defer timeout.Stop()
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the property bag to show every managed key",
+		Timeout:  cfg.timeout,
+		Interval: cfg.interval,
+	}, func(ctx context.Context) (map[string]string, bool, error) {
+		var bag map[string]string
 		var err error
 		id, bag, err = r.bag(ctx)
 		if err != nil {
-			return "", nil, err
+			return nil, false, err
 		}
-		if collectionPropertiesShown(bag, managed) {
-			return id, bag, nil
-		}
-		select {
-		case <-ctx.Done():
-			return "", nil, ctx.Err()
-		case <-timeout.C:
-			return id, bag, nil
-		case <-time.After(cfg.interval):
-		}
+		return bag, collectionPropertiesShown(bag, managed), nil
+	})
+	// Running out of the confirm window is not an error: what is still different is drift.
+	if retry.IsTimeout(err) && !retry.ContextEnded(err) {
+		return id, got, nil
 	}
+	if err != nil {
+		return "", nil, err
+	}
+	return id, got, nil
 }
 
 // settled waits until the bag shows wanted for every key in want and none of the

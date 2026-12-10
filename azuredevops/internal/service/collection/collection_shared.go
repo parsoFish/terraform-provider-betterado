@@ -16,53 +16,21 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgcollection"
 )
 
-const (
-	// collectionDefaultSettleTimeout bounds how long a write waits for the service to reflect it.
-	collectionDefaultSettleTimeout = 90 * time.Second
-	// collectionDefaultSettleInterval is the pause between those reads.
-	collectionDefaultSettleInterval = 2 * time.Second
-)
-
 // collectionSettle configures the bounded wait after a write; the zero value
-// means the defaults.
+// means the retry package's defaults.
 type collectionSettle struct {
 	timeout  time.Duration
 	interval time.Duration
 }
 
-func (s collectionSettle) withDefaults() collectionSettle {
-	if s.timeout <= 0 {
-		s.timeout = collectionDefaultSettleTimeout
-	}
-	if s.interval <= 0 {
-		s.interval = collectionDefaultSettleInterval
-	}
-	return s
-}
-
 // collectionWaitUntil polls check until it reports done, the context ends or the
 // timeout passes. what names the awaited condition in the timeout error.
 func collectionWaitUntil(ctx context.Context, cfg collectionSettle, what string, check func(context.Context) (bool, error)) error {
-	cfg = cfg.withDefaults()
-	ctx, cancel := context.WithTimeout(ctx, cfg.timeout)
-	defer cancel()
-	for {
-		done, err := check(ctx)
-		if err != nil {
-			return err
-		}
-		if done {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("timed out after %s waiting for %s", cfg.timeout, what)
-		case <-time.After(cfg.interval):
-		}
-	}
+	return retry.Until(ctx, retry.Options{What: what, Timeout: retry.Or(cfg.timeout, collectionDefaultSettleTimeout), Interval: cfg.interval}, check)
 }
 
 // collectionClientFor returns the collection client for the provider's organization.
@@ -113,3 +81,6 @@ func collectionImageDigest(data []byte) string {
 }
 
 var errCollectionNotOwn = errors.New("only the collection the provider's credentials belong to can be managed")
+
+// collectionDefaultSettleTimeout bounds how long a write waits for the service to show it.
+const collectionDefaultSettleTimeout = 90 * time.Second

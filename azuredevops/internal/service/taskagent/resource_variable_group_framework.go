@@ -3,6 +3,7 @@ package taskagent
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -583,38 +584,36 @@ func (r *VariableGroupResource) Delete(ctx context.Context, req resource.DeleteR
 	// resource is no longer found before returning, so that CheckDestroy in
 	// acceptance tests does not race against the API.
 	//
-	// We require 4 consecutive "not found" responses (ContinuousTargetOccurence: 4)
-	// to guard against ADO's transient flicker where a deleted VG briefly resurfaces
-	// on some backend nodes. Each poll is ~5 s, so 4 consecutive = ~20 s of stable
-	// "gone" confirmation before the provider declares the delete complete.
-	// CheckDestroy adds its own 300 s safety window for the remaining propagation
-	// across ADO's distributed backend.
-	deleteConf := &retry.StateChangeConf{
-		Pending:                   []string{"deleting"},
-		Target:                    []string{"deleted"},
-		ContinuousTargetOccurence: 4,
-		Delay:                     2 * time.Second,
-		MinTimeout:                5 * time.Second,
-		Timeout:                   90 * time.Second,
-		Refresh: func() (interface{}, string, error) {
-			vg, getErr := r.client.TaskAgentClient.GetVariableGroup(ctx, taskagent.GetVariableGroupArgs{
-				GroupId: &vgID,
-				Project: &projectID,
-			})
-			if getErr != nil {
-				// Any API error (404, 400 "not found", etc.) means the VG is
-				// no longer accessible — count as one "deleted" occurrence.
-				// We intentionally discard the error: the VG being gone is the
-				// success condition, not a failure.
-				return vgID, "deleted", nil //nolint:nilerr
+	// We require 4 consecutive "not found" responses (Stable: 4) to guard against ADO's
+	// transient flicker where a deleted VG briefly resurfaces on some backend nodes.
+	// Each poll is ~5 s, so 4 consecutive = ~20 s of stable "gone" confirmation before
+	// the provider declares the delete complete. CheckDestroy adds its own 300 s safety
+	// window for the remaining propagation across ADO's distributed backend. The service
+	// answers a deleted group with a 404 or a 400, and both mean it is gone; any other
+	// error ends the wait.
+	waitErr := retry.UntilGone(ctx, retry.Options{
+		What:     fmt.Sprintf("variable group %d to be deleted", vgID),
+		Timeout:  variableGroupDeleteTimeout, // the flicker guard needs 4 reads 5 s apart, with room to restart its streak
+		Delay:    2 * time.Second,
+		Interval: 5 * time.Second,
+		Stable:   4,
+		// A throttle or a server fault is the service catching up, not an answer: read again.
+		// 401 and 403 stay errors.
+		Retryable: utils.ResponseWasTransient,
+	}, func(ctx context.Context) (bool, error) {
+		vg, getErr := r.client.TaskAgentClient.GetVariableGroup(ctx, taskagent.GetVariableGroupArgs{
+			GroupId: &vgID,
+			Project: &projectID,
+		})
+		if getErr != nil {
+			if utils.ResponseWasNotFound(getErr) || utils.ResponseWasStatusCode(getErr, http.StatusBadRequest) {
+				return false, nil
 			}
-			if vg == nil || vg.Id == nil {
-				return vgID, "deleted", nil
-			}
-			return vg, "deleting", nil
-		},
-	}
-	if _, waitErr := deleteConf.WaitForStateContext(ctx); waitErr != nil {
+			return false, getErr
+		}
+		return vg != nil && vg.Id != nil, nil
+	})
+	if waitErr != nil {
 		resp.Diagnostics.AddError("Timeout waiting for variable group deletion", waitErr.Error())
 	}
 }
@@ -654,33 +653,24 @@ func (r *VariableGroupResource) createVariableGroupWithRetry(ctx context.Context
 		return nil, err
 	}
 
-	stateConf := &retry.StateChangeConf{
-		ContinuousTargetOccurence: 2,
-		Delay:                     5 * time.Second,
-		MinTimeout:                10 * time.Second,
-		Pending:                   []string{"inProgress"},
-		Target:                    []string{"succeeded", "failed"},
-		Refresh: func() (interface{}, string, error) {
-			vg, err := r.client.TaskAgentClient.GetVariableGroup(ctx, taskagent.GetVariableGroupArgs{
-				GroupId: created.Id,
-				Project: project,
-			})
-			if err != nil {
-				return vg, "failed", fmt.Errorf("getting variable group: %w", err)
-			}
-			if vg != nil && vg.Variables != nil && params.Variables != nil && len(*params.Variables) == len(*vg.Variables) {
-				return vg, "succeeded", nil
-			}
-			return vg, "inProgress", nil
-		},
-		Timeout: 10 * time.Minute,
-	}
-
-	result, err := stateConf.WaitForStateContext(ctx)
+	vg, err := retry.UntilValue(ctx, retry.Options{
+		What:    "the variable group to show its variables",
+		Timeout: variableGroupCreateTimeout,
+		Stable:  2,
+	}, func(ctx context.Context) (*taskagent.VariableGroup, bool, error) {
+		vg, err := r.client.TaskAgentClient.GetVariableGroup(ctx, taskagent.GetVariableGroupArgs{
+			GroupId: created.Id,
+			Project: project,
+		})
+		if err != nil {
+			return nil, false, fmt.Errorf("getting variable group: %w", err)
+		}
+		return vg, vg != nil && vg.Variables != nil && params.Variables != nil && len(*params.Variables) == len(*vg.Variables), nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("waiting for variable group to be ready: %w", err)
+		return nil, retry.Wrapf(err, "waiting for variable group to be ready")
 	}
-	return result.(*taskagent.VariableGroup), nil
+	return vg, nil
 }
 
 // extractAllowAccess extracts the allow_access value from the project resources.
@@ -705,3 +695,10 @@ func splitImportID(id string) []string {
 	}
 	return []string{id}
 }
+
+const (
+	// variableGroupCreateTimeout bounds how long a create waits for the group to list its variables.
+	variableGroupCreateTimeout = 10 * time.Minute
+	// variableGroupDeleteTimeout bounds how long a delete waits for the group to stop being served.
+	variableGroupDeleteTimeout = 90 * time.Second
+)

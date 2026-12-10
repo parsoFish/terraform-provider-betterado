@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -20,6 +19,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -352,30 +352,16 @@ func waitForProjectTags(ctx context.Context, want []string, read func() ([]strin
 	for _, tag := range want {
 		wantSet[tag] = struct{}{}
 	}
-	deadline := time.Now().Add(cfg.timeout)
-	stable := 0
-	for {
+	err := retry.Until(ctx, cfg.options("the project tags"), func(context.Context) (bool, error) {
 		got, err := read()
 		if err != nil {
-			return err
+			return false, err
 		}
-		if projectTagsEqual(wantSet, got) {
-			stable++
-		} else {
-			stable = 0
-		}
-		if stable >= cfg.stableReads {
-			return nil
-		}
-		if !time.Now().Add(cfg.interval).Before(deadline) {
-			return fmt.Errorf("after waiting %s the service still does not show the written tags; apply again once it has caught up", cfg.timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for the project tags: %w", ctx.Err())
-		case <-time.After(cfg.interval):
-		}
-	}
+		return projectTagsEqual(wantSet, got), nil
+	})
+	return retry.Describe(err, func(*retry.TimeoutError) string {
+		return fmt.Sprintf("after waiting %s the service still does not show the written tags; apply again once it has caught up", cfg.timeout)
+	})
 }
 
 func projectTagsEqual(want map[string]struct{}, got []string) bool {

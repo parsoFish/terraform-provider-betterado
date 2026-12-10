@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 )
@@ -30,7 +31,7 @@ var (
 // sparse index to serve a yank state the registry has just accepted, and for a
 // version that was just published to appear in it.
 var (
-	feedCargoYankPollInterval = 2 * time.Second
+	feedCargoYankPollInterval time.Duration // zero: the retry package's default
 	feedCargoYankPollTimeout  = 90 * time.Second
 )
 
@@ -141,26 +142,22 @@ func feedCargoYankID(v cargo.VersionRef) string {
 // feedCargoYankAwait reads the index until the version is listed with the wanted
 // yank flag. A version that never appears is an error.
 func feedCargoYankAwait(ctx context.Context, c cargo.Client, v cargo.VersionRef, want bool) error {
-	deadline := time.Now().Add(feedCargoYankPollTimeout)
-	for {
-		yanked, found, err := c.IsYanked(ctx, v)
-		if err != nil {
-			return err
+	var yanked, found bool
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("version %s of crate %s to be listed with yanked=%t", v.Version, v.Name, want),
+		Timeout:  feedCargoYankPollTimeout,
+		Interval: feedCargoYankPollInterval,
+	}, func(ctx context.Context) (bool, error) {
+		var err error
+		yanked, found, err = c.IsYanked(ctx, v)
+		return found && yanked == want, err
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		if !found {
+			return fmt.Sprintf("version %s of crate %s is not listed in the feed's index: publish it to the feed first", v.Version, v.Name)
 		}
-		switch {
-		case found && yanked == want:
-			return nil
-		case time.Now().After(deadline) && !found:
-			return fmt.Errorf("version %s of crate %s is not listed in the feed's index: publish it to the feed first", v.Version, v.Name)
-		case time.Now().After(deadline):
-			return fmt.Errorf("the index still serves yanked=%t for version %s of crate %s after %s, want %t", yanked, v.Version, v.Name, feedCargoYankPollTimeout, want)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(feedCargoYankPollInterval):
-		}
-	}
+		return fmt.Sprintf("the index still serves yanked=%t for version %s of crate %s after %s, want %t", yanked, v.Version, v.Name, t.Timeout, want)
+	})
 }
 
 // apply sets the yank state and waits until the index serves it.
@@ -186,24 +183,20 @@ func (r *feedCargoPackageVersionYankResource) write(ctx context.Context, v cargo
 
 // waitListed waits until the version is in the index and returns its yank flag.
 func (r *feedCargoPackageVersionYankResource) waitListed(ctx context.Context, v cargo.VersionRef) (bool, error) {
-	deadline := time.Now().Add(feedCargoYankPollTimeout)
-	for {
+	yanked, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("version %s of crate %s to be listed", v.Version, v.Name),
+		Timeout:  feedCargoYankPollTimeout,
+		Interval: feedCargoYankPollInterval,
+	}, func(ctx context.Context) (bool, bool, error) {
 		yanked, found, err := r.client.CargoClient.IsYanked(ctx, v)
-		if err != nil {
-			return false, err
-		}
-		if found {
-			return yanked, nil
-		}
-		if time.Now().After(deadline) {
-			return false, fmt.Errorf("version %s of crate %s is not listed in the feed's index: publish it to the feed first", v.Version, v.Name)
-		}
-		select {
-		case <-ctx.Done():
-			return false, ctx.Err()
-		case <-time.After(feedCargoYankPollInterval):
-		}
+		return yanked, found, err
+	})
+	if err != nil {
+		return false, retry.Describe(err, func(*retry.TimeoutError) string {
+			return fmt.Sprintf("version %s of crate %s is not listed in the feed's index: publish it to the feed first", v.Version, v.Name)
+		})
 	}
+	return yanked, nil
 }
 
 func (r *feedCargoPackageVersionYankResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

@@ -274,7 +274,7 @@ func (r *AgentPoolResource) Create(ctx context.Context, req resource.CreateReque
 				fmt.Sprintf("updating agent pool in Azure DevOps: %+v", err))
 			return
 		}
-		if err := r.syncPoolStatus(updateArgs); err != nil {
+		if err := r.syncPoolStatus(ctx, updateArgs); err != nil {
 			resp.Diagnostics.AddError("Error syncing agent pool status", err.Error())
 			return
 		}
@@ -353,7 +353,7 @@ func (r *AgentPoolResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
-	if err := r.syncPoolStatus(updateArgs); err != nil {
+	if err := r.syncPoolStatus(ctx, updateArgs); err != nil {
 		resp.Diagnostics.AddError("Error syncing agent pool status", err.Error())
 		return
 	}
@@ -392,32 +392,9 @@ func (r *AgentPoolResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 
 	// Wait for pool to be fully deleted
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Synched"},
-		Refresh: func() (interface{}, string, error) {
-			s := "Waiting"
-			ap, err := r.client.TaskAgentClient.GetAgentPool(r.client.Ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
-			if err != nil {
-				if utils.ResponseWasNotFound(err) {
-					s = "Synched"
-				} else {
-					return nil, "", fmt.Errorf("looking up Agent Pool with ID: %+v", err)
-				}
-			}
-			if ap == nil {
-				s = "Synched"
-			}
-			return s, s, nil
-		},
-		Timeout:                   5 * time.Minute,
-		MinTimeout:                3 * time.Second,
-		Delay:                     1 * time.Second,
-		ContinuousTargetOccurence: 2,
-	}
-	if _, err := stateConf.WaitForStateContext(r.client.Ctx); err != nil {
+	if err := waitForAgentPoolGone(ctx, r.client, poolID); err != nil {
 		resp.Diagnostics.AddError("Error waiting for agent pool deletion",
-			fmt.Sprintf("waiting for Agent Pool deleted. %v", err))
+			retry.Wrapf(err, "waiting for Agent Pool deleted").Error())
 	}
 }
 
@@ -509,34 +486,25 @@ func (r *AgentPoolResource) readIntoModel(model *agentPoolModel) diag.Diagnostic
 	return diags
 }
 
-// syncPoolStatus waits for the agent pool to match the desired state.
-func (r *AgentPoolResource) syncPoolStatus(params taskagent.UpdateAgentPoolArgs) error {
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Synched"},
-		Refresh: func() (interface{}, string, error) {
-			s := "Waiting"
-			ap, err := r.client.TaskAgentClient.GetAgentPool(r.client.Ctx, taskagent.GetAgentPoolArgs{PoolId: params.PoolId})
-			if err != nil {
-				return nil, "", fmt.Errorf("looking up Agent Pool with ID: %+v", err)
-			}
-			if *ap.AutoUpdate == *params.Pool.AutoUpdate &&
-				*ap.AutoProvision == *params.Pool.AutoProvision &&
-				*ap.PoolType == *params.Pool.PoolType {
-				s = "Synched"
-			}
-			return s, s, nil
-		},
-		Timeout:                   5 * time.Minute,
-		MinTimeout:                3 * time.Second,
-		Delay:                     1 * time.Second,
-		ContinuousTargetOccurence: 2,
-	}
-	if r.settleInterval > 0 { // tests shorten every poll of this resource
-		stateConf.MinTimeout, stateConf.Delay = r.settleInterval, r.settleInterval
-	}
-	if _, err := stateConf.WaitForStateContext(r.client.Ctx); err != nil {
-		return fmt.Errorf("waiting for Agent Pool ready. %v", err)
+// syncPoolStatus waits for the agent pool to match the desired state; two reads
+// in a row must show it.
+func (r *AgentPoolResource) syncPoolStatus(ctx context.Context, params taskagent.UpdateAgentPoolArgs) error {
+	err := retry.Until(ctx, retry.Options{
+		What:     "the agent pool to match the desired state",
+		Timeout:  agentPoolSyncTimeout,
+		Interval: r.settleInterval, // tests shorten every poll of this resource
+		Stable:   2,
+	}, func(ctx context.Context) (bool, error) {
+		ap, err := r.client.TaskAgentClient.GetAgentPool(ctx, taskagent.GetAgentPoolArgs{PoolId: params.PoolId})
+		if err != nil {
+			return false, fmt.Errorf("looking up Agent Pool with ID: %+v", err)
+		}
+		return *ap.AutoUpdate == *params.Pool.AutoUpdate &&
+			*ap.AutoProvision == *params.Pool.AutoProvision &&
+			*ap.PoolType == *params.Pool.PoolType, nil
+	})
+	if err != nil {
+		return retry.Wrapf(err, "waiting for Agent Pool ready")
 	}
 	return nil
 }

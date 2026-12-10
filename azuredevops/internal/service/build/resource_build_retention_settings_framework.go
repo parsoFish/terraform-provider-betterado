@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // buildRetentionPriorKey is the private-state key under which Create remembers the project's
@@ -34,8 +35,8 @@ const buildRetentionConsistentReads = 2
 // The service acknowledges a retention update before every replica serves it: a read straight
 // after the write can return the old values. buildRetentionAwait polls until reads show them.
 var (
-	buildRetentionPollInterval = 2 * time.Second
-	buildRetentionPollTimeout  = 60 * time.Second
+	buildRetentionPollInterval time.Duration // zero: the retry package's default
+	buildRetentionPollTimeout  time.Duration // zero: the retry package's default
 )
 
 // Compile-time interface checks.
@@ -157,30 +158,24 @@ func (r *BuildRetentionSettingsResource) write(ctx context.Context, project stri
 // buildRetentionAwait polls read until two consecutive reads show want, within
 // buildRetentionPollTimeout, and returns the last of them.
 func buildRetentionAwait(ctx context.Context, want buildRetentionValues, read func() (*build.ProjectRetentionSetting, error)) (*build.ProjectRetentionSetting, error) {
-	deadline := time.Now().Add(buildRetentionPollTimeout)
-	matches := 0
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the retention settings to show the requested values",
+		Timeout:  buildRetentionPollTimeout,
+		Interval: buildRetentionPollInterval,
+		Stable:   buildRetentionConsistentReads,
+	}, func(context.Context) (*build.ProjectRetentionSetting, bool, error) {
 		got, err := read()
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if want.matches(got) {
-			matches++
-			if matches >= buildRetentionConsistentReads {
-				return got, nil
-			}
-		} else {
-			matches = 0
-		}
-		if !time.Now().Add(buildRetentionPollInterval).Before(deadline) {
-			return nil, fmt.Errorf("the retention settings did not show the requested values within %s", buildRetentionPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(buildRetentionPollInterval):
-		}
+		return got, want.matches(got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("the retention settings did not show the requested values within %s", t.Timeout)
+		})
 	}
+	return got, nil
 }
 
 func (r *BuildRetentionSettingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

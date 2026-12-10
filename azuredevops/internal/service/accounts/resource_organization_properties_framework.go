@@ -46,10 +46,7 @@ type organizationPropertiesResource struct {
 // NewOrganizationPropertiesResource returns the betterado_organization_properties resource.
 func NewOrganizationPropertiesResource() resource.Resource {
 	return &organizationPropertiesResource{
-		waiter: organizationPropertiesWaiter{
-			timeout:  organizationPropertiesWaitTimeout,
-			interval: organizationPropertiesWaitInterval,
-		},
+		waiter: organizationPropertiesWaiter{}, // the retry package's defaults
 	}
 }
 

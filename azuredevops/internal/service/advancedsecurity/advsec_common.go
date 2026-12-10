@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 )
 
@@ -204,7 +205,7 @@ func advsecBoolPointer(v types.Bool) *bool {
 // write by a few seconds.
 var (
 	advsecSettleTimeout  = 90 * time.Second
-	advsecSettleInterval = 2 * time.Second
+	advsecSettleInterval time.Duration // zero: the retry package's default
 )
 
 // advsecStableReads is how many reads in a row must show the write.
@@ -216,35 +217,25 @@ const advsecStableReads = 2
 // the service has not shown the write within advsecSettleTimeout, naming the
 // last difference, or when ctx ends first.
 func advsecSettleAfterWrite(ctx context.Context, what string, check func(ctx context.Context) (string, error)) error {
-	deadline := time.Now().Add(advsecSettleTimeout)
-	stable := 0
-	lastDifference := ""
-	for {
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     what + " to show the write",
+		Timeout:  advsecSettleTimeout,
+		Interval: advsecSettleInterval,
+		Stable:   advsecStableReads,
+	}, func(ctx context.Context) (string, error) {
 		difference, err := check(ctx)
 		if err != nil {
-			return fmt.Errorf("reading %s after the write: %w", what, err)
+			return "", fmt.Errorf("reading %s after the write: %w", what, err)
 		}
+		return difference, nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		difference := t.LastState
 		if difference == "" {
-			stable++
-			if stable >= advsecStableReads {
-				return nil
-			}
-		} else {
-			stable = 0
-			lastDifference = difference
+			difference = "reads kept flipping between the old and the new value"
 		}
-		if !time.Now().Add(advsecSettleInterval).Before(deadline) {
-			if lastDifference == "" {
-				lastDifference = "reads kept flipping between the old and the new value"
-			}
-			return fmt.Errorf("%s did not show the write within %s: %s", what, advsecSettleTimeout, lastDifference)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for %s to show the write: %w", what, ctx.Err())
-		case <-time.After(advsecSettleInterval):
-		}
-	}
+		return fmt.Sprintf("%s did not show the write within %s: %s", what, t.Timeout, difference)
+	})
 }
 
 // advsecClient returns the Advanced Security client of the provider data, or

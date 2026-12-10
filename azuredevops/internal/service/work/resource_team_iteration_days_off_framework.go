@@ -18,6 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -293,7 +294,7 @@ func (r *TeamIterationDaysOffResource) apply(ctx context.Context, plan teamItera
 		accepted(kept)
 	}
 	got, _ := teamIterationDaysOffIfReadable(written)
-	pollErr := boardChartPoll(ctx, r.settle, "the days off to show the new list", func(ctx context.Context) (bool, error) {
+	pollErr := retry.Until(ctx, r.settle.options("the days off to show the new list"), func(ctx context.Context) (bool, error) {
 		seenResp, getErr := r.getDaysOff(ctx, plan)
 		if getErr != nil {
 			return false, getErr

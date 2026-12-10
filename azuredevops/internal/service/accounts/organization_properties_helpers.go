@@ -12,16 +12,11 @@ import (
 	"time"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
 
 const (
-	// organizationPropertiesWaitTimeout bounds how long a write waits for the
-	// organization record to show it: the service is eventually consistent.
-	organizationPropertiesWaitTimeout = 90 * time.Second
-	// organizationPropertiesWaitInterval is the pause between those reads.
-	organizationPropertiesWaitInterval = 3 * time.Second
-
 	organizationPropertiesOpAdd    = "add"
 	organizationPropertiesOpRemove = "remove"
 )
@@ -188,22 +183,19 @@ func (w organizationPropertiesWaiter) until(
 	reached func(*organization.Record) bool,
 	what string,
 ) (*organization.Record, error) {
-	deadline := time.Now().Add(w.timeout)
-	for {
+	return retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("the organization record to show %s", what),
+		Timeout:  retry.Or(w.timeout, organizationPropertiesWaitTimeout),
+		Interval: w.interval,
+	}, func(ctx context.Context) (*organization.Record, bool, error) {
 		org, err := read(ctx)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if reached(org) {
-			return org, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("timed out after %s waiting for the organization record to show %s", w.timeout, what)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for the organization record to show %s: %w", what, ctx.Err())
-		case <-time.After(w.interval):
-		}
-	}
+		return org, reached(org), nil
+	})
 }
+
+// organizationPropertiesWaitTimeout bounds how long a write waits for the organization
+// record to show it: the service is eventually consistent.
+const organizationPropertiesWaitTimeout = 90 * time.Second

@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -215,26 +216,22 @@ func projectItemPermissionsFilter(current map[string]string, tracked map[string]
 // projectItemPermissionsWait polls read until it reports every wanted action with its wanted
 // value, because the service can still serve the old ACL for a few seconds after a write.
 func projectItemPermissionsWait(ctx context.Context, want map[string]string, dropUnmanaged bool, interval, timeout time.Duration, read func() (map[string]string, error)) error {
-	deadline := time.Now().Add(timeout)
 	var last map[string]string
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:     "the permissions to read back as written",
+		Timeout:  timeout,
+		Interval: interval,
+	}, func(context.Context) (bool, error) {
 		current, err := read()
 		if err != nil {
-			return fmt.Errorf("polling permissions: %w", err)
+			return false, fmt.Errorf("polling permissions: %w", err)
 		}
 		last = current
-		if projectItemPermissionsReached(want, current, dropUnmanaged) {
-			return nil
-		}
-		if time.Now().Add(interval).After(deadline) {
-			return fmt.Errorf("the permissions did not read back as written within %s (wanted %v, last read %v)", timeout, want, last)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(interval):
-		}
-	}
+		return projectItemPermissionsReached(want, current, dropUnmanaged), nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the permissions did not read back as written within %s (wanted %v, last read %v)", t.Timeout, want, last)
+	})
 }
 
 // projectItemPermissionsReached reports whether current holds every wanted action with its wanted

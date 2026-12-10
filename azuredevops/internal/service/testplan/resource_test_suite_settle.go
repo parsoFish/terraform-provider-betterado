@@ -2,20 +2,22 @@ package testplan
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The service is eventually consistent after a write: a read issued straight
 // after it can still return the old suite. testSuiteSettle polls until what the
 // service returns carries the values the plan asked for.
 var (
-	testSuiteSettleTimeout  = 60 * time.Second
-	testSuiteSettleInterval = 2 * time.Second
+	testSuiteSettleTimeout  time.Duration // zero: the retry package's default
+	testSuiteSettleInterval time.Duration // zero: the retry package's default
 )
 
 // testSuiteFetch reads a suite with its expansions. Children and default
@@ -150,41 +152,44 @@ func testSuiteReflects(plan *testSuiteModel, suite *testplan.TestSuite) bool {
 // clear error when the service has not caught up before the timeout or the
 // context ends.
 func testSuiteSettle(ctx context.Context, c *client.AggregatedClient, projectID string, planID, suiteID int, plan *testSuiteModel, written *testplan.TestSuite) (*testplan.TestSuite, error) {
-	deadline := time.Now().Add(testSuiteSettleTimeout)
 	var lastRead *testplan.TestSuite
-	for {
+	settled, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("test suite %d to reflect the write", suiteID),
+		Timeout:   testSuiteSettleTimeout,
+		Interval:  testSuiteSettleInterval,
+		Retryable: isNotFound, // a 404 straight after the write is the service not having caught up
+	}, func(context.Context) (*testplan.TestSuite, bool, error) {
 		read, err := testSuiteFetch(c.Ctx, c, projectID, planID, suiteID)
-		// A 404 straight after the write is the service not having caught up: keep polling.
-		if err != nil && !isNotFound(err) {
-			return nil, fmt.Errorf("reading test suite %d to confirm the write: %w", suiteID, err)
+		if err != nil {
+			return nil, false, err
 		}
-		if read != nil {
-			lastRead = read
-			candidate := testSuiteFill(written, read)
-			// Expansions come from the read: a write does not return them.
-			candidate.Children = read.Children
-			candidate.DefaultTesters = read.DefaultTesters
-			if testSuiteReflects(plan, candidate) {
-				return candidate, nil
-			}
-			if testSuiteReflects(plan, read) {
-				return read, nil
-			}
+		if read == nil {
+			return nil, false, nil
 		}
-		if time.Now().After(deadline) {
-			break
+		lastRead = read
+		candidate := testSuiteFill(written, read)
+		// Expansions come from the read: a write does not return them.
+		candidate.Children = read.Children
+		candidate.DefaultTesters = read.DefaultTesters
+		if testSuiteReflects(plan, candidate) {
+			return candidate, true, nil
 		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for test suite %d to reflect the write: %w", suiteID, ctx.Err())
-		case <-time.After(testSuiteSettleInterval):
+		return read, testSuiteReflects(plan, read), nil
+	})
+	var timeout *retry.TimeoutError
+	switch {
+	case err == nil:
+		return settled, nil
+	case errors.As(err, &timeout) && !retry.ContextEnded(err):
+		if lastRead == nil {
+			return nil, fmt.Errorf("test suite %d was not readable within %s of being written", suiteID, timeout.Timeout)
 		}
+		return nil, fmt.Errorf("test suite %d still does not reflect the configuration %s after being written; the service returned name %q",
+			suiteID, timeout.Timeout, testSuiteName(lastRead))
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		return nil, err
 	}
-	if lastRead == nil {
-		return nil, fmt.Errorf("test suite %d was not readable within %s of being written", suiteID, testSuiteSettleTimeout)
-	}
-	return nil, fmt.Errorf("test suite %d still does not reflect the configuration %s after being written; the service returned name %q",
-		suiteID, testSuiteSettleTimeout, testSuiteName(lastRead))
+	return nil, fmt.Errorf("reading test suite %d to confirm the write: %w", suiteID, err)
 }
 
 func testSuiteName(suite *testplan.TestSuite) string {

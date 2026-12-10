@@ -1,6 +1,8 @@
 package testutils
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -44,17 +46,24 @@ func CheckProcessDestroyed(s *terraform.State) error {
 			return err
 		}
 
-		err = retry.RetryContext(clients.Ctx, timeout, func() *retry.RetryError {
+		err = retry.Retry(clients.Ctx, retry.Options{
+			What:      fmt.Sprintf("process %s to be gone", id),
+			Timeout:   timeout,
+			Retryable: func(err error) bool { return errors.Is(err, errProcessStillExists) },
+		}, func(context.Context) error {
 			_, err := readProcess(clients, id)
 			if err == nil {
-				return retry.RetryableError(fmt.Errorf("process with ID %s should not exist", id.String()))
+				return fmt.Errorf("process with ID %s should not exist: %w", id.String(), errProcessStillExists)
 			}
 			if utils.ResponseWasNotFound(err) {
 				return nil
 			}
-
-			return retry.NonRetryableError(err)
+			return err
 		})
+		var timedOut *retry.TimeoutError
+		if errors.As(err, &timedOut) && timedOut.LastError != nil {
+			err = timedOut.LastError
+		}
 		if err != nil {
 			return err
 		}
@@ -62,6 +71,9 @@ func CheckProcessDestroyed(s *terraform.State) error {
 
 	return nil
 }
+
+// errProcessStillExists marks a read that still finds the process, which is worth another try.
+var errProcessStillExists = errors.New("the process is still served")
 
 func readProcess(clients *client.AggregatedClient, identifier uuid.UUID) (*core.Process, error) {
 	return clients.CoreClient.GetProcessById(clients.Ctx, core.GetProcessByIdArgs{

@@ -26,6 +26,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -82,7 +83,7 @@ func (inheritedControlRequiresReplaceString) PlanModifyString(_ context.Context,
 // Variables so unit tests do not sleep.
 var (
 	inheritedControlSettleTimeout  = 2 * time.Minute
-	inheritedControlSettleInterval = 2 * time.Second
+	inheritedControlSettleInterval time.Duration // zero: the retry package's default
 )
 
 // ── resource struct ────────────────────────────────────────────────────────────
@@ -487,22 +488,24 @@ func (r *inheritedControlResource) applyAndSettle(ctx context.Context, model *in
 	}
 
 	want := *model
-	_, err := pollUntilConsistent(ctx, inheritedControlSettleTimeout, inheritedControlSettleInterval, 1, func() (interface{}, string, error) {
+	err := retry.Until(ctx, retry.Options{
+		What:      "the customisation to be readable",
+		Timeout:   inheritedControlSettleTimeout,
+		Interval:  inheritedControlSettleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (bool, error) {
 		got := want
 		if readErr := r.readIntoModel(ctx, &got); readErr != nil {
-			if utils.ResponseWasNotFound(readErr) {
-				return nil, "pending", nil
-			}
-			return nil, "", readErr
+			return false, readErr
 		}
 		if !inheritedControlReflects(want, got) {
-			return nil, "pending", nil
+			return false, nil
 		}
 		*model = got
-		return got, "consistent", nil
+		return true, nil
 	})
 	if err != nil {
-		return fmt.Errorf("waiting for the customisation to be readable: %w", err)
+		return retry.Wrapf(err, "waiting for the customisation to be readable")
 	}
 	return nil
 }

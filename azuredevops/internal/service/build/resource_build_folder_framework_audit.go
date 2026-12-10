@@ -24,13 +24,14 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Bounds of the wait for a folder write to become readable. Variables so the unit
 // tests can shorten them.
 var (
 	buildFolderSettleTimeout  = 2 * time.Minute
-	buildFolderSettleInterval = 2 * time.Second
+	buildFolderSettleInterval time.Duration // zero: the retry package's default
 )
 
 // buildFolderIdentityAttrTypes is the object type of the identity attributes.
@@ -178,22 +179,21 @@ func buildFolderDescriptionIs(f *build.Folder, want string) bool {
 // folder. It gives up with a clear error after buildFolderSettleTimeout, or when
 // ctx ends.
 func buildFolderAwait(ctx context.Context, c *client.AggregatedClient, projectID, path string, accept func(*build.Folder) bool) (*build.Folder, error) {
-	deadline := time.NewTimer(buildFolderSettleTimeout)
-	defer deadline.Stop()
-	for {
+	f, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("build folder %q to reflect the write", path),
+		Timeout:  buildFolderSettleTimeout,
+		Interval: buildFolderSettleInterval,
+	}, func(context.Context) (*build.Folder, bool, error) {
 		f, err := buildFolderGet(c, projectID, path)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if f != nil && accept(f) {
-			return f, nil
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for build folder %q to reflect the write: %w", path, ctx.Err())
-		case <-deadline.C:
-			return nil, fmt.Errorf("build folder %q did not reflect the write within %s", path, buildFolderSettleTimeout)
-		case <-time.After(buildFolderSettleInterval):
-		}
+		return f, f != nil && accept(f), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("build folder %q did not reflect the write within %s", path, t.Timeout)
+		})
 	}
+	return f, nil
 }

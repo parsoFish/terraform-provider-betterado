@@ -19,6 +19,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ── Static string default ─────────────────────────────────────────────────────
@@ -136,7 +137,7 @@ func (r *GroupEntitlementResource) Configure(_ context.Context, req resource.Con
 // resource polls for the written values to show up. Variables so tests can
 // shorten them.
 var (
-	groupEntitlementPollInterval = 2 * time.Second
+	groupEntitlementPollInterval time.Duration // zero: the retry package's default
 	groupEntitlementPollTimeout  = 90 * time.Second
 )
 
@@ -428,25 +429,24 @@ func (r *GroupEntitlementResource) settleAfterWrite(ctx context.Context, model *
 		return fmt.Errorf("parsing GroupEntitlementID: %s. %w", model.ID.ValueString(), err)
 	}
 
-	deadline := time.Now().Add(groupEntitlementPollTimeout)
-	for {
+	ge, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("group entitlement %s to reflect the written values", id),
+		Timeout:  groupEntitlementPollTimeout,
+		Interval: groupEntitlementPollInterval,
+	}, func(ctx context.Context) (*memberentitlementmanagement.GroupEntitlement, bool, error) {
 		ge, gone, err := r.fetchGroupEntitlement(id)
 		if err != nil {
-			return err
+			return nil, false, err
 		}
-		if !gone && groupEntitlementReflects(ctx, ge, model) {
-			diags.Append(flattenGroupEntitlementFramework(model, ge)...)
-			return r.readGroupEntitlementRule(model, diags)
-		}
-		if !time.Now().Before(deadline) {
-			return fmt.Errorf("group entitlement %s did not reflect the written values within %s", id, groupEntitlementPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for group entitlement %s: %w", id, ctx.Err())
-		case <-time.After(groupEntitlementPollInterval):
-		}
+		return ge, !gone && groupEntitlementReflects(ctx, ge, model), nil
+	})
+	if err != nil {
+		return retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("group entitlement %s did not reflect the written values within %s", id, t.Timeout)
+		})
 	}
+	diags.Append(flattenGroupEntitlementFramework(model, ge)...)
+	return r.readGroupEntitlementRule(model, diags)
 }
 
 // groupEntitlementReflects is true when ge carries what was written: the

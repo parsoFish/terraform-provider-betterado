@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
 )
@@ -190,27 +191,26 @@ func (r *feedNpmPackageDistTagResource) apply(ctx context.Context, plan feedNpmP
 // waitForTag polls the dist-tags of the package until done reports true, the
 // context ends or the settle timeout passes.
 func (r *feedNpmPackageDistTagResource) waitForTag(ctx context.Context, args feedpackages.DistTagArgs, done func(map[string]string) bool) (map[string]string, error) {
-	deadline := time.NewTimer(r.settleTimeout)
-	defer deadline.Stop()
 	var last map[string]string
 	var lastErr error
-	for {
-		tags, err := r.client.FeedPackagesClient.GetNpmDistTags(r.client.Ctx, args)
-		if err == nil && done(tags) {
-			return tags, nil
-		}
+	tags, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the dist-tags to show the write",
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
+	}, func(ctx context.Context) (map[string]string, bool, error) {
+		tags, err := r.client.FeedPackagesClient.GetNpmDistTags(ctx, args)
 		last, lastErr = tags, err
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-deadline.C:
+		return tags, err == nil && done(tags), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
 			if lastErr != nil {
-				return nil, fmt.Errorf("timed out after %s: %w", r.settleTimeout, lastErr)
+				return fmt.Sprintf("timed out after %s: %v", t.Timeout, lastErr)
 			}
-			return nil, fmt.Errorf("timed out after %s; the registry reports %v", r.settleTimeout, last)
-		case <-time.After(r.settleInterval):
-		}
+			return fmt.Sprintf("timed out after %s; the registry reports %v", t.Timeout, last)
+		})
 	}
+	return tags, nil
 }
 
 func (r *feedNpmPackageDistTagResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

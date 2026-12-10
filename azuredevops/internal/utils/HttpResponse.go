@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -31,7 +32,9 @@ func ResponseWasStatusCode(err error, statusCode int) bool {
 	if err == nil {
 		return false
 	}
-	if wrapperErr, ok := err.(azuredevops.WrappedError); ok {
+	// errors.As: the service's error may be wrapped (fmt.Errorf %w, a retry timeout) on its way up.
+	var wrapperErr azuredevops.WrappedError
+	if errors.As(err, &wrapperErr) {
 		if wrapperErr.StatusCode != nil && *wrapperErr.StatusCode == statusCode {
 			return true
 		}
@@ -44,7 +47,8 @@ func ResponseContainsStatusMessage(err error, statusMessages ...string) bool {
 	if err == nil {
 		return false
 	}
-	if wrapperErr, ok := err.(azuredevops.WrappedError); ok {
+	var wrapperErr azuredevops.WrappedError
+	if errors.As(err, &wrapperErr) {
 		if wrapperErr.Message == nil {
 			return false
 		}
@@ -62,10 +66,24 @@ func ResponseWasTypeKey(err error, typeKey string) bool {
 	if err == nil {
 		return false
 	}
-	if wrapperErr, ok := err.(azuredevops.WrappedError); ok {
+	var wrapperErr azuredevops.WrappedError
+	if errors.As(err, &wrapperErr) {
 		if wrapperErr.TypeKey != nil && *wrapperErr.TypeKey == typeKey {
 			return true
 		}
+	}
+	return false
+}
+
+// ResponseWasTransient reports whether err is the service being throttled (429) or failing on its
+// side (5xx): an answer that says nothing about the object asked for, and that waiting can cure.
+func ResponseWasTransient(err error) bool {
+	if err == nil {
+		return false
+	}
+	var wrapperErr azuredevops.WrappedError
+	if errors.As(err, &wrapperErr) {
+		return wrapperErr.StatusCode != nil && (*wrapperErr.StatusCode == http.StatusTooManyRequests || *wrapperErr.StatusCode >= http.StatusInternalServerError)
 	}
 	return false
 }

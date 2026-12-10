@@ -14,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -28,7 +29,7 @@ var (
 // state from the write's own response and poll the read only when that
 // response does not yet show what was asked for.
 var (
-	taskboardColumnsPollInterval = 2 * time.Second
+	taskboardColumnsPollInterval time.Duration
 	taskboardColumnsPollTimeout  = 90 * time.Second
 )
 
@@ -215,25 +216,24 @@ func (r *TaskboardColumnsResource) settle(ctx context.Context, project, team str
 		return written, nil
 	}
 	last := written
-	deadline := time.Now().Add(taskboardColumnsPollTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the columns to show the written values",
+		Timeout:  taskboardColumnsPollTimeout,
+		Interval: taskboardColumnsPollInterval,
+	}, func(ctx context.Context) (*azwork.TaskboardColumns, bool, error) {
 		got, err := r.client.WorkClient.GetColumns(ctx, azwork.GetColumnsArgs{Project: &project, Team: &team})
 		if err != nil {
-			return last, err
-		}
-		if taskboardColumnsSatisfied(want, got) {
-			return got, nil
+			return last, false, err
 		}
 		if got != nil {
 			last = got
 		}
-		if time.Now().After(deadline) {
-			return last, fmt.Errorf("the columns did not show the written values within %s", taskboardColumnsPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(taskboardColumnsPollInterval):
-		}
+		return got, taskboardColumnsSatisfied(want, got), nil
+	})
+	if err != nil {
+		return last, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("the columns did not show the written values within %s", timeout.Timeout)
+		})
 	}
+	return got, nil
 }

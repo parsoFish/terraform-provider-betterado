@@ -25,6 +25,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -38,8 +39,8 @@ var (
 // the service to serve an association it has just accepted. The interval is a
 // variable so unit tests do not sleep.
 var (
-	witTypeBehaviorPollTimeout  = 60 * time.Second
-	witTypeBehaviorPollInterval = 2 * time.Second
+	witTypeBehaviorPollTimeout  = retry.DefaultTimeout
+	witTypeBehaviorPollInterval time.Duration // zero: the retry package's default
 )
 
 type workItemTypeBehaviorResource struct {
@@ -194,27 +195,29 @@ const witTypeBehaviorConsecutiveReads = 2
 // witTypeBehaviorSettled polls the association until the service serves it with
 // the wanted default flag (any flag when wantDefault is null or unknown).
 func (r *workItemTypeBehaviorResource) witTypeBehaviorSettled(ctx context.Context, key witTypeBehaviorKey, wantDefault types.Bool) (*workitemtrackingprocess.WorkItemTypeBehavior, error) {
-	res, err := pollUntilConsistent(ctx, witTypeBehaviorPollTimeout, witTypeBehaviorPollInterval, witTypeBehaviorConsecutiveReads, func() (interface{}, string, error) {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:      "the work item type behavior association to be served",
+		Timeout:   retry.Bound(witTypeBehaviorPollTimeout), // zero (a test's way to say "do not wait") is one read, not the default
+		Interval:  witTypeBehaviorPollInterval,
+		Stable:    witTypeBehaviorConsecutiveReads,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*workitemtrackingprocess.WorkItemTypeBehavior, bool, error) {
 		got, err := r.client.WorkItemTrackingProcessClient.GetBehaviorForWorkItemType(ctx, key.getArgs())
 		if err != nil {
-			if utils.ResponseWasNotFound(err) {
-				return nil, "pending", nil
-			}
-			return nil, "", err
+			return nil, false, err
 		}
 		if got == nil {
-			return nil, "pending", nil
+			return nil, false, nil
 		}
 		if !wantDefault.IsNull() && !wantDefault.IsUnknown() && (got.IsDefault == nil || *got.IsDefault != wantDefault.ValueBool()) {
-			return nil, "pending", nil
+			return got, false, nil
 		}
-		return got, "consistent", nil
+		return got, true, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	got, ok := res.(*workitemtrackingprocess.WorkItemTypeBehavior)
-	if !ok || got == nil {
+	if got == nil {
 		return nil, errors.New("association not returned by the service")
 	}
 	return got, nil

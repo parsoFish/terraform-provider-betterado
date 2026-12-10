@@ -14,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -28,7 +29,7 @@ var (
 // state from the write's own response and poll the read only when that
 // response does not yet show what was asked for.
 var (
-	boardRowsPollInterval = 2 * time.Second
+	boardRowsPollInterval time.Duration
 	boardRowsPollTimeout  = 90 * time.Second
 )
 
@@ -235,25 +236,24 @@ func (r *BoardRowsResource) settle(ctx context.Context, model *boardRowsModel, w
 		return written, nil
 	}
 	last := written
-	deadline := time.Now().Add(boardRowsPollTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the rows to show the written values",
+		Timeout:  boardRowsPollTimeout,
+		Interval: boardRowsPollInterval,
+	}, func(ctx context.Context) (*[]azwork.BoardRow, bool, error) {
 		got, err := r.getRows(ctx, model)
 		if err != nil {
-			return last, err
-		}
-		if got != nil && boardRowsSatisfied(want, *got) {
-			return got, nil
+			return last, false, err
 		}
 		if got != nil {
 			last = got
 		}
-		if time.Now().After(deadline) {
-			return last, fmt.Errorf("the rows did not show the written values within %s", boardRowsPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(boardRowsPollInterval):
-		}
+		return got, got != nil && boardRowsSatisfied(want, *got), nil
+	})
+	if err != nil {
+		return last, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("the rows did not show the written values within %s", timeout.Timeout)
+		})
 	}
+	return got, nil
 }

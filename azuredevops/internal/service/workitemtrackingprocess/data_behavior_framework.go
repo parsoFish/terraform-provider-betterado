@@ -5,6 +5,7 @@ package workitemtrackingprocess
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -144,18 +146,23 @@ var (
 // behaviorGetWithGrace reads a behavior, retrying only a 404 within the grace
 // period. Any other error, and the context ending, return at once.
 func behaviorGetWithGrace(ctx context.Context, c workitemtrackingprocess.Client, args workitemtrackingprocess.GetProcessBehaviorArgs) (*workitemtrackingprocess.ProcessBehavior, error) {
-	deadline := time.Now().Add(behaviorNotFoundGrace)
-	for {
+	behavior, err := retry.UntilValue(ctx, retry.Options{
+		What:      "the behavior to be served",
+		Timeout:   retry.Bound(behaviorNotFoundGrace), // a zero grace is one read, not the default
+		Interval:  behaviorNotFoundInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*workitemtrackingprocess.ProcessBehavior, bool, error) {
 		behavior, err := c.GetProcessBehavior(ctx, args)
-		if err == nil || !utils.ResponseWasNotFound(err) || !time.Now().Add(behaviorNotFoundInterval).Before(deadline) {
-			return behavior, err
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(behaviorNotFoundInterval):
+		return behavior, err == nil, err
+	})
+	if retry.IsTimeout(err) {
+		// The grace ran out: the service's own 404 is the answer.
+		var timeout *retry.TimeoutError
+		if errors.As(err, &timeout) && timeout.LastError != nil {
+			return nil, timeout.LastError
 		}
 	}
+	return behavior, err
 }
 
 func (d *behaviorDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {

@@ -9,12 +9,14 @@ import (
 	"time"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // How long, and how often, the resource polls the service while a write settles. They are
 // variables so the unit tests can shorten them.
 var (
-	testSuiteEntryOrderPollInterval = 2 * time.Second
+	testSuiteEntryOrderPollInterval time.Duration // zero: the retry package's default
 	testSuiteEntryOrderPollTimeout  = 90 * time.Second
 )
 
@@ -114,24 +116,11 @@ func testSuiteEntryOrderUpdateParams(want []testSuiteEntryOrderEntry, current *[
 // testSuiteEntryOrderWait polls until done reports true, the context ends, or the timeout
 // passes. The last error from done is part of the timeout message.
 func testSuiteEntryOrderWait(ctx context.Context, what string, done func() (bool, error)) error {
-	deadline := time.Now().Add(testSuiteEntryOrderPollTimeout)
-	for {
-		ok, err := done()
-		if err != nil {
-			return err
-		}
-		if ok {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out after %s waiting for %s", testSuiteEntryOrderPollTimeout, what)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(testSuiteEntryOrderPollInterval):
-		}
-	}
+	return retry.Until(ctx, retry.Options{
+		What:     what,
+		Timeout:  testSuiteEntryOrderPollTimeout,
+		Interval: testSuiteEntryOrderPollInterval,
+	}, func(context.Context) (bool, error) { return done() })
 }
 
 // testSuiteEntryOrderParseID parses an id a configuration holds.

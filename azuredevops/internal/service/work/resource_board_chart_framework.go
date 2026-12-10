@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -224,7 +225,7 @@ func (r *BoardChartResource) apply(ctx context.Context, plan boardChartModel, ke
 		}
 	}
 	got, _ := boardChartSettingsIfReadable(written)
-	pollErr := boardChartPoll(ctx, r.settle, "the board chart to show the new settings", func(ctx context.Context) (bool, error) {
+	pollErr := retry.Until(ctx, r.settle.options("the board chart to show the new settings"), func(ctx context.Context) (bool, error) {
 		chart, getErr := r.getChart(ctx, plan)
 		if getErr != nil {
 			return false, getErr

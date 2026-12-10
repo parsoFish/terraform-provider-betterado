@@ -22,6 +22,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -403,7 +404,7 @@ func (r *groupResource) Configure(_ context.Context, req resource.ConfigureReque
 // the layout until it reflects what was written. Variables so tests can poll fast.
 var (
 	groupPollTimeout  = 10 * time.Minute
-	groupPollInterval = 1 * time.Second
+	groupPollInterval time.Duration // zero: the retry package's default
 )
 
 const (
@@ -479,25 +480,21 @@ func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, 
 // groupPollTimeout and the context; a group that is not visible yet counts as
 // not settled, any other read error aborts.
 func (r *groupResource) groupReadUntilWritten(ctx context.Context, want groupResourceModel, expectedControls, settledReads int) (groupResourceModel, error) {
-	result, err := pollUntilConsistent(ctx, groupPollTimeout, groupPollInterval, settledReads, func() (interface{}, string, error) {
+	settled, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("group %q to reflect the write", want.ID.ValueString()),
+		Timeout:   groupPollTimeout,
+		Interval:  groupPollInterval,
+		Stable:    settledReads,
+		Retryable: func(err error) bool { return errors.Is(err, errGroupNotFound) },
+	}, func(ctx context.Context) (groupResourceModel, bool, error) {
 		current := want
 		if err := r.readGroupIntoModel(ctx, &current); err != nil {
-			if errors.Is(err, errGroupNotFound) {
-				return nil, "inconsistent", nil
-			}
-			return nil, "", err
+			return current, false, err
 		}
-		if !groupReflectsWrite(want, current, expectedControls) {
-			return nil, "inconsistent", nil
-		}
-		return current, "consistent", nil
+		return current, groupReflectsWrite(want, current, expectedControls), nil
 	})
 	if err != nil {
-		return want, fmt.Errorf("waiting for group %q to reflect the write: %w", want.ID.ValueString(), err)
-	}
-	settled, ok := result.(groupResourceModel)
-	if !ok {
-		return want, fmt.Errorf("waiting for group %q: unexpected poll result %T", want.ID.ValueString(), result)
+		return want, retry.Wrapf(err, "waiting for group %q to reflect the write", want.ID.ValueString())
 	}
 	return settled, nil
 }

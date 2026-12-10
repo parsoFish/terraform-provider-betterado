@@ -2,6 +2,7 @@ package workitemtracking
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -18,6 +19,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // referenceNameValidChars matches strings that do NOT contain forbidden characters.
@@ -28,8 +30,8 @@ var referenceNameValidChars = regexp.MustCompile(`^[^,;~:/\\*|?"&%$!+=()[\]{}<>\
 // from the write's own response and only poll the read (within these bounds) when the
 // response leaves a computed value unresolved.
 var (
-	fieldSettleTimeout  = 30 * time.Second
-	fieldSettleInterval = 2 * time.Second
+	fieldSettleTimeout  time.Duration // zero: the retry package's default
+	fieldSettleInterval time.Duration // zero: the retry package's default
 	fieldDeleteTimeout  = 5 * time.Minute
 )
 
@@ -424,30 +426,30 @@ func (r *FieldResource) fieldSettle(ctx context.Context, m *fieldModel, written 
 	}
 
 	referenceName := m.ID.ValueString()
-	deadline := time.Now().Add(fieldSettleTimeout)
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:      fmt.Sprintf("field %s to become readable after the write", referenceName),
+		Timeout:   fieldSettleTimeout,
+		Interval:  fieldSettleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(context.Context) (bool, error) {
 		field, err := r.fieldFetch(referenceName)
-		switch {
-		case err == nil:
-			d.Append(fieldApply(m, field, true)...)
-			if d.HasError() || !fieldHasUnknown(m) {
-				return d
-			}
-		case !utils.ResponseWasNotFound(err):
-			d.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
-			return d
+		if err != nil {
+			return false, err
 		}
-		if !time.Now().Before(deadline) {
-			d.AddError("Error reading field", fmt.Sprintf("field %s did not become readable within %s after the write", referenceName, fieldSettleTimeout))
-			return d
-		}
-		select {
-		case <-ctx.Done():
-			d.AddError("Error reading field", fmt.Sprintf("waiting for field %s: %v", referenceName, ctx.Err()))
-			return d
-		case <-time.After(fieldSettleInterval):
-		}
+		d.Append(fieldApply(m, field, true)...)
+		return d.HasError() || !fieldHasUnknown(m), nil
+	})
+	var timeout *retry.TimeoutError
+	switch {
+	case err == nil:
+	case errors.As(err, &timeout) && !retry.ContextEnded(err):
+		d.AddError("Error reading field", fmt.Sprintf("field %s did not become readable within %s after the write", referenceName, timeout.Timeout))
+	case ctx.Err() != nil:
+		d.AddError("Error reading field", retry.Wrapf(err, "waiting for field %s", referenceName).Error())
+	default:
+		d.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
 	}
+	return d
 }
 
 // fieldHasUnknown reports whether any computed attribute is still unresolved.

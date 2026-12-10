@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -14,12 +15,14 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Timing of the file resource's write and settle loops. Variables so the unit
 // tests can shorten them.
 var (
-	gitRepositoryFileRetryDelay    = 2 * time.Second
+	gitRepositoryFileRetryDelay time.Duration // zero: the retry package's default
+	// A push races other writers of the branch, so it is retried for longer than a read.
 	gitRepositoryFilePushTimeout   = 10 * time.Minute
 	gitRepositoryFileSettleTimeout = 2 * time.Minute
 )
@@ -44,18 +47,6 @@ func gitRepositoryFileModeOf(m *gitRepositoryFileModel) gitRepositoryFileContent
 		return gitRepositoryFileModeTemplate
 	default:
 		return gitRepositoryFileModeAuto
-	}
-}
-
-// gitRepositoryFileSleep waits for d or until ctx ends.
-func gitRepositoryFileSleep(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
 	}
 }
 
@@ -128,32 +119,40 @@ func (r *gitRepositoryFileResource) pushWithRetry(
 	before func() (stop bool, err error),
 	build func(objectID string) git.CreatePushArgs,
 ) (push *git.GitPush, stopped bool, err error) {
-	deadline := time.Now().Add(gitRepositoryFilePushTimeout)
-	var lastErr error
-	for time.Now().Before(deadline) {
+	push, err = retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("branch %s of repository %s to stop moving", branch, repoID),
+		Timeout:  gitRepositoryFilePushTimeout,
+		Interval: gitRepositoryFileRetryDelay,
+		Retryable: func(err error) bool {
+			return utils.ResponseContainsStatusMessage(err, "has already been updated by another client")
+		},
+	}, func(ctx context.Context) (*git.GitPush, bool, error) {
 		if before != nil {
 			stop, err := before()
 			if err != nil || stop {
-				return nil, stop, err
+				stopped = stop
+				return nil, true, err
 			}
 		}
 		objectID, err := gitRepositoryFileBranchHead(ctx, r.clients, repoID, branch)
 		if err != nil {
 			return nil, false, fmt.Errorf("getting last commit ID: %w", err)
 		}
-		args := build(objectID)
-		push, lastErr = r.clients.GitReposClient.CreatePush(ctx, args)
-		if lastErr == nil {
-			return push, false, nil
+		push, err := r.clients.GitReposClient.CreatePush(ctx, build(objectID))
+		return push, err == nil, err
+	})
+	if err != nil {
+		if retry.IsTimeout(err) {
+			return nil, false, retry.Describe(err, func(t *retry.TimeoutError) string {
+				return fmt.Sprintf("branch kept moving until the retry window closed: %v", t.LastError)
+			})
 		}
-		if !utils.ResponseContainsStatusMessage(lastErr, "has already been updated by another client") {
-			return nil, false, lastErr
-		}
-		if err := gitRepositoryFileSleep(ctx, gitRepositoryFileRetryDelay); err != nil {
-			return nil, false, err
-		}
+		return nil, false, err
 	}
-	return nil, false, fmt.Errorf("branch kept moving until the retry window closed: %w", lastErr)
+	if stopped {
+		return nil, true, nil
+	}
+	return push, false, nil
 }
 
 // gitRepositoryFileGet reads the item at the given version, including content
@@ -355,25 +354,23 @@ func (r *gitRepositoryFileResource) settleAfterWrite(ctx context.Context, m *git
 		desc = git.GitVersionDescriptor{Version: &commitID, VersionType: &git.GitVersionTypeValues.Commit}
 	}
 
-	deadline := time.Now().Add(gitRepositoryFileSettleTimeout)
-	for {
-		found, err := r.readFile(ctx, m, repoID, file, desc, commitID)
-		if err != nil {
-			diags.AddError("Error reading repository file after write", err.Error())
-			return
-		}
-		if found {
-			return
-		}
-		if time.Now().After(deadline) {
-			diags.AddError("Repository file not visible after write",
-				fmt.Sprintf("The push succeeded but the service did not show the file after %s. repositoryID: %s, branch: %s, file: %s, commit: %s.",
-					gitRepositoryFileSettleTimeout, repoID, branch, file, commitID))
-			return
-		}
-		if err := gitRepositoryFileSleep(ctx, gitRepositoryFileRetryDelay); err != nil {
-			diags.AddError("Waiting for repository file", err.Error())
-			return
-		}
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("file %s of repository %s to be visible", file, repoID),
+		Timeout:  gitRepositoryFileSettleTimeout,
+		Interval: gitRepositoryFileRetryDelay,
+	}, func(ctx context.Context) (bool, error) {
+		return r.readFile(ctx, m, repoID, file, desc, commitID)
+	})
+	var timeout *retry.TimeoutError
+	switch {
+	case err == nil:
+	case errors.As(err, &timeout) && !retry.ContextEnded(err):
+		diags.AddError("Repository file not visible after write",
+			fmt.Sprintf("The push succeeded but the service did not show the file after %s. repositoryID: %s, branch: %s, file: %s, commit: %s.",
+				timeout.Timeout, repoID, branch, file, commitID))
+	case ctx.Err() != nil:
+		diags.AddError("Waiting for repository file", err.Error())
+	default:
+		diags.AddError("Error reading repository file after write", err.Error())
 	}
 }

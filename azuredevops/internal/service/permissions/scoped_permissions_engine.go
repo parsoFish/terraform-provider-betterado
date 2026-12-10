@@ -14,6 +14,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Environments and agent pools are served by the pipelines service, which settles within a minute: 3m at 2s,
@@ -23,7 +24,7 @@ import (
 // shorten them.
 var (
 	scopedPermissionsPollTimeout  = 3 * time.Minute
-	scopedPermissionsPollInterval = 2 * time.Second
+	scopedPermissionsPollInterval time.Duration // zero: the retry package's default
 	// Reads are served by replicas that do not all see a write at the same time:
 	// a read that matches is followed by another before the write is trusted.
 	scopedPermissionsConfirmations = 2
@@ -87,31 +88,21 @@ func scopedPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNames
 	if timeout <= 0 {
 		timeout = scopedPermissionsPollTimeout
 	}
-	deadline := time.Now().Add(timeout)
-	matched := 0
-	for {
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     fmt.Sprintf("the permissions of %q on %q to read back as written", principal, sn.GetToken()),
+		Timeout:  timeout,
+		Interval: scopedPermissionsPollInterval,
+		Stable:   scopedPermissionsConfirmations,
+	}, func(context.Context) (string, error) {
 		current, found, err := scopedPermissionsReadAll(sn, principal)
 		if err != nil {
-			return fmt.Errorf("polling permissions: %w", err)
+			return "", fmt.Errorf("polling permissions: %w", err)
 		}
-		diff := scopedPermissionsDiff(want, current, found, dropUnmanaged)
-		if diff == "" {
-			matched++
-			if matched >= scopedPermissionsConfirmations {
-				return nil
-			}
-		} else {
-			matched = 0
-			if time.Now().After(deadline) {
-				return fmt.Errorf("permissions did not read back as written within %s: %s", timeout, diff)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(scopedPermissionsPollInterval):
-		}
-	}
+		return scopedPermissionsDiff(want, current, found, dropUnmanaged), nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("permissions did not read back as written within %s: %s", t.Timeout, t.LastState)
+	})
 }
 
 // scopedPermissionsDiff describes the wanted actions that do not read back as wanted and, with dropUnmanaged,

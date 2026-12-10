@@ -10,13 +10,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adoApproval "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinesapproval"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The service is eventually consistent after a write: a read issued straight after the PATCH can
 // still return the approval as it was. The settle loop re-reads until the read shows the write.
 var (
-	pipelineApprovalSettleTimeout  = 60 * time.Second
-	pipelineApprovalSettleInterval = 2 * time.Second
+	pipelineApprovalSettleTimeout  time.Duration // zero: the retry package's default
+	pipelineApprovalSettleInterval time.Duration // zero: the retry package's default
 )
 
 // pipelineApprovalExpand asks for everything the resource reports: the steps and the permissions.
@@ -131,26 +132,25 @@ func pipelineApprovalGet(ctx context.Context, c *client.AggregatedClient, projec
 // settle timeout, and returns the approval as last read. It fails with the last status seen
 // when the read never caught up.
 func pipelineApprovalSettle(ctx context.Context, c *client.AggregatedClient, project string, id uuid.UUID, sent adoApproval.ApprovalUpdateParameters) (*adoApproval.Approval, error) {
-	deadline := time.Now().Add(pipelineApprovalSettleTimeout)
-	for {
+	approval, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("approval %s to show the update", id),
+		Timeout:  pipelineApprovalSettleTimeout,
+		Interval: pipelineApprovalSettleInterval,
+	}, func(ctx context.Context) (*adoApproval.Approval, bool, error) {
 		a, err := pipelineApprovalGet(ctx, c, project, id)
 		if err != nil {
-			return nil, fmt.Errorf("reading approval %s after the update: %w", id, err)
+			return nil, false, fmt.Errorf("reading approval %s after the update: %w", id, err)
 		}
-		if pipelineApprovalWriteShown(a, sent) {
-			return a, nil
-		}
-		if !time.Now().Before(deadline) {
+		return a, pipelineApprovalWriteShown(a, sent), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
 			seen := "none"
-			if a.Status != nil {
-				seen = string(*a.Status)
+			if approval != nil && approval.Status != nil {
+				seen = string(*approval.Status)
 			}
-			return nil, fmt.Errorf("approval %s did not show the update within %s (status read: %s)", id, pipelineApprovalSettleTimeout, seen)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for approval %s to show the update: %w", id, ctx.Err())
-		case <-time.After(pipelineApprovalSettleInterval):
-		}
+			return fmt.Sprintf("approval %s did not show the update within %s (status read: %s)", id, t.Timeout, seen)
+		})
 	}
+	return approval, nil
 }

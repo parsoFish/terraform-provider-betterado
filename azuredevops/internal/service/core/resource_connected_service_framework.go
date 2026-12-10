@@ -17,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -29,10 +30,10 @@ var (
 
 // The service lists and reads a connected service only after a short delay
 // following the create, and keeps serving it for a while after the delete.
-// Vars so tests run fast.
+// The zero values are the retry package's defaults; vars so tests run fast.
 var (
-	connectedServicePollTimeout  = 60 * time.Second
-	connectedServicePollInterval = time.Second
+	connectedServicePollTimeout  time.Duration
+	connectedServicePollInterval time.Duration
 )
 
 // ConnectedServiceResource is the terraform-plugin-framework implementation of
@@ -227,27 +228,21 @@ func (r *ConnectedServiceResource) ImportState(ctx context.Context, req resource
 
 // waitForService polls the read until it serves the service, bounded.
 func (r *ConnectedServiceResource) waitForService(ctx context.Context, projectID, name string) (*core.WebApiConnectedServiceDetails, error) {
-	deadline := time.Now().Add(connectedServicePollTimeout)
-	for {
-		details, err := r.client.CoreClient.GetConnectedServiceDetails(r.client.Ctx, core.GetConnectedServiceDetailsArgs{
+	details, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("connected service %q to be served", name),
+		Timeout:   connectedServicePollTimeout,
+		Interval:  connectedServicePollInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*core.WebApiConnectedServiceDetails, bool, error) {
+		details, err := r.client.CoreClient.GetConnectedServiceDetails(ctx, core.GetConnectedServiceDetailsArgs{
 			ProjectId: converter.String(projectID),
 			Name:      converter.String(name),
 		})
-		if err == nil {
-			return details, nil
-		}
-		if !utils.ResponseWasNotFound(err) {
-			return nil, err
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("connected service %q was created but is not served after %s: %w", name, connectedServicePollTimeout, err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(connectedServicePollInterval):
-		}
-	}
+		return details, err == nil, err
+	})
+	return details, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("connected service %q was created but is not served after %s: %v", name, timeout.Timeout, timeout.LastError)
+	})
 }
 
 func expandConnectedService(m connectedServiceModel) *core.WebApiConnectedServiceDetails {

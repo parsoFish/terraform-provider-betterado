@@ -21,6 +21,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseenvtemplate"
 )
 
@@ -34,8 +35,8 @@ var (
 // releaseEnvTemplateSettle bounds how long a create waits for the service to show
 // the template it just wrote.
 var (
-	releaseEnvTemplateSettleTimeout  = 30 * time.Second
-	releaseEnvTemplateSettleInterval = time.Second
+	releaseEnvTemplateSettleTimeout  time.Duration // zero: the retry package's default
+	releaseEnvTemplateSettleInterval time.Duration // zero: the retry package's default
 )
 
 // releaseEnvTemplateResource is the terraform-plugin-framework implementation of
@@ -364,27 +365,27 @@ func (r *releaseEnvTemplateResource) saveWritten(
 // environment and the written name and description, bounded by
 // releaseEnvTemplateSettleTimeout and the context.
 func (r *releaseEnvTemplateResource) waitForTemplate(ctx context.Context, projectID string, id uuid.UUID, name, description string) (*releaseapi.ReleaseDefinitionEnvironmentTemplate, error) {
-	ctx, cancel := context.WithTimeout(ctx, releaseEnvTemplateSettleTimeout)
-	defer cancel()
-	var lastErr error
-	for {
+	tpl, err := retry.UntilValue(ctx, retry.Options{
+		What:      "the template to settle",
+		Timeout:   releaseEnvTemplateSettleTimeout,
+		Interval:  releaseEnvTemplateSettleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*releaseapi.ReleaseDefinitionEnvironmentTemplate, bool, error) {
 		tpl, err := r.client.ReleaseEnvTemplateClient.GetTemplate(ctx, releaseenvtemplate.GetTemplateArgs{Project: &projectID, TemplateID: &id})
-		switch {
-		case err != nil && !utils.ResponseWasNotFound(err):
-			return nil, err
-		case err != nil:
-			lastErr = err
-		case tpl != nil && tpl.Environment != nil &&
+		if err != nil {
+			return nil, false, err
+		}
+		return tpl, tpl != nil && tpl.Environment != nil &&
 			releaseEnvTemplateStringOrEmpty(tpl.Name) == name &&
-			releaseEnvTemplateStringOrEmpty(tpl.Description) == description:
-			return tpl, nil
-		default:
-			lastErr = fmt.Errorf("the service does not yet show the template as written")
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("timed out waiting for the template to settle: %w", lastErr)
-		case <-time.After(releaseEnvTemplateSettleInterval):
-		}
+			releaseEnvTemplateStringOrEmpty(tpl.Description) == description, nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			if t.LastError != nil {
+				return fmt.Sprintf("timed out waiting for the template to settle: %v", t.LastError)
+			}
+			return "timed out waiting for the template to settle: the service does not yet show the template as written"
+		})
 	}
+	return tpl, nil
 }

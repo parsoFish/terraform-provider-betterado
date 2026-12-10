@@ -212,32 +212,9 @@ func (r *ElasticPoolResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	// Wait for pool to be fully deleted
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Synched"},
-		Refresh: func() (interface{}, string, error) {
-			s := "Waiting"
-			ap, err := r.client.TaskAgentClient.GetAgentPool(r.client.Ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
-			if err != nil {
-				if utils.ResponseWasNotFound(err) {
-					s = "Synched"
-				} else {
-					return nil, "", fmt.Errorf("looking up Agent Pool with ID: %+v", err)
-				}
-			}
-			if ap == nil {
-				s = "Synched"
-			}
-			return s, s, nil
-		},
-		Timeout:                   5 * time.Minute,
-		MinTimeout:                3 * time.Second,
-		Delay:                     1 * time.Second,
-		ContinuousTargetOccurence: 2,
-	}
-	if _, err := stateConf.WaitForStateContext(r.client.Ctx); err != nil {
+	if err := waitForAgentPoolGone(ctx, r.client, poolID); err != nil {
 		resp.Diagnostics.AddError("Error waiting for elastic pool deletion",
-			fmt.Sprintf("waiting for Elastic Pool deleted. %v", err))
+			retry.Wrapf(err, "waiting for Elastic Pool deleted").Error())
 	}
 }
 

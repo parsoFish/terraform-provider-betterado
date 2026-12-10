@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ── Static default helpers ────────────────────────────────────────────────────
@@ -433,36 +434,26 @@ func (r *TaskGroupResource) putTaskGroup(projectID string, tgID uuid.UUID, param
 	return updated, nil
 }
 
-// Bounds for waiting until a task group that was just created can be updated.
-const (
-	taskGroupVisibleTimeout  = 60 * time.Second
-	taskGroupVisibleInterval = 2 * time.Second
-)
-
 // putNewTaskGroup updates a task group created moments ago. The service is
 // eventually consistent: for a short while the update answers "not found" for
 // a group it just created, so a 404 is retried until the group is visible, the
 // timeout passes or the context ends.
 func (r *TaskGroupResource) putNewTaskGroup(ctx context.Context, projectID string, tgID uuid.UUID, param *taskagent.TaskGroupUpdateParameter, revision *int) (*taskagent.TaskGroup, error) {
-	timeout, interval := taskGroupVisibleTimeout, taskGroupVisibleInterval
-	if r.visibleTimeout > 0 {
-		timeout, interval = r.visibleTimeout, r.visibleInterval
-	}
-	deadline := time.Now().Add(timeout)
-	for {
+	updated, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("task group %s to be visible", tgID),
+		Timeout:   r.visibleTimeout,
+		Interval:  r.visibleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(context.Context) (*taskagent.TaskGroup, bool, error) {
 		updated, err := r.putTaskGroup(projectID, tgID, param, revision)
-		if err == nil || !utils.ResponseWasNotFound(err) {
-			return updated, err
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("task group %s was still not visible after %s: %w", tgID, timeout, err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(interval):
-		}
+		return updated, err == nil, err
+	})
+	if err != nil && retry.IsTimeout(err) {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("task group %s was still not visible after %s: %v", tgID, t.Timeout, t.LastError)
+		})
 	}
+	return updated, err
 }
 
 func (r *TaskGroupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

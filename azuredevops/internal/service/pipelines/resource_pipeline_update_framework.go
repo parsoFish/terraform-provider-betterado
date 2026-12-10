@@ -10,6 +10,8 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	adoBuild "github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The Pipelines v2 route (_apis/pipelines/{id}) answers PATCH with "The requested resource does
@@ -25,7 +27,7 @@ type pipelineWait struct {
 }
 
 // pipelineReadAfterWrite is the wait Update uses.
-var pipelineReadAfterWrite = pipelineWait{timeout: 60 * time.Second, interval: 2 * time.Second}
+var pipelineReadAfterWrite pipelineWait // zero values: the retry package's defaults
 
 const (
 	// pipelineStaleRevisionTypeKey is the TypeKey the service returns when an update carries an
@@ -139,25 +141,21 @@ func pipelineReflectsWrite(p *adoPipelines.Pipeline, written *adoBuild.BuildDefi
 
 // waitForPipeline reads the pipeline until reflects accepts it, the timeout passes or ctx ends.
 func waitForPipeline(ctx context.Context, pipelines adoPipelines.Client, project string, pipelineID int, timeout, interval time.Duration, reflects func(*adoPipelines.Pipeline) bool) (*adoPipelines.Pipeline, error) {
-	deadline := time.Now().Add(timeout)
-	for {
+	pipeline, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("pipeline %d to show the update", pipelineID),
+		Timeout:  timeout,
+		Interval: interval,
+	}, func(ctx context.Context) (*adoPipelines.Pipeline, bool, error) {
 		pipeline, err := pipelines.GetPipeline(ctx, adoPipelines.GetPipelineArgs{Project: &project, PipelineId: &pipelineID})
 		if err != nil {
-			return nil, fmt.Errorf("reading pipeline %d after update: %w", pipelineID, err)
+			return nil, false, fmt.Errorf("reading pipeline %d after update: %w", pipelineID, err)
 		}
-		if reflects(pipeline) {
-			return pipeline, nil
-		}
-		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("waiting for pipeline %d to show the update: %w", pipelineID, err)
-		}
-		if !time.Now().Add(interval).Before(deadline) {
-			return nil, fmt.Errorf("pipeline %d still shows its old state %s after the update was accepted", pipelineID, timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for pipeline %d to show the update: %w", pipelineID, ctx.Err())
-		case <-time.After(interval):
-		}
+		return pipeline, reflects(pipeline), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("pipeline %d still shows its old state %s after the update was accepted", pipelineID, t.Timeout)
+		})
 	}
+	return pipeline, nil
 }

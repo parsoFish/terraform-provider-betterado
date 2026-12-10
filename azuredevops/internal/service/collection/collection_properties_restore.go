@@ -103,7 +103,7 @@ func (r *collectionPropertiesResource) recordAdded(ctx context.Context, store ad
 // record (an imported one) leaves the properties as they are.
 func (r *collectionPropertiesResource) restorePrior(ctx context.Context, store adoption.Store, collectionID string, managed map[string]string) diag.Diagnostics {
 	names := collectionPropertiesLowerKeys(managed)
-	cfg := r.settle.withDefaults()
+	cfg := r.settle
 	spellings, _, spellDiags := adoption.Recorded[map[string]string](ctx, store, collectionPropertiesSpellingKey)
 	if spellDiags.HasError() {
 		return spellDiags

@@ -54,7 +54,7 @@ func (r *profileAvatarResource) getPrior(ctx context.Context, profileID string) 
 // from the one before the restore and from terraformStamp, the stamp of the image
 // Terraform wrote: the service re-encodes images, so bytes are never compared.
 func (r *profileAvatarResource) restorePrior(ctx context.Context, store adoption.Store, profileID, terraformStamp string) diag.Diagnostics {
-	settle := r.settle.withDefaults()
+	settle := r.settle
 	var before string
 	return adoption.Restore(ctx, store, adoption.Plan[profileAvatarPrior]{
 		What: fmt.Sprintf("avatar of profile %s", profileID),

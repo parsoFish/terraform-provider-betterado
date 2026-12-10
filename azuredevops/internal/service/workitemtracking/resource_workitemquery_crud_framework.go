@@ -14,11 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-)
-
-const (
-	workItemQueryDefaultSettleInterval = time.Second
-	workItemQueryDefaultSettleTimeout  = 90 * time.Second
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // parentRef returns what the service takes as the parent of the query: the
@@ -156,38 +152,36 @@ func workItemQueryDeref(s *string) string {
 // service serves the old query for a few seconds after a write. It gives up
 // with a clear error after the settle timeout.
 func (r *WorkItemQueryResource) settle(ctx context.Context, projectID, id string, want workItemQueryWant) (*workitemtracking.QueryHierarchyItem, error) {
-	interval, timeout := r.settleInterval, r.settleTimeout
-	if interval <= 0 {
-		interval = workItemQueryDefaultSettleInterval
-	}
-	if timeout <= 0 {
-		timeout = workItemQueryDefaultSettleTimeout
-	}
-	deadline := time.Now().Add(timeout)
 	var last string
-	for {
+	q, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("query %s to reflect the write", id),
+		Timeout:   retry.Or(r.settleTimeout, workItemQueryDefaultSettleTimeout),
+		Interval:  r.settleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*workitemtracking.QueryHierarchyItem, bool, error) {
 		q, err := r.getQuery(ctx, projectID, id)
 		switch {
-		case err == nil && q != nil && want.mismatch(q) == "":
-			return q, nil
-		case err == nil && q != nil:
-			last = want.mismatch(q)
-		case err == nil:
-			last = "the read returned no query"
-		case utils.ResponseWasNotFound(err):
+		case err != nil && utils.ResponseWasNotFound(err):
 			last = "the query is not visible yet"
-		default:
-			return nil, fmt.Errorf("reading query %s: %w", id, err)
+			return nil, false, err
+		case err != nil:
+			return nil, false, fmt.Errorf("reading query %s: %w", id, err)
+		case q == nil:
+			last = "the read returned no query"
+			return nil, false, nil
 		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("query %s did not reflect the write within %s: %s", id, timeout, last)
+		last = want.mismatch(q)
+		return q, last == "", nil
+	})
+	if err != nil {
+		if retry.IsTimeout(err) {
+			return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+				return fmt.Sprintf("query %s did not reflect the write within %s: %s", id, t.Timeout, last)
+			})
 		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for query %s: %w", id, ctx.Err())
-		case <-time.After(interval):
-		}
+		return nil, err
 	}
+	return q, nil
 }
 
 // getQuery reads a query with its WIQL, clauses and columns, including a
@@ -557,3 +551,6 @@ func (r *WorkItemQueryResource) ModifyPlan(ctx context.Context, req resource.Mod
 		resp.Diagnostics.AddAttributeWarning(path.Root("wiql"), "WIQL not validated at plan time", err.Error())
 	}
 }
+
+// workItemQueryDefaultSettleTimeout bounds how long a write waits for the query to show.
+const workItemQueryDefaultSettleTimeout = 90 * time.Second

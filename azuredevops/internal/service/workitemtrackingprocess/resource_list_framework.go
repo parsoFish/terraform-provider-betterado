@@ -22,6 +22,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -373,25 +374,26 @@ func (r *listResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		Items:       &desiredItems,
 	}
 
-	result, err := pollUntilConsistent(ctx, 10*time.Minute, 1*time.Second, 3, func() (interface{}, string, error) {
+	result, err := retry.UntilValue(ctx, retry.Options{
+		What:    fmt.Sprintf("list %s to be consistent", state.ID.ValueString()),
+		Timeout: listSettleTimeout,
+		Stable:  3, // the service flaps between replicas, so three reads in a row must agree
+	}, func(ctx context.Context) (*workitemtrackingprocess.PickList, bool, error) {
 		readList, err := r.client.WorkItemTrackingProcessClient.GetList(ctx, workitemtrackingprocess.GetListArgs{
 			ListId: &listID,
 		})
 		if err != nil {
-			return nil, "", err
+			return nil, false, err
 		}
-		if !listPickListsEqual(desired, readList) {
-			return nil, "inconsistent", nil
-		}
-		return readList, "consistent", nil
+		return readList, listPickListsEqual(desired, readList), nil
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Update error", fmt.Sprintf("waiting for list %s to be consistent: %s", state.ID.ValueString(), err))
+		resp.Diagnostics.AddError("Update error", retry.Wrapf(err, "waiting for list %s to be consistent", state.ID.ValueString()).Error())
 		return
 	}
 
 	plan.ID = state.ID
-	resp.Diagnostics.Append(flattenListFramework(ctx, &plan, result.(*workitemtrackingprocess.PickList))...)
+	resp.Diagnostics.Append(flattenListFramework(ctx, &plan, result)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -526,3 +528,6 @@ func listPickListsEqual(a, b *workitemtrackingprocess.PickList) bool {
 	}
 	return true
 }
+
+// listSettleTimeout bounds how long an update waits for the list to read back as written.
+const listSettleTimeout = 10 * time.Minute

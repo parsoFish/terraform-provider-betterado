@@ -21,13 +21,14 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The service acknowledges a lease write before every replica serves it. buildRetentionLeaseAwait
 // polls until a read shows the lease the write returned.
 var (
-	buildRetentionLeasePollInterval = 2 * time.Second
-	buildRetentionLeasePollTimeout  = 60 * time.Second
+	buildRetentionLeasePollInterval time.Duration // zero: the retry package's default
+	buildRetentionLeasePollTimeout  time.Duration // zero: the retry package's default
 )
 
 // Compile-time interface checks.
@@ -169,24 +170,21 @@ func (r *BuildRetentionLeaseResource) lookup(ctx context.Context, project string
 // buildRetentionLeaseAwait polls read until the lease shows what the write returned. A missing
 // lease while polling is the lease not being served yet, not a deletion.
 func buildRetentionLeaseAwait(ctx context.Context, written *build.RetentionLease, read func() (*build.RetentionLease, error)) error {
-	deadline := time.Now().Add(buildRetentionLeasePollTimeout)
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:      "the retention lease to show the written values",
+		Timeout:   buildRetentionLeasePollTimeout,
+		Interval:  buildRetentionLeasePollInterval,
+		Retryable: func(err error) bool { return errors.Is(err, errBuildRetentionLeaseGone) },
+	}, func(context.Context) (bool, error) {
 		got, err := read()
-		switch {
-		case err == nil && buildRetentionLeaseVisible(written, got):
-			return nil
-		case err != nil && !errors.Is(err, errBuildRetentionLeaseGone):
-			return err
+		if err != nil {
+			return false, err
 		}
-		if !time.Now().Add(buildRetentionLeasePollInterval).Before(deadline) {
-			return fmt.Errorf("the retention lease did not show the written values within %s", buildRetentionLeasePollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(buildRetentionLeasePollInterval):
-		}
-	}
+		return buildRetentionLeaseVisible(written, got), nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the retention lease did not show the written values within %s", t.Timeout)
+	})
 }
 
 // buildRetentionLeaseVisible reports whether a read shows the end date and pipeline protection of the written lease.

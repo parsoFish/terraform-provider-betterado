@@ -21,6 +21,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -32,11 +33,6 @@ var (
 )
 
 const (
-	// boardCardSettingsSettleTimeout bounds the wait for the service to show a
-	// write; boardCardSettingsSettleInterval is the pause between reads.
-	boardCardSettingsSettleTimeout  = 60 * time.Second
-	boardCardSettingsSettleInterval = 2 * time.Second
-
 	// boardCardSettingsPriorKey names the private state entry that records the
 	// card fields the board had when the resource first managed it.
 	boardCardSettingsPriorKey = "board_card_settings_prior"
@@ -256,34 +252,26 @@ func (r *BoardCardSettingsResource) write(ctx context.Context, plan boardCardSet
 
 // settle reads the card settings until they show what was written.
 func (r *BoardCardSettingsResource) settle(ctx context.Context, project, team, board string, want map[string][]adowork.FieldSetting) (*adowork.BoardCardSettings, error) {
-	timeout, interval := r.settleTimeout, r.settleInterval
-	if timeout == 0 {
-		timeout = boardCardSettingsSettleTimeout
+	o := retry.Options{
+		What:     fmt.Sprintf("card settings of board %q of team %q to show the write", board, team),
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
 	}
-	if interval == 0 {
-		interval = boardCardSettingsSettleInterval
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
+	var last string
+	got, err := retry.UntilValue(ctx, o, func(context.Context) (*adowork.BoardCardSettings, bool, error) {
 		got, err := r.get(project, team, board)
 		if err != nil {
-			return nil, fmt.Errorf("get card settings of board %q of team %q: %w", board, team, err)
+			return nil, false, fmt.Errorf("get card settings of board %q of team %q: %w", board, team, err)
 		}
-		if boardCardSettingsSettled(want, got) {
-			return got, nil
-		}
-		last := boardCardSettingsSummary(got)
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("card settings of board %q of team %q: %w", board, team, ctx.Err())
-		case <-deadline.C:
-			return nil, fmt.Errorf("card settings of board %q of team %q: the service still shows %s %s after the write", board, team, last, timeout)
-		case <-ticker.C:
-		}
+		last = boardCardSettingsSummary(got)
+		return got, boardCardSettingsSettled(want, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("card settings of board %q of team %q: the service still shows %s %s after the write", board, team, last, timeout.Timeout)
+		})
 	}
+	return got, nil
 }
 
 func (r *BoardCardSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

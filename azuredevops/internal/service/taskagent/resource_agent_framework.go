@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -385,31 +386,23 @@ func poolAgentGetArgs(poolID, agentID int) taskagent.GetAgentArgs {
 // waitGone polls until the agent is no longer served (the service can answer
 // for a deleted agent for a few seconds), bounded and context-aware.
 func (r *AgentResource) waitGone(ctx context.Context, poolID, agentID int) error {
-	interval, timeout := r.intervals()
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	for {
+	err := retry.UntilGone(ctx, retry.Options{
+		What:     fmt.Sprintf("agent %d in pool %d to be deleted", agentID, poolID),
+		Timeout:  retry.Or(r.settleTimeout, poolAgentSettleTimeout),
+		Interval: r.settleInterval,
+	}, func(ctx context.Context) (bool, error) {
 		agent, err := r.client.TaskAgentClient.GetAgent(ctx, poolAgentGetArgs(poolID, agentID))
 		if err != nil {
 			if utils.ResponseWasNotFound(err) {
-				return nil
+				return false, nil
 			}
-			return fmt.Errorf("looking up agent %d in pool %d: %w", agentID, poolID, err)
+			return false, fmt.Errorf("looking up agent %d in pool %d: %w", agentID, poolID, err)
 		}
-		if agent == nil || agent.Id == nil {
-			return nil
-		}
-		wait := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return fmt.Errorf("waiting for agent %d to be deleted: %w", agentID, ctx.Err())
-		case <-deadline.C:
-			wait.Stop()
-			return fmt.Errorf("timed out after %s: agent %d in pool %d is still served", timeout, agentID, poolID)
-		case <-wait.C:
-		}
-	}
+		return agent != nil && agent.Id != nil, nil
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("timed out after %s: agent %d in pool %d is still served", timeout.Timeout, agentID, poolID)
+	})
 }
 
 // poolAgentDiffers reports whether the planned value is known and not equal to

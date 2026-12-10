@@ -20,6 +20,9 @@ import (
 const (
 	// poolLockPollInterval is how often a waiter retries a lock another process holds.
 	poolLockPollInterval = 50 * time.Millisecond
+	// poolLockWait bounds the wait for a lock another process holds, whatever the caller's context
+	// allows: longer than the lease wait that callers bound it with, so their deadline is what ends it.
+	poolLockWait = 15 * time.Minute
 	// poolLockFileMode keeps the lock file private to the user.
 	poolLockFileMode = 0o600
 	// poolDefaultStateDirName is the directory under os.UserCacheDir() that holds the lock files.

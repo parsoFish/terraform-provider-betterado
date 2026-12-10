@@ -16,13 +16,14 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // gitBranchPollInterval and gitBranchPollTimeout bound how long a write waits for the
 // service to serve the branch the way it was just written (the service is eventually
 // consistent after a write). They are variables so the unit tests can shorten them.
 var (
-	gitBranchPollInterval = 2 * time.Second
+	gitBranchPollInterval time.Duration // zero: the retry package's default
 	gitBranchPollTimeout  = 2 * time.Minute
 )
 
@@ -141,29 +142,30 @@ func gitBranchIsGone(err error, repoID, name string) bool {
 // branch that is not served yet is retried, any other error is returned at once, and
 // running out of time returns an error saying what was last seen.
 func gitBranchWaitFor(ctx context.Context, c *client.AggregatedClient, repoID, name string, ready func(gitBranchObservation) bool) (gitBranchObservation, error) {
-	deadline := time.Now().Add(gitBranchPollTimeout)
 	var last string
-	for {
+	obs, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("branch %q to reflect the write", name),
+		Timeout:   gitBranchPollTimeout,
+		Interval:  gitBranchPollInterval,
+		Retryable: func(err error) bool { return gitBranchIsGone(err, repoID, name) },
+	}, func(context.Context) (gitBranchObservation, bool, error) {
 		obs, err := gitBranchObserve(c, repoID, name)
 		switch {
-		case err == nil && ready(obs):
-			return obs, nil
-		case err == nil:
-			last = fmt.Sprintf("tip %s, is_locked %t", obs.CommitID, obs.IsLocked)
-		case gitBranchIsGone(err, repoID, name):
+		case err != nil:
 			last = "branch not served yet"
-		default:
-			return gitBranchObservation{}, err
+			return obs, false, err
+		case ready(obs):
+			return obs, true, nil
 		}
-		if !time.Now().Before(deadline) {
-			return gitBranchObservation{}, fmt.Errorf("timed out after %s waiting for branch %q to reflect the write; last seen: %s", gitBranchPollTimeout, name, last)
-		}
-		select {
-		case <-ctx.Done():
-			return gitBranchObservation{}, ctx.Err()
-		case <-time.After(gitBranchPollInterval):
-		}
+		last = fmt.Sprintf("tip %s, is_locked %t", obs.CommitID, obs.IsLocked)
+		return obs, false, nil
+	})
+	if err != nil {
+		return gitBranchObservation{}, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("timed out after %s waiting for branch %q to reflect the write; last seen: %s", t.Timeout, name, last)
+		})
 	}
+	return obs, nil
 }
 
 // gitBranchSetLock locks or unlocks a branch.

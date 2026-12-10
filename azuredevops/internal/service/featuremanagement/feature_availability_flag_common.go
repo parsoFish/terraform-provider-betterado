@@ -10,6 +10,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	featureavailabilityapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/featureavailability"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The service reports and accepts feature availability states as capitalised
@@ -113,31 +115,30 @@ func featureAvailabilityFlagSettle(
 		return featureAvailabilityFlagFromAPI(written)
 	}
 
-	deadline := time.Now().Add(timeout)
 	var last string
-	for {
+	view, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("feature flag %q to read %q", lookup.Name, wantState),
+		Timeout:  timeout,
+		Interval: interval,
+	}, func(ctx context.Context) (featureAvailabilityFlagView, bool, error) {
 		flag, err := featureAvailabilityFlagGet(ctx, c, lookup)
 		if err != nil {
-			return featureAvailabilityFlagView{}, fmt.Errorf("reading feature flag %q after writing it: %w", lookup.Name, err)
+			return featureAvailabilityFlagView{}, false, fmt.Errorf("reading feature flag %q after writing it: %w", lookup.Name, err)
 		}
 		view, err := featureAvailabilityFlagFromAPI(flag)
 		if err != nil {
-			return featureAvailabilityFlagView{}, err
-		}
-		if strings.EqualFold(view.ExplicitState, wantState) {
-			return view, nil
+			return featureAvailabilityFlagView{}, false, err
 		}
 		last = view.ExplicitState
-		if !time.Now().Before(deadline) {
-			return featureAvailabilityFlagView{}, fmt.Errorf(
-				"feature flag %q still reads explicit state %q %s after being set to %q",
-				lookup.Name, last, timeout, wantState,
-			)
+		return view, strings.EqualFold(view.ExplicitState, wantState), nil
+	})
+	if err != nil {
+		if retry.IsTimeout(err) && !retry.ContextEnded(err) {
+			return featureAvailabilityFlagView{}, retry.Describe(err, func(t *retry.TimeoutError) string {
+				return fmt.Sprintf("feature flag %q still reads explicit state %q %s after being set to %q", lookup.Name, last, t.Timeout, wantState)
+			})
 		}
-		select {
-		case <-ctx.Done():
-			return featureAvailabilityFlagView{}, fmt.Errorf("waiting for feature flag %q to read %q (last read %q): %w", lookup.Name, wantState, last, ctx.Err())
-		case <-time.After(interval):
-		}
+		return featureAvailabilityFlagView{}, err
 	}
+	return view, nil
 }

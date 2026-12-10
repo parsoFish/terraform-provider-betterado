@@ -13,6 +13,8 @@ import (
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
@@ -204,24 +206,23 @@ func putDiagnosticsThen(ctx context.Context, c servicehooks.Client, subscription
 		return written, nil
 	}
 
-	deadline := time.Now().Add(diagnosticsSettleWait.timeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("diagnostics of subscription %s to reflect the written settings", subscriptionID),
+		Timeout:  diagnosticsSettleWait.timeout,
+		Interval: diagnosticsSettleWait.interval,
+	}, func(ctx context.Context) (*notification.SubscriptionDiagnostics, bool, error) {
 		got, err := c.GetSubscriptionDiagnostics(ctx, servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subscriptionID})
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if diagnosticsReflect(params, got) {
-			return got, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("diagnostics of subscription %s did not reflect the written settings within %s", subscriptionID, diagnosticsSettleWait.timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(diagnosticsSettleWait.interval):
-		}
+		return got, diagnosticsReflect(params, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("diagnostics of subscription %s did not reflect the written settings within %s", subscriptionID, t.Timeout)
+		})
 	}
+	return got, nil
 }
 
 // flattenTime renders an API timestamp as RFC 3339 in UTC; absent or zero is null.

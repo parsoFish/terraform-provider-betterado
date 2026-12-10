@@ -20,6 +20,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 var (
@@ -37,8 +38,8 @@ var feedGlobalPermissionRoles = []string{
 // feedGlobalPermissionPollInterval and feedGlobalPermissionPollTimeout bound the
 // wait for the service to serve a role it has just accepted.
 var (
-	feedGlobalPermissionPollInterval = 2 * time.Second
-	feedGlobalPermissionPollTimeout  = 60 * time.Second
+	feedGlobalPermissionPollInterval time.Duration // zero: the retry package's default
+	feedGlobalPermissionPollTimeout  = time.Minute
 )
 
 // feedGlobalPermissionResource implements betterado_feed_global_permission.
@@ -192,24 +193,20 @@ func (r *feedGlobalPermissionResource) set(ctx context.Context, ident *identity.
 		return nil
 	}
 
-	deadline := time.Now().Add(feedGlobalPermissionPollTimeout)
-	for {
+	err = retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the service to serve role %q for identity %s", role, ident.Id),
+		Timeout:  feedGlobalPermissionPollTimeout,
+		Interval: feedGlobalPermissionPollInterval,
+	}, func(ctx context.Context) (bool, error) {
 		perms, err := feedGlobalPermissionRead(ctx, r.client)
 		if err != nil {
-			return err
+			return false, err
 		}
-		if feedGlobalPermissionRole(feedGlobalPermissionFind(perms, *ident.Id)) == role {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("the service did not serve role %q for identity %s within %s", role, ident.Id, feedGlobalPermissionPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(feedGlobalPermissionPollInterval):
-		}
-	}
+		return feedGlobalPermissionRole(feedGlobalPermissionFind(perms, *ident.Id)) == role, nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the service did not serve role %q for identity %s within %s", role, ident.Id, t.Timeout)
+	})
 }
 
 func (r *feedGlobalPermissionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

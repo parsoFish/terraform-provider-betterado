@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -29,7 +30,7 @@ var (
 	// unit test can shorten it.
 	tfvcPermissionsSyncTimeout = 2 * time.Minute
 	// tfvcPermissionsPollInterval is the wait between two reads while the service catches up with a write.
-	tfvcPermissionsPollInterval = 3 * time.Second
+	tfvcPermissionsPollInterval time.Duration // zero: the retry package's default
 
 	// tfvcPermissionsPathRE rejects a path that is blank or a full server path ("$/...").
 	tfvcPermissionsPathRE = regexp.MustCompile(`^[^$\s]`)
@@ -202,24 +203,19 @@ func tfvcPermissionsFromACE(principalPermissions *[]securityhelper.PrincipalPerm
 // every permission that is not written must also read as not set. It gives up with an error after
 // tfvcPermissionsSyncTimeout.
 func tfvcPermissionsWaitForSync(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for {
+	return retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the permissions of %q on %q to be readable as written", principal, sn.GetToken()),
+		Timeout:  timeout,
+		Interval: tfvcPermissionsPollInterval,
+		// Replicas answer reads one at a time: a single matching read was followed by a stale one.
+		Stable: scopedPermissionsConfirmations,
+	}, func(context.Context) (bool, error) {
 		current, err := sn.GetPrincipalPermissions(&[]string{principal})
 		if err != nil {
-			return fmt.Errorf("polling permissions: %w", err)
+			return false, fmt.Errorf("polling permissions: %w", err)
 		}
-		if tfvcPermissionsMatch(current, want, dropUnmanaged) {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out after %s waiting for the permissions of %q on %q to be readable as written", timeout, principal, sn.GetToken())
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(tfvcPermissionsPollInterval):
-		}
-	}
+		return tfvcPermissionsMatch(current, want, dropUnmanaged), nil
+	})
 }
 
 // tfvcPermissionsMatch reports whether the one principal read back holds every wanted permission and, with
