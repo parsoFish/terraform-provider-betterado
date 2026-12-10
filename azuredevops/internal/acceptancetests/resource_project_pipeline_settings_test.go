@@ -305,10 +305,13 @@ func checkProjectPipelineSettingsProjectGone(s *terraform.State) error {
 			continue
 		}
 		id := rs.Primary.ID
-		if testutils.ProjectReleasedToPool(id) {
-			continue
-		}
+		// Releasing a project is a rename back to a standing name, and a read straight after it can be
+		// answered by a replica that still has the planned name: the project then looks live and serves its
+		// settings. So each attempt asks again whether it was released before it asks about the settings.
 		if err := testutils.EventuallyGone(func() error {
+			if testutils.ProjectReleasedToPool(id) {
+				return nil
+			}
 			if _, err := c.BuildClient.GetBuildGeneralSettings(context.Background(), build.GetBuildGeneralSettingsArgs{Project: converter.String(id)}); err == nil {
 				return fmt.Errorf("the service still serves the pipeline settings of deleted project %s", id)
 			}

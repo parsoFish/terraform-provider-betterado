@@ -111,12 +111,27 @@ func checkIdentityScopeLive(tfNode, wantName string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building ADO client: %w", err)
 		}
-		scope, err := clients.IdentityClient.GetScopeById(context.Background(), identity.GetScopeByIdArgs{ScopeId: &id})
+		// The service acknowledges a rename before every replica serves it, and the provider's own wait
+		// read one replica: this read can reach another that still has the old name. It waits, bounded,
+		// for the name to read back; a name that never does fails with what the service last said.
+		var scope *identity.IdentityScope
+		err = testutils.EventuallyReadsBack(func() error {
+			got, getErr := clients.IdentityClient.GetScopeById(context.Background(), identity.GetScopeByIdArgs{ScopeId: &id})
+			if getErr != nil {
+				return fmt.Errorf("reading scope %s: %w", id, getErr)
+			}
+			if got == nil || got.Name == nil || *got.Name != wantName {
+				seen := "<none>"
+				if got != nil && got.Name != nil {
+					seen = *got.Name
+				}
+				return fmt.Errorf("scope %s has name %q, want %q", id, seen, wantName)
+			}
+			scope = got
+			return nil
+		})
 		if err != nil {
-			return fmt.Errorf("reading scope %s: %w", id, err)
-		}
-		if scope.Name == nil || *scope.Name != wantName {
-			return fmt.Errorf("scope %s has name %v, want %q", id, scope.Name, wantName)
+			return err
 		}
 		// The service omits the default scope type (generic) from its response.
 		gotType := string(identity.GroupScopeTypeValues.Generic)
