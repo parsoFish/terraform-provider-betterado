@@ -216,7 +216,7 @@ func TestAccGitPullRequestReviewer_rejectsAMalformedReviewerID(t *testing.T) {
 			{
 				Config:      hclGitPullRequestReviewerFor(repoName, strconv.Quote("someone@example.test"), ``),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`Invalid reviewer ID`),
+				ExpectError: regexp.MustCompile(`(?s)Invalid\s+UUID.*"someone@example\.test"\s+given\s+for\s+"reviewer_id"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})
