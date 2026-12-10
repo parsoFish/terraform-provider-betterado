@@ -104,9 +104,6 @@ var (
 	aclPermissionsDataSettleTimeout  time.Duration // zero: the retry package's default
 )
 
-// aclPermissionsSettleAgreeingPairs is how many pairs of reads in a row must agree for an entry to count as settled.
-const aclPermissionsSettleAgreeingPairs = 2
-
 // aclPermissionsSettledDetails reads the principal's entry until two consecutive reads are the same, or the settle
 // timeout passes (the last read is then returned: the entry may simply be changing). Two reads from replicas that
 // both still lag are the same too, so a read whose effective result lags its own entry (see
@@ -117,9 +114,6 @@ func aclPermissionsSettledDetails(ctx context.Context, sn *securityhelper.Securi
 		What:     fmt.Sprintf("the entry of %q to stop changing", principal),
 		Timeout:  aclPermissionsDataSettleTimeout,
 		Interval: aclPermissionsDataSettleInterval,
-		// Two replicas that both lag read the same, and an inherited permission shows no sign of lagging
-		// (aclPermissionsEffectiveLags only sees an entry that sets one), so two agreeing pairs are asked for.
-		Stable: aclPermissionsSettleAgreeingPairs,
 	}, func(context.Context) (*securityhelper.PrincipalACEDetails, error) {
 		return sn.GetPrincipalACEDetails(principal)
 	}, func(a, b *securityhelper.PrincipalACEDetails) bool {
