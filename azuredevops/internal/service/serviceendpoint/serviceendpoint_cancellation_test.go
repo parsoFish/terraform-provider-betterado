@@ -24,12 +24,14 @@ func TestEveryKind_ACancelledRequestReachesTheServiceCall(t *testing.T) {
 				func(ctx context.Context, _ serviceendpoint.GetServiceEndpointDetailsArgs) (*serviceendpoint.ServiceEndpoint, error) {
 					read = ctx.Err()
 					return nil, ctx.Err()
-				})
+				},
+			)
 			se.EXPECT().DeleteServiceEndpoint(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(ctx context.Context, _ serviceendpoint.DeleteServiceEndpointArgs) error {
 					deleted = ctx.Err()
 					return ctx.Err()
-				})
+				},
+			)
 			r := endpointResourceWithClient(spec, agg)
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()

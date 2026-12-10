@@ -27,7 +27,8 @@ func TestPermissionsBase_ACancelledRequestReachesTheServiceCall(t *testing.T) {
 		func(ctx context.Context, _ security.QuerySecurityNamespacesArgs) (*[]security.SecurityNamespaceDescription, error) {
 			received = ctx.Err()
 			return nil, ctx.Err()
-		}).AnyTimes()
+		},
+	).AnyTimes()
 	r := servicehookPermissionsTestResource(t, &client.AggregatedClient{
 		SecurityClient: sec,
 		IdentityClient: azdosdkmocks.NewMockIdentityClient(ctrl),

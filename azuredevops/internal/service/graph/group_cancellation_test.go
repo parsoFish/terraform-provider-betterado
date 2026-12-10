@@ -26,7 +26,8 @@ func TestGroupDataSource_ACancelledReadReachesTheServiceCall(t *testing.T) {
 		func(ctx context.Context, _ graph.GetGroupArgs) (*graph.GraphGroup, error) {
 			received = ctx.Err()
 			return nil, ctx.Err()
-		})
+		},
+	)
 	cfg := nullGroupDSModel()
 	cfg.Descriptor = types.StringValue(testGroupDescriptor)
 	ctx, cancel := context.WithCancel(context.Background())

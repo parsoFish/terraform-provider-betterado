@@ -92,7 +92,8 @@ func TestProjectResource_TheTimeoutsBlockBoundsTheCallsOfTheOperation(t *testing
 			func(ctx context.Context, _ operations.GetOperationArgs) (*operations.Operation, error) {
 				capture(ctx)
 				return &operations.Operation{Status: &failed}, nil
-			})
+			},
+		)
 		state := projectCancellationState(t, map[string]string{"delete": "37m"})
 		resp := &resource.DeleteResponse{State: state}
 		r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)

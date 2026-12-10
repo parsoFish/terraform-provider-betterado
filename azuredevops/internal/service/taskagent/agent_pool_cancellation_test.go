@@ -23,7 +23,8 @@ func TestUnitAgentPool_ACancelledReadReachesTheServiceCall(t *testing.T) {
 		func(ctx context.Context, _ taskagent.GetAgentPoolArgs) (*taskagent.TaskAgentPool, error) {
 			received = ctx.Err()
 			return nil, ctx.Err()
-		})
+		},
+	)
 	prior := baseModel("x")
 	prior.ID = types.StringValue("5")
 	ctx, cancel := context.WithCancel(context.Background())

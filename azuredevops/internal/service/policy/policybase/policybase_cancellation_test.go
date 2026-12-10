@@ -38,7 +38,8 @@ func TestResourceCancelledRequestReachesTheServiceCall(t *testing.T) {
 			func(ctx context.Context, _ policy.CreatePolicyConfigurationArgs) (*policy.PolicyConfiguration, error) {
 				received = ctx.Err()
 				return nil, ctx.Err()
-			})
+			},
+		)
 		resp := &resource.CreateResponse{State: tfsdk.State{Schema: spec.ResourceSchema()}}
 		r.Create(cancelled(), resource.CreateRequest{Plan: plan(t, spec, repositoryPlan())}, resp)
 		require.ErrorIs(t, received, context.Canceled)
@@ -54,7 +55,8 @@ func TestResourceCancelledRequestReachesTheServiceCall(t *testing.T) {
 			func(ctx context.Context, _ policy.GetPolicyConfigurationArgs) (*policy.PolicyConfiguration, error) {
 				received = ctx.Err()
 				return nil, ctx.Err()
-			})
+			},
+		)
 		resp := &resource.ReadResponse{State: state(t)}
 		r.Read(cancelled(), resource.ReadRequest{State: state(t)}, resp)
 		require.ErrorIs(t, received, context.Canceled)
