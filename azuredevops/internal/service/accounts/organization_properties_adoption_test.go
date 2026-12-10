@@ -184,3 +184,21 @@ func TestOrganizationProperties_Update_RecordsNamesTheConfigurationAdds(t *testi
 	require.NotNil(t, bag["n"])
 	assert.Equal(t, "theirs", *bag["n"], "the value the organization held before the update wrote it")
 }
+
+// The names a restore removes are the ones the record shows: a replica that does not show a name
+// yet must not decide that there is nothing to remove.
+func TestOrganizationProperties_Delete_RemovesANameAStaleReadDidNotShow(t *testing.T) {
+	fake := newOrganizationPropertiesFake(nil)
+	require.NoError(t, fake.UpdateProperties(context.Background(), "contoso", organization.ScopeOrganization, organizationPropertiesTestOrgID,
+		[]organization.PropertyPatchOperation{{Op: "add", Path: "/b", Value: "2"}}))
+	fake.patches = nil
+	fake.script = []bool{false, true, true}
+	r := organizationPropertiesTestResource(fake)
+
+	resp := organizationPropertiesAdoptionDelete(t, r, map[string]string{"b": "2"}, adoption.Bag{"b": nil})
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Len(t, fake.patches, 1)
+	assert.Equal(t, []organization.PropertyPatchOperation{{Op: "remove", Path: "/b"}}, fake.patches[0])
+	assert.Empty(t, fake.props[organization.ScopeOrganization])
+}
