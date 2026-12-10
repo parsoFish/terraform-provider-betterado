@@ -149,8 +149,8 @@ EOT%[4]s
 }
 
 func hclPipelineRunDetailsPipelines(name string) string {
-	upYaml := "trigger: none\npool:\n  vmImage: ubuntu-latest\nsteps:\n- script: echo upstream\n"
-	stepsYaml := "steps:\n- script: echo steps\n"
+	upYaml := "trigger: none\npool:\n  vmImage: ubuntu-latest\nsteps:\n- checkout: none\n- script: echo upstream\n"
+	stepsYaml := "steps:\n- checkout: none\n- script: echo steps\n"
 	baseYaml := "parameters:\n- name: env\n  type: string\n  default: dev\njobs:\n- job: j\n  steps:\n  - template: " + name + "-steps.yml\n"
 	mainYaml := fmt.Sprintf("trigger: none\npool:\n  vmImage: ubuntu-latest\nparameters:\n- name: env\n  type: string\n  default: dev\n"+
 		"resources:\n  containers:\n  - container: cache\n    image: ubuntu:22.04\n    options: --cpus 1\n"+

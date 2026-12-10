@@ -404,9 +404,9 @@ func TestAccDashboard_invalidInputs(t *testing.T) {
 		"empty name":     {name: "", project: valid, team: valid, want: `(?s)1\s+to\s+32\s+characters`},
 		"blank name":     {name: "   ", project: valid, team: valid, want: `(?s)white\s+space\s+only`},
 		"name too long":  {name: strings.Repeat("n", 33), project: valid, team: valid, want: `(?s)1\s+to\s+32\s+characters`},
-		"project not id": {name: "x", project: "Fabrikam", team: valid, want: `(?s)must\s+be\s+a\s+UUID`},
-		"team not id":    {name: "x", project: valid, team: "Contoso Web", want: `(?s)must\s+be\s+a\s+UUID`},
-		"project path":   {name: "x", project: valid + "/x", team: valid, want: `(?s)must\s+be\s+a\s+UUID`},
+		"project not id": {name: "x", project: "Fabrikam", team: valid, want: `(?s)Invalid\s+UUID.*"Fabrikam"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
+		"team not id":    {name: "x", project: valid, team: "Contoso Web", want: `(?s)Invalid\s+UUID.*"Contoso\s+Web"\s+given\s+for\s+"team_id"\s+is\s+not\s+a\s+UUID`},
+		"project path":   {name: "x", project: valid + "/x", team: valid, want: `(?s)Invalid\s+UUID.*given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 	}
 	var steps []resource.TestStep
 	for _, c := range cases {
