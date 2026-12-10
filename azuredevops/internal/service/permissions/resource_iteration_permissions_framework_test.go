@@ -475,7 +475,7 @@ func TestIterationPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(iterationPermissionsACL(iterationPermissionsBitRead, iterationPermissionsBitWrite, ext, true), nil)
+		Return(iterationPermissionsACL(iterationPermissionsBitRead, iterationPermissionsBitWrite, ext, true), nil).AnyTimes()
 	r := iterationPermissionsTestResource(t, f.client)
 
 	resp := iterationPermissionsImport(t, r, iterationPermissionsTestProject+"/"+iterationPermissionsTestGroup)
@@ -521,7 +521,7 @@ func TestIterationPermissions_importRejectsAMalformedID(t *testing.T) {
 
 func TestIterationPermissions_importOfAnIterationWithoutAnACLFails(t *testing.T) {
 	f := newIterationPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := iterationPermissionsTestResource(t, f.client)
 
 	resp := iterationPermissionsImport(t, r, iterationPermissionsTestProject+"/"+iterationPermissionsTestGroup)

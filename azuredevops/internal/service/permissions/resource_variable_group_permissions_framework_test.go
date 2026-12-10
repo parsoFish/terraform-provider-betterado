@@ -503,7 +503,7 @@ func TestVariableGroupPermissions_importAdoptsEveryPermissionTheACESets(t *testi
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, variableGroupPermissionsBitUse, ext, true), nil)
+		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, variableGroupPermissionsBitUse, ext, true), nil).AnyTimes()
 	r := variableGroupPermissionsTestResource(t, f.client)
 
 	resp := variableGroupPermissionsEmptyImportResponse(t)
@@ -529,7 +529,7 @@ func TestVariableGroupPermissions_importAdoptsEveryPermissionTheACESets(t *testi
 
 func TestVariableGroupPermissions_importRejectsAMalformedIDOrAMissingACL(t *testing.T) {
 	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := variableGroupPermissionsTestResource(t, f.client)
 	for _, id := range []string{
 		"nogroup",

@@ -475,7 +475,7 @@ func TestAreaPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(areaPermissionsACL(areaPermissionsBitRead, areaPermissionsBitWrite, ext, true), nil)
+		Return(areaPermissionsACL(areaPermissionsBitRead, areaPermissionsBitWrite, ext, true), nil).AnyTimes()
 	r := areaPermissionsTestResource(t, f.client)
 
 	resp := areaPermissionsImport(t, r, areaPermissionsTestProject+"/"+areaPermissionsTestGroup)
@@ -521,7 +521,7 @@ func TestAreaPermissions_importRejectsAMalformedID(t *testing.T) {
 
 func TestAreaPermissions_importOfAnAreaWithoutAnACLFails(t *testing.T) {
 	f := newAreaPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := areaPermissionsTestResource(t, f.client)
 
 	resp := areaPermissionsImport(t, r, areaPermissionsTestProject+"/"+areaPermissionsTestGroup)

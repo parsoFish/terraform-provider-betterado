@@ -128,7 +128,7 @@ func TestACLPermissionsDecisions_readRemovesTheResourceOnA404(t *testing.T) {
 func TestACLPermissionsDecisions_importIDIsTheCanonicalToken(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil)
+		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil).AnyTimes()
 	spec := gitPermissionsSpec()
 	const project, repo = libraryPermissionsTestProject, "aaaaaaaa-0000-0000-0000-000000000001"
 	canonical, err := buildGitToken(project, repo, "main")
@@ -405,7 +405,7 @@ func TestACLPermissionsDecisions_scopedWriteErrorHasOnePrefix(t *testing.T) {
 // An import from an ID written in upper case puts the canonical lower-case UUIDs in state.
 func TestACLPermissionsDecisions_importNormalisesUUIDs(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil).AnyTimes()
 	spec := libraryPermissionsSpec()
 	sch := spec.resourceSchema(context.Background())
 	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}
@@ -463,7 +463,7 @@ func TestACLPermissionsDecisions_releaseFolderSyncedAcceptsNoEntryForNotSetOnly(
 	assert.False(t, releaseFolderPermissionsSynced(nil, allow, true))
 }
 
-// A data source reads the entry until two reads in a row agree: a read that still shows the old entry right after a
+// A data source reads the entry until aclPermissionsSettleAgreeingPairs pairs of reads in a row agree: a read that still shows the old entry right after a
 // write is not reported.
 func TestACLPermissionsDecisions_dataSourceReadsUntilTheEntrySettles(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
@@ -471,6 +471,7 @@ func TestACLPermissionsDecisions_dataSourceReadsUntilTheEntrySettles(t *testing.
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(0, 0, nil, true), nil), // stale
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil),
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil), // the second agreeing pair
 	)
 	sn, err := libraryPermissionsSpec().Namespace(context.Background(), f.client, map[string]string{"project_id": libraryPermissionsTestProject})
 	require.NoError(t, err)

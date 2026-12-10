@@ -317,7 +317,7 @@ func TestServiceEndpointPermissions_importAdoptsEveryPermissionTheACESets(t *tes
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse, serviceendpointPermissionsBitAdminister, ext, true), nil)
+		Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse, serviceendpointPermissionsBitAdminister, ext, true), nil).AnyTimes()
 	r := serviceendpointPermissionsTestResource(t, f.client)
 	sch := serviceendpointPermissionsTestSchema(t)
 	token := buildServiceEndpointPermissionsToken(serviceendpointPermissionsTestProject, serviceendpointPermissionsTestEndpoint)

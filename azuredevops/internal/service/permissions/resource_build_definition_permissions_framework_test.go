@@ -345,7 +345,7 @@ func TestBuildDefinitionPermissions_importAdoptsEveryPermissionTheACESets(t *tes
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, buildDefinitionPermissionsBitEdit, ext, true), nil)
+		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, buildDefinitionPermissionsBitEdit, ext, true), nil).AnyTimes()
 	r := buildDefinitionPermissionsTestResource(t, f.client)
 	sch := buildDefinitionPermissionsTestSchema(t)
 
