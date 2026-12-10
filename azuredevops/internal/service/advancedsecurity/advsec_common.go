@@ -204,7 +204,7 @@ func advsecBoolPointer(v types.Bool) *bool {
 // Settling a write: the service answers reads from replicas that can lag a
 // write by a few seconds.
 var (
-	advsecSettleTimeout  time.Duration // zero: the retry package's default
+	advsecSettleTimeout  = 90 * time.Second
 	advsecSettleInterval time.Duration // zero: the retry package's default
 )
 

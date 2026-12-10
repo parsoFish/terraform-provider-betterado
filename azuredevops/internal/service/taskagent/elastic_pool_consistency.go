@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -106,7 +107,7 @@ func lowerString(v types.String) attr.Value {
 func (r *ElasticPoolResource) settle(ctx context.Context, model *elasticPoolModel, want elasticPoolExpectation) error {
 	return retry.UntilDiff(ctx, retry.Options{
 		What:     "the elastic pool to reflect the write",
-		Timeout:  r.settleTimeout,
+		Timeout:  retry.Or(r.settleTimeout, elasticPoolSettleTimeout),
 		Interval: r.settleInterval,
 	}, func(context.Context) (string, error) {
 		observed := *model
@@ -126,3 +127,6 @@ func (r *ElasticPoolResource) settle(ctx context.Context, model *elasticPoolMode
 		return "", nil
 	})
 }
+
+// elasticPoolSettleTimeout bounds the wait for an elastic pool to reflect a write.
+const elasticPoolSettleTimeout = 2 * time.Minute

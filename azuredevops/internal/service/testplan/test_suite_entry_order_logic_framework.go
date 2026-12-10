@@ -17,7 +17,7 @@ import (
 // variables so the unit tests can shorten them.
 var (
 	testSuiteEntryOrderPollInterval time.Duration // zero: the retry package's default
-	testSuiteEntryOrderPollTimeout  time.Duration // zero: the retry package's default
+	testSuiteEntryOrderPollTimeout  = 90 * time.Second
 )
 
 // testSuiteEntryOrderEntry is one wanted or observed entry: a test case or a child suite.

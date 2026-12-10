@@ -29,9 +29,10 @@ var (
 // NewGitPullRequestResource is the factory function registered with the framework provider.
 func NewGitPullRequestResource() resource.Resource {
 	r := &gitPullRequestResource{
-		pollInterval: gitPullRequestPollInterval,
-		mergeTimeout: gitPullRequestMergeTimeout,
-		notSetGrace:  gitPullRequestNotSetGrace,
+		pollInterval:  gitPullRequestPollInterval,
+		mergeTimeout:  gitPullRequestMergeTimeout,
+		notSetGrace:   gitPullRequestNotSetGrace,
+		settleTimeout: gitPullRequestSettleTimeout,
 	}
 	r.currentIdentityID = func(ctx context.Context) (string, error) {
 		return gitPullRequestCurrentIdentityID(ctx, r.clients)

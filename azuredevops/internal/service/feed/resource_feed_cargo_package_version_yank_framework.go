@@ -32,7 +32,7 @@ var (
 // version that was just published to appear in it.
 var (
 	feedCargoYankPollInterval time.Duration // zero: the retry package's default
-	feedCargoYankPollTimeout  time.Duration // zero: the retry package's default
+	feedCargoYankPollTimeout  = 90 * time.Second
 )
 
 // feedCargoCrateName is what a crate name may look like.

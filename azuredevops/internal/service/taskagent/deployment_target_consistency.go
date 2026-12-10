@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 
@@ -21,7 +22,7 @@ const ()
 func (r *DeploymentTargetResource) settleTags(ctx context.Context, plan deploymentTargetModel, want []string) (*taskagent.DeploymentMachine, error) {
 	return retry.UntilValue(ctx, retry.Options{
 		What:     fmt.Sprintf("the deployment target to reflect tags [%s]", strings.Join(want, ", ")),
-		Timeout:  r.settleTimeout,
+		Timeout:  retry.Or(r.settleTimeout, deploymentTargetSettleTimeout),
 		Interval: r.settleInterval,
 	}, func(ctx context.Context) (*taskagent.DeploymentMachine, bool, error) {
 		machine, err := r.getTarget(ctx, plan)
@@ -31,3 +32,6 @@ func (r *DeploymentTargetResource) settleTags(ctx context.Context, plan deployme
 		return machine, deploymentTargetSameTags(want, deploymentTargetTagList(machine)), nil
 	})
 }
+
+// deploymentTargetSettleTimeout bounds the wait for a deployment target to reflect its tags.
+const deploymentTargetSettleTimeout = 2 * time.Minute

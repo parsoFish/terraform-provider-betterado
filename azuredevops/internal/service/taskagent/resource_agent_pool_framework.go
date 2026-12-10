@@ -394,7 +394,7 @@ func (r *AgentPoolResource) Delete(ctx context.Context, req resource.DeleteReque
 	// Wait for pool to be fully deleted
 	if err := waitForAgentPoolGone(ctx, r.client, poolID); err != nil {
 		resp.Diagnostics.AddError("Error waiting for agent pool deletion",
-			fmt.Sprintf("waiting for Agent Pool deleted. %v", err))
+			retry.Wrapf(err, "waiting for Agent Pool deleted").Error())
 	}
 }
 
@@ -491,6 +491,7 @@ func (r *AgentPoolResource) readIntoModel(model *agentPoolModel) diag.Diagnostic
 func (r *AgentPoolResource) syncPoolStatus(ctx context.Context, params taskagent.UpdateAgentPoolArgs) error {
 	err := retry.Until(ctx, retry.Options{
 		What:     "the agent pool to match the desired state",
+		Timeout:  agentPoolSyncTimeout,
 		Interval: r.settleInterval, // tests shorten every poll of this resource
 		Stable:   2,
 	}, func(ctx context.Context) (bool, error) {
@@ -503,7 +504,7 @@ func (r *AgentPoolResource) syncPoolStatus(ctx context.Context, params taskagent
 			*ap.PoolType == *params.Pool.PoolType, nil
 	})
 	if err != nil {
-		return fmt.Errorf("waiting for Agent Pool ready. %v", err)
+		return retry.Wrapf(err, "waiting for Agent Pool ready")
 	}
 	return nil
 }

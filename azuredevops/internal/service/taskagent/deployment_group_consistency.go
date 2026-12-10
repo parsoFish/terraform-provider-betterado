@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -46,7 +47,7 @@ func (e deploymentGroupExpectation) mismatches(got deploymentGroupModel) []strin
 func (r *DeploymentGroupResource) settle(ctx context.Context, model *deploymentGroupModel, want deploymentGroupExpectation) error {
 	return retry.UntilDiff(ctx, retry.Options{
 		What:     "the deployment group to reflect the write",
-		Timeout:  r.settleTimeout,
+		Timeout:  retry.Or(r.settleTimeout, deploymentGroupSettleTimeout),
 		Interval: r.settleInterval,
 	}, func(context.Context) (string, error) {
 		observed := *model
@@ -70,3 +71,6 @@ func (r *DeploymentGroupResource) settle(ctx context.Context, model *deploymentG
 		return "", nil
 	})
 }
+
+// deploymentGroupSettleTimeout bounds the wait for a deployment group to reflect a write.
+const deploymentGroupSettleTimeout = 2 * time.Minute

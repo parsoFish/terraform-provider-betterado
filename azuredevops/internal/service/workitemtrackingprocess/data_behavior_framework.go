@@ -148,7 +148,7 @@ var (
 func behaviorGetWithGrace(ctx context.Context, c workitemtrackingprocess.Client, args workitemtrackingprocess.GetProcessBehaviorArgs) (*workitemtrackingprocess.ProcessBehavior, error) {
 	behavior, err := retry.UntilValue(ctx, retry.Options{
 		What:      "the behavior to be served",
-		Timeout:   max(behaviorNotFoundGrace, time.Nanosecond), // a zero grace is one read, not the default
+		Timeout:   retry.Bound(behaviorNotFoundGrace), // a zero grace is one read, not the default
 		Interval:  behaviorNotFoundInterval,
 		Retryable: utils.ResponseWasNotFound,
 	}, func(ctx context.Context) (*workitemtrackingprocess.ProcessBehavior, bool, error) {

@@ -82,7 +82,7 @@ func (inheritedControlRequiresReplaceString) PlanModifyString(_ context.Context,
 // How long, and how often, applyAndSettle polls the layout after a write.
 // Variables so unit tests do not sleep.
 var (
-	inheritedControlSettleTimeout  time.Duration // zero: the retry package's default
+	inheritedControlSettleTimeout  = 2 * time.Minute
 	inheritedControlSettleInterval time.Duration // zero: the retry package's default
 )
 
@@ -505,7 +505,7 @@ func (r *inheritedControlResource) applyAndSettle(ctx context.Context, model *in
 		return true, nil
 	})
 	if err != nil {
-		return fmt.Errorf("waiting for the customisation to be readable: %w", err)
+		return retry.Wrapf(err, "waiting for the customisation to be readable")
 	}
 	return nil
 }

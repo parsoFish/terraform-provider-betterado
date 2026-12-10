@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -72,7 +73,7 @@ func (e poolAgentExpectation) mismatches(got poolAgentModel) []string {
 func (r *AgentResource) settle(ctx context.Context, model *poolAgentModel, want poolAgentExpectation) error {
 	err := retry.UntilDiff(ctx, retry.Options{
 		What:     "the agent to reflect the write",
-		Timeout:  r.settleTimeout,
+		Timeout:  retry.Or(r.settleTimeout, poolAgentSettleTimeout),
 		Interval: r.settleInterval,
 	}, func(ctx context.Context) (string, error) {
 		observed := *model
@@ -91,3 +92,6 @@ func (r *AgentResource) settle(ctx context.Context, model *poolAgentModel, want 
 	})
 	return err
 }
+
+// poolAgentSettleTimeout bounds the wait for an agent to reflect a write.
+const poolAgentSettleTimeout = 2 * time.Minute

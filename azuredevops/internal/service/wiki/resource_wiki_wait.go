@@ -17,7 +17,7 @@ import (
 // polls until two consecutive reads agree with what was sent.
 var (
 	wikiPollInterval time.Duration // zero: the retry package's default
-	wikiPollTimeout  time.Duration // zero: the retry package's default
+	wikiPollTimeout  = 90 * time.Second
 )
 
 // wikiWant is what a read must show before an update counts as visible. An

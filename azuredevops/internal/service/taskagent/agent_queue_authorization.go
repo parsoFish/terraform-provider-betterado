@@ -61,6 +61,7 @@ func waitForQueueAuthorization(ctx context.Context, c *client.AggregatedClient, 
 	var got bool
 	err := retry.Until(ctx, retry.Options{
 		What:     fmt.Sprintf("authorize_pipelines of queue %d to be %t", queueID, want),
+		Timeout:  queueAuthorizationTimeout,
 		Interval: queueAuthorizationPollInterval,
 	}, func(ctx context.Context) (bool, error) {
 		var err error
@@ -71,3 +72,7 @@ func waitForQueueAuthorization(ctx context.Context, c *client.AggregatedClient, 
 		return fmt.Sprintf("authorize_pipelines of queue %d is still %t after %s, wanted %t", queueID, got, timeout.Timeout, want)
 	})
 }
+
+// queueAuthorizationTimeout bounds how long Create/Update wait for the all-pipelines
+// authorization to become visible: the permissions service is eventually consistent.
+const queueAuthorizationTimeout = 2 * time.Minute

@@ -25,7 +25,7 @@ var (
 	// attachmentPushRetryDelay is the pause before retrying a push that lost a race.
 	attachmentPushRetryDelay time.Duration // zero: the retry package's default
 	// attachmentPushDeadline bounds the retries of a push; the zero value is the retry package's default.
-	attachmentPushDeadline time.Duration
+	attachmentPushDeadline = 2 * time.Minute
 )
 
 const pushRaceMessage = "has already been updated by another client"

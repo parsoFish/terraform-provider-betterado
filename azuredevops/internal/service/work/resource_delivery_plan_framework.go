@@ -30,7 +30,7 @@ var (
 // that response does not yet show what was asked for.
 var (
 	deliveryPlanPollInterval time.Duration
-	deliveryPlanPollTimeout  time.Duration
+	deliveryPlanPollTimeout  = 90 * time.Second
 )
 
 // DeliveryPlanResource is the terraform-plugin-framework implementation of

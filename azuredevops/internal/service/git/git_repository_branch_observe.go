@@ -24,7 +24,7 @@ import (
 // consistent after a write). They are variables so the unit tests can shorten them.
 var (
 	gitBranchPollInterval time.Duration // zero: the retry package's default
-	gitBranchPollTimeout  time.Duration
+	gitBranchPollTimeout  = 2 * time.Minute
 )
 
 // gitBranchZeroObjectID is the all-zero object id the service uses for "no object" in a

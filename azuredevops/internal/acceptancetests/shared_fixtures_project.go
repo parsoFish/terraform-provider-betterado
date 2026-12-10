@@ -111,7 +111,7 @@ func deleteFixtureProject(clients *client.AggregatedClient, projectID string) er
 		return string(*ret.Status), nil
 	})
 	if err != nil {
-		return fmt.Errorf("waiting for project delete: %w", err)
+		return retry.Wrapf(err, "waiting for project delete")
 	}
 	return nil
 }

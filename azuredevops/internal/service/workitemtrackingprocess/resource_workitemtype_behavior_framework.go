@@ -197,7 +197,7 @@ const witTypeBehaviorConsecutiveReads = 2
 func (r *workItemTypeBehaviorResource) witTypeBehaviorSettled(ctx context.Context, key witTypeBehaviorKey, wantDefault types.Bool) (*workitemtrackingprocess.WorkItemTypeBehavior, error) {
 	got, err := retry.UntilValue(ctx, retry.Options{
 		What:      "the work item type behavior association to be served",
-		Timeout:   max(witTypeBehaviorPollTimeout, time.Nanosecond), // zero (a test's way to say "do not wait") is one read, not the default
+		Timeout:   retry.Bound(witTypeBehaviorPollTimeout), // zero (a test's way to say "do not wait") is one read, not the default
 		Interval:  witTypeBehaviorPollInterval,
 		Stable:    witTypeBehaviorConsecutiveReads,
 		Retryable: utils.ResponseWasNotFound,

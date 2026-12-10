@@ -16,7 +16,7 @@ import (
 // with what was written. Variables so a unit test can shorten them.
 var (
 	feedPromotionPollInterval time.Duration // zero: the retry package's default
-	feedPromotionPollTimeout  time.Duration // zero: the retry package's default
+	feedPromotionPollTimeout  = 2 * time.Minute
 )
 
 // feedPromotionPackagesPageSize is the page size used when listing the packages

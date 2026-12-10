@@ -30,7 +30,7 @@ var (
 // response does not yet show what was asked for.
 var (
 	taskboardColumnsPollInterval time.Duration
-	taskboardColumnsPollTimeout  time.Duration
+	taskboardColumnsPollTimeout  = 90 * time.Second
 )
 
 // TaskboardColumnsResource is the terraform-plugin-framework implementation of

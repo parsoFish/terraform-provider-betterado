@@ -141,7 +141,7 @@ func poolLeaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, nam
 	var lockErr error // set when the file lock stayed busy: it is the answer, however the wait ends
 	claimed, err := retry.UntilValue(ctx, retry.Options{
 		What:     fmt.Sprintf("a standing project to be free for %s", name),
-		Timeout:  max(opts.LeaseWait, time.Nanosecond), // a zero wait is one pass, not the default
+		Timeout:  retry.Bound(opts.LeaseWait), // a zero wait is one real try, not the default
 		Interval: opts.LeasePoll,
 	}, func(context.Context) (poolProject, bool, error) {
 		// The claim runs on the caller's context: its lock wait tells its own deadline
@@ -345,7 +345,7 @@ func poolRenameToFreeStanding(ctx context.Context, api poolAPI, lock *poolFileLo
 	standingName, err := retry.UntilValue(ctx, retry.Options{
 		What: fmt.Sprintf("project %s to be returned to the range", id),
 		// A rename the service refuses is retried for RenameWait; a busy lock ends the wait at once.
-		Timeout:   max(opts.RenameWait, time.Nanosecond), // a zero wait is one try, not the default
+		Timeout:   retry.Bound(opts.RenameWait), // a zero wait is one real try, not the default
 		Interval:  opts.PollInterval,
 		Retryable: func(err error) bool { return !errors.Is(err, errPoolLockTimeout) },
 	}, func(context.Context) (string, bool, error) {
@@ -409,7 +409,7 @@ func poolWaitGroupsRenamed(ctx context.Context, api poolAPI, id uuid.UUID, name,
 	lastErr := errors.New("the groups still carry the old name")
 	err := retry.Until(ctx, retry.Options{
 		What:      fmt.Sprintf("the identity groups of project %s to carry the name %q", id, name),
-		Timeout:   max(opts.GroupWait, time.Nanosecond), // a zero wait is one try, not the default
+		Timeout:   retry.Bound(opts.GroupWait), // a zero wait is one real try, not the default
 		Interval:  opts.PollInterval,
 		Retryable: func(error) bool { return true },
 	}, func(ctx context.Context) (bool, error) {

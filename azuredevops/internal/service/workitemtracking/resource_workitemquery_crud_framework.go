@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -154,7 +155,7 @@ func (r *WorkItemQueryResource) settle(ctx context.Context, projectID, id string
 	var last string
 	q, err := retry.UntilValue(ctx, retry.Options{
 		What:      fmt.Sprintf("query %s to reflect the write", id),
-		Timeout:   r.settleTimeout,
+		Timeout:   retry.Or(r.settleTimeout, workItemQueryDefaultSettleTimeout),
 		Interval:  r.settleInterval,
 		Retryable: utils.ResponseWasNotFound,
 	}, func(ctx context.Context) (*workitemtracking.QueryHierarchyItem, bool, error) {
@@ -550,3 +551,6 @@ func (r *WorkItemQueryResource) ModifyPlan(ctx context.Context, req resource.Mod
 		resp.Diagnostics.AddAttributeWarning(path.Root("wiql"), "WIQL not validated at plan time", err.Error())
 	}
 }
+
+// workItemQueryDefaultSettleTimeout bounds how long a write waits for the query to show.
+const workItemQueryDefaultSettleTimeout = 90 * time.Second

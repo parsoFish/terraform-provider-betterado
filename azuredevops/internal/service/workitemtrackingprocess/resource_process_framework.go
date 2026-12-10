@@ -509,6 +509,7 @@ var processMinPollInterval time.Duration // zero: the retry package's default
 func (r *processResource) waitForProcessIsEnabled(ctx context.Context, processTypeID *uuid.UUID, wantEnabled bool) (*workitemtrackingprocess.ProcessInfo, error) {
 	p, err := retry.UntilValue(ctx, retry.Options{
 		What:     fmt.Sprintf("process is_enabled=%v", wantEnabled),
+		Timeout:  processSettleTimeout,
 		Interval: processMinPollInterval,
 		Stable:   2,
 	}, func(ctx context.Context) (*workitemtrackingprocess.ProcessInfo, bool, error) {
@@ -524,7 +525,7 @@ func (r *processResource) waitForProcessIsEnabled(ctx context.Context, processTy
 	})
 	if err != nil {
 		// Timeout: return a soft error so caller can fall back to the plan value.
-		return nil, fmt.Errorf("timed out waiting for process is_enabled=%v: %w", wantEnabled, err)
+		return nil, retry.Wrapf(err, "waiting for process is_enabled=%v", wantEnabled)
 	}
 	return p, nil
 }
@@ -566,3 +567,6 @@ func (r *processResource) flattenProcess(model *processResourceModel, process *w
 	model.Projects = projects
 	return diags
 }
+
+// processSettleTimeout bounds how long a write waits for is_enabled to read back.
+const processSettleTimeout = 2 * time.Minute

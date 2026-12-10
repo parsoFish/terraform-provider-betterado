@@ -5,7 +5,6 @@ package workitemtrackingprocess
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -44,6 +43,7 @@ func (r *fieldResource) settleField(ctx context.Context, written *workitemtracki
 	}
 	got, err := retry.UntilValue(ctx, retry.Options{
 		What:     "the written field to become readable",
+		Timeout:  fieldSettleTimeout,
 		Interval: fieldMinPollInterval,
 	}, func(ctx context.Context) (*workitemtrackingprocess.ProcessWorkItemTypeField, bool, error) {
 		got, err := r.client.WorkItemTrackingProcessClient.GetWorkItemTypeField(ctx, args)
@@ -53,7 +53,10 @@ func (r *fieldResource) settleField(ctx context.Context, written *workitemtracki
 		return got, fieldReflectsWrite(got, want), nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("waiting for the written field to become readable: %w", err)
+		return nil, retry.Wrapf(err, "waiting for the written field to become readable")
 	}
 	return got, nil
 }
+
+// fieldSettleTimeout bounds how long a write waits to become visible.
+const fieldSettleTimeout = 2 * time.Minute

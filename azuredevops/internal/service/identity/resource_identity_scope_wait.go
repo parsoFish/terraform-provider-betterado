@@ -17,7 +17,7 @@ import (
 // back is the one that was written.
 var (
 	identityScopePollInterval time.Duration // zero: the retry package's default
-	identityScopePollTimeout  time.Duration // zero: the retry package's default
+	identityScopePollTimeout  = 90 * time.Second
 )
 
 // identityScopeAwaitName reads the scope until its name equals want, or returns

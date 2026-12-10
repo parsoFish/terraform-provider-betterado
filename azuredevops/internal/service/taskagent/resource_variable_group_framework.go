@@ -593,10 +593,13 @@ func (r *VariableGroupResource) Delete(ctx context.Context, req resource.DeleteR
 	// error ends the wait.
 	waitErr := retry.UntilGone(ctx, retry.Options{
 		What:     fmt.Sprintf("variable group %d to be deleted", vgID),
-		Timeout:  90 * time.Second, // the flicker guard needs 4 reads 5 s apart, with room to restart its streak
+		Timeout:  variableGroupDeleteTimeout, // the flicker guard needs 4 reads 5 s apart, with room to restart its streak
 		Delay:    2 * time.Second,
 		Interval: 5 * time.Second,
 		Stable:   4,
+		// A throttle or a server fault is the service catching up, not an answer: read again.
+		// 401 and 403 stay errors.
+		Retryable: utils.ResponseWasTransient,
 	}, func(ctx context.Context) (bool, error) {
 		vg, getErr := r.client.TaskAgentClient.GetVariableGroup(ctx, taskagent.GetVariableGroupArgs{
 			GroupId: &vgID,
@@ -651,8 +654,9 @@ func (r *VariableGroupResource) createVariableGroupWithRetry(ctx context.Context
 	}
 
 	vg, err := retry.UntilValue(ctx, retry.Options{
-		What:   "the variable group to show its variables",
-		Stable: 2,
+		What:    "the variable group to show its variables",
+		Timeout: variableGroupCreateTimeout,
+		Stable:  2,
 	}, func(ctx context.Context) (*taskagent.VariableGroup, bool, error) {
 		vg, err := r.client.TaskAgentClient.GetVariableGroup(ctx, taskagent.GetVariableGroupArgs{
 			GroupId: created.Id,
@@ -664,7 +668,7 @@ func (r *VariableGroupResource) createVariableGroupWithRetry(ctx context.Context
 		return vg, vg != nil && vg.Variables != nil && params.Variables != nil && len(*params.Variables) == len(*vg.Variables), nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("waiting for variable group to be ready: %w", err)
+		return nil, retry.Wrapf(err, "waiting for variable group to be ready")
 	}
 	return vg, nil
 }
@@ -691,3 +695,10 @@ func splitImportID(id string) []string {
 	}
 	return []string{id}
 }
+
+const (
+	// variableGroupCreateTimeout bounds how long a create waits for the group to list its variables.
+	variableGroupCreateTimeout = 10 * time.Minute
+	// variableGroupDeleteTimeout bounds how long a delete waits for the group to stop being served.
+	variableGroupDeleteTimeout = 90 * time.Second
+)

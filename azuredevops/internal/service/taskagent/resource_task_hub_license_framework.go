@@ -21,6 +21,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
 )
 
@@ -211,7 +212,7 @@ func (r *taskHubLicenseResource) restore(ctx context.Context, state taskHubLicen
 	return adoption.Restore(ctx, private, adoption.Plan[taskHubLicensePrior]{
 		What:     fmt.Sprintf("licence of hub %q", hub),
 		Key:      taskHubLicensePriorKey,
-		Timeout:  r.settleTimeout,
+		Timeout:  retry.Or(r.settleTimeout, orgExtrasSettleTimeout),
 		Interval: r.settleInterval,
 		Put: func(ctx context.Context, want taskHubLicensePrior) error {
 			current, err := api.GetHubLicense(ctx, hub)

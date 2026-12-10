@@ -30,7 +30,7 @@ var (
 // response does not yet show what was asked for.
 var (
 	boardRowsPollInterval time.Duration
-	boardRowsPollTimeout  time.Duration
+	boardRowsPollTimeout  = 90 * time.Second
 )
 
 // BoardRowsResource is the terraform-plugin-framework implementation of

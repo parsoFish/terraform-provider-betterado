@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -213,7 +214,7 @@ func (r *ElasticPoolResource) Delete(ctx context.Context, req resource.DeleteReq
 	// Wait for pool to be fully deleted
 	if err := waitForAgentPoolGone(ctx, r.client, poolID); err != nil {
 		resp.Diagnostics.AddError("Error waiting for elastic pool deletion",
-			fmt.Sprintf("waiting for Elastic Pool deleted. %v", err))
+			retry.Wrapf(err, "waiting for Elastic Pool deleted").Error())
 	}
 }
 

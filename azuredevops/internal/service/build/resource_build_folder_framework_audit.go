@@ -30,7 +30,7 @@ import (
 // Bounds of the wait for a folder write to become readable. Variables so the unit
 // tests can shorten them.
 var (
-	buildFolderSettleTimeout  time.Duration // zero: the retry package's default
+	buildFolderSettleTimeout  = 2 * time.Minute
 	buildFolderSettleInterval time.Duration // zero: the retry package's default
 )
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -374,7 +373,7 @@ func (r *poolProjectResource) poolBringToPlan(ctx context.Context, req resource.
 	var readResp *resource.ReadResponse
 	err = retry.Until(ctx, retry.Options{
 		What:     fmt.Sprintf("the real Read to find the restored project %s", id),
-		Timeout:  max(r.opts.RestoreWait, time.Nanosecond), // a zero wait is one read, not the default
+		Timeout:  retry.Bound(r.opts.RestoreWait), // a zero wait is one real try, not the default
 		Interval: r.opts.PollInterval,
 	}, func(ctx context.Context) (bool, error) {
 		readResp = &resource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: seed.Copy()}}

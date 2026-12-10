@@ -20,7 +20,7 @@ import (
 // already shows what was sent, and otherwise from reads polled until they do.
 var (
 	servicePrincipalEntitlementPollInterval time.Duration // zero: the retry package's default
-	servicePrincipalEntitlementPollTimeout  time.Duration // zero: the retry package's default
+	servicePrincipalEntitlementPollTimeout  = 90 * time.Second
 )
 
 // servicePrincipalEntitlementFetch reads one entitlement for the resource. gone

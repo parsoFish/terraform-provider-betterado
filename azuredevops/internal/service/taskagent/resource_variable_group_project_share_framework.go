@@ -333,7 +333,7 @@ func (r *VariableGroupProjectShareResource) waitForShare(ctx context.Context, gr
 	}
 	group, err := retry.UntilValue(ctx, retry.Options{
 		What:     fmt.Sprintf("variable group %d to %s project %s", groupID, state, project),
-		Timeout:  timeout,
+		Timeout:  retry.Or(timeout, variableGroupProjectSharePollTimeout),
 		Interval: interval,
 	}, func(ctx context.Context) (*taskagent.VariableGroup, bool, error) {
 		group, err := r.readShare(ctx, groupID, project)
@@ -375,3 +375,6 @@ func variableGroupProjectShareParseImportID(id string) (source string, groupID i
 	}
 	return parts[0], groupID, parts[2], nil
 }
+
+// variableGroupProjectSharePollTimeout bounds how long a write waits for the share to show.
+const variableGroupProjectSharePollTimeout = 5 * time.Minute

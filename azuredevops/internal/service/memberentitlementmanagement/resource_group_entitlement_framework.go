@@ -138,7 +138,7 @@ func (r *GroupEntitlementResource) Configure(_ context.Context, req resource.Con
 // shorten them.
 var (
 	groupEntitlementPollInterval time.Duration // zero: the retry package's default
-	groupEntitlementPollTimeout  time.Duration // zero: the retry package's default
+	groupEntitlementPollTimeout  = 90 * time.Second
 )
 
 func (r *GroupEntitlementResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

@@ -405,10 +405,9 @@ func (r *GroupMembershipResource) waitForMembershipSync(group string, toAdd, toR
 
 	err := retry.Until(r.client.Ctx, retry.Options{
 		What: fmt.Sprintf("memberships of group [%s] to sync", group),
-		// The sync of an Entra ID (AAD) backed group can take many minutes. The 60 minutes this wait
-		// carried before the retry helper has no recorded reason (git history shows it inherited from
-		// upstream), so 10 minutes is chosen: long enough for a slow sync, short enough to report a stuck one.
-		Timeout:  10 * time.Minute,
+		// The sync of an Entra ID (AAD) backed group can take many minutes; the 60 minutes were
+		// inherited from the provider this one forked and kept.
+		Timeout:  membershipSyncTimeout,
 		Delay:    5 * time.Second,
 		Interval: 5 * time.Second,
 		Stable:   continuousOccurrences,
@@ -436,7 +435,10 @@ func (r *GroupMembershipResource) waitForMembershipSync(group string, toAdd, toR
 		return true, nil
 	})
 	if err != nil {
-		return fmt.Errorf("error waiting for DevOps synching memberships for group [%s]: %+v", group, err)
+		return retry.Wrapf(err, "error waiting for DevOps synching memberships for group [%s]", group)
 	}
 	return nil
 }
+
+// membershipSyncTimeout bounds how long a membership write waits for the service to show it.
+const membershipSyncTimeout = 60 * time.Minute

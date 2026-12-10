@@ -445,7 +445,7 @@ func (r *FieldResource) fieldSettle(ctx context.Context, m *fieldModel, written 
 	case errors.As(err, &timeout) && !retry.ContextEnded(err):
 		d.AddError("Error reading field", fmt.Sprintf("field %s did not become readable within %s after the write", referenceName, timeout.Timeout))
 	case ctx.Err() != nil:
-		d.AddError("Error reading field", fmt.Sprintf("waiting for field %s: %v", referenceName, err))
+		d.AddError("Error reading field", retry.Wrapf(err, "waiting for field %s", referenceName).Error())
 	default:
 		d.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
 	}

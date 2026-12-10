@@ -482,6 +482,7 @@ func (r *inheritedPageResource) applyCustomisation(ctx context.Context, model *i
 	want := *model
 	settled, err := retry.UntilValue(ctx, retry.Options{
 		What:     fmt.Sprintf("page %q to reflect the update", pageID),
+		Timeout:  inheritedPageSettleTimeout,
 		Interval: inheritedPageMinPollInterval,
 	}, func(ctx context.Context) (*workitemtrackingprocess.Page, bool, error) {
 		page, err := r.getPage(ctx, model.ProcessID.ValueString(), witRefName, pageID)
@@ -494,10 +495,13 @@ func (r *inheritedPageResource) applyCustomisation(ctx context.Context, model *i
 		return page, inheritedPageReflects(page, want), nil
 	})
 	if err != nil {
-		return fmt.Errorf("waiting for page %q to reflect the update: %w", pageID, err)
+		return retry.Wrapf(err, "waiting for page %q to reflect the update", pageID)
 	}
 	if diags := inheritedPageFlatten(model, settled); diags.HasError() {
 		return fmt.Errorf("flattening page %q: %s", pageID, diags)
 	}
 	return nil
 }
+
+// inheritedPageSettleTimeout bounds the wait for a write to become visible.
+const inheritedPageSettleTimeout = 2 * time.Minute

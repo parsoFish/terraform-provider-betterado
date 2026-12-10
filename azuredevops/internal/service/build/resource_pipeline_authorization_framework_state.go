@@ -122,7 +122,7 @@ func pipelineAuthorizationWait(
 ) (pipelineAuthorizationPermission, error) {
 	perm, err := retry.UntilValue(ctx, retry.Options{
 		What:     fmt.Sprintf("the authorization of %s/%s to show in a read", target.resourceType, target.resourceID),
-		Timeout:  timeout,
+		Timeout:  retry.Or(timeout, pipelineAuthorizationPollTimeout),
 		Interval: interval,
 	}, func(ctx context.Context) (pipelineAuthorizationPermission, bool, error) {
 		got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(ctx, target.getArgs())
@@ -142,3 +142,6 @@ func pipelineAuthorizationWait(
 	}
 	return perm, nil
 }
+
+// pipelineAuthorizationPollTimeout bounds how long Create waits for a read to show a write.
+const pipelineAuthorizationPollTimeout = 2 * time.Minute

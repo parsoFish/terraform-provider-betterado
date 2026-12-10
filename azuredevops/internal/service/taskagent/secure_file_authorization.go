@@ -57,6 +57,7 @@ func waitForSecureFileAuthorization(ctx context.Context, c *client.AggregatedCli
 	var got bool
 	err := retry.Until(ctx, retry.Options{
 		What:     fmt.Sprintf("allow_access of secure file %s to be %t", fileID, want),
+		Timeout:  secureFileAuthorizationTimeout,
 		Interval: secureFileAuthorizationPollInterval,
 	}, func(ctx context.Context) (bool, error) {
 		var err error
@@ -67,3 +68,6 @@ func waitForSecureFileAuthorization(ctx context.Context, c *client.AggregatedCli
 		return fmt.Sprintf("allow_access of secure file %s is still %t after %s, wanted %t", fileID, got, timeout.Timeout, want)
 	})
 }
+
+// secureFileAuthorizationTimeout bounds how long a write waits for the authorization to show.
+const secureFileAuthorizationTimeout = 2 * time.Minute

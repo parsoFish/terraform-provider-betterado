@@ -32,7 +32,7 @@ var (
 // response does not yet show what was asked for.
 var (
 	teamMemberCapacityPollInterval time.Duration
-	teamMemberCapacityPollTimeout  time.Duration
+	teamMemberCapacityPollTimeout  = 90 * time.Second
 )
 
 // teamMemberCapacityNotSetMessage is the service's code for a member that has no

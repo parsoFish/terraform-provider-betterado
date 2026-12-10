@@ -405,7 +405,7 @@ func (r *AgentCloudResource) Delete(ctx context.Context, req resource.DeleteRequ
 func (r *AgentCloudResource) waitGone(ctx context.Context, id int) error {
 	err := retry.UntilGone(ctx, retry.Options{
 		What:     fmt.Sprintf("agent cloud %d to disappear", id),
-		Timeout:  r.deleteTimeout,
+		Timeout:  retry.Or(r.deleteTimeout, agentCloudDeleteTimeout),
 		Interval: r.deleteInterval,
 	}, func(ctx context.Context) (bool, error) {
 		cloud, err := agentCloudGet(ctx, r.client.TaskAgentClient, id)
@@ -448,3 +448,6 @@ func (r *AgentCloudResource) ImportState(ctx context.Context, req resource.Impor
 	model := agentCloudApplyRead(agentCloudModel{SharedSecret: types.StringNull()}, cloud)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
+
+// agentCloudDeleteTimeout bounds the wait for a deleted agent cloud to stop being served.
+const agentCloudDeleteTimeout = 2 * time.Minute

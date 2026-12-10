@@ -531,7 +531,7 @@ func (r *feedPermissionFrameworkResource) waitForPermission(ctx context.Context,
 	lastSeen := "no permission"
 	perm, err := retry.UntilValue(ctx, retry.Options{
 		What:      fmt.Sprintf("role %q to be set directly on feed %s for identity %s", want, feedID, identityDescriptor),
-		Timeout:   timeout,
+		Timeout:   retry.Or(timeout, feedPermissionPollTimeout),
 		Interval:  interval,
 		Retryable: utils.ResponseWasNotFound,
 	}, func(context.Context) (*feedapi.FeedPermission, bool, error) {
@@ -615,3 +615,7 @@ func splitImportID(s string, maxParts int) []string {
 	parts = append(parts, s[start:])
 	return parts
 }
+
+// feedPermissionPollTimeout bounds the wait for a permission written through SetFeedPermissions
+// to become visible: the service is eventually consistent.
+const feedPermissionPollTimeout = 2 * time.Minute

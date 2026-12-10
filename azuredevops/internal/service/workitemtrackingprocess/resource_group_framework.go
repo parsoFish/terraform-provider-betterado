@@ -403,7 +403,7 @@ func (r *groupResource) Configure(_ context.Context, req resource.ConfigureReque
 // The service is eventually consistent after a write: Create and Update poll
 // the layout until it reflects what was written. Variables so tests can poll fast.
 var (
-	groupPollTimeout  time.Duration // zero: the retry package's default
+	groupPollTimeout  = 10 * time.Minute
 	groupPollInterval time.Duration // zero: the retry package's default
 )
 
@@ -494,7 +494,7 @@ func (r *groupResource) groupReadUntilWritten(ctx context.Context, want groupRes
 		return current, groupReflectsWrite(want, current, expectedControls), nil
 	})
 	if err != nil {
-		return want, fmt.Errorf("waiting for group %q to reflect the write: %w", want.ID.ValueString(), err)
+		return want, retry.Wrapf(err, "waiting for group %q to reflect the write", want.ID.ValueString())
 	}
 	return settled, nil
 }

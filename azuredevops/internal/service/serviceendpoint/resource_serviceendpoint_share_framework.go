@@ -197,7 +197,7 @@ func (r *ServiceEndpointShareResource) seShareGet(ctx context.Context, project, 
 func (r *ServiceEndpointShareResource) seShareWait(ctx context.Context, project, endpoint, shared uuid.UUID) error {
 	err := retry.Until(ctx, retry.Options{
 		What:     fmt.Sprintf("service endpoint %s to be shared into project %s", endpoint, shared),
-		Timeout:  r.timeout,
+		Timeout:  retry.Or(r.timeout, serviceEndpointShareDefaultTimeout),
 		Interval: r.interval,
 	}, func(ctx context.Context) (bool, error) {
 		ep, err := r.seShareGet(ctx, project, endpoint)
@@ -374,3 +374,7 @@ func (r *ServiceEndpointShareResource) Delete(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Error removing the service endpoint from the shared project", err.Error())
 	}
 }
+
+// serviceEndpointShareDefaultTimeout bounds the wait for a share to show up on a read after
+// the service accepted it: reads lag writes.
+const serviceEndpointShareDefaultTimeout = 2 * time.Minute

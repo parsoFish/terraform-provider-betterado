@@ -30,7 +30,7 @@ var (
 // response does not yet show what was asked for.
 var (
 	boardColumnsPollInterval time.Duration
-	boardColumnsPollTimeout  time.Duration
+	boardColumnsPollTimeout  = 90 * time.Second
 )
 
 // BoardColumnsResource is the terraform-plugin-framework implementation of

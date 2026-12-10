@@ -39,7 +39,7 @@ var feedGlobalPermissionRoles = []string{
 // wait for the service to serve a role it has just accepted.
 var (
 	feedGlobalPermissionPollInterval time.Duration // zero: the retry package's default
-	feedGlobalPermissionPollTimeout  time.Duration // zero: the retry package's default
+	feedGlobalPermissionPollTimeout  = time.Minute
 )
 
 // feedGlobalPermissionResource implements betterado_feed_global_permission.

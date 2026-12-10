@@ -18,7 +18,7 @@ import (
 // the unit tests shrink them.
 var (
 	feedPackageStatePollInterval time.Duration // zero: the retry package's default
-	feedPackageStatePollTimeout  time.Duration // zero: the retry package's default
+	feedPackageStatePollTimeout  = 90 * time.Second
 )
 
 // feedPackageStatePoll calls check until it reports done, returns an error, the

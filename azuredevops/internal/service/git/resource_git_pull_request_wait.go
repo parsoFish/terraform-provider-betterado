@@ -17,6 +17,8 @@ var (
 	// The merge job of a pull request runs on the service and can queue behind others.
 	gitPullRequestMergeTimeout = 2 * time.Minute
 	gitPullRequestNotSetGrace  = 10 * time.Second
+	// gitPullRequestSettleTimeout bounds the wait for a read to show a pull request write.
+	gitPullRequestSettleTimeout = 2 * time.Minute
 )
 
 // gitPullRequestRef addresses one pull request.

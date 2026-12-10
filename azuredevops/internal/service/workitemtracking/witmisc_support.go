@@ -27,7 +27,7 @@ const witMiscBlankMessage = "value must not be empty or whitespace"
 // Bounds of the wait for the service to show a write. Variables so a unit test
 // can shorten them.
 var (
-	witMiscPollTimeout  time.Duration // zero: the retry package's default
+	witMiscPollTimeout  = 90 * time.Second
 	witMiscPollInterval time.Duration // zero: the retry package's default
 )
 

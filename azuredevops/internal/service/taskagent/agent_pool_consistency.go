@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
@@ -63,7 +64,7 @@ func (e agentPoolExpectation) mismatches(got agentPoolModel) []string {
 func (r *AgentPoolResource) settle(ctx context.Context, model *agentPoolModel, want agentPoolExpectation) error {
 	return retry.UntilDiff(ctx, retry.Options{
 		What:     "the agent pool to reflect the write",
-		Timeout:  r.settleTimeout,
+		Timeout:  retry.Or(r.settleTimeout, agentPoolSettleTimeout),
 		Interval: r.settleInterval,
 	}, func(context.Context) (string, error) {
 		observed := *model
@@ -87,8 +88,9 @@ func (r *AgentPoolResource) settle(ctx context.Context, model *agentPoolModel, w
 // and an elastic pool are the same route). Two reads in a row must say it is gone.
 func waitForAgentPoolGone(ctx context.Context, c *client.AggregatedClient, poolID int) error {
 	return retry.UntilGone(ctx, retry.Options{
-		What:   fmt.Sprintf("agent pool %d to be deleted", poolID),
-		Stable: 2,
+		What:    fmt.Sprintf("agent pool %d to be deleted", poolID),
+		Timeout: agentPoolSyncTimeout,
+		Stable:  2,
 	}, func(ctx context.Context) (bool, error) {
 		ap, err := c.TaskAgentClient.GetAgentPool(ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
 		if err != nil {
@@ -100,3 +102,9 @@ func waitForAgentPoolGone(ctx context.Context, c *client.AggregatedClient, poolI
 		return ap != nil, nil
 	})
 }
+
+// agentPoolSettleTimeout bounds the wait for an agent pool to reflect a write.
+const agentPoolSettleTimeout = 2 * time.Minute
+
+// agentPoolSyncTimeout bounds how long a pool update or delete waits for the service to show it.
+const agentPoolSyncTimeout = 5 * time.Minute

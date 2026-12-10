@@ -142,7 +142,7 @@ func environmentVMMachineID(machine taskagent.VirtualMachine) int {
 // or timeout passes. A timeout names what was waited for. A zero interval or
 // timeout is the retry package's default.
 func environmentVMWaitUntil(ctx context.Context, interval, timeout time.Duration, what string, check func() (bool, error)) error {
-	return retry.Until(ctx, retry.Options{What: what, Timeout: timeout, Interval: interval}, func(context.Context) (bool, error) {
+	return retry.Until(ctx, retry.Options{What: what, Timeout: retry.Or(timeout, environmentVMSettleTimeout), Interval: interval}, func(context.Context) (bool, error) {
 		return check()
 	})
 }
@@ -209,3 +209,6 @@ func environmentVMAgentVersionValidator() validator.String {
 	return stringvalidator.RegexMatches(environmentVMAgentVersionPattern,
 		"must be of the format major.minor.patch with an optional -semver suffix, for example 2.220.0")
 }
+
+// environmentVMSettleTimeout bounds the wait for a virtual machine group or machine to reflect a write.
+const environmentVMSettleTimeout = 2 * time.Minute

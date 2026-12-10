@@ -92,9 +92,9 @@ func waitForProjectOperation(clients *client.AggregatedClient, operationRef *ope
 		return string(*ret.Status), nil
 	})
 	if err != nil {
-		return fmt.Errorf("waiting for the project operation: %w", retry.Describe(err, func(t *retry.TimeoutError) string {
+		return retry.Wrapf(retry.Describe(err, func(t *retry.TimeoutError) string {
 			return fmt.Sprintf("timeout after %s waiting for the project operation to finish (last status %q)", t.Timeout, t.LastState)
-		}))
+		}), "waiting for the project operation")
 	}
 	if *op.Status != operations.OperationStatusValues.Succeeded {
 		message := ""
@@ -135,6 +135,12 @@ func getProject(clients *client.AggregatedClient, projectID string, projectName 
 		return project, true, nil
 	})
 	if err != nil {
+		// The wait ran out on 404s: hand back the service's own not-found error, which callers
+		// recognise with utils.ResponseWasNotFound, not the timeout that wraps it.
+		var timedOut *retry.TimeoutError
+		if errors.As(err, &timedOut) && utils.ResponseWasNotFound(timedOut.LastError) {
+			return nil, timedOut.LastError
+		}
 		if utils.ResponseWasNotFound(err) {
 			return nil, err
 		}
@@ -164,7 +170,7 @@ func updateProject(clients *client.AggregatedClient, project *adocore.TeamProjec
 	}
 
 	if err := waitForProjectOperation(clients, operationRef, timeout); err != nil {
-		return fmt.Errorf("waiting for project ready. %v ", err)
+		return retry.Wrapf(err, "waiting for project ready")
 	}
 	return nil
 }
@@ -191,7 +197,7 @@ func deleteProject(clients *client.AggregatedClient, id string, timeout time.Dur
 	}
 
 	if err := waitForProjectOperation(clients, operationRef, timeout); err != nil {
-		return fmt.Errorf("waiting for project delete. %v ", err)
+		return retry.Wrapf(err, "waiting for project delete")
 	}
 	return nil
 }

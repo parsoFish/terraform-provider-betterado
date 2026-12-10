@@ -388,7 +388,7 @@ func poolAgentGetArgs(poolID, agentID int) taskagent.GetAgentArgs {
 func (r *AgentResource) waitGone(ctx context.Context, poolID, agentID int) error {
 	err := retry.UntilGone(ctx, retry.Options{
 		What:     fmt.Sprintf("agent %d in pool %d to be deleted", agentID, poolID),
-		Timeout:  r.settleTimeout,
+		Timeout:  retry.Or(r.settleTimeout, poolAgentSettleTimeout),
 		Interval: r.settleInterval,
 	}, func(ctx context.Context) (bool, error) {
 		agent, err := r.client.TaskAgentClient.GetAgent(ctx, poolAgentGetArgs(poolID, agentID))

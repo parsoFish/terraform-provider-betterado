@@ -91,7 +91,7 @@ func waitForBranch(clients *client.AggregatedClient, repoName *string, projectID
 		return converter.ToString(gitRepo.DefaultBranch, "") != "", nil
 	})
 	if err != nil {
-		return fmt.Errorf("Retrieving expected branch for repository [%s]: %+v", *repoName, err)
+		return retry.Wrapf(err, "Retrieving expected branch for repository [%s]", *repoName)
 	}
 	return nil
 }
@@ -107,7 +107,7 @@ func waitForRef(clients *client.AggregatedClient, repoID string, ref string, tim
 		return found != nil, err
 	})
 	if err != nil {
-		return fmt.Errorf("Waiting for ref %s in repository %s: %+v", ref, repoID, err)
+		return retry.Wrapf(err, "Waiting for ref %s in repository %s", ref, repoID)
 	}
 	return nil
 }

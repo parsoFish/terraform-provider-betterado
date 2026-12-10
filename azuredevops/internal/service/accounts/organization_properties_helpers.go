@@ -185,7 +185,7 @@ func (w organizationPropertiesWaiter) until(
 ) (*organization.Record, error) {
 	return retry.UntilValue(ctx, retry.Options{
 		What:     fmt.Sprintf("the organization record to show %s", what),
-		Timeout:  w.timeout,
+		Timeout:  retry.Or(w.timeout, organizationPropertiesWaitTimeout),
 		Interval: w.interval,
 	}, func(ctx context.Context) (*organization.Record, bool, error) {
 		org, err := read(ctx)
@@ -195,3 +195,7 @@ func (w organizationPropertiesWaiter) until(
 		return org, reached(org), nil
 	})
 }
+
+// organizationPropertiesWaitTimeout bounds how long a write waits for the organization
+// record to show it: the service is eventually consistent.
+const organizationPropertiesWaitTimeout = 90 * time.Second

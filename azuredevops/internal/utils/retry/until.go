@@ -24,7 +24,8 @@ type Options struct {
 	// What names what is waited for ("the board columns to show the write"). It is the
 	// text of the timeout error, so say it as a noun phrase that follows "waiting for".
 	What string
-	// Timeout bounds the whole wait; 0 means DefaultTimeout. A deadline on the context
+	// Timeout bounds the whole wait; 0 means DefaultTimeout, and Once (see Bound) means one
+	// real try with no wait at all. A deadline on the context
 	// (a resource's configured timeout) shortens it, never lengthens it.
 	Timeout time.Duration
 	// Delay is how long to wait before the first read, for an operation that cannot
@@ -84,12 +85,20 @@ type verdict struct {
 // poll is the one loop. read reports one read; a fatal error ends the wait, a
 // retryable one is kept for the timeout error.
 func poll(ctx context.Context, o Options, read func(context.Context) (verdict, error)) error {
+	start := time.Now()
 	timeout := o.Timeout
-	if timeout <= 0 {
+	once := timeout < 0
+	if timeout == 0 {
 		timeout = DefaultTimeout
 	}
-	wctx, cancel := context.WithTimeout(ctx, timeout)
+	wctx, cancel := ctx, context.CancelFunc(func() {})
+	if !once {
+		wctx, cancel = context.WithTimeout(ctx, timeout)
+	}
 	defer cancel()
+	if once {
+		timeout = 0
+	}
 
 	need := max(o.Stable, 1)
 	streak := 0
@@ -101,7 +110,7 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 		select {
 		case <-wctx.Done():
 			timer.Stop()
-			return waitEnded(ctx, o, timeout, "", nil)
+			return waitEnded(ctx, o, timeout, time.Since(start), "", nil)
 		case <-timer.C:
 		}
 	}
@@ -123,7 +132,7 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 			if !isContextError(err) {
 				lastErr = err // what the cut read said is the last word
 			}
-			return waitEnded(ctx, o, timeout, lastDetail, lastErr)
+			return waitEnded(ctx, o, timeout, time.Since(start), lastDetail, lastErr)
 		case o.Retryable != nil && o.Retryable(err):
 			streak = 0
 			lastErr = err
@@ -131,6 +140,9 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 			return err
 		}
 
+		if once && streak == 0 {
+			return waitEnded(ctx, o, timeout, time.Since(start), lastDetail, lastErr) // the one try did not settle
+		}
 		switch {
 		case streak == 0:
 			pause = nextInterval(pause, o.Interval, o.MaxInterval)
@@ -145,7 +157,7 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 		select {
 		case <-wctx.Done():
 			timer.Stop()
-			return waitEnded(ctx, o, timeout, lastDetail, lastErr)
+			return waitEnded(ctx, o, timeout, time.Since(start), lastDetail, lastErr)
 		case <-timer.C:
 		}
 	}
@@ -160,7 +172,7 @@ func isContextError(err error) bool {
 // waitEnded is the error of a wait whose context ended: a TimeoutError when a
 // deadline fell (the wait's own or the resource's), the context's error naming
 // what was awaited when it was cancelled.
-func waitEnded(ctx context.Context, o Options, timeout time.Duration, detail string, lastErr error) error {
+func waitEnded(ctx context.Context, o Options, timeout, elapsed time.Duration, detail string, lastErr error) error {
 	ctxErr := ctx.Err()
 	if ctxErr == nil {
 		return &TimeoutError{What: o.What, Timeout: timeout, LastState: detail, LastError: lastErr}
@@ -176,7 +188,8 @@ func waitEnded(ctx context.Context, o Options, timeout time.Duration, detail str
 	}
 	// The resource's own deadline fell before the wait's: still a timeout, and
 	// errors.Is(err, context.DeadlineExceeded) holds.
-	return &TimeoutError{What: o.What, Timeout: timeout, LastState: detail, LastError: cause, Message: stopped, ByContext: true}
+	// Timeout is the bound that applied: the caller's own deadline, which is how long the wait ran.
+	return &TimeoutError{What: o.What, Timeout: elapsed.Round(time.Second), LastState: detail, LastError: cause, Message: stopped, ByContext: true}
 }
 
 // Until polls check until it reports done (Options.Stable times in a row).
@@ -294,4 +307,26 @@ func Retry(ctx context.Context, o Options, f func(context.Context) error) error 
 		}
 		return true, nil
 	})
+}
+
+// Or returns d, or def when d is zero: a resource's own bound (a test shortens it) wins over
+// the named default the call site passes, so converting a wait to this package never shortens it.
+func Or(d, def time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return def
+}
+
+// Once, as Options.Timeout, is a single real try: the read runs on the caller's own context,
+// with no deadline of its own, and a read that does not settle ends the wait at once.
+const Once time.Duration = -1
+
+// Bound is d as an Options.Timeout where a configured wait of zero means "do not wait": d when
+// it is positive, otherwise Once. (Zero itself would mean DefaultTimeout.)
+func Bound(d time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return Once
 }

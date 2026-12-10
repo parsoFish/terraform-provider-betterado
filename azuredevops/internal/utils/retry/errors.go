@@ -118,17 +118,19 @@ func IsTimeout(err error) bool {
 // Describe words a timeout in the caller's terms. When err is, or wraps, a
 // TimeoutError the result is a copy of it whose text is words(it), still a
 // *TimeoutError for errors.As; any other error, and a wait ended by the context's own
-// deadline, is returned as it is.
+// deadline gets the same words, with the real bound and the context error added.
 func Describe(err error, words func(*TimeoutError) string) error {
 	var timeout *TimeoutError
 	if !errors.As(err, &timeout) {
 		return err
 	}
-	if timeout.Message != "" {
-		return err // the resource's own deadline ended the wait: the context's words stand
-	}
 	described := *timeout
 	described.Message = words(timeout)
+	if timeout.ByContext {
+		// The caller's own time limit ended the wait: Timeout is the bound that applied, and the
+		// text says whose limit it was.
+		described.Message += " (the operation's own time limit ended the wait: context deadline exceeded)"
+	}
 	return &described
 }
 
@@ -138,4 +140,14 @@ func Describe(err error, words func(*TimeoutError) string) error {
 func ContextEnded(err error) bool {
 	var timeout *TimeoutError
 	return errors.As(err, &timeout) && timeout.ByContext
+}
+
+// Wrapf adds context to the error of a wait. A timeout already says what was waited for and for
+// how long, so it is returned as it is, not wrapped into a doubled "timed out waiting for X: timed
+// out after 1m0s waiting for X"; any other error gets the prefix.
+func Wrapf(err error, format string, args ...any) error {
+	if err == nil || IsTimeout(err) {
+		return err
+	}
+	return fmt.Errorf(format+": %w", append(args, err)...)
 }

@@ -25,7 +25,7 @@ var errPageNotFound = errors.New("page not found")
 var (
 	// pageSettleTimeout bounds the wait for a written page to show in the layout; the
 	// zero values are the retry package's defaults.
-	pageSettleTimeout time.Duration
+	pageSettleTimeout = 2 * time.Minute
 	// pageSettleInterval is the pause between those reads.
 	pageSettleInterval time.Duration
 )

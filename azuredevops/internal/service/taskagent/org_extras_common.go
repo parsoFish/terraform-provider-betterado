@@ -69,7 +69,7 @@ const ()
 func orgExtrasSettle(ctx context.Context, interval, timeout time.Duration, check func() (bool, string, error)) error {
 	err := retry.UntilDiff(ctx, retry.Options{
 		What:     "the service to reflect the write",
-		Timeout:  timeout,
+		Timeout:  retry.Or(timeout, orgExtrasSettleTimeout),
 		Interval: interval,
 	}, func(context.Context) (string, error) {
 		done, stale, err := check()
@@ -85,3 +85,6 @@ func orgExtrasSettle(ctx context.Context, interval, timeout time.Duration, check
 		return fmt.Sprintf("the service did not reflect the write within %s: %s", t.Timeout, t.LastState)
 	})
 }
+
+// orgExtrasSettleTimeout bounds the wait for an organisation-scope object to reflect a write.
+const orgExtrasSettleTimeout = 2 * time.Minute

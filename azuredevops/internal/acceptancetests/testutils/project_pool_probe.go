@@ -267,7 +267,7 @@ func poolProbeWaitDefaultTeam(ctx context.Context, api poolAPI, cfg poolProbeCon
 	begin := cfg.Now()
 	err := retry.Until(ctx, retry.Options{
 		What:      fmt.Sprintf("project %s to report a default team", id),
-		Timeout:   max(cfg.DefaultWait, time.Nanosecond), // a zero wait is one try, not the default
+		Timeout:   retry.Bound(cfg.DefaultWait), // a zero wait is one real try, not the default
 		Interval:  cfg.Opts.PollInterval,
 		Retryable: func(error) bool { return true },
 	}, func(ctx context.Context) (bool, error) {
@@ -305,7 +305,7 @@ func poolProbeRenameTeam(ctx context.Context, api poolAPI, cfg poolProbeConfig, 
 	// The probe records what it sees until Opts.TeamWait has passed since begin.
 	waitErr := retry.Until(ctx, retry.Options{
 		What:     fmt.Sprintf("the default team of project %s to be renamed to %q", pick.ID, want),
-		Timeout:  max(cfg.Opts.TeamWait-cfg.Now().Sub(begin), time.Nanosecond),
+		Timeout:  retry.Bound(cfg.Opts.TeamWait - cfg.Now().Sub(begin)),
 		Interval: cfg.Opts.PollInterval,
 	}, func(ctx context.Context) (bool, error) {
 		if info, err := api.Get(ctx, pick.ID); err == nil && info != nil && info.DefaultTeamID != "" {

@@ -113,7 +113,7 @@ func (r *securityRoleAssignmentFrameworkResource) waitForAssignment(
 		return false, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("waiting for security role assignment to reflect role %q: %w", roleName, err)
+		return nil, retry.Wrapf(err, "waiting for security role assignment to reflect role %q", roleName)
 	}
 	return seen, nil
 }

@@ -33,7 +33,7 @@ var (
 // Update read the capacities until they show what was written.
 var (
 	teamIterationCapacityPollInterval time.Duration
-	teamIterationCapacityPollTimeout  time.Duration
+	teamIterationCapacityPollTimeout  = 90 * time.Second
 )
 
 // teamIterationCapacityGone reports whether err says the project, team or

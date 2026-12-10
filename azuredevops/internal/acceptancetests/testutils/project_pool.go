@@ -476,7 +476,7 @@ func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name str
 func poolRenameProject(ctx context.Context, api poolAPI, id uuid.UUID, name string, opts poolOptions) error {
 	err := retry.Retry(ctx, retry.Options{
 		What:      fmt.Sprintf("project %s to be renamed to %q", id, name),
-		Timeout:   max(opts.RenameWait, time.Nanosecond), // a zero wait is one try, not the default
+		Timeout:   retry.Bound(opts.RenameWait), // a zero wait is one real try, not the default
 		Interval:  opts.PollInterval,
 		Retryable: func(error) bool { return true },
 	}, func(ctx context.Context) error { return api.RenameProject(ctx, id, name) })
@@ -507,7 +507,7 @@ func poolPutBack(api poolAPI, id uuid.UUID, opts poolOptions, cause error) error
 func poolWaitDefaultTeam(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) error {
 	err := retry.Until(ctx, retry.Options{
 		What:      fmt.Sprintf("project %s to report a default team", id),
-		Timeout:   max(opts.DefaultTeamWait, time.Nanosecond), // a zero wait is one try, not the default
+		Timeout:   retry.Bound(opts.DefaultTeamWait), // a zero wait is one real try, not the default
 		Interval:  opts.PollInterval,
 		Retryable: func(error) bool { return true },
 	}, func(ctx context.Context) (bool, error) {
@@ -539,7 +539,7 @@ func poolWaitWellFormed(ctx context.Context, api poolAPI, id uuid.UUID, name str
 func poolWaitWellFormedAs(ctx context.Context, api poolAPI, id uuid.UUID, name, stale string, opts poolOptions) (*poolProjectInfo, error) {
 	info, err := retry.UntilValue(ctx, retry.Options{
 		What:      fmt.Sprintf("project %s to be wellFormed as %q", id, name),
-		Timeout:   max(opts.RestoreWait, time.Nanosecond), // a zero wait is one try, not the default
+		Timeout:   retry.Bound(opts.RestoreWait), // a zero wait is one real try, not the default
 		Interval:  opts.PollInterval,
 		Retryable: func(err error) bool { return !errors.Is(err, errPoolTaken) },
 	}, func(ctx context.Context) (*poolProjectInfo, bool, error) {
@@ -579,7 +579,7 @@ func poolRenameDefaultTeam(ctx context.Context, api poolAPI, project poolProject
 	renamed := false
 	err := retry.Until(ctx, retry.Options{
 		What:      fmt.Sprintf("the default team of project %s to be renamed to %q", project.ID, want),
-		Timeout:   max(opts.TeamWait, time.Nanosecond), // a zero wait is one try, not the default
+		Timeout:   retry.Bound(opts.TeamWait), // a zero wait is one real try, not the default
 		Interval:  opts.PollInterval,
 		Retryable: func(error) bool { return true },
 	}, func(ctx context.Context) (bool, error) {
@@ -628,7 +628,7 @@ func poolSoftDeleteRestored(ctx context.Context, api poolAPI, id uuid.UUID, opts
 	queued := false
 	err := retry.Until(ctx, retry.Options{
 		What:      fmt.Sprintf("restored project %s to be soft-deleted", id),
-		Timeout:   max(opts.DeleteWait, time.Nanosecond), // a zero wait is one try, not the default
+		Timeout:   retry.Bound(opts.DeleteWait), // a zero wait is one real try, not the default
 		Interval:  opts.PollInterval,
 		Retryable: func(error) bool { return true },
 	}, func(ctx context.Context) (bool, error) {
@@ -670,7 +670,7 @@ func poolDescribeTeams(ctx context.Context, api poolAPI, id uuid.UUID) string {
 func poolGetEventually(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) (*poolProjectInfo, error) {
 	info, err := retry.UntilValue(ctx, retry.Options{
 		What:      fmt.Sprintf("restored project %s to be readable", id),
-		Timeout:   max(opts.RestoreWait, time.Nanosecond), // a zero wait is one try, not the default
+		Timeout:   retry.Bound(opts.RestoreWait), // a zero wait is one real try, not the default
 		Interval:  opts.PollInterval,
 		Retryable: func(error) bool { return true },
 	}, func(ctx context.Context) (*poolProjectInfo, bool, error) {

@@ -16,7 +16,7 @@ var (
 	// restored feed to stop reading as deleted (the service is eventually
 	// consistent). Variables so tests can shorten them.
 	feedRestorePollInterval time.Duration // zero: the retry package's default
-	feedRestoreTimeout      time.Duration // zero: the retry package's default
+	feedRestoreTimeout      = 2 * time.Minute
 )
 
 // patchFeed sends one PATCH and returns the feed the service answered with.

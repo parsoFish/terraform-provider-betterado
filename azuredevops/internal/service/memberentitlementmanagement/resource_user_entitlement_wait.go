@@ -20,7 +20,7 @@ import (
 // already shows what was sent, and otherwise from reads polled until they do.
 var (
 	userEntitlementPollInterval time.Duration // zero: the retry package's default
-	userEntitlementPollTimeout  time.Duration // zero: the retry package's default
+	userEntitlementPollTimeout  = 90 * time.Second
 )
 
 // userEntitlementFetch reads one entitlement. gone is true when the service has

@@ -175,7 +175,7 @@ func pipelinePermissionsApply(ctx context.Context, api pipelinePermissionsAPI, t
 	}
 	got, err := retry.UntilValue(ctx, retry.Options{
 		What:     fmt.Sprintf("the service to report all_pipelines=%v pipeline_ids=%v", want.AllPipelines, pipelinePermissionsSorted(want.PipelineIDs)),
-		Timeout:  poll.timeout,
+		Timeout:  retry.Or(poll.timeout, pipelinePermissionsSettleTimeout),
 		Interval: poll.interval,
 	}, func(ctx context.Context) (pipelinePermissionsSet, bool, error) {
 		got, notFound, err := pipelinePermissionsRead(ctx, api, t)
@@ -226,3 +226,7 @@ func pipelinePermissionsRevoke(ctx context.Context, api pipelinePermissionsAPI, 
 	_, err = pipelinePermissionsApply(ctx, api, t, remaining, pipelinePermissionsDefaultPoller())
 	return err
 }
+
+// pipelinePermissionsSettleTimeout bounds how long a write waits for the service to
+// report the permissions it has just accepted.
+const pipelinePermissionsSettleTimeout = 90 * time.Second

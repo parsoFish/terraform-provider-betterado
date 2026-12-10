@@ -16,7 +16,7 @@ import (
 
 var (
 	// extensionReadTimeout bounds how long a write waits for the service to show its result.
-	extensionReadTimeout time.Duration // zero: the retry package's default
+	extensionReadTimeout = time.Minute
 	// extensionPollInterval is the pause between two reads while waiting for a write to show.
 	extensionPollInterval time.Duration // zero: the retry package's default
 	// extensionAssetTypes asks the by-name read for every file of the installed version.

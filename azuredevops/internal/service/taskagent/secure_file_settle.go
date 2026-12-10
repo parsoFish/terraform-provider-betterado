@@ -29,6 +29,7 @@ func secureFileSettle(ctx context.Context, c *client.AggregatedClient, projectID
 	var last string
 	file, err := retry.UntilValue(ctx, retry.Options{
 		What:      fmt.Sprintf("secure file %s to settle", id),
+		Timeout:   secureFileSettleTimeout,
 		Interval:  secureFileSettlePollInterval,
 		Retryable: utils.ResponseWasNotFound,
 	}, func(ctx context.Context) (*taskagent.SecureFile, bool, error) {
@@ -66,3 +67,6 @@ func secureFileMatches(file *taskagent.SecureFile, wantName string, wantProps ma
 	}
 	return maps.Equal(got, wantProps)
 }
+
+// secureFileSettleTimeout bounds how long a write waits for the file to show.
+const secureFileSettleTimeout = 2 * time.Minute

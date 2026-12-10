@@ -430,8 +430,11 @@ func (r *WikiResource) deleteProjectWiki(ctx context.Context, resp *resource.Del
 	if err == nil {
 		return
 	}
-	if !retry.IsTimeout(err) {
-		return // the context ended: the apply is stopping
+	if ctx.Err() != nil || retry.ContextEnded(err) || !retry.IsTimeout(err) {
+		// The apply is stopping, or the wait failed for another reason: say so. The wiki is
+		// already out of state, so the error names what may be left behind.
+		resp.Diagnostics.AddError("waiting for the deleted wiki to disappear", err.Error())
+		return
 	}
 
 	// Final attempt: if still present after polling, try DeleteWiki one more time

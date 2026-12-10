@@ -29,7 +29,7 @@ var (
 // the wait for the service to serve a behaviour it has just accepted.
 var (
 	feedPackageUpstreamingPollInterval time.Duration // zero: the retry package's default
-	feedPackageUpstreamingPollTimeout  time.Duration // zero: the retry package's default
+	feedPackageUpstreamingPollTimeout  = time.Minute
 )
 
 func feedPackageUpstreamingProtocols() []string {

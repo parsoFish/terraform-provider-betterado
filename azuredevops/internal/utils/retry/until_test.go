@@ -465,3 +465,21 @@ func TestUntil_aFatalErrorThatArrivesAsTheWaitEndsIsStillReturned(t *testing.T) 
 	require.ErrorIs(t, err, boom)
 	require.False(t, IsTimeout(err))
 }
+
+func TestUntil_onceIsOneRealTryOnTheCallersContext(t *testing.T) {
+	var calls int32
+	var hadDeadline bool
+
+	err := Until(context.Background(), Options{What: "x", Timeout: Once, Interval: quick}, func(ctx context.Context) (bool, error) {
+		atomic.AddInt32(&calls, 1)
+		_, hadDeadline = ctx.Deadline()
+		return false, nil
+	})
+
+	require.True(t, IsTimeout(err))
+	require.Equal(t, int32(1), atomic.LoadInt32(&calls))
+	require.False(t, hadDeadline, "the one try is not cut by a deadline of its own")
+	require.NoError(t, Until(context.Background(), Options{What: "x", Timeout: Once}, func(context.Context) (bool, error) { return true, nil }))
+	require.Equal(t, Once, Bound(0))
+	require.Equal(t, time.Second, Bound(time.Second))
+}

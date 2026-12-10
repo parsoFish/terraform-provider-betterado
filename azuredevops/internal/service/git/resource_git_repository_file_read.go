@@ -24,7 +24,7 @@ var (
 	gitRepositoryFileRetryDelay time.Duration // zero: the retry package's default
 	// A push races other writers of the branch, so it is retried for longer than a read.
 	gitRepositoryFilePushTimeout   = 10 * time.Minute
-	gitRepositoryFileSettleTimeout time.Duration
+	gitRepositoryFileSettleTimeout = 2 * time.Minute
 )
 
 // gitRepositoryFileContentMode says how the file's content is held in state.

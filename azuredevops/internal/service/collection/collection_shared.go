@@ -30,7 +30,7 @@ type collectionSettle struct {
 // collectionWaitUntil polls check until it reports done, the context ends or the
 // timeout passes. what names the awaited condition in the timeout error.
 func collectionWaitUntil(ctx context.Context, cfg collectionSettle, what string, check func(context.Context) (bool, error)) error {
-	return retry.Until(ctx, retry.Options{What: what, Timeout: cfg.timeout, Interval: cfg.interval}, check)
+	return retry.Until(ctx, retry.Options{What: what, Timeout: retry.Or(cfg.timeout, collectionDefaultSettleTimeout), Interval: cfg.interval}, check)
 }
 
 // collectionClientFor returns the collection client for the provider's organization.
@@ -81,3 +81,6 @@ func collectionImageDigest(data []byte) string {
 }
 
 var errCollectionNotOwn = errors.New("only the collection the provider's credentials belong to can be managed")
+
+// collectionDefaultSettleTimeout bounds how long a write waits for the service to show it.
+const collectionDefaultSettleTimeout = 90 * time.Second
