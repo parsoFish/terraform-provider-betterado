@@ -446,7 +446,7 @@ func TestBuildDefinitionPermissions_readKeepsCaseAndFillsTheComputedAttributes(t
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, ext, false), nil)
+		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, ext, false), nil).AnyTimes()
 	r := buildDefinitionPermissionsTestResource(t, f.client)
 	state := buildDefinitionPermissionsTestState(t, map[string]string{"ViewBuilds": "Allow"})
 
@@ -508,7 +508,7 @@ func TestBuildDefinitionPermissions_createWaitsForTheWriteAndFillsComputedValues
 		// the ACE is read for the write (no ACL yet), then the read-back is stale once
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(buildDefinitionPermissionsACL(0, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, ext, true), nil),
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, ext, true), nil).AnyTimes(),
 	)
 	buildDefinitionPermissionsCaptureWrite(f, &posted, &merge)
 	r := buildDefinitionPermissionsTestResource(t, f.client)

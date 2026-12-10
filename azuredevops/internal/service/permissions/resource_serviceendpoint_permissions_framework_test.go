@@ -467,7 +467,7 @@ func TestServiceEndpointPermissions_applyDropsUnmanagedBitsOnReplaceAndWaitsForT
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 					Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitCreate, 0, nil, true), nil),
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-					Return(serviceendpointPermissionsACL(wantAfter, 0, nil, true), nil),
+					Return(serviceendpointPermissionsACL(wantAfter, 0, nil, true), nil).AnyTimes(),
 			)
 			r := &aclPermissionsResource{spec: serviceendpointPermissionsSpec(), client: f.client}
 			model := serviceendpointPermissionsModel{

@@ -80,6 +80,10 @@ type ppFakeServer struct {
 	staleReads      int
 	staleAllow      int
 	staleDeny       int
+	// staleEffectiveAfterWrite is how many reads after a write already show the written entry but still
+	// report the inheritance-resolved result as nothing set (the replicas compute it later).
+	staleEffectiveAfterWrite int
+	staleEffectiveReads      int
 
 	writes []ppWrite
 }
@@ -137,14 +141,19 @@ func ppNewClient(t *testing.T, srv *ppFakeServer) *client.AggregatedClient {
 				srv.staleReads--
 				allow, deny = srv.staleAllow, srv.staleDeny
 			}
+			effectiveAllow, effectiveDeny := allow|srv.inheritedAll, deny
+			if srv.staleEffectiveReads > 0 {
+				srv.staleEffectiveReads--
+				effectiveAllow, effectiveDeny = 0, 0
+			}
 			aces := map[string]security.AccessControlEntry{
 				ppTestACEKey: {
 					Allow:      converter.Int(allow),
 					Deny:       converter.Int(deny),
 					Descriptor: converter.String(ppTestACEKey),
 					ExtendedInfo: &security.AceExtendedInformation{
-						EffectiveAllow: converter.Int(allow | srv.inheritedAll),
-						EffectiveDeny:  converter.Int(deny),
+						EffectiveAllow: converter.Int(effectiveAllow),
+						EffectiveDeny:  converter.Int(effectiveDeny),
 						InheritedAllow: converter.Int(srv.inheritedAll),
 						InheritedDeny:  converter.Int(0),
 					},
@@ -186,6 +195,7 @@ func ppNewClient(t *testing.T, srv *ppFakeServer) *client.AggregatedClient {
 			srv.allow, srv.deny = wire.AccessControlEntries[0].Allow, wire.AccessControlEntries[0].Deny
 			srv.aclExists = true
 			srv.staleReads = srv.staleAfterWrite
+			srv.staleEffectiveReads = srv.staleEffectiveAfterWrite
 			return &[]security.AccessControlEntry{}, nil
 		},
 	).AnyTimes()
@@ -361,6 +371,19 @@ func TestProjectPermissions_Create_WaitsForStaleReads(t *testing.T) {
 	assert.Zero(t, srv.staleReads, "every stale read was consumed before the resource reported success")
 }
 
+// The service can report the written entry while the inheritance-resolved result still reads as nothing set.
+// The state written after apply must hold the settled result, or the next refresh differs from it.
+func TestProjectPermissions_Create_SettlesTheEffectivePermissionsAfterTheEntryShows(t *testing.T) {
+	srv := &ppFakeServer{staleEffectiveAfterWrite: 4}
+	r := ppNewResource(t, srv)
+
+	resp, out := ppCreate(t, r, ppModel(t, map[string]string{"READ": "deny", "WRITE": "allow"}, true))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	assert.Equal(t, map[string]string{"READ": "deny", "WRITE": "allow", "DELETE": "notset", "ADMIN": "notset"}, ppMapOf(t, out.EffectivePermissions), "built from the settled read, not from one whose effective result lagged")
+	assert.Zero(t, srv.staleEffectiveReads, "every lagging read was consumed before the resource reported success")
+}
+
 func TestProjectPermissions_Create_TimesOutInsteadOfSucceedingSilently(t *testing.T) {
 	srv := &ppFakeServer{staleAfterWrite: 1_000_000}
 	r := ppNewResource(t, srv)
@@ -403,6 +426,14 @@ func TestProjectPermissions_Read(t *testing.T) {
 		assert.Equal(t, map[string]string{"READ": "Allow", "WRITE": "deny"}, ppMapOf(t, out.Permissions), "DELETE is not declared, so it is not reported")
 		assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "deny", "DELETE": "allow", "ADMIN": "notset"}, ppMapOf(t, out.EffectivePermissions))
 		assert.True(t, out.InheritPermissions.ValueBool())
+	})
+
+	t.Run("settles a first read whose effective result lags the entry", func(t *testing.T) {
+		srv := &ppFakeServer{aclExists: true, allow: ppBitRead, deny: ppBitWrite, staleEffectiveReads: 3}
+		resp, out := read(t, srv, map[string]string{"READ": "allow", "WRITE": "deny"})
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "deny", "DELETE": "notset", "ADMIN": "notset"}, ppMapOf(t, out.EffectivePermissions), "a refresh does not report an effective result that lagged")
+		assert.Zero(t, srv.staleEffectiveReads, "every lagging read was consumed before Read answered")
 	})
 
 	t.Run("removes the resource when the token has no ACL", func(t *testing.T) {

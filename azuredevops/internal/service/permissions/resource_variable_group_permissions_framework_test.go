@@ -339,7 +339,7 @@ func variableGroupPermissionsTestState(t *testing.T, perms map[string]string) tf
 
 func TestVariableGroupPermissions_readRemovesTheResourceWhenTheACLIsGone(t *testing.T) {
 	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := variableGroupPermissionsTestResource(t, f.client)
 	state := variableGroupPermissionsTestState(t, map[string]string{"View": "allow"})
 
@@ -352,7 +352,7 @@ func TestVariableGroupPermissions_readRemovesTheResourceWhenTheACLIsGone(t *test
 
 func TestVariableGroupPermissions_readKeepsAResourceThatOnlyManagesNotSet(t *testing.T) {
 	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := variableGroupPermissionsTestResource(t, f.client)
 	state := variableGroupPermissionsTestState(t, map[string]string{"View": "notset"})
 
@@ -385,7 +385,7 @@ func TestVariableGroupPermissions_readFillsTheComputedAttributes(t *testing.T) {
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, ext, false), nil)
+		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, ext, false), nil).AnyTimes()
 	r := variableGroupPermissionsTestResource(t, f.client)
 	state := variableGroupPermissionsTestState(t, map[string]string{"View": "Allow", "Owner": "deny"})
 
@@ -439,7 +439,7 @@ func TestVariableGroupPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *tes
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 			Return(variableGroupPermissionsACL(0, 0, nil, true), nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, ext, true), nil),
+			Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, ext, true), nil).AnyTimes(),
 	)
 	var posted security.AccessControlEntry
 	var merge bool

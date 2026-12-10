@@ -253,7 +253,7 @@ func TestWorkItemQueryPermissions_replaceDropsPermissionsTheConfigDoesNotName(t 
 			gomock.InOrder(
 				// the pre-write lookup, then the sync poll
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitDelete, 0, nil, true), nil),
-				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(tc.wantAllow, 0, nil, true), nil),
+				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(tc.wantAllow, 0, nil, true), nil).AnyTimes(),
 			)
 			r := &aclPermissionsResource{spec: workitemqueryPermissionsSpec(), client: f.client}
 			model := wiqPermsPlannedModel(tc.replace, map[string]string{"Read": "Allow"})
@@ -352,7 +352,7 @@ func TestWorkItemQueryPermissions_readFillsTheComputedACLDetails(t *testing.T) {
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(wiqPermsACL(wiqPermsBitRead, 0, ext, false), nil)
+		Return(wiqPermsACL(wiqPermsBitRead, 0, ext, false), nil).AnyTimes()
 	r := wiqPermsTestResource(t, f.client)
 	stored := wiqPermsStoredModel()
 	stored.Permissions = types.MapValueMust(types.StringType, map[string]attr.Value{"Read": types.StringValue("Allow")})
@@ -377,7 +377,7 @@ func TestWorkItemQueryPermissions_readFillsTheComputedACLDetails(t *testing.T) {
 func TestWorkItemQueryPermissions_readReportsNotSetForAnACLWithoutAnEntry(t *testing.T) {
 	f := newWiqPermsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(&[]security.AccessControlList{}, nil)
+		Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := wiqPermsTestResource(t, f.client)
 	stored := wiqPermsStoredModel()
 	stored.Permissions = types.MapValueMust(types.StringType, map[string]attr.Value{"Read": types.StringValue("notset")})
@@ -524,7 +524,7 @@ func TestWorkItemQueryPermissions_readRemovesTheResourceWhenThePrincipalIsGone(t
 	ctrl := gomock.NewController(t)
 	f := newWiqPermsFakes(t)
 	ident := azdosdkmocks.NewMockIdentityClient(ctrl)
-	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil)
+	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil).AnyTimes()
 	f.client.IdentityClient = ident
 	r := wiqPermsTestResource(t, f.client)
 	state := wiqPermsStateOf(t, wiqPermsStoredModel())

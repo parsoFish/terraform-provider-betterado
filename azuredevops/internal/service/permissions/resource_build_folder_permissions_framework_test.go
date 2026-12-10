@@ -400,7 +400,7 @@ func TestBuildFolderPermissions_readReportsAFailedFolderLookup(t *testing.T) {
 func TestBuildFolderPermissions_readRemovesTheResourceWhenTheACLIsGone(t *testing.T) {
 	f := newBuildFolderPermissionsFakes(t)
 	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\dir1`), nil)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := buildFolderPermissionsTestResource(t, f.client)
 	state := buildFolderPermissionsTestState(t, map[string]string{"ViewBuilds": "allow"})
 
@@ -460,7 +460,7 @@ func TestBuildFolderPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testi
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 			Return(buildFolderPermissionsACL(0, 0, nil, true), nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, 0, ext, true), nil),
+			Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, 0, ext, true), nil).AnyTimes(),
 	)
 	var posted security.AccessControlEntry
 	var merge bool

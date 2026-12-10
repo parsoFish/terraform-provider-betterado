@@ -325,7 +325,7 @@ func libraryPermissionsTestState(t *testing.T, perms map[string]string) tfsdk.St
 
 func TestLibraryPermissions_readRemovesTheResourceWhenTheACLIsGone(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := libraryPermissionsTestResource(t, f.client)
 	state := libraryPermissionsTestState(t, map[string]string{"View": "allow"})
 
@@ -338,7 +338,7 @@ func TestLibraryPermissions_readRemovesTheResourceWhenTheACLIsGone(t *testing.T)
 
 func TestLibraryPermissions_readKeepsAResourceThatOnlyManagesNotSet(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := libraryPermissionsTestResource(t, f.client)
 	state := libraryPermissionsTestState(t, map[string]string{"View": "notset"})
 
@@ -371,7 +371,7 @@ func TestLibraryPermissions_readFillsTheComputedAttributes(t *testing.T) {
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, false), nil)
+		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, false), nil).AnyTimes()
 	r := libraryPermissionsTestResource(t, f.client)
 	state := libraryPermissionsTestState(t, map[string]string{"View": "Allow", "Owner": "deny"})
 
@@ -425,7 +425,7 @@ func TestLibraryPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testing.T
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 			Return(libraryPermissionsACL(0, 0, nil, true), nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, true), nil),
+			Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, true), nil).AnyTimes(),
 	)
 	var posted security.AccessControlEntry
 	var merge bool

@@ -62,13 +62,7 @@ func TestAccDataDashboards_team(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrPair(tfNode, "team_id", "betterado_team.test", "id"),
-					// A new team starts with exactly one dashboard, "Overview", that the team holds.
-					// The service builds it on the first read, with only id, name, group and position
-					// filled in, so nothing else is asserted here.
-					resource.TestCheckResourceAttr(tfNode, "dashboards.#", "1"),
-					resource.TestCheckResourceAttr(tfNode, "dashboards.0.name", "Overview"),
-					resource.TestCheckResourceAttrPair(tfNode, "dashboards.0.group_id", "betterado_team.test", "id"),
-					resource.TestCheckResourceAttrSet(tfNode, "dashboards.0.id"),
+					checkDashboardsAccTeamEntries(tfNode),
 					checkDashboardsAccMatchesAPI(tfNode),
 				),
 			},
@@ -79,6 +73,43 @@ func TestAccDataDashboards_team(t *testing.T) {
 			},
 		},
 	})
+}
+
+// dashboardsAccDefaultName is the name of the dashboard the service gives every team.
+const dashboardsAccDefaultName = "Overview"
+
+// checkDashboardsAccTeamEntries asserts what the list holds for a new team that owns no dashboard. The service
+// builds the team's default dashboard ("Overview") on the first read, with only id, name, group and position
+// filled in, so whether this read already saw it depends on timing: the list holds nothing, or exactly that
+// dashboard, held by the team. Nothing else may be there.
+func checkDashboardsAccTeamEntries(listNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		list, ok := s.RootModule().Resources[listNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", listNode)
+		}
+		team, ok := s.RootModule().Resources["betterado_team.test"]
+		if !ok {
+			return fmt.Errorf("betterado_team.test not found in state")
+		}
+		switch count := list.Primary.Attributes["dashboards.#"]; count {
+		case "0":
+			return nil
+		case "1":
+			if got := list.Primary.Attributes["dashboards.0.name"]; got != dashboardsAccDefaultName {
+				return fmt.Errorf("the team's only dashboard is %q, expected the default %q", got, dashboardsAccDefaultName)
+			}
+			if got := list.Primary.Attributes["dashboards.0.group_id"]; got != team.Primary.ID {
+				return fmt.Errorf("the default dashboard is held by %q, expected the team %q", got, team.Primary.ID)
+			}
+			if list.Primary.Attributes["dashboards.0.id"] == "" {
+				return fmt.Errorf("the default dashboard has no id")
+			}
+			return nil
+		default:
+			return fmt.Errorf("dashboards.# is %q: a new team holds nothing but its default %q", count, dashboardsAccDefaultName)
+		}
+	}
 }
 
 // checkDashboardsAccListed asserts that the list holds the dashboard of
@@ -154,7 +185,9 @@ func checkDashboardsAccMatchesAPI(listNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("dashboards.# is %q: %w", list.Primary.Attributes["dashboards.#"], err)
 		}
-		if team := list.Primary.Attributes["team_id"]; team != "" && count != len(*got) {
+		// A team's default dashboard is built on the first read: the API may already list it when the list,
+		// read earlier, did not. A list longer than the API is a real mismatch.
+		if team := list.Primary.Attributes["team_id"]; team != "" && count > len(*got) {
 			return fmt.Errorf("the list holds %d dashboards, the API %d", count, len(*got))
 		}
 		for _, d := range *got {
@@ -172,7 +205,7 @@ func checkDashboardsAccMatchesAPI(listNode string) resource.TestCheckFunc {
 					break
 				}
 			}
-			if !found && list.Primary.Attributes["team_id"] != "" {
+			if !found && list.Primary.Attributes["team_id"] != "" && *d.Name != dashboardsAccDefaultName {
 				return fmt.Errorf("dashboard %s (%s) is returned by the API but not listed", d.Id, *d.Name)
 			}
 		}

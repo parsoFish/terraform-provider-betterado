@@ -57,7 +57,17 @@ func (r *aclPermissionsResource) applyPermissions(ctx context.Context, v aclValu
 	if err != nil {
 		return "", nil, err
 	}
-	return sn.GetToken(), details, nil
+	// The entry shows, but the replica that answered may not have resolved the effective and inherited
+	// permissions yet: the state is built from a read two replicas agree on, as the data source's is.
+	settled, err := aclPermissionsSettledDetails(ctx, sn, v.Principal)
+	if err != nil {
+		return "", nil, fmt.Errorf("reading back the permissions of %q on %q: %w", v.Principal, sn.GetToken(), err)
+	}
+	if settled == nil || aclPermissionsUnsynced(settled, permMap, replace) != nil {
+		// A settle that ended on a read older than the write is not used: the converged read is.
+		settled = details
+	}
+	return sn.GetToken(), settled, nil
 }
 
 // writeNamespace opens the namespace for a write: through WriteNamespace when the spec has one.

@@ -342,7 +342,7 @@ func TestWitProcessPermissions_createReplaceDropsPermissionsTheConfigDoesNotName
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 					DoAndReturn(func(context.Context, security.QueryAccessControlListsArgs) (*[]security.AccessControlList, error) {
 						return witProcessPermissionsACL(*posted.Allow, 0, nil, true), nil
-					}),
+					}).AnyTimes(),
 			)
 			r := witProcessPermissionsTestResource(t, f.client)
 			sch := witProcessPermissionsTestSchema(t).Schema
@@ -423,7 +423,7 @@ func TestWitProcessPermissions_readReturnsOtherProcessLookupErrors(t *testing.T)
 
 func TestWitProcessPermissions_readRemovesTheResourceWhenTheACLIsGone(t *testing.T) {
 	f := newWitProcessPermissionsFakes(t, nil)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := witProcessPermissionsTestResource(t, f.client)
 	state := witProcessPermissionsState(t, map[string]string{"Edit": "allow"})
 	resp := resource.ReadResponse{State: state}
@@ -443,7 +443,7 @@ func TestWitProcessPermissions_readKeepsTheCaseOfAConfiguredValueAndFillsTheComp
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit, witProcessPermissionsBitDelete, ext, false), nil)
+		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit, witProcessPermissionsBitDelete, ext, false), nil).AnyTimes()
 	r := witProcessPermissionsTestResource(t, f.client)
 	state := witProcessPermissionsState(t, map[string]string{"Edit": "Allow", "Delete": "allow"})
 	resp := resource.ReadResponse{State: state}
