@@ -85,7 +85,7 @@ func TestAccDataPipelineRunDetails(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "variables.%", "1"),
 					resource.TestCheckResourceAttr(node, "variables.queueVar.value", "queued"),
 					resource.TestCheckResourceAttr(node, "variables.queueVar.is_secret", "false"),
-					resource.TestCheckResourceAttr(node, "resources_repositories.self.ref_name", "refs/heads/main"),
+					resource.TestCheckResourceAttr(node, "resources_repositories.self.ref_name", "refs/heads/master"),
 					resource.TestCheckResourceAttr(node, "resources_repositories.self.repository_type", "azureReposGit"),
 					resource.TestCheckResourceAttrSet(node, "resources_repositories.self.version"),
 					resource.TestCheckResourceAttrSet(node, "resources_repositories.self.repository_id"),
@@ -136,9 +136,9 @@ func pipelineRunDetailsFile(label, path, content, dependsOn string) string {
 	}
 	return fmt.Sprintf(`
 resource "betterado_git_repository_file" %[1]q {
-  repository_id       = data.betterado_git_repository.test.id
+  repository_id       = betterado_git_repository.test.id
   file                = %[2]q
-  branch              = "refs/heads/main"
+  branch              = "refs/heads/master"
   commit_message      = "test-acc %[2]s"
   overwrite_on_create = true
   content             = <<-EOT
@@ -161,9 +161,12 @@ data "betterado_project" "test" {
   name = %[1]q
 }
 
-data "betterado_git_repository" "test" {
+resource "betterado_git_repository" "test" {
   project_id = data.betterado_project.test.id
-  name       = %[1]q
+  name       = %[6]q
+  initialization {
+    init_type = "Clean"
+  }
 }
 %[2]s
 %[3]s
@@ -175,7 +178,7 @@ resource "betterado_pipeline" "up" {
   name               = "%[6]s-up"
   folder             = "\\tf-acc-run"
   configuration_type = "yaml"
-  repo_id            = data.betterado_git_repository.test.id
+  repo_id            = betterado_git_repository.test.id
   yaml_path          = "/%[6]s-up.yml"
   depends_on         = [betterado_git_repository_file.main]
 }
@@ -187,8 +190,8 @@ resource "betterado_build_definition" "test" {
 
   repository {
     repo_type   = "TfsGit"
-    repo_id     = data.betterado_git_repository.test.id
-    branch_name = "refs/heads/main"
+    repo_id     = betterado_git_repository.test.id
+    branch_name = "refs/heads/master"
     yml_path    = "%[6]s.yml"
   }
 
