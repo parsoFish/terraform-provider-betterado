@@ -447,7 +447,7 @@ func TestBuildDefinitionPermissions_readKeepsCaseAndFillsTheComputedAttributes(t
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, ext, false), nil)
+		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, ext, false), nil).AnyTimes()
 	r := buildDefinitionPermissionsTestResource(t, f.client)
 	state := buildDefinitionPermissionsTestState(t, map[string]string{"ViewBuilds": "Allow"})
 

@@ -83,7 +83,7 @@ func TestACLPermissionsDecisions_readKeepsAResourceThatOnlyManagesNotSet(t *test
 	for name, c := range aclPermissionsPlainSpecs() {
 		t.Run(name, func(t *testing.T) {
 			f := newLibraryPermissionsFakes(t)
-			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 			state := aclPermissionsTestState(t, c.spec, c.scope, map[string]string{"View": "notset"})
 			resp := resource.ReadResponse{State: state}
 			aclPermissionsTestResource(t, c.spec, f).Read(context.Background(), resource.ReadRequest{State: state}, &resp)

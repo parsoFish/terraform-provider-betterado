@@ -428,6 +428,14 @@ func TestProjectPermissions_Read(t *testing.T) {
 		assert.True(t, out.InheritPermissions.ValueBool())
 	})
 
+	t.Run("settles a first read whose effective result lags the entry", func(t *testing.T) {
+		srv := &ppFakeServer{aclExists: true, allow: ppBitRead, deny: ppBitWrite, staleEffectiveReads: 3}
+		resp, out := read(t, srv, map[string]string{"READ": "allow", "WRITE": "deny"})
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "deny", "DELETE": "notset", "ADMIN": "notset"}, ppMapOf(t, out.EffectivePermissions), "a refresh does not report an effective result that lagged")
+		assert.Zero(t, srv.staleEffectiveReads, "every lagging read was consumed before Read answered")
+	})
+
 	t.Run("removes the resource when the token has no ACL", func(t *testing.T) {
 		resp, _ := read(t, &ppFakeServer{}, map[string]string{"READ": "allow"})
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

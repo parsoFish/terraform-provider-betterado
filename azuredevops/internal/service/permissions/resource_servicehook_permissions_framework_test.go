@@ -506,7 +506,7 @@ func TestServicehookPermissions_createWaitsForAStaleReadAndFillsComputedAttribut
 func TestServicehookPermissions_readRemovesAnACLThatIsGone(t *testing.T) {
 	f := newServicehookPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(&[]security.AccessControlList{}, nil)
+		Return(&[]security.AccessControlList{}, nil).AnyTimes()
 	r := servicehookPermissionsTestResource(t, f.client)
 	sch := servicehookPermissionsTestSchema(t)
 	state := servicehookPermissionsObject(t, sch, map[string]string{"ViewSubscriptions": "allow"})
