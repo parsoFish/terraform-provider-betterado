@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
@@ -185,16 +185,9 @@ func identityWaitReflected(ctx context.Context, c *client.AggregatedClient, id u
 // identityDescribeError adds the status code and exception type to a service error whose
 // message alone ("identity") does not say what was wrong.
 func identityDescribeError(err error) error {
-	var wrapped azuredevops.WrappedError
-	if !errors.As(err, &wrapped) {
+	status, typeKey, ok := utils.ResponseStatusAndTypeKey(err)
+	if !ok {
 		return err
-	}
-	status, typeKey := 0, ""
-	if wrapped.StatusCode != nil {
-		status = *wrapped.StatusCode
-	}
-	if wrapped.TypeKey != nil {
-		typeKey = *wrapped.TypeKey
 	}
 	return fmt.Errorf("%w (HTTP %d, %s)", err, status, typeKey)
 }

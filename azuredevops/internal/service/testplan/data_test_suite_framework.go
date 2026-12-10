@@ -3,6 +3,8 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"net/http"
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -194,7 +196,7 @@ func (d *TestSuiteDataSource) Read(ctx context.Context, req datasource.ReadReque
 
 	suite, err := testSuiteFetch(ctx, d.client, projectID, planID, suiteID)
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.Diagnostics.AddError("Test suite not found",
 				fmt.Sprintf("plan %d of project %s has no suite %d", planID, projectID, suiteID))
 			return

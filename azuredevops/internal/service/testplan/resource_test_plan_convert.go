@@ -1,7 +1,6 @@
 package testplan
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -294,21 +293,4 @@ func flattenTestPlan(model *testPlanModel, plan *testplan.TestPlan) {
 	model.RootSuiteName = v.RootSuiteName
 	model.UpdatedBy = v.UpdatedBy
 	model.UpdatedDate = testPlanDateString(types.StringNull(), plan.UpdatedDate)
-}
-
-// testPlanIsNotFound reports a 404 from the Test Plans API. The SDK returns
-// the error both by value and by pointer.
-func testPlanIsNotFound(err error) bool {
-	if err == nil {
-		return false
-	}
-	var byValue azuredevops.WrappedError
-	if errors.As(err, &byValue) {
-		return byValue.StatusCode != nil && *byValue.StatusCode == 404
-	}
-	var byPointer *azuredevops.WrappedError
-	if errors.As(err, &byPointer) {
-		return byPointer != nil && byPointer.StatusCode != nil && *byPointer.StatusCode == 404
-	}
-	return false
 }

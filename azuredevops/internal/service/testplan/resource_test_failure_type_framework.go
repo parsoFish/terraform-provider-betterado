@@ -3,6 +3,8 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -144,7 +146,7 @@ func (r *TestFailureTypeResource) Read(ctx context.Context, req resource.ReadReq
 	}
 	found, err := r.findFailureType(ctx, model.ProjectID.ValueString(), id)
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -183,7 +185,7 @@ func (r *TestFailureTypeResource) Delete(ctx context.Context, req resource.Delet
 		Project:       &projectID,
 		FailureTypeId: &id,
 	})
-	if err != nil && !isNotFound(err) {
+	if err != nil && !utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 		resp.Diagnostics.AddError("Error deleting test failure type", err.Error())
 	}
 }

@@ -120,3 +120,18 @@ func TestResponseHelpers_BothForms(t *testing.T) {
 		})
 	}
 }
+
+func TestResponseStatusAndTypeKey_BothForms(t *testing.T) {
+	for name, err := range httpResponseForms(http.StatusConflict, "stale", "CannotUpdateStaleDefinitionException") {
+		status, typeKey, ok := ResponseStatusAndTypeKey(err)
+		if !ok || status != http.StatusConflict || typeKey != "CannotUpdateStaleDefinitionException" {
+			t.Errorf("%s: got (%d, %q, %v)", name, status, typeKey, ok)
+		}
+	}
+	if _, _, ok := ResponseStatusAndTypeKey(fmt.Errorf("plain")); ok {
+		t.Error("a plain error holds no service error")
+	}
+	if _, _, ok := ResponseStatusAndTypeKey(nil); ok {
+		t.Error("nil holds no service error")
+	}
+}

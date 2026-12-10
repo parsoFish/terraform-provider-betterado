@@ -3,6 +3,8 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"net/http"
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -135,7 +137,7 @@ func (d *TestRunDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		RunId:   &runID,
 	})
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.Diagnostics.AddError(
 				"Test run not found",
 				fmt.Sprintf("No test run found with id %d in project %s", runID, projectID),

@@ -3,6 +3,8 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -290,7 +292,7 @@ func (r *TestSuiteResource) Read(ctx context.Context, req resource.ReadRequest, 
 
 	suite, err := testSuiteFetch(ctx, r.client, projectID, planID, suiteID)
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}

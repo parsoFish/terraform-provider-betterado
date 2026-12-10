@@ -5,6 +5,8 @@ package testplan
 import (
 	"context"
 	"errors"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"net/http"
 	"testing"
 
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -267,7 +269,7 @@ func TestUnitTestSuite_Read404(t *testing.T) {
 		Times(1)
 
 	// Validate isNotFound identifies 404.
-	assert.True(t, isNotFound(notFoundErr))
+	assert.True(t, utils.ResponseWasStatusCode(notFoundErr, http.StatusNotFound))
 
 	gotSuite, gotErr := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 		Project: &projectID,
@@ -275,7 +277,7 @@ func TestUnitTestSuite_Read404(t *testing.T) {
 		SuiteId: &suiteID,
 	})
 	assert.Nil(t, gotSuite)
-	assert.True(t, isNotFound(gotErr))
+	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound))
 }
 
 // TestUnitTestSuite_SuiteType_ValidatorRejectsInvalidEnum verifies that the

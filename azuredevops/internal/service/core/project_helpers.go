@@ -17,7 +17,6 @@ import (
 
 	linq "github.com/ahmetb/go-linq"
 	"github.com/google/uuid"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
@@ -339,16 +338,6 @@ func getProjectFeatureStates(ctx context.Context, fc featuremanagement.Client, p
 		}
 	}
 	return &featureStates, nil
-}
-
-// projectFeaturesWasNotFound reports whether err (possibly wrapped) says the
-// project the feature states were requested for does not exist.
-func projectFeaturesWasNotFound(err error) bool {
-	var wrapped azuredevops.WrappedError
-	if errors.As(err, &wrapped) {
-		return utils.ResponseWasNotFound(wrapped)
-	}
-	return false
 }
 
 // ── Process template helpers ──────────────────────────────────────────────────

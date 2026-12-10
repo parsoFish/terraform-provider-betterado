@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -267,7 +269,7 @@ func (r *TestPointTesterResource) Read(ctx context.Context, req resource.ReadReq
 
 	point, err := r.testPointTesterGet(ctx, key)
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -352,7 +354,7 @@ func (r *TestPointTesterResource) testPointTesterRelease(ctx context.Context, mo
 	if strings.EqualFold(prior.ID, model.TesterID.ValueString()) {
 		return "", nil
 	}
-	if _, err := r.testPointTesterAssign(ctx, key, prior.ID); err != nil && !isNotFound(err) {
+	if _, err := r.testPointTesterAssign(ctx, key, prior.ID); err != nil && !utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 		return "", err
 	}
 	return "", nil

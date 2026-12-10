@@ -3,6 +3,8 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -183,7 +185,7 @@ func (r *TestExtensionFieldResource) Read(ctx context.Context, req resource.Read
 	}
 	found, err := r.findExtensionField(ctx, model.ProjectID.ValueString(), id)
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -215,7 +217,7 @@ func (r *TestExtensionFieldResource) Delete(ctx context.Context, req resource.De
 		resp.Diagnostics.AddError("Invalid test extension field ID", err.Error())
 		return
 	}
-	if err := r.client.TestExtensionFieldsClient.Delete(ctx, model.ProjectID.ValueString(), id); err != nil && !isNotFound(err) {
+	if err := r.client.TestExtensionFieldsClient.Delete(ctx, model.ProjectID.ValueString(), id); err != nil && !utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 		resp.Diagnostics.AddError("Error deleting test extension field", err.Error())
 	}
 }

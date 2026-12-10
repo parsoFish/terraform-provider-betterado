@@ -4,6 +4,8 @@ package testplan
 
 import (
 	"context"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"net/http"
 	"testing"
 
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -121,7 +123,7 @@ func TestUnitTestRun_ReadNotFound(t *testing.T) {
 		RunId:   &runID,
 	})
 	assert.Nil(t, got)
-	assert.True(t, isNotFound(err), "404 error must be identified as not found")
+	assert.True(t, utils.ResponseWasStatusCode(err, http.StatusNotFound), "404 error must be identified as not found")
 }
 
 // TestUnitTestRun_Schema verifies that NewTestRunDataSource() exposes the

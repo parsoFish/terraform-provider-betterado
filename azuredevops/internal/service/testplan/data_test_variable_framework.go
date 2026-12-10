@@ -3,6 +3,8 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -140,7 +142,7 @@ func (d *TestVariableDataSource) testVariableByID(ctx context.Context, projectID
 		TestVariableId: &varID,
 	})
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			return nil, fmt.Errorf("no test variable with id %d in project %s", varID, projectID)
 		}
 		return nil, err
