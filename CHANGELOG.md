@@ -1196,6 +1196,8 @@ ENHANCEMENTS:
 * betterado_release_folder gains force_destroy (default false): destroying a folder that still holds release definitions is refused, listing them, because Azure DevOps deletes them with the folder.
 * `betterado_release_definition_history` exposes `api_version`, `changed_by_id` and `changed_by_unique_name` on each revision.
 * `betterado_release_definition_revision` now exposes the revision's name, path, description, release name format, source, created/modified metadata, tags, variable groups, stages, artifacts, variables and triggers as typed attributes next to `json_content`.
+* `terraform import` of a `betterado_*_permissions` resource reads through the same settle as refresh, so it no longer adopts a lagging effective-permissions result.
+* `betterado_organization_properties` settles on two agreeing reads on apply, refresh and destroy, so a refresh straight after an apply plans no change that was already made.
 * The `azurecr`, `azurerm`, `bitbucket`, `dockerregistry` and `sonarcloud` service endpoint data sources have a read-only `authorization` attribute that holds the scheme only, never credentials.
 * `betterado_serviceendpoint_runpipeline` reads the organisation from the legacy `https://<org>.visualstudio.com` address as well. `https://<org>.visualstudio.com` now works wherever the service accepts it, on the vssps, vsrm, vsaex and other service hosts.
 * `betterado_pipeline_authorization`: the documented import id is one the provider accepts; the page shows the accepted forms.
