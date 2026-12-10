@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -103,7 +104,7 @@ func TestTaggingClient_GetTagNotFoundIsDetectable(t *testing.T) {
 
 	_, err := c.GetTag(context.Background(), uuid.New(), uuid.New())
 	require.Error(t, err)
-	assert.True(t, IsNotFound(err), "a 404 must be detectable: %v", err)
+	assert.True(t, utils.ResponseWasNotFound(err), "a 404 must be detectable: %v", err)
 }
 
 func TestTaggingClient_OtherErrorsAreNotNotFound(t *testing.T) {
@@ -111,6 +112,6 @@ func TestTaggingClient_OtherErrorsAreNotNotFound(t *testing.T) {
 
 	_, err := c.CreateTag(context.Background(), uuid.New(), "x")
 	require.Error(t, err)
-	assert.False(t, IsNotFound(err))
-	assert.False(t, IsNotFound(nil))
+	assert.False(t, utils.ResponseWasNotFound(err))
+	assert.False(t, utils.ResponseWasNotFound(nil))
 }

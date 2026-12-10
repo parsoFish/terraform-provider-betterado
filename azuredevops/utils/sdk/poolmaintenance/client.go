@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // ErrNotFound is returned by GetMaintenanceDefinition when the service has no
@@ -139,19 +140,8 @@ func (c *ClientImpl) DeleteMaintenanceDefinition(ctx context.Context, poolID, de
 	return resp.Body.Close()
 }
 
-// IsNotFound reports whether err says the definition does not exist: the
-// SDK's wrapped 404 (returned by value or by pointer depending on whether the
-// body was empty) or ErrNotFound.
+// IsNotFound reports whether err says the definition does not exist: ErrNotFound, or the
+// service's own 404 (utils.ResponseWasNotFound).
 func IsNotFound(err error) bool {
-	if errors.Is(err, ErrNotFound) {
-		return true
-	}
-	var status *int
-	switch e := err.(type) {
-	case azuredevops.WrappedError:
-		status = e.StatusCode
-	case *azuredevops.WrappedError:
-		status = e.StatusCode
-	}
-	return status != nil && *status == http.StatusNotFound
+	return errors.Is(err, ErrNotFound) || utils.ResponseWasNotFound(err)
 }

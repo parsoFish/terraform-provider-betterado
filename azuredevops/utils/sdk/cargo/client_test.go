@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,14 +72,14 @@ func TestUpstreamingBehavior_Errors(t *testing.T) {
 	c, _ := cargoTestServer(t, http.StatusNotFound, `{"message":"no such feed","typeKey":"FeedNotFoundException"}`)
 	_, err := c.GetUpstreamingBehavior(context.Background(), PackageRef{FeedID: "feed", Name: "serde"})
 	require.Error(t, err)
-	assert.True(t, IsNotFound(err), "a 404 is recognised as not found: %v", err)
-	assert.Equal(t, http.StatusNotFound, StatusCode(err))
+	assert.True(t, utils.ResponseWasNotFound(err), "a 404 is recognised as not found: %v", err)
+	assert.True(t, utils.ResponseWasStatusCode(err, http.StatusNotFound))
 
 	c, _ = cargoTestServer(t, http.StatusInternalServerError, `{"message":"boom"}`)
 	err = c.SetUpstreamingBehavior(context.Background(), PackageRef{FeedID: "feed", Name: "serde"}, "auto")
 	require.Error(t, err)
-	assert.False(t, IsNotFound(err))
-	assert.Equal(t, http.StatusInternalServerError, StatusCode(err))
+	assert.False(t, utils.ResponseWasNotFound(err))
+	assert.True(t, utils.ResponseWasStatusCode(err, http.StatusInternalServerError))
 
 	c, _ = cargoTestServer(t, http.StatusOK, `not json`)
 	_, err = c.GetUpstreamingBehavior(context.Background(), PackageRef{FeedID: "feed", Name: "serde"})
@@ -105,7 +106,7 @@ func TestYank_ErrorIsReturned(t *testing.T) {
 	c, _ := cargoTestServer(t, http.StatusNotFound, `{"message":"crate not found"}`)
 	err := c.Yank(context.Background(), VersionRef{PackageRef: PackageRef{FeedID: "feed", Name: "x"}, Version: "1.0.0"})
 	require.Error(t, err)
-	assert.True(t, IsNotFound(err))
+	assert.True(t, utils.ResponseWasNotFound(err))
 }
 
 func TestIsYanked(t *testing.T) {

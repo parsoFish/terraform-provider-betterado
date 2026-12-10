@@ -16,7 +16,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 )
 
@@ -231,7 +230,7 @@ func (r *feedPackageUpstreamingBehaviorResource) Read(ctx context.Context, req r
 	args := feedPackageUpstreamingArgs(state)
 	got, err := r.client.PackageUpstreamingClient.Get(ctx, args)
 	if err != nil {
-		if utils.ResponseWasNotFound(err) || cargo.IsNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -283,7 +282,7 @@ func (r *feedPackageUpstreamingBehaviorResource) Delete(ctx context.Context, req
 		Put:     func(ctx context.Context, want string) error { return c.Set(ctx, args, want) },
 		Get:     func(ctx context.Context) (string, error) { return c.Get(ctx, args) },
 		Matches: func(want, got string) bool { return want == got },
-		Gone:    func(err error) bool { return utils.ResponseWasNotFound(err) || cargo.IsNotFound(err) },
+		Gone:    func(err error) bool { return utils.ResponseWasNotFound(err) },
 		Timeout: feedPackageUpstreamingPollTimeout, Interval: feedPackageUpstreamingPollInterval,
 	})...)
 }

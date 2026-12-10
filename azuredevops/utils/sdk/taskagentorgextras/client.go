@@ -217,16 +217,3 @@ func (c *ClientImpl) sendWithHeaders(ctx context.Context, method, locationID, ap
 func taskRoute(taskID uuid.UUID, version string) map[string]string {
 	return map[string]string{"taskId": taskID.String(), "versionString": version}
 }
-
-// IsNotFound reports whether err is the SDK's wrapped 404, which the SDK
-// returns by value or by pointer depending on whether the body was empty.
-func IsNotFound(err error) bool {
-	var status *int
-	switch e := err.(type) {
-	case azuredevops.WrappedError:
-		status = e.StatusCode
-	case *azuredevops.WrappedError:
-		status = e.StatusCode
-	}
-	return status != nil && *status == http.StatusNotFound
-}

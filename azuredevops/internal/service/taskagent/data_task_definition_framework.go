@@ -16,8 +16,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
 )
 
 var (
@@ -209,7 +209,7 @@ func (d *taskDefinitionDataSource) find(ctx context.Context, taskID uuid.UUID, v
 	}
 	defs, err := api.ListTaskDefinitions(ctx, taskID)
 	if err != nil {
-		if taskagentorgextras.IsNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			return nil, fmt.Errorf("task %s does not exist: %w", taskID, err)
 		}
 		return nil, fmt.Errorf("listing the versions of task %s: %w", taskID, err)

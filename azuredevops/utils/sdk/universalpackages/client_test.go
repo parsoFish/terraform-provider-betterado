@@ -12,14 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestUniversalPackagesAsWrappedErrorValue(t *testing.T) {
+func TestUniversalPackagesThePointerFormOfTheServiceErrorIsRecognised(t *testing.T) {
 	status := 404
 	wrapped := &azuredevops.WrappedError{StatusCode: &status}
 
-	got := asWrappedErrorValue(fmt.Errorf("context: %w", wrapped))
-	assert.True(t, utils.ResponseWasNotFound(got), "the pointer the SDK returns must become the value the status helpers match")
-
-	plain := errors.New("boom")
-	assert.Same(t, plain, asWrappedErrorValue(plain), "any other error is returned as it is")
-	assert.NoError(t, asWrappedErrorValue(nil))
+	assert.True(t, utils.ResponseWasNotFound(fmt.Errorf("context: %w", wrapped)), "the pointer form the SDK returns for an empty body is a not found")
+	assert.False(t, utils.ResponseWasNotFound(errors.New("boom")))
 }

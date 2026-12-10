@@ -375,16 +375,3 @@ func (t target) policyInformation(ctx context.Context, path, policyName string) 
 	}
 	return info, nil
 }
-
-// HasStatus reports whether err is a service error with the HTTP status code.
-func HasStatus(err error, code int) bool {
-	var byPointer *azuredevops.WrappedError
-	if errors.As(err, &byPointer) && byPointer != nil && byPointer.StatusCode != nil {
-		return *byPointer.StatusCode == code
-	}
-	var byValue azuredevops.WrappedError
-	if errors.As(err, &byValue) && byValue.StatusCode != nil {
-		return *byValue.StatusCode == code
-	}
-	return false
-}

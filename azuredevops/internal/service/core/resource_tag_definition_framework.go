@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 )
@@ -285,7 +286,7 @@ func (r *TagDefinitionResource) Delete(ctx context.Context, req resource.DeleteR
 		resp.Diagnostics.AddError("deleting tag definition", err.Error())
 		return
 	}
-	if err := r.client.TaggingClient.DeleteTag(ctx, scope, tagID); err != nil && !tagging.IsNotFound(err) {
+	if err := r.client.TaggingClient.DeleteTag(ctx, scope, tagID); err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("deleting tag definition", err.Error())
 	}
 }
@@ -319,7 +320,7 @@ func findTagDefinition(ctx context.Context, c tagging.Client, scope, tagID uuid.
 	}
 	tag, err := c.GetTag(ctx, scope, tagID)
 	if err != nil {
-		if tagging.IsNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			return nil, nil
 		}
 		return nil, err

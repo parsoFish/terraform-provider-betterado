@@ -13,6 +13,7 @@ import (
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/npm"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // maxDistTagBody bounds how much of a dist-tag reply is read.
@@ -148,9 +149,7 @@ func (t *sdkDistTagTransport) do(ctx context.Context, method, fullURL string, bo
 	}
 	resp, err := t.client.SendRequest(req)
 	if err != nil {
-		err = asWrappedErrorValue(err)
-		var wrapped azuredevops.WrappedError
-		if resp != nil && !errors.As(err, &wrapped) {
+		if resp != nil && !utils.ResponseWasStatusCode(err, resp.StatusCode) {
 			// The reply was not an Azure DevOps error document: keep its status.
 			status := resp.StatusCode
 			message := fmt.Sprintf("%s %s: %v", method, fullURL, err)
@@ -164,15 +163,4 @@ func (t *sdkDistTagTransport) do(ctx context.Context, method, fullURL string, bo
 		return nil, fmt.Errorf("reading the reply of %s %s: %w", method, fullURL, err)
 	}
 	return payload, nil
-}
-
-// asWrappedErrorValue turns the *WrappedError the SDK returns for an empty-body
-// reply into the WrappedError value it returns for every other failure, so
-// utils.ResponseWasNotFound (which matches the value only) sees both.
-func asWrappedErrorValue(err error) error {
-	var p *azuredevops.WrappedError
-	if errors.As(err, &p) && p != nil {
-		return *p
-	}
-	return err
 }
