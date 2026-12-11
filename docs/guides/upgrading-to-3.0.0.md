@@ -6,7 +6,7 @@ description: |-
 
 # betterado Provider: Upgrading to 3.0.0
 
-This page is the per-type reference for the 3.0.0 release. What a person upgrading from 2.0.2 must read before applying (configuration that is now rejected, plans that differ, behaviour on apply, values in state) is in the [3.0.0 section of the changelog](https://github.com/parsoFish/terraform-provider-betterado/blob/main/CHANGELOG.md#300). Nothing here needs action by itself: it lists what was added and corrected. Each resource and data source has its own page with its arguments, attributes and an example.
+This page is the per-type reference for the 3.0.0 release. What a person upgrading from 2.0.2 must read before applying (configuration that is now rejected, plans that differ, behaviour on apply, values in state) is in the [3.0.0 section of the changelog](https://github.com/parsoFish/terraform-provider-betterado/blob/main/CHANGELOG.md#300). Most of it is additive, but this page also records plan-time checks added to some types (for example `betterado_pipeline_approval`, `betterado_test_suite` and `betterado_test_variable`) that reject a configuration 2.0.2 accepted; read the entries for the resources you use. Each resource and data source has its own page with its arguments, attributes and an example.
 
 ## New resources and data sources
 

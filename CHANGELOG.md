@@ -13,7 +13,7 @@ of versions published before this rule keep the date they were written with.
 
 The API parity release, and the completed package: nothing in it is promised for a later version. Every area of the Azure DevOps API was compared with the provider from source, and each item found was implemented, shown not to be a gap, ruled out of scope or recorded as blocked. The provider goes from 141 resources and 60 data sources in 2.0.2 to 296 resources and 520 data sources. Every served type has a generated documentation page and an example that validates on its own. Coverage per area is in [`docs/gap-registry.md`](./docs/gap-registry.md); the item-level record of an area, with the test that covers each item, is `docs/<area>-parity.md`. Releases now carry the registry manifest, so the Terraform Registry lists the provider with protocol 6.0 (earlier versions were listed as 5.0).
 
-This is a major version because existing resources changed: stricter validation, plans that differ, errors that are no longer swallowed, some values in state that changed shape, and three types removed whose state carries over with a `moved` block. Read "Upgrading from 2.0.2" below before applying. What is new for each type (new resources and data sources, new attributes and import formats, bug fixes) is in [the 3.0.0 reference guide](./docs/guides/upgrading-to-3.0.0.md); none of it needs action.
+This is a major version because existing resources changed: stricter validation, plans that differ, errors that are no longer swallowed, some values in state that changed shape, and three types removed whose state carries over with a `moved` block. Read "Upgrading from 2.0.2" below before applying. What is new for each type (new resources and data sources, new attributes and import formats, bug fixes) is in [the 3.0.0 reference guide](./docs/guides/upgrading-to-3.0.0.md); most of it is additive, but the guide also lists the plan-time checks of the types it covers, so read the entries for the resources you use.
 
 ### Not verified against a live organisation
 
@@ -67,6 +67,18 @@ Most of these checks moved from apply to plan: a value 2.0.2 passed to the servi
 * `betterado_release_definition`: `artifact.type` must be Build, Git, GitHub, TFVC, PackageManagement, GitHubRelease, AzureContainerRepository, DockerHub or Jenkins; the type, condition, trigger and execution-order values, `queue_depth_count` (0 or 1), approval `timeout_in_minutes` (0 to 525600), schedule hours, minutes and days, and `rank` are range checked. The `parallel_execution` type is now `none`, `multiConfiguration` or `multiMachine`: the `noPar` value 2.0.2 documented is rejected (the service turns it into `none`). `environment_options.publish_deployment_status_to_devops_project_settings` is deprecated and `true` is rejected (it never took effect).
 * `betterado_feature_flag`: `scope_name` accepts only `project` (2.0.2 also documented `host`, which the service rejects), `scope_value` must be a project ID, and the two are set together or both left out (both left out manages the organisation-wide state). `reason` is computed only; setting it is rejected (in 2.0.2 it failed at apply).
 * `betterado_notification_subscription`: `channel_type` accepts only `EmailHtml`, `EmailPlaintext`, `User` and `Group` (2.0.2 listed eleven values, seven of which the service refuses). `data.betterado_profile`: `avatar_url` is computed only; setting it is rejected (it is deprecated in favour of `avatar_base64`).
+* `betterado_environment_resource_kubernetes`: `project_id` and `service_endpoint_id` must be UUIDs and empty tags are rejected.
+* `betterado_pipeline_approval`: `approval_id`, `reassign_to` and `assigned_approver` must be UUIDs.
+* `data.betterado_descriptor`: `storage_key` must be a UUID.
+* `betterado_test_suite`: `suite_type` is checked against `query_string` and `requirement_id` (a dynamic suite needs a query, a requirement suite needs its requirement, and neither applies to another type).
+* `betterado_workitemtracking_field`: `is_picklist_suggested = true` without `picklist_id` is rejected.
+* `betterado_servicehook_storage_queue_pipelines`: `queue_name` (3 to 63 characters, lower-case letters, digits and hyphens), `account_name` (1 to 100 characters), `visi_timeout` (0 to 604800) and `ttl` (1 to 604800) are checked against the service limits.
+* `betterado_test_variable`: `allowed_values` must be unique ignoring case, each value at most 256 characters.
+* `betterado_git_repository`: `name` must not be empty or start or end with whitespace and `initialization.service_connection_id` must be a UUID.
+* `betterado_notification_subscription`: `subscriber_id` must be an identity UUID.
+* `betterado_task_group`: at least one `task` and exactly one `version`; `category`, `friendly_name` and input names may not be blank. `data.betterado_task_group`: `id` must be a UUID.
+* `betterado_variable_group`: at most one `key_vault`.
+* `betterado_servicehook_webhook_tfs`: `tfvc_checkin.path` must start with `$/`.
 
 **Sensitive values**
 
