@@ -34,7 +34,7 @@ Thus each `_test.go` files must include a build tag with the following character
 
 `_test.go` files which contain test helper routines **must not** include any build tag. Otherwise those routines aren't available during a test run because the GO compiler i.e. `go test` will only honor files that either contain the specified build tag or does not contain any build tag at all.
 
-If HCL code must be created for performing acceptance tests, add a function to `azuredevops/internal/acceptancetests/commons_hcl.go` and try to reuse existing definitions.
+If HCL code must be created for performing acceptance tests, add a function to `azuredevops/internal/acceptancetests/testutils/hcl.go` and try to reuse existing definitions.
 
 Furthermore use the `testutils.GenerateResourceName()` function to generate resource names. This function adds a prefix to a random ID, makign it easy to identify resources that were created from a test.
 

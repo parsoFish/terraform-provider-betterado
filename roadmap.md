@@ -4,9 +4,10 @@ North star: every Azure DevOps API surface that can be managed declaratively is 
 `betterado_*` resource or data source, and staying in step with a new API version
 is a mechanical comparison, not a rediscovery.
 
-## Where it stands (3.0.0)
+## Where it stands (3.0.0, complete)
 
-Release 3.0.0 is the API parity release. Every area of the API was compared with
+Release 3.0.0 is the API parity release, and it is the completed package: nothing
+the release review found was left for a later version. Every area of the API was compared with
 the provider from source (the vendored SDK and the service's own route listing),
 and each of the roughly 5,450 items found was either implemented, shown not to be
 a gap, ruled out of scope, or recorded as blocked with what would unblock it.
@@ -17,6 +18,14 @@ a gap, ruled out of scope, or recorded as blocked with what would unblock it.
   `docs/<area>-parity.md`.
 - What changed for a person upgrading: the 3.0.0 section of
   [`CHANGELOG.md`](./CHANGELOG.md).
+
+The release review of 2026-12-08 asked for fewer moving parts, and 3.0.0 has them: one
+wait helper, one way to read a not-found error, one specification-driven base for
+policies, permissions and typed service endpoints (service hooks already had one), one
+destroy behaviour for settings that always exist, one organisation URL parser, the request
+context on every API call, no hand-written file over 800 lines, a schema contract test,
+secret-name checks on every type, and an example that validates alone for every type. The
+rules and their checks are in [`AGENTS.md`](./AGENTS.md).
 
 The earlier frontier of this file (the `stages` rename, the release definition,
 task group, release folder and permissions coverage reviews, and the move to
@@ -59,30 +68,6 @@ without write access outside Terraform.
 
 When a new API version is published: regenerate the comparison for each area,
 diff it against the parity records, and open one piece of work per difference.
-
-### 4. After 3.0.0: fewer moving parts (from the release review of 2026-12-08)
-
-None of this changes what a user sees. In rough order of value:
-
-- **Checks the provider rules name but do not have yet** (`AGENTS.md`, "Provider rules"):
-  a unit test that compares the served schema with a snapshot of the last release and
-  fails on a breaking difference unless the major version changed (rule 2); the
-  sensitive-attribute assertion widened from the provider schema to every type (rule 5);
-  `terraform validate` of every example in CI (rule 8; about 100 examples lean on
-  objects they do not declare and need those added first).
-- **Client layer.** Pass the request context to API calls and give the HTTP client a
-  timeout. Replace `uuid.MustParse` on configuration values with validators (36 service
-  endpoint files), then forbid it by lint.
-- **One helper per pattern.** One poll-until-settled helper in place of about a hundred
-  private wait functions; one specification-driven base for repository and branch
-  policies, permissions and typed service endpoints, as the typed service hooks have.
-- **One destroy behaviour for settings that always exist** (rule 6): today some
-  resources restore the recorded value, some reset to defaults, some empty the object
-  and some leave it. Aligning them is a behaviour change to call out in a minor.
-- **Files over 800 lines:** `service/release/resource_release_definition_framework.go`
-  (about 5,100), `provider/framework_provider.go`, `client/client.go`.
-- A read of a permissions resource straight after a write can lag on the service
-  under parallel load; the resources poll, but a bounded wait is not a guarantee.
 
 ## Standing definition of done
 
