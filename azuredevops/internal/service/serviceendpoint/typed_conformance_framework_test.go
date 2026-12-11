@@ -484,11 +484,15 @@ func TestEveryKindDataSource_ReportsWhatWentWrong(t *testing.T) {
 	}
 }
 
-// Nothing else in this package builds these two data sources through their constructors.
+// The data sources of these kinds are built through their constructors nowhere else in this package.
 func TestKindDataSourceConstructors_BuildTheKindsDataSource(t *testing.T) {
 	for typeName, build := range map[string]func() datasource.DataSource{
 		"artifactory":             NewServiceEndpointArtifactoryDataSource,
 		"visualstudiomarketplace": NewServiceEndpointVisualStudioMarketplaceDataSource,
+		"jfrog_artifactory_v2":    NewServiceEndpointJFrogArtifactoryV2DataSource,
+		"jfrog_distribution_v2":   NewServiceEndpointJFrogDistributionV2DataSource,
+		"jfrog_platform_v2":       NewServiceEndpointJFrogPlatformV2DataSource,
+		"jfrog_xray_v2":           NewServiceEndpointJFrogXRayV2DataSource,
 	} {
 		t.Run(typeName, func(t *testing.T) {
 			ds := build()
