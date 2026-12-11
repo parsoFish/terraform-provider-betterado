@@ -1,18 +1,20 @@
-// Package retry is the repository's one wait helper: poll a refresh function
-// until an object reaches a target state (StateChangeConf), or retry a function
-// until it stops failing (RetryContext). It is standard library only and keeps
-// the polling semantics resources were written against: the first refresh runs
-// at once (after Delay) and later ones back off from MinTimeout to ten seconds.
+// Package retry holds the provider's waits. Production code waits through
+// until.go: Until, UntilValue, UntilDiff, UntilGone, UntilState, UntilAgree and
+// Retry, each configured by Options (a timeout that a context deadline can only
+// shorten, a backoff, how many reads in a row must settle, which errors mean "not
+// yet"). They return a *TimeoutError that names what was waited for, which
+// Describe, IsTimeout and ContextEnded (errors.go) turn into the message a
+// resource reports. Read until.go first, then git grep for who calls what.
 //
-// Refreshes run in a goroutine of their own, so a wait never takes longer than
-// its Timeout plus a 30 second grace period, whatever a refresh does. A refresh
-// still running when the timeout falls gets the grace period to finish: if it
-// reaches a target state the wait succeeds; if it fails, or ends in another
-// state, the wait returns a *TimeoutError wrapping that error; if it is still
-// running when the grace period ends the wait returns a *TimeoutError and the
-// refresh is abandoned (it keeps running to completion, its result discarded).
-// A cancelled context ends the wait at once with the context's error, the same
-// way. Refresh functions should therefore be safe to outlive the wait.
+// state.go (StateChangeConf, WaitForStateContext) and retry.go (RetryContext) are
+// a second, older style: they poll a refresh function in a goroutine of its own,
+// so a wait never takes longer than its Timeout plus a 30 second grace period. A
+// refresh still running when the timeout falls gets that period to finish; if it
+// is still running after it, the wait returns a *TimeoutError and the refresh is
+// abandoned (it keeps running, its result discarded), so a refresh must be safe
+// to outlive the wait. Nothing under azuredevops/internal/service calls them
+// now; only this package's tests and some acceptance tests do. Use the Until
+// family for new waits.
 package retry
 
 import (

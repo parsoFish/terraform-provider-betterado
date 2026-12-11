@@ -149,7 +149,7 @@ resource "betterado_task_group" "test" {
 
 // taskGroupPublishAsPreview makes the task group hold a preview version the only way the service has: a draft of
 // it is published as a preview. The test does it with the service's own calls because the provider does not
-// publish drafts: it creates the draft, then publishes it into the task group. It runs through live.sh.
+// publish drafts: it creates the draft, then publishes it into the task group.
 func taskGroupPublishAsPreview(t *testing.T, ids *taskGroupPublishIDs) func() {
 	return func() {
 		t.Helper()

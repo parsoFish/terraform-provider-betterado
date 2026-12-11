@@ -33,8 +33,8 @@ func ProjectPoolReleaseRequested() string { return os.Getenv(ProjectPoolReleaseT
 func ProjectPoolStatusRequested() bool { return os.Getenv(ProjectPoolStatusEnvVar) == "1" }
 
 // poolTaggedNameRE returns the pattern of the leased names of a run tag: the name
-// GenerateResourceName gives under it. It is the tagged token of live.sh's list_tagged,
-// but anchored: a name that wraps the token is not a fixture name and is not the pool's.
+// GenerateResourceName gives under it, anchored: a name that wraps the tagged token is
+// not a fixture name and is not the pool's.
 func poolTaggedNameRE(tag string) (*regexp.Regexp, error) {
 	if !runTagRE.MatchString(tag) {
 		return nil, fmt.Errorf("project pool: the run tag %q is not 1-8 lowercase letters or digits", tag)
