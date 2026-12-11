@@ -5,6 +5,8 @@
 # development override, and runs `terraform validate` on a copy of every folder
 # under examples/resources and examples/data-sources. Offline: validate never
 # configures the provider, so no credentials are read and no network is used.
+# The top-level folders (examples/<name>/, whole configurations) validate the same
+# way, with all of their .tf files.
 #
 # A folder fails on any error or warning (the development-override notice
 # aside), and when it lacks the file name the docs generator embeds
@@ -54,13 +56,17 @@ validate_one() {
   want="$(expected_file "$kind")"
   dir="$WORK/cases/$name"
   mkdir -p "$dir"
-  if [ ! -f "$ROOT/$rel/$want" ]; then
-    echo "FAIL $rel: no $want (the docs generator embeds only that file name)" >"$WORK/results/$name"; return 0
+  if [ "$kind" = resources ] || [ "$kind" = data-sources ]; then
+    if [ ! -f "$ROOT/$rel/$want" ]; then
+      echo "FAIL $rel: no $want (the docs generator embeds only that file name)" >"$WORK/results/$name"; return 0
+    fi
+    for f in "$ROOT/$rel"/*.tf; do
+      [ "$(basename "$f")" = "$want" ] || { echo "FAIL $rel: extra $(basename "$f") beside $want; keep one file" >"$WORK/results/$name"; return 0; }
+    done
+    cp "$ROOT/$rel/$want" "$dir"/
+  else
+    cp "$ROOT/$rel"/*.tf "$dir"/
   fi
-  for f in "$ROOT/$rel"/*.tf; do
-    [ "$(basename "$f")" = "$want" ] || { echo "FAIL $rel: extra $(basename "$f") beside $want; keep one file" >"$WORK/results/$name"; return 0; }
-  done
-  cp "$ROOT/$rel/$want" "$dir"/
   grep -qs 'required_providers' "$dir"/*.tf || cat >"$dir/zz_required_provider.tf" <<EOT
 terraform {
   required_providers {
@@ -94,6 +100,9 @@ jq -r '.provider_schemas | to_entries[0].value
 [ -s "$WORK/served.txt" ] || { echo "examples-check: the provider serves no types" >&2; exit 2; }
 
 : >"$WORK/folders.txt"
+for d in "$ROOT"/examples/*/; do
+  case "$(basename "$d")" in resources | data-sources) ;; *) echo "examples/$(basename "$d")" >>"$WORK/folders.txt" ;; esac
+done
 for kind in resources data-sources; do
   for d in "$ROOT/examples/$kind"/*/; do
     [ -d "$d" ] || continue
