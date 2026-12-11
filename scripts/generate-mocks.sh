@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Regenerates azdosdkmocks/: one gomock mock of the Client interface of every Azure DevOps SDK
-# package the provider uses. Uses the mockgen that `make tools` pins into ./bin.
+# package the provider uses. mockgen is built from the go.uber.org/mock version in go.mod, so the
+# generator always matches the library the mocks import.
 #
 #   scripts/generate-mocks.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export PATH="$ROOT/bin:$PATH"
 MOCK_PKG_NAME="azdosdkmocks"
 OUTPUT_DIR="$ROOT/$MOCK_PKG_NAME"
 
 info() { echo "[INFO] $*"; }
 
-command -v mockgen >/dev/null 2>&1 || { echo "generate-mocks: mockgen is not on PATH: run 'make tools'" >&2; exit 2; }
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+info "Building mockgen from the module's go.uber.org/mock"
+(cd "$ROOT" && GOFLAGS=-mod=mod go build -o "$WORK/mockgen" go.uber.org/mock/mockgen)
+export PATH="$WORK:$PATH"
 
 # generate_single_mock_client <package> <interface>
 generate_single_mock_client() {

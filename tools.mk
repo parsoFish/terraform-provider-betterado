@@ -21,8 +21,6 @@ GORELEASER_VERSION     := v2.20.6
 LEFTHOOK_VERSION       := v2.3.2
 ACTIONLINT_VERSION     := v1.7.12
 GOVULNCHECK_VERSION    := v1.11.0
-# mockgen stays equal to go.uber.org/mock in go.mod
-MOCKGEN_VERSION        := v0.5.0
 
 BIN_DIR   := $(CURDIR)/bin
 STAMP_DIR := $(BIN_DIR)/.installed
@@ -48,8 +46,6 @@ $(eval $(call go_tool,goreleaser,github.com/goreleaser/goreleaser/v2,$(GORELEASE
 $(eval $(call go_tool,lefthook,github.com/evilmartians/lefthook/v2,$(LEFTHOOK_VERSION)))
 $(eval $(call go_tool,actionlint,github.com/rhysd/actionlint/cmd/actionlint,$(ACTIONLINT_VERSION)))
 $(eval $(call go_tool,govulncheck,golang.org/x/vuln/cmd/govulncheck,$(GOVULNCHECK_VERSION)))
-$(eval $(call go_tool,mockgen,go.uber.org/mock/mockgen,$(MOCKGEN_VERSION)))
 
 ALL_TOOL_STAMPS := $(STAMP_golangci-lint) $(STAMP_gofumpt) $(STAMP_terrafmt) $(STAMP_tfplugindocs) \
-	$(STAMP_goreleaser) $(STAMP_lefthook) $(STAMP_actionlint) $(STAMP_govulncheck) \
-	$(STAMP_mockgen)
+	$(STAMP_goreleaser) $(STAMP_lefthook) $(STAMP_actionlint) $(STAMP_govulncheck)
