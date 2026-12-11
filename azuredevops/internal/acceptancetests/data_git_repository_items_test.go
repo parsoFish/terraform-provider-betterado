@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -51,7 +50,7 @@ func TestAccGitRepositoryItems_dataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(batch, "items.#", "2"),
 					gitListingCheckElement(batch, "items", "path", "/README.md", map[string]string{"git_object_type": "blob"}),
 					gitListingCheckElement(batch, "items", "path", "/docs/guide.md", map[string]string{"git_object_type": "blob"}),
-					gitRepositoryItemsEvidence(root),
+					checkGitRepositoryItemsReadBack(root),
 				),
 			},
 			// Idempotency: the same configuration plans to no change.
@@ -164,8 +163,9 @@ data "betterado_git_repository_items" "batch" {
 `, SharedFixtureProjectName, repoName, docsLevel)
 }
 
-// gitRepositoryItemsEvidence captures one live response for the items route.
-func gitRepositoryItemsEvidence(node string) resource.TestCheckFunc {
+// checkGitRepositoryItemsReadBack reads the items of the repository straight from the API and fails
+// when the data source is not in the state, the client cannot be built or the read fails.
+func checkGitRepositoryItemsReadBack(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
 		if !ok {
@@ -175,16 +175,14 @@ func gitRepositoryItemsEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		items, err := clients.GitReposClient.GetItems(context.Background(), git.GetItemsArgs{
+		_, err = clients.GitReposClient.GetItems(context.Background(), git.GetItemsArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			Project:      converter.String(rs.Primary.Attributes["project_id"]),
 			ScopePath:    converter.String("/"),
 		})
 		if err != nil {
-			return fmt.Errorf("reading items for evidence: %w", err)
+			return fmt.Errorf("reading the items from the API: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository_items",
-			fmt.Sprintf("%s/%s/_apis/git/repositories/%s/items?scopePath=/&recursionLevel=oneLevel", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.Attributes["project_id"], rs.Primary.Attributes["repository_id"]), items)
 		return nil
 	}
 }

@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -16,13 +14,6 @@ import (
 
 // Helpers shared by the licensing and group entitlement data source acceptance
 // tests, which carry different build tags. Everything here only reads.
-
-// licensingAccServiceURL builds https://<service>.dev.azure.com/<org>/<path> from the
-// organisation URL of the test environment; it is the url recorded as live evidence.
-func licensingAccServiceURL(service, path string) string {
-	org := strings.TrimPrefix(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "https://dev.azure.com/")
-	return fmt.Sprintf("https://%s.dev.azure.com/%s/%s", service, org, path)
-}
 
 // licensingAccGroupEntitlements lists the group entitlements of the organisation.
 func licensingAccGroupEntitlements() ([]memberentitlementmanagement.GroupEntitlement, error) {

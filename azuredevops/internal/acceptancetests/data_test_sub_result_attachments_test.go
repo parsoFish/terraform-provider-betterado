@@ -17,7 +17,7 @@ import (
 )
 
 // The data source reads attachments that a test runner uploaded: Terraform cannot create a
-// run, a result, a sub result or an attachment, and the campaign's live rules allow no
+// run, a result, a sub result or an attachment, and the live test organisation allows no
 // writes outside Terraform. The test therefore runs against a sub result the operator
 // names, and skips without one.
 const (
@@ -92,9 +92,6 @@ func testSubResultAttachmentsAccCheckLive(node, project, runID, resultID, subID 
 		if err != nil {
 			return fmt.Errorf("GetTestSubResultAttachments: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/test/Runs/%s/Results/%s/Attachments?subResultId=%s&api-version=7.1-preview.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), project, runID, resultID, subID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-sub-result-attachments", url, attachments)
 
 		if got, want := rs.Primary.Attributes["attachments.#"], strconv.Itoa(len(*attachments)); got != want {
 			return fmt.Errorf("attachments.# = %s, the service lists %s", got, want)

@@ -36,8 +36,6 @@ func checkBuildRunTagsLive(run *build06AccRun) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("reading the tags of run %d: %w", run.BuildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-run-tags",
-			fmt.Sprintf("build/builds/%d/tags", run.BuildID), got)
 		if got == nil || len(*got) != 1 || (*got)[0] != run.Tag {
 			return fmt.Errorf("the API lists %v for run %d, want [%s]", got, run.BuildID, run.Tag)
 		}

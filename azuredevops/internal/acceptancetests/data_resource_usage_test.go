@@ -3,13 +3,10 @@
 package acceptancetests
 
 import (
-	"context"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentusage"
 )
 
 // TestAccResourceUsage_dataSource reads the parallelism usage of the organization, without a
@@ -58,11 +55,6 @@ data "betterado_resource_usage" "public" {
 
 					resource.TestCheckResourceAttr(dsPublic, "resource_limit.parallelism_tag", "Public"),
 					resource.TestCheckResourceAttr(dsPublic, "resource_limit.is_hosted", "true"),
-					taskagent23CaptureEvidence("acceptance-data-resource-usage", "_apis/distributedtask/resourceusage?parallelismTag=Private&poolIsHosted=false&api-version=7.1-preview.2",
-						func(c *client.AggregatedClient) (interface{}, error) {
-							tag, hosted := "Private", false
-							return c.TaskAgentUsageClient.GetResourceUsage(context.Background(), taskagentusage.GetResourceUsageArgs{ParallelismTag: &tag, PoolIsHosted: &hosted})
-						}),
 				),
 			},
 			{

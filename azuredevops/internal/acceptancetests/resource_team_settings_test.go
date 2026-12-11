@@ -50,11 +50,10 @@ resource "betterado_team_settings" "test" {
 // caller leaves empty is not compared.
 func checkTeamSettingsLive(tfNode, bugs string, days []string, visibilities map[string]bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		got, url, err := teamSettingsAccLive(s, tfNode)
+		got, err := teamSettingsAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team-settings", url, got)
 		if bugs != "" && (got.BugsBehavior == nil || string(*got.BugsBehavior) != bugs) {
 			return fmt.Errorf("live bugsBehavior = %v, want %q", got.BugsBehavior, bugs)
 		}
@@ -86,7 +85,7 @@ func checkTeamSettingsLive(tfNode, bugs string, days []string, visibilities map[
 // iteration resource of the test, when wanted.
 func checkTeamSettingsLiveIteration(tfNode, backlogFrom, defaultFrom, wantMacro string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		got, _, err := teamSettingsAccLive(s, tfNode)
+		got, err := teamSettingsAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
@@ -234,12 +233,12 @@ func TestAccTeamSettingsResource_restoresOnDestroy(t *testing.T) {
 
 	var original *work.TeamSetting
 	record := func(s *terraform.State) error {
-		got, _, err := teamSettingsAccLive(s, "betterado_team.test")
+		got, err := teamSettingsAccLive(s, "betterado_team.test")
 		original = got
 		return err
 	}
 	restored := func(s *terraform.State) error {
-		got, _, err := teamSettingsAccLive(s, "betterado_team.test")
+		got, err := teamSettingsAccLive(s, "betterado_team.test")
 		if err != nil {
 			return err
 		}

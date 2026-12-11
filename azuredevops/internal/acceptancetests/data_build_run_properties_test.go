@@ -25,20 +25,20 @@ data "betterado_build_run_properties" "test" {
 `, run.BuildID, filter)
 }
 
+// checkBuildRunPropertiesLive reads the properties of the run straight from the API and fails when
+// the client cannot be built or the read fails.
 func checkBuildRunPropertiesLive(run *build06AccRun) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		clients, err := testutils.GetDirectClient()
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.BuildClient.GetBuildProperties(context.Background(), build.GetBuildPropertiesArgs{
+		_, err = clients.BuildClient.GetBuildProperties(context.Background(), build.GetBuildPropertiesArgs{
 			Project: converter.String(run.ProjectID), BuildId: converter.Int(run.BuildID),
 		})
 		if err != nil {
 			return fmt.Errorf("reading the properties of run %d: %w", run.BuildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-run-properties",
-			fmt.Sprintf("build/builds/%d/properties", run.BuildID), got)
 		return nil
 	}
 }

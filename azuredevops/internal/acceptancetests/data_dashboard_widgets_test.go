@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -147,9 +145,6 @@ func checkDashboardWidgetsAccMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("etag: state %q, API %q", etag, (*got.ETag)[0])
 		}
 
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/dashboard/dashboards/%s/widgets?api-version=7.1-preview.2", orgURL, project, dashboardID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-dashboard-widgets", url, got)
 		return nil
 	}
 }

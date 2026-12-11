@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
@@ -101,9 +100,6 @@ func TestAccNotificationSubscriptionSDKWire_filterAndChannel(t *testing.T) {
 		if pollErr != nil {
 			t.Fatalf("read back subscription %s: %v", subID, pollErr)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-notification-subscription-sdk-wire",
-			fmt.Sprintf("%s/_apis/notification/subscriptions/%s?api-version=7.1-preview.1", orgURL, subID), got)
 	}
 
 	// Step 1: what Create sent is what the service returns.

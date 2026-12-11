@@ -3,16 +3,11 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -56,7 +51,6 @@ func TestAccFeedRecycleBinPackageDataSource_readsADeletedPackage(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "versions.0.id"),
 					resource.TestCheckResourceAttr(node, "versions.0.is_deleted", "true"),
 					resource.TestCheckResourceAttrSet(node, "versions.0.publish_date"),
-					captureFeedRecycleBinPackageEvidence(ref, node),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -67,36 +61,6 @@ func TestAccFeedRecycleBinPackageDataSource_readsADeletedPackage(t *testing.T) {
 			},
 		},
 	})
-}
-
-// captureFeedRecycleBinPackageEvidence does a real GET of the package and
-// persists the response as live evidence. Best-effort: it never fails the test.
-func captureFeedRecycleBinPackageEvidence(ref *feedBinFeedRef, node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		packageID, err := uuid.Parse(rs.Primary.Attributes["package_id"])
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		feedID, projectID := ref.get()
-		pkg, err := clients.FeedClient.GetRecycleBinPackage(context.Background(), feedapi.GetRecycleBinPackageArgs{
-			FeedId: &feedID, Project: feedBinNilIfEmpty(projectID), PackageId: &packageID,
-		})
-		if err != nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-recycle-bin-package",
-			fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/RecycleBin/packages/%s?api-version=7.1-preview.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, feedID, packageID), pkg)
-		return nil
-	}
 }
 
 func hclFeedRecycleBinPackageFeedOnly(feedName, pkgVar string) string {

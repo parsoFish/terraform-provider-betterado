@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -165,8 +164,6 @@ func featureStatesAccCheckEntries(tfNode, scopeName, scopeValueAttr string) reso
 		ids := featureStatesAccFeatureIDs
 		query := &featuremanagementapi.ContributedFeatureStateQuery{FeatureIds: &ids}
 		var result *featuremanagementapi.ContributedFeatureStateQuery
-		var url string
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		if scopeName != "" {
 			scopeValue := res.Primary.Attributes[scopeValueAttr]
 			result, err = clients.FeatureManagementClient.QueryFeatureStatesForNamedScope(context.Background(),
@@ -174,13 +171,11 @@ func featureStatesAccCheckEntries(tfNode, scopeName, scopeValueAttr string) reso
 					Query: query, UserScope: converter.String("host"),
 					ScopeName: converter.String(scopeName), ScopeValue: converter.String(scopeValue),
 				})
-			url = fmt.Sprintf("%s/_apis/FeatureManagement/FeatureStatesQuery/host/%s/%s?api-version=7.1-preview.1", orgURL, scopeName, scopeValue)
 		} else {
 			projectID := res.Primary.Attributes["scope_values.project"]
 			query.ScopeValues = &map[string]string{"project": projectID}
 			result, err = clients.FeatureManagementClient.QueryFeatureStates(context.Background(),
 				featuremanagementapi.QueryFeatureStatesArgs{Query: query})
-			url = fmt.Sprintf("%s/_apis/FeatureManagement/FeatureStatesQuery?api-version=7.1-preview.1", orgURL)
 		}
 		if err != nil {
 			return fmt.Errorf("direct feature states query failed: %v", err)
@@ -188,7 +183,6 @@ func featureStatesAccCheckEntries(tfNode, scopeName, scopeValueAttr string) reso
 		if result == nil || result.FeatureStates == nil {
 			return fmt.Errorf("direct feature states query returned no states")
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feature-states", url, result)
 
 		for _, id := range featureStatesAccFeatureIDs {
 			want, ok := (*result.FeatureStates)[id]

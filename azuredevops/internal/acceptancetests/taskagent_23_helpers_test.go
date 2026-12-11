@@ -5,33 +5,11 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/elastic"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
-
-// taskagent23CaptureEvidence reads the object straight from the API with fetch and records the
-// response once per resource type. Capturing is best effort and never fails the test.
-func taskagent23CaptureEvidence(label, urlPath string, fetch func(*client.AggregatedClient) (interface{}, error)) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		response, err := fetch(clients)
-		if err != nil || response == nil {
-			return nil
-		}
-		url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/" + strings.TrimLeft(urlPath, "/")
-		_ = testutils.CaptureLiveEvidence(label, url, response)
-		return nil
-	}
-}
 
 // taskagent23ListHasItem checks that a list attribute of a data source holds an item whose idKey
 // equals the id of the resource and whose nameKey equals the resource's name; it returns the

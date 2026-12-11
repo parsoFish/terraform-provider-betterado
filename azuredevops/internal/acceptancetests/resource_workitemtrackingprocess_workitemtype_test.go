@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -22,7 +21,7 @@ import (
 )
 
 // getWorkItemTypeDirectClient builds an AggregatedClient directly from env vars.
-// Used by CheckDestroy and evidence helpers: the provider the test harness
+// Used by CheckDestroy and read-back helpers: the provider the test harness
 // starts runs in another process.
 func getWorkItemTypeDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
@@ -92,39 +91,6 @@ func checkWorkItemTypeDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// captureWorkItemTypeEvidence performs a live API GET of the created work item type
-// and persists the response as forge demo live-evidence (before destroy).
-// Best-effort: a capture failure never fails the test.
-func captureWorkItemTypeEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		referenceName := res.Primary.ID
-		processID := res.Primary.Attributes["process_id"]
-
-		clients, err := getWorkItemTypeDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-			ProcessId:  converter.UUID(processID),
-			WitRefName: &referenceName,
-			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
-		})
-		if err != nil || wit == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workitemtypes/%s?api-version=7.1", orgURL, processID, referenceName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-workitemtype", url, wit)
-		return nil
-	}
-}
-
 func TestAccWorkitemtrackingprocessWorkItemType_Basic(t *testing.T) {
 	workItemTypeName := testutils.GenerateWorkItemTypeName()
 	processName := testutils.GenerateResourceName()
@@ -145,7 +111,6 @@ func TestAccWorkitemtrackingprocessWorkItemType_Basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "color"),
 					resource.TestCheckResourceAttrSet(tfNode, "icon"),
 					resource.TestCheckResourceAttrSet(tfNode, "reference_name"),
-					captureWorkItemTypeEvidence(tfNode),
 				),
 			},
 			{
@@ -180,7 +145,6 @@ func TestAccWorkitemtrackingprocessWorkItemType_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "icon"),
 					resource.TestCheckResourceAttrSet(tfNode, "reference_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "pages.#"),
-					captureWorkItemTypeEvidence(tfNode),
 				),
 			},
 			{
@@ -256,7 +220,6 @@ func TestAccWorkitemtrackingprocessWorkItemType_Computed(t *testing.T) {
 		resource.TestCheckResourceAttrSet(tfNode, "states.0.order"),
 		resource.TestCheckResourceAttrSet(tfNode, "states.0.customization_type"),
 		resource.TestCheckResourceAttrSet(tfNode, "behaviors.#"),
-		captureWorkItemTypeEvidence(tfNode),
 	)
 
 	resource.ParallelTest(t, resource.TestCase{

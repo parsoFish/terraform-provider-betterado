@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -42,7 +41,6 @@ func TestAccWorkitemtrackingprocessPage_Basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "overridden"),
 					resource.TestCheckResourceAttr(tfNode, "is_contribution", "false"),
 					resource.TestCheckResourceAttr(tfNode, "contribution.#", "0"),
-					capturePageEvidence(tfNode),
 				),
 			},
 			{
@@ -307,65 +305,5 @@ func pageImportStateIdFunc(resourceName string) resource.ImportStateIdFunc {
 		witRefName := rs.Primary.Attributes["work_item_type_id"]
 		pageId := rs.Primary.ID
 		return fmt.Sprintf("%s/%s/%s", processId, witRefName, pageId), nil
-	}
-}
-
-// capturePageEvidence performs a real live API GET of the created page and
-// persists the response as forge demo live-evidence (before the resource is
-// destroyed). Best-effort: a capture failure never fails the test.
-func capturePageEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		pageID := res.Primary.ID
-		processID := res.Primary.Attributes["process_id"]
-		witRefName := res.Primary.Attributes["work_item_type_id"]
-
-		pageUUID, err := uuid.Parse(pageID)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort: bad ID does not fail the test
-		}
-		_ = pageUUID
-
-		// Build the client directly from env vars.
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort: client build failure does not fail the test
-		}
-
-		processUUID, err := uuid.Parse(processID)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(),
-			workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-				ProcessId:  &processUUID,
-				WitRefName: &witRefName,
-				Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
-			})
-		if err != nil || workItemType == nil || workItemType.Layout == nil || workItemType.Layout.Pages == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		var apiResponse *workitemtrackingprocess.Page
-		for i := range *workItemType.Layout.Pages {
-			p := &(*workItemType.Layout.Pages)[i]
-			if p.Id != nil && *p.Id == pageID {
-				apiResponse = p
-				break
-			}
-		}
-		if apiResponse == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/layout/pages/%s?api-version=7.1",
-			orgURL, processID, witRefName, pageID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-page", url, apiResponse)
-		return nil
 	}
 }

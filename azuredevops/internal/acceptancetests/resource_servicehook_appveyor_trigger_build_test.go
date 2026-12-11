@@ -50,7 +50,6 @@ func TestAccServicehookAppveyorTriggerBuild_basic(t *testing.T) {
 		consumer:     "appVeyor",
 		action:       "triggerBuild",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-appveyor-trigger-build",
 		configA:      appveyorTriggerBuildConfig(projectID, "refs/heads/main", "hook-"+name, "project-"+name, "first "+name, ""),
 		configB:      appveyorTriggerBuildConfig(projectID, "refs/heads/release", "hook2-"+name, "project2-"+name, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

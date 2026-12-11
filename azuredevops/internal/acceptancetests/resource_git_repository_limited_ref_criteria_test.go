@@ -8,7 +8,6 @@ import (
 	"os"
 	"regexp"
 	"sort"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -156,9 +155,6 @@ func checkGitLimitedRefCriteriaLive(tfNode string, wantExact, wantNamespaces []s
 		if !gitLimitedRefSameStrings(got.RefNamespaces, wantNamespaces) {
 			return fmt.Errorf("the API holds ref_namespaces %v, want %v", got.RefNamespaces, wantNamespaces)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/git/repositories/%s/limitedRefCriteria?api-version=7.2-preview.1", orgURL, rs.Primary.Attributes["repository_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git-repository-limited-ref-criteria", url, got)
 		return nil
 	}
 }

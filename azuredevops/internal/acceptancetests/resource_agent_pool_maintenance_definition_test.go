@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -283,9 +282,6 @@ func checkAgentPoolMaintenanceDefinitionAPI(tfNode string, want agentPoolMainten
 		if *schedule.TimeZoneId != want.timeZone {
 			return fmt.Errorf("API timeZoneId = %q, want %q", *schedule.TimeZoneId, want.timeZone)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/distributedtask/pools/%d/maintenancedefinitions/%d?api-version=7.1-preview.1", orgURL, poolID, definitionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-agent-pool-maintenance-definition", url, got)
 		return nil
 	}
 }

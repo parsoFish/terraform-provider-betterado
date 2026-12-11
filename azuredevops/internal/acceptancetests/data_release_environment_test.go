@@ -70,8 +70,7 @@ func TestAccDataReleaseEnvironment_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseEnvironmentMatchesAPI compares the data source with the API's answer, and captures the API
-// response as live evidence.
+// checkDataReleaseEnvironmentMatchesAPI compares the data source with the API's answer.
 func checkDataReleaseEnvironmentMatchesAPI(tfDataNode string, fixture releaseTrackingAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
@@ -93,8 +92,6 @@ func checkDataReleaseEnvironmentMatchesAPI(tfDataNode string, fixture releaseTra
 		if got, want := mustReleaseTrackingAttr(s, tfDataNode, "deploy_steps.#"), strconv.Itoa(len(*environment.DeploySteps)); got != want {
 			return fmt.Errorf("deploy_steps.# = %q, the API lists %s", got, want)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d/environments/%d?api-version=7.1", releaseTrackingAccVsrmURL(), fixture.ProjectID, fixture.ReleaseID, fixture.EnvironmentID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-environment", url, environment)
 		return nil
 	}
 }

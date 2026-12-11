@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -182,7 +181,7 @@ func TestAccDataTestRun_basic(t *testing.T) {
 // dataTestRunChecks asserts every field the fixture run sets, read back through the data source.
 func dataTestRunChecks(ds string, fx dataTestRunFixture) []resource.TestCheckFunc {
 	checks := []resource.TestCheckFunc{
-		captureDataTestRunEvidence(ds),
+		checkDataTestRunReadsBack(ds),
 		resource.TestCheckResourceAttr(ds, "id", strconv.Itoa(fx.runID)),
 		resource.TestCheckResourceAttr(ds, "name", fx.runName),
 		resource.TestCheckResourceAttr(ds, "comment", "acceptance comment"),
@@ -241,28 +240,27 @@ data "betterado_test_run" "test" {
 `, runID, SharedFixtureProjectName)
 }
 
-// captureDataTestRunEvidence stores the run the data source read, once, as live evidence.
-func captureDataTestRunEvidence(dsNode string) resource.TestCheckFunc {
+// checkDataTestRunReadsBack reads the test run behind the data source back from the Azure DevOps
+// API and fails when the run id is invalid or the run cannot be read.
+func checkDataTestRunReadsBack(dsNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[dsNode]
 		if !ok {
-			return fmt.Errorf("captureDataTestRunEvidence: %s not found in state", dsNode)
+			return fmt.Errorf("checkDataTestRunReadsBack: %s not found in state", dsNode)
 		}
 		projectID, runIDStr := res.Primary.Attributes["project_id"], res.Primary.Attributes["run_id"]
 		runID, err := strconv.Atoi(runIDStr)
 		if err != nil {
-			return fmt.Errorf("captureDataTestRunEvidence: parse run id %q: %w", runIDStr, err)
+			return fmt.Errorf("checkDataTestRunReadsBack: parse run id %q: %w", runIDStr, err)
 		}
 		clients, err := testutils.GetDirectClient()
 		if err != nil {
-			return fmt.Errorf("captureDataTestRunEvidence: build the API client: %w", err)
+			return fmt.Errorf("checkDataTestRunReadsBack: build the API client: %w", err)
 		}
-		run, err := clients.TestClient.GetTestRunById(context.Background(), test.GetTestRunByIdArgs{Project: &projectID, RunId: &runID})
+		_, err = clients.TestClient.GetTestRunById(context.Background(), test.GetTestRunByIdArgs{Project: &projectID, RunId: &runID})
 		if err != nil {
-			return fmt.Errorf("captureDataTestRunEvidence: GetTestRunById(%d): %w", runID, err)
+			return fmt.Errorf("checkDataTestRunReadsBack: GetTestRunById(%d): %w", runID, err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/test/runs/%d?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, runID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-run", url, run)
 		return nil
 	}
 }

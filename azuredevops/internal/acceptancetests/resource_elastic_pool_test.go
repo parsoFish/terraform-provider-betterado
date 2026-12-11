@@ -55,7 +55,6 @@ func TestAccElasticPool_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "os_type"),
 					resource.TestCheckResourceAttrSet(tfNode, "orchestration_type"),
 					elasticPoolBackingChecks(tfNode),
-					captureElasticPoolEvidence(tfNode),
 				),
 			},
 			{

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"testing"
 
@@ -13,8 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const svcEpOAuthConfigurationsEvidenceLabel = "acceptance-data-serviceendpoint-oauth-configurations"
 
 // TestAccDataServiceEndpointOAuthConfigurations_list lists the OAuth
 // configurations of the organisation through the data source, unfiltered and
@@ -48,8 +45,7 @@ data "betterado_serviceendpoint_oauth_configurations" "filtered" {
 }
 
 // checkSvcEpOAuthConfigurationsMatchTheAPI compares the data source with the
-// list the API returns for the same filters and stores the API response as
-// live evidence.
+// list the API returns for the same filters.
 func checkSvcEpOAuthConfigurationsMatchTheAPI(node, endpointType, actionFilter string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
@@ -60,8 +56,6 @@ func checkSvcEpOAuthConfigurationsMatchTheAPI(node, endpointType, actionFilter s
 		if err != nil {
 			return fmt.Errorf("listing OAuth configurations: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(svcEpOAuthConfigurationsEvidenceLabel,
-			os.Getenv("AZDO_ORG_SERVICE_URL")+"/_apis/serviceendpoint/oauthconfiguration?api-version=7.1-preview.1", found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

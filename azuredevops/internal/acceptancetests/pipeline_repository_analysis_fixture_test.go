@@ -4,8 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 )
 
 const (
@@ -48,13 +46,6 @@ resource "betterado_git_repository_file" "package" {
   depends_on    = [betterado_git_repository_file.yaml]
 }
 `, SharedFixtureProjectName, repoName, pipelineRepoAnalysisYAML, pipelineRepoAnalysisPackageJSON, pipelineRepoAnalysisBranch)
-}
-
-// pipelineRepoAnalysisEvidenceURL is the URL of an analysis route of the fixture's project, for the evidence file.
-func pipelineRepoAnalysisEvidenceURL(projectID, route, repositoryID string) string {
-	orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-	return fmt.Sprintf("%s/%s/_apis/pipelines/%s?repositoryType=TfsGit&repositoryId=%s&branch=%s&api-version=7.1-preview.1",
-		orgURL, projectID, route, repositoryID, pipelineRepoAnalysisBranch)
 }
 
 func pipelineRepoAnalysisStringPtr(s string) *string { return &s }

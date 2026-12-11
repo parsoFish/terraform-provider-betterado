@@ -110,8 +110,6 @@ func checkBuildDefinitionRevisionsMatchAPI(tfNode string, minRevisions int, curr
 		if err != nil {
 			return fmt.Errorf("reading the revisions of definition %d: %w", defID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-definition-revisions",
-			fmt.Sprintf("%s/%s/_apis/build/definitions/%d/revisions?api-version=7.1", build04AccOrgURL(), SharedFixtureProjectName, defID), list)
 		if len(*list) < minRevisions {
 			return fmt.Errorf("the service lists %d revisions of definition %d, want at least %d", len(*list), defID, minRevisions)
 		}

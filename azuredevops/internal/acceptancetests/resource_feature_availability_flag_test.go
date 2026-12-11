@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -44,8 +43,6 @@ func featureAvailabilityFlagAccReadBack(name, email, wantExplicit string) resour
 		if err != nil {
 			return fmt.Errorf("reading feature flag %q: %w", name, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feature-availability-flag",
-			fmt.Sprintf("%s/_apis/FeatureFlags/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), name), flag)
 		if got := featureAvailabilityFlagAccDeref(flag.ExplicitState); got != wantExplicit {
 			return fmt.Errorf("the service reports explicit state %q, want %q", got, wantExplicit)
 		}

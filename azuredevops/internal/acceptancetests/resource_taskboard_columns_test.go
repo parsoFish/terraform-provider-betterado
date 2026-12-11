@@ -64,7 +64,6 @@ func TestAccTaskboardColumns_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "is_valid", "true"),
 					taskboardColumnsAccLiveNames(taskboardColumnsAccNode, "To Do", "Doing", "Done"),
 					taskboardColumnsAccLiveMapping(taskboardColumnsAccNode, "Doing", "Task", "Active"),
-					taskboardColumnsAccEvidence(taskboardColumnsAccNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

@@ -66,8 +66,7 @@ func TestAccDataReleaseIssues_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseIssuesMatchAPI compares the data source with the issues as the API returns them and
-// captures the API response as live evidence.
+// checkDataReleaseIssuesMatchAPI compares the data source with the issues as the API returns them.
 func checkDataReleaseIssuesMatchAPI(tfDataNode, projectID string, buildID int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[tfDataNode]
@@ -88,8 +87,6 @@ func checkDataReleaseIssuesMatchAPI(tfDataNode, projectID string, buildID int) r
 		if got, want := ds.Primary.Attributes["issues.#"], strconv.Itoa(len(*issues)); got != want {
 			return fmt.Errorf("issues.# = %s, the API reports %s", got, want)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/issues/%d?api-version=7.1", releaseRuntimeAccVsrmURL(), projectID, buildID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-issues", url, issues)
 		return nil
 	}
 }

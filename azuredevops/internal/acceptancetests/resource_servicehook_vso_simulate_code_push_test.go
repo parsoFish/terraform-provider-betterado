@@ -26,7 +26,6 @@ func TestAccServicehookVsoSimulateCodePush_basic(t *testing.T) {
 		action:       "simulateCodePush",
 		publisher:    "github",
 		eventType:    "externalgit.push",
-		evidence:     "acceptance-resource-servicehook-vso-simulate-code-push",
 		configA:      vsoSimulateConfig(vsoSimulateCodePushType, "github", "externalgit.push", inputs, "first "+name, ""),
 		configB:      vsoSimulateConfig(vsoSimulateCodePushType, "github", "externalgit.push", inputs, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

@@ -57,8 +57,6 @@ func TestAccProjectHistory_DataSource_basic(t *testing.T) {
 							}
 							prefix := strings.TrimSuffix(key, ".id")
 							if history.Primary.Attributes[prefix+".revision"] == wantRevision {
-								url := fmt.Sprintf("%s/_apis/projecthistory?minRevision=%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), wantRevision)
-								_ = testutils.CaptureLiveEvidence("acceptance-data-project-history", url, history.Primary.Attributes)
 								return nil
 							}
 						}

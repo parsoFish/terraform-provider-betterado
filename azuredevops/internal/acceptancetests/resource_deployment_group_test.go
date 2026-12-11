@@ -43,7 +43,6 @@ func TestAccDeploymentGroup_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "pool_id"),
 					resource.TestCheckResourceAttr(tfNode, "description", ""),
 					checkDeploymentGroupComputedAttributes(tfNode),
-					captureDeploymentGroupEvidence(tfNode),
 				),
 				ExpectNonEmptyPlan: false,
 			},
@@ -368,43 +367,6 @@ func readDeploymentGroup(clients *client.AggregatedClient, projectID string, dep
 		Project:           &projectID,
 		DeploymentGroupId: &deploymentGroupId,
 	})
-}
-
-// captureDeploymentGroupEvidence performs a live API GET of the deployment group and writes
-// forge demo live-evidence to .forge/live-evidence/acceptance-resource-deployment-group.json (AC3).
-// Best-effort: a capture failure never fails the test.
-func captureDeploymentGroupEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		dgIDStr := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-
-		dgID, parseErr := strconv.Atoi(dgIDStr)
-		if parseErr != nil {
-			return nil //nolint:nilerr // best-effort: parse failure must not fail the test
-		}
-
-		clients, clientErr := testutils.GetDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort: client failure must not fail the test
-		}
-
-		dg, readErr := readDeploymentGroup(clients, projectID, dgID)
-		if readErr != nil || dg == nil {
-			return nil //nolint:nilerr // best-effort: API failure must not fail the test
-		}
-
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		url := fmt.Sprintf(
-			"%s/%s/_apis/distributedtask/deploymentgroups/%s?api-version=7.1-preview.1",
-			orgURL, projectID, dgIDStr,
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-deployment-group", url, dg)
-		return nil
-	}
 }
 
 // hclDeploymentGroupBasicFixture creates a deployment group using the standing fixture project.

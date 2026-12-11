@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -33,11 +32,6 @@ func build05AccEnabled(t *testing.T) {
 		t.Skip("TF_ACC not set")
 	}
 	testutils.PreCheck(t, nil)
-}
-
-// build05AccOrgURL is the organisation URL without a trailing slash.
-func build05AccOrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 }
 
 // build05AccAttr returns an attribute of a node of the Terraform state, or an error naming it.

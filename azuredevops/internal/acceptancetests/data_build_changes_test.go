@@ -156,8 +156,6 @@ func checkBuildChangesMatchAPI(tfNode string, run *build03AccRun) resource.TestC
 		if err != nil {
 			return fmt.Errorf("reading the changes of build %d: %w", run.BuildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-changes",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d/changes?api-version=7.1", build03AccOrgURL(), SharedFixtureProjectName, run.BuildID), list)
 		return checkBuildChangesRows(s, tfNode, list.Value, fmt.Sprintf("build %d", run.BuildID))
 	}
 }

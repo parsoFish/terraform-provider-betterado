@@ -60,7 +60,6 @@ func TestAccGroupEntitlement_Create(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "project_entitlements.#", "0"),
 					checkGroupEntitlementLicence("express"),
 					checkGroupEntitlementRuleAttributes(tfNode),
-					captureGroupEntitlementEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must show no diff.
@@ -396,27 +395,6 @@ func checkGroupEntitlementMsdnLicence(want string) resource.TestCheckFunc {
 		if got := string(*groupEntitlement.LicenseRule.MsdnLicenseType); !strings.EqualFold(got, want) {
 			return fmt.Errorf("the service holds MSDN licence type %q for group entitlement %s, want %q", got, res.Primary.ID, want)
 		}
-		return nil
-	}
-}
-
-// captureGroupEntitlementEvidence performs a real live API GET of the created
-// group entitlement and persists the response as forge demo live-evidence
-// (before the resource is destroyed). Best-effort: a capture failure never
-// fails the test.
-func captureGroupEntitlementEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		groupEntitlement, err := groupEntitlementFetch(res)
-		if err != nil || groupEntitlement == nil {
-			return nil // best-effort: a capture failure does not fail the test
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/memberentitlementmanagement/groupentitlements/%s?api-version=7.1", orgURL, res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-group-entitlement", url, groupEntitlement)
 		return nil
 	}
 }

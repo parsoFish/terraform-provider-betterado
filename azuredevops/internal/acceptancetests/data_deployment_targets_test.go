@@ -81,35 +81,6 @@ func checkDeploymentTargetsGroupDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// checkDeploymentTargetsEvidence records the live GET behind the data source.
-func checkDeploymentTargetsEvidence(groupNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[groupNode]
-		if !ok {
-			return nil
-		}
-		id, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort: evidence capture never fails a test
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		targets, err := clients.TaskAgentClient.GetDeploymentTargets(context.Background(), taskagent.GetDeploymentTargetsArgs{
-			Project: &projectID, DeploymentGroupId: &id,
-		})
-		if err != nil || targets == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/deploymentgroups/%d/targets?api-version=7.1-preview.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-deployment-targets", url, targets)
-		return nil
-	}
-}
-
 // TestAccDeploymentTargetsDataSource_emptyGroupWithFilters lists the targets of a
 // fresh deployment group (none) with every filter set: the service must accept
 // the query and the data source must round-trip the filters it was given.
@@ -142,7 +113,6 @@ func TestAccDeploymentTargetsDataSource_emptyGroupWithFilters(t *testing.T) {
 					resource.TestCheckResourceAttr(dataNode, "expand", "capabilities"),
 					resource.TestCheckResourceAttr(dataNode, "tags.#", "2"),
 					resource.TestCheckResourceAttr(dataNode, "property_filters.#", "1"),
-					checkDeploymentTargetsEvidence(groupNode),
 				),
 			},
 			{
@@ -185,7 +155,6 @@ func TestAccDeploymentTargetsDataSource_absentGroup(t *testing.T) {
 					resource.TestCheckResourceAttr(dataNode, "expand", "capabilities"),
 					resource.TestCheckResourceAttr(dataNode, "tags.#", "2"),
 					resource.TestCheckResourceAttr(dataNode, "property_filters.#", "1"),
-					checkDeploymentTargetsAbsentGroupEvidence(),
 				),
 			},
 			{
@@ -287,26 +256,4 @@ data "betterado_deployment_targets" "test" {
   property_filters    = ["Role"]
 }
 `, deploymentTargetsAbsentGroupID, SharedFixtureProjectName)
-}
-
-// checkDeploymentTargetsAbsentGroupEvidence records the live GET behind the data source.
-func checkDeploymentTargetsAbsentGroupEvidence() resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort: evidence capture never fails a test
-		}
-		project := SharedFixtureProjectName
-		group := deploymentTargetsAbsentGroupID
-		targets, err := clients.TaskAgentClient.GetDeploymentTargets(context.Background(), taskagent.GetDeploymentTargetsArgs{
-			Project: &project, DeploymentGroupId: &group,
-		})
-		if err != nil || targets == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/deploymentgroups/%d/targets?api-version=7.1-preview.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), project, group)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-deployment-targets", url, targets)
-		return nil
-	}
 }

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,8 +15,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const svcEpTypesEvidenceLabel = "acceptance-data-serviceendpoint-types"
 
 // TestAccDataServiceEndpointTypes_catalogue reads the service connection type
 // catalogue of the organisation through the data source, unfiltered and
@@ -72,7 +69,7 @@ data "betterado_serviceendpoint_types" "token" {
 }
 
 // checkSvcEpTypesMatchTheAPI compares the data source with the catalogue the
-// API returns (names, in order) and stores the API response as live evidence.
+// API returns (names, in order).
 func checkSvcEpTypesMatchTheAPI(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
@@ -83,8 +80,6 @@ func checkSvcEpTypesMatchTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("listing service endpoint types: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(svcEpTypesEvidenceLabel,
-			os.Getenv("AZDO_ORG_SERVICE_URL")+"/_apis/serviceendpoint/types?api-version=7.1", found)
 
 		want := make([]string, 0, len(*found))
 		for _, t := range *found {

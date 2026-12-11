@@ -222,7 +222,6 @@ func TestAccRepositoryPolicyReservedNames_attributes(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "created_date"),
 					resource.TestCheckResourceAttrPair(node, "repository_ids.0", repoNode, "id"),
 					checkRepoPolicyReservedNamesAgainstAPIForRepo(node, repoNode, false, false, true),
-					captureRepoPolicyReservedNamesEvidence(node),
 				),
 			},
 			{

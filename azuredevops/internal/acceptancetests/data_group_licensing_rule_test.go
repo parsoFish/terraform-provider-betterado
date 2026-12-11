@@ -108,7 +108,6 @@ func checkGroupLicensingRuleAgainstService(tf, descriptor string) resource.TestC
 		if err != nil {
 			return fmt.Errorf("reading the licensing rule of %s: %w", descriptor, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-group-licensing-rule", licensingAccServiceURL("vssps", "_apis/LicensingRule/GroupLicensingRules/"+descriptor), rule)
 		if rule == nil || rule.LicenseRule == nil {
 			return fmt.Errorf("the service holds no licence rule for %s", descriptor)
 		}

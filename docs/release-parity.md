@@ -8,7 +8,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 | implemented, not live-verified | 17 |
 | not a gap | 14 |
 | out of scope | 3 |
-| ruled out of scope by the operator (2026-12-04) | 45 |
+| ruled out of scope | 45 |
 
 "Implemented, not live-verified" means the code and offline unit tests exist and the acceptance test skips because this organisation lacks its prerequisite; the prerequisite is named in the detail column.
 
@@ -194,7 +194,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 | release-186 | `betterado_release_definition_environment_template` | is_deleted | missing-computed-field | implemented | is_deleted is Computed and asserted false live; a template the service reports as deleted (or 404) is dropped from state on Read (unit-tested). | TestAccReleaseDefinitionEnvironmentTemplate_basic, TestReleaseEnvTemplate_ReadDropsAMissingOrDeletedTemplate |
 | release-187 | `betterado_release_definition_environment_template` | project_id | missing-writable-field | implemented | project_id is Required with RequiresReplace. | TestAccReleaseDefinitionEnvironmentTemplate_basic, TestReleaseEnvTemplate_ModifyPlanReplacesOnAnyRealChange |
 | release-188 | `betterado_release_definition_environment_template` | ImportState | missing-import | implemented | ImportState accepts <project_id>/<template_id> (malformed ids rejected); ImportStateVerify passes live in both acceptance tests. | TestAccReleaseDefinitionEnvironmentTemplate_basic, TestAccReleaseDefinitionEnvironmentTemplate_import, TestReleaseEnvTemplate_ImportStateParsesProjectAndTemplate |
-| release-189 | `betterado_release_definition_environment_template` | TestAcc | missing-acceptance-test | implemented | Two resource acceptance tests (basic with idempotency, replace, import; import with a malformed-id rejection) with CaptureLiveEvidence and an EventuallyGone CheckDestroy, all passing live on the committed tree. | TestAccReleaseDefinitionEnvironmentTemplate_basic, TestAccReleaseDefinitionEnvironmentTemplate_import |
+| release-189 | `betterado_release_definition_environment_template` | TestAcc | missing-acceptance-test | implemented | Two resource acceptance tests (basic with idempotency, replace, import; import with a malformed-id rejection) with an EventuallyGone CheckDestroy, all passing live on the committed tree. | TestAccReleaseDefinitionEnvironmentTemplate_basic, TestAccReleaseDefinitionEnvironmentTemplate_import |
 | release-190 | `betterado_release_definition_environment_template (data source)` |  | missing-data-source | implemented | New data source betterado_release_definition_environment_template reading one template by id or by name (built-in templates included; ambiguous or missing names are errors); scalar attributes only (the list endpoint does not return the stage). | TestAccReleaseDefinitionEnvironmentTemplateDataSource_byIDAndName, TestReleaseEnvTemplateDataSource_ByID, TestReleaseEnvTemplateDataSource_ByName, TestReleaseEnvTemplateDataSource_ByNameMissingOrAmbiguous, TestFrameworkProvider_HasReleaseEnvironmentTemplate |
 | release-191 | `betterado_release_definition_environment_templates (data source)` |  | missing-data-source | implemented | betterado_release_definition_environment_templates data source lists built-in and custom stage templates (include_deleted optional); the live listing reads Empty job and a Service Fabric template back with category, can_delete and description. | TestAccDataReleaseDefinitionEnvironmentTemplates_Basic, TestReleaseEnvironmentTemplates_FlattensList, TestReleaseEnvironmentTemplates_IncludeDeletedIsSent, TestReleaseEnvironmentTemplates_ReadErrorIsReported, TestReleaseReadsListEnvironmentTemplates |
 | release-192 | `betterado_release_settings` |  | missing-resource | implemented | New betterado_release_settings resource (GET-merge-PUT through a small releasesettings client, state built from the PUT response, Delete stores the default retain_build); only retain_build of the default policy is writable on the service, the other values are read-only attributes. | TestAccReleaseSettings_basic, TestReleaseSettings_Create_StateFromWriteResponse, TestReleaseSettings_Update_KeepsUnsetValuesAsStored, TestReleaseSettings_Delete, TestReleaseSettings_Read, TestReleaseSettings_ImportState, TestFrameworkProvider_HasRelease04ResourcesAndDataSources |
@@ -244,7 +244,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 
 ## Ruled out of scope
 
-Each row is outside declarative management for the reason given; the classes were ruled by the operator on 2026-12-04.
+Each row is outside declarative management for the reason given; the classes are listed in the gap registry.
 
 | ID | Target | API reference | Class | Reason |
 |---|---|---|---|---|

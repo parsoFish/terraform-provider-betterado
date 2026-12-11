@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -148,9 +147,6 @@ func testVariablesAccCheckLive(node, name string) resource.TestCheckFunc {
 		if !found {
 			return fmt.Errorf("the API does not list variable %q", name)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Variables?api-version=7.1-preview.1", orgURL, projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-variables", url, res)
 		return nil
 	}
 }

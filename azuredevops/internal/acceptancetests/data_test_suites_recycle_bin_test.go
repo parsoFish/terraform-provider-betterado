@@ -33,7 +33,7 @@ func TestAccDataTestSuitesRecycleBin_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(ds, "id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrPair(ds, "project_id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrSet(ds, "suites.#"),
-					dataTestSuitesRecycleBinCaptureEvidence(ds),
+					dataTestSuitesRecycleBinCheckReadsBack(ds),
 				),
 			},
 			{Config: hclDataTestSuitesRecycleBin(""), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -140,8 +140,8 @@ data "betterado_test_suites_recycle_bin" "test" {
 `
 }
 
-// dataTestSuitesRecycleBinCaptureEvidence records the live recycle bin GET.
-func dataTestSuitesRecycleBinCaptureEvidence(ds string) resource.TestCheckFunc {
+// dataTestSuitesRecycleBinCheckReadsBack lists the deleted test suites of the project straight from the API.
+func dataTestSuitesRecycleBinCheckReadsBack(ds string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[ds]
 		if !ok {
@@ -152,12 +152,10 @@ func dataTestSuitesRecycleBinCaptureEvidence(ds string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the direct client: %w", err)
 		}
-		suites, err := clients.TestRecycleBinClient.ListDeletedTestSuites(context.Background(), testrecyclebin.ListArgs{Project: projectID})
+		_, err = clients.TestRecycleBinClient.ListDeletedTestSuites(context.Background(), testrecyclebin.ListArgs{Project: projectID})
 		if err != nil {
 			return fmt.Errorf("listing deleted test suites: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/recycleBin/TestSuite?api-version=7.2-preview", dataTest08OrgURL(), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-suites-recycle-bin", url, suites)
 		return nil
 	}
 }

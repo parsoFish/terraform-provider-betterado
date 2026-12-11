@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -117,8 +116,6 @@ func testPlansCountMatchesLive(tfNode string, activeOnly bool) resource.TestChec
 			token := page.ContinuationToken
 			args.ContinuationToken = &token
 		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Plans?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-plans", url, map[string]int{"count": live})
 
 		if got := res.Primary.Attributes["plans.#"]; got != strconv.Itoa(live) {
 			return fmt.Errorf("data source lists %s test plans, the service %d", got, live)

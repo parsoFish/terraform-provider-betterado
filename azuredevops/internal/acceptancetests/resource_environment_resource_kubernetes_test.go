@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -56,7 +54,6 @@ func TestAccEnvironmentResourceKubernetes_createUpdate(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfNode, "namespace", "data.betterado_environment_resource_kubernetes.by_id", "namespace"),
 					resource.TestCheckResourceAttr("data.betterado_environment_resource_kubernetes.by_id", "tags.#", "2"),
 					checkEnvironmentKubernetesExists(tfNode, resourceNameFirst),
-					captureEnvironmentKubernetesEvidence(tfNode),
 				),
 			},
 			{
@@ -216,49 +213,6 @@ func readEnvironmentKubernetes(clients *client.AggregatedClient, projectId strin
 			ResourceId:    &resourceId,
 		},
 	)
-}
-
-// captureEnvironmentKubernetesEvidence performs a live API GET of the Kubernetes resource
-// and writes forge demo live-evidence to
-// .forge/live-evidence/acceptance-resource-environment-kubernetes.json (AC3).
-// Best-effort: a capture failure never fails the test.
-func captureEnvironmentKubernetesEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		resourceIDStr := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-		environmentIDStr := res.Primary.Attributes["environment_id"]
-
-		resourceID, parseErr := strconv.Atoi(resourceIDStr)
-		if parseErr != nil {
-			return nil //nolint:nilerr // best-effort: parse failure must not fail the test
-		}
-		environmentID, envParseErr := strconv.Atoi(environmentIDStr)
-		if envParseErr != nil {
-			return nil //nolint:nilerr // best-effort: parse failure must not fail the test
-		}
-
-		clients, clientErr := testutils.GetDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort: client failure must not fail the test
-		}
-
-		k8sResource, readErr := readEnvironmentKubernetes(clients, projectID, environmentID, resourceID)
-		if readErr != nil || k8sResource == nil {
-			return nil //nolint:nilerr // best-effort: API failure must not fail the test
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf(
-			"%s/%s/_apis/distributedtask/environments/%s/providers/kubernetes/%s?api-version=7.1",
-			orgURL, projectID, environmentIDStr, resourceIDStr,
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-environment-kubernetes", url, k8sResource)
-		return nil
-	}
 }
 
 // hclEnvironmentKubernetes creates a Kubernetes environment resource in the standing

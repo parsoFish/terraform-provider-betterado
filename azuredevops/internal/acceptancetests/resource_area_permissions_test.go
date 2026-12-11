@@ -68,7 +68,7 @@ func areaPermissionsAccDetails(attrs map[string]string) (*securityhelper.Princip
 }
 
 // checkAreaPermissionsLive asserts the ACE the API holds for the principal shows
-// each action as allow, deny or notset, and records the raw ACL once as evidence.
+// each action as allow, deny or notset.
 func checkAreaPermissionsLive(tfNode string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -77,13 +77,11 @@ func checkAreaPermissionsLive(tfNode string, want map[string]string) resource.Te
 		}
 		// The service is eventually consistent: a read right after a write can still
 		// serve the previous ACE, so the assertion retries until it holds.
-		var token string
-		err := testutils.EventuallyGone(func() error {
-			details, tok, err := areaPermissionsAccDetails(res.Primary.Attributes)
+		return testutils.EventuallyGone(func() error {
+			details, _, err := areaPermissionsAccDetails(res.Primary.Attributes)
 			if err != nil {
 				return err
 			}
-			token = tok
 			for action, perm := range want {
 				if got := string(details.Explicit[securityhelper.ActionName(action)]); got != perm {
 					return fmt.Errorf("live permission %s is %q, want %q", action, got, perm)
@@ -91,26 +89,6 @@ func checkAreaPermissionsLive(tfNode string, want map[string]string) resource.Te
 			}
 			return nil
 		})
-		if err != nil {
-			return err
-		}
-		clients, err := areaPermissionsAccClient()
-		if err != nil {
-			return err
-		}
-		nsID := securityhelper.SecurityNamespaceIDValues.CSS
-		nsUUID := uuid.UUID(nsID)
-		acl, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
-			SecurityNamespaceId: &nsUUID,
-			Token:               &token,
-			IncludeExtendedInfo: converter.Bool(true),
-		})
-		if err == nil {
-			url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), nsUUID, token)
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-area-permissions", url, acl)
-		}
-		return nil
 	}
 }
 

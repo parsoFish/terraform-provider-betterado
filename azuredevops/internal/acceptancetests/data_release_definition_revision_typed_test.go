@@ -3,15 +3,10 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"io"
-	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -53,7 +48,6 @@ func TestAccDataReleaseDefinitionRevision_typed(t *testing.T) {
 					resource.TestCheckNoResourceAttr(node, "variables.1.value"),
 					resource.TestCheckResourceAttr(node, "artifacts.#", "0"),
 					resource.TestCheckResourceAttr(node, "triggers.#", "0"),
-					captureReleaseDefinitionRevisionEvidence(node),
 				),
 			},
 			// Idempotency.
@@ -158,40 +152,4 @@ data "betterado_release_definition_revision" "first" {
   depends_on = [betterado_release_definition.test]
 }
 `, name, description, SharedFixtureProjectName, revision)
-}
-
-// captureReleaseDefinitionRevisionEvidence records the live API response the data source was read from.
-func captureReleaseDefinitionRevisionEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		attrs := res.Primary.Attributes
-		projectID := attrs["project_id"]
-		defID, err := strconv.Atoi(attrs["release_definition_id"])
-		if err != nil {
-			return nil
-		}
-		rev, err := strconv.Atoi(attrs["revision"])
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort evidence
-		}
-		got, err := clients.ReleaseClient.GetDefinitionRevision(context.Background(), releaseapi.GetDefinitionRevisionArgs{Project: &projectID, DefinitionId: &defID, Revision: &rev})
-		if err != nil {
-			return nil
-		}
-		defer got.Close()
-		body, err := io.ReadAll(got)
-		if err != nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions/%d/revisions/%d?api-version=7.1", releaseReadsAccReleaseHostURL(), projectID, defID, rev)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-definition-revision", url, string(body))
-		return nil
-	}
 }

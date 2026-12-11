@@ -39,7 +39,6 @@ func TestAccServiceEndpointNpm_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "description", "Managed by Terraform"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
 					resource.TestCheckNoResourceAttr(node, "username"),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-npm", node),
 				),
 			},
 			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},

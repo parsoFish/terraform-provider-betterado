@@ -215,7 +215,6 @@ func TestAccServiceEndpointGitLab_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(dsByID, "description", "first description"),
 					resource.TestCheckResourceAttr(dsByID, "authorization.scheme", "Token"),
 					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
-					captureSvcEpEvidence("acceptance-resource-gitlab", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

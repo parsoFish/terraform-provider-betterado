@@ -49,7 +49,6 @@ data "betterado_extension_requests" "one" {
 						if err != nil {
 							return err
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-data-extension-requests", extensionMgmtURL("RequestedExtensions"), every)
 						narrowed, err := api.GetRequestedExtensions(context.Background(), &extensionmgmtdata.RequestedExtensionsArgs{PublisherName: &host.Publisher, ExtensionName: &host.Extension})
 						if err != nil {
 							return err

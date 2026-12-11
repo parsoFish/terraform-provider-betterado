@@ -11,7 +11,7 @@ import (
 )
 
 // getDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used by CheckDestroy and evidence helpers: the provider the test harness
+// Used by CheckDestroy and read-back helpers: the provider the test harness
 // starts runs in another process, so its client cannot be reached.
 //
 // This function is intentionally NOT build-tag-restricted so it is available

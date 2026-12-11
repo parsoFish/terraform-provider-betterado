@@ -190,24 +190,6 @@ func boardRowsAccIDIs(index int, want *string) resource.TestCheckFunc {
 	}
 }
 
-func boardRowsAccEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		rows, err := boardRowsAccLive(s, node)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort demo evidence never fails a test
-		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/boards/%s/rows?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"], res.Primary.Attributes["board"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-board-rows", url, rows)
-		return nil
-	}
-}
-
 // boardRowsAccImportID builds "<project_id>/<team_id>/<board>".
 func boardRowsAccImportID(s *terraform.State) (string, error) {
 	res, ok := s.RootModule().Resources[boardRowsAccNode]

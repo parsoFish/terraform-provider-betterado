@@ -10,7 +10,6 @@ import (
 
 	"github.com/Azure/entrauth/aztfauth"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -22,7 +21,7 @@ import (
 // If az CLI cannot mint ADO-audience tokens (wrong tenant, not logged in, etc.)
 // the test skips immediately and documents the fallback path.
 func TestAccAuthParity_CLIPath(t *testing.T) {
-	// AC1: skip without TF_ACC — hollow gate pattern.
+	// skip without TF_ACC.
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live auth-parity acceptance test")
 	}
@@ -38,7 +37,7 @@ func TestAccAuthParity_CLIPath(t *testing.T) {
 			"probe error: %v", err)
 	}
 
-	// AC5: use t.Setenv instead of os.Unsetenv so AZDO_PERSONAL_ACCESS_TOKEN is
+	// use t.Setenv instead of os.Unsetenv so AZDO_PERSONAL_ACCESS_TOKEN is
 	// automatically restored after this test, preventing PAT-based tests running
 	// in the same process from seeing a missing token.
 	// MUST happen BEFORE provider init so the CLI auth path is exercised.
@@ -59,7 +58,6 @@ func TestAccAuthParity_CLIPath(t *testing.T) {
 				Config: hclAuthParityCLIConfig(orgServiceURL, SharedFixtureProjectName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", SharedFixtureProjectName),
-					captureAuthParityEvidence(tfNode, orgServiceURL),
 				),
 			},
 		},
@@ -168,31 +166,4 @@ data "betterado_project" "auth_parity" {
   name = %[2]q
 }
 `, orgURL, projectName)
-}
-
-// captureAuthParityEvidence is a TestCheckFunc that captures live evidence after
-// the CLI-auth data source read succeeds. Best-effort: never fails the test.
-func captureAuthParityEvidence(tfNode, orgURL string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["id"]
-		if projectID == "" {
-			return nil
-		}
-
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		projectURL := fmt.Sprintf("%s/_apis/projects/%s?api-version=7.1", orgURL, projectID)
-
-		_ = testutils.CaptureLiveEvidence("acceptance-auth-parity", projectURL, map[string]string{
-			"project":     SharedFixtureProjectName,
-			"auth_method": "cli",
-			"status":      "read-back-ok",
-		})
-		return nil
-	}
 }

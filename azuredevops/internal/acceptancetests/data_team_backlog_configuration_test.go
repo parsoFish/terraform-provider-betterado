@@ -162,8 +162,7 @@ data "betterado_team_backlog_configuration" "test" {
 }
 
 // checkTeamBacklogConfigurationMatchesService compares every attribute of the
-// data source with what the service returns for the same team, and captures
-// the response as live evidence.
+// data source with what the service returns for the same team.
 func checkTeamBacklogConfigurationMatchesService(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -185,9 +184,6 @@ func checkTeamBacklogConfigurationMatchesService(tfNode string) resource.TestChe
 		if conf == nil {
 			return fmt.Errorf("the service returned no backlog configuration")
 		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/backlogconfiguration?api-version=7.1-preview.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"], attrs["team_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-team-backlog-configuration", url, conf)
 
 		want := map[string]string{}
 		if conf.BugsBehavior != nil {

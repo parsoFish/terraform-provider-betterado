@@ -138,9 +138,6 @@ func notificationUserSettingsAccOptedOut(subscriptionID, userID string, want boo
 			if *got != want {
 				return fmt.Errorf("subscription %s: API optedOut = %t, want %t", subscriptionID, *got, want)
 			}
-			orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-notification-subscription-user-settings",
-				fmt.Sprintf("%s/_apis/notification/subscriptions?targetId=%s&api-version=7.1-preview.1", orgURL, userID), got)
 			return nil
 		})
 	}

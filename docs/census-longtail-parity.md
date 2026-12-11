@@ -6,7 +6,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 |---|---:|
 | implemented | 15 |
 | implemented, not live-verified | 6 |
-| ruled out of scope by the operator (2026-12-04) | 96 |
+| ruled out of scope | 96 |
 
 "Implemented, not live-verified" means the code and offline unit tests exist and the acceptance test skips because this organisation lacks its prerequisite; the prerequisite is named in the detail column.
 
@@ -38,7 +38,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 
 ## Ruled out of scope
 
-Each row is outside declarative management for the reason given; the classes were ruled by the operator on 2026-12-04.
+Each row is outside declarative management for the reason given; the classes are listed in the gap registry.
 
 | ID | Target | API reference | Class | Reason |
 |---|---|---|---|---|
@@ -52,7 +52,7 @@ Each row is outside declarative management for the reason given; the classes wer
 | census-longtail-026 | `none` | advSec Copilot: _apis/advSec/Copilot/author (S2S only) | internal platform or per-user preference surface | Internal Copilot-autofix author plumbing, S2S only. |
 | census-longtail-027 | `none` | advSec Permissions: _apis/advSec/Permissions and Permissions/RepositoriesBatch (S2S only) | internal platform or per-user preference surface | Internal permission check plumbing; advanced security permissions are managed through the security namespace (other unit). |
 | census-longtail-028 | `none` | ArmProjectProvider ArmProject: _apis/ArmProjectProvider/subscriptions/{subscriptionId}/resourceGroups/{rg}/providers/microsoft.visualstudio/account/{account}/project/{project} | internal platform or per-user preference surface | ARM resource-provider shim for the same project object betterado_project already manages; platform plumbing. |
-| census-longtail-029 | `none` | BasicAuth: _apis/identities/{identityId}/BasicAuth (vssps) | credential minting | Sets a basic-auth username/password for an identity (legacy alternate credentials): credential minting, flagged for operator ruling. |
+| census-longtail-029 | `none` | BasicAuth: _apis/identities/{identityId}/BasicAuth (vssps) | credential minting | Sets a basic-auth username/password for an identity (legacy alternate credentials): credential minting, flagged as a decision still open. |
 | census-longtail-030 | `none` | CentralizedFeature Availability: _apis/CentralizedFeature/Availability (maxVersion 5.2) | internal platform or per-user preference surface | Internal feature-availability probe, read-only, superseded by FeatureManagement (other unit). |
 | census-longtail-031 | `none` | clienttrace.PublishEvents (third_party/azure-devops-go-api/azuredevops/v7/clienttrace/client.go:37); POST _apis/ClientTrace/Events | internal platform or per-user preference surface | Telemetry sink. |
 | census-longtail-032 | `none` | CodeMapper: _apis/CodeMapper (vsaex) | internal platform or per-user preference surface | Internal licensing code-mapping plumbing. |
@@ -113,7 +113,7 @@ Each row is outside declarative management for the reason given; the classes wer
 | census-longtail-088 | `none` | visits artifactVisits: _apis/visits/artifactVisits (live GET -> 405) | internal platform or per-user preference surface | Per-user visit tracking for UI recents. |
 | census-longtail-089 | `none` | visits artifactVisitsBatch: _apis/visits/artifactVisitsBatch (live GET -> 405) | internal platform or per-user preference surface | Per-user visit tracking for UI recents. |
 | census-longtail-090 | `none` | visits artifactStatsBatch: _apis/visits/artifactStatsBatch (live GET -> 405) | internal platform or per-user preference surface | Per-user visit tracking for UI recents. |
-| census-longtail-091 | `none` | WebPlatformAuth SessionToken and AadSessionToken: _apis/WebPlatformAuth/SessionToken (all hosts) | internal platform or per-user preference surface | Internal web-session plumbing listed by the operator as an internal platform area. |
+| census-longtail-091 | `none` | WebPlatformAuth SessionToken and AadSessionToken: _apis/WebPlatformAuth/SessionToken (all hosts) | internal platform or per-user preference surface | Internal web-session plumbing an internal platform area. |
 | census-longtail-092 | `none` | Replicated internal areas on auditservice/extmgmt/feeds/vsaex/vsrm/vssps hosts (ClientTrace, CustomerIntelligence, Fallback, SBS, Servicing, Stats, WebPlatformAuth, ProofOfPresence, ProductionReadiness, NewDomainUrlMigration) | internal platform or per-user preference surface | Same internal platform areas repeat on every host in the census; covered by the per-area items above. (each replicated area is itemised individually above) |
 | census-longtail-093 | `none` | search.FetchCodeSearchResults (third_party/azure-devops-go-api/azuredevops/v7/search/client.go:55); almsearch host, resource area ea48a0a1-...; route absent from the dev/vsrm/vssps census files | imperative or runtime operation with no desired state | Search query with no desired state. |
 | census-longtail-094 | `none` | search.FetchScrollCodeSearchResults (third_party/azure-devops-go-api/azuredevops/v7/search/client.go:123); almsearch host, resource area ea48a0a1-...; route absent from the dev/vsrm/vssps census files | imperative or runtime operation with no desired state | Search query with no desired state. |

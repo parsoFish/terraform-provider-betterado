@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -42,7 +41,7 @@ func TestAccWorkitemtrackingprocessList_DataSource_Get(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "items.1", "Green"),
 					resource.TestCheckResourceAttr(tfNode, "items.2", "Blue"),
 					resource.TestCheckResourceAttrPair(tfNode, "url", resNode, "url"),
-					captureListDataSourceEvidence(tfNode),
+					checkProcessListReadsBack(tfNode),
 				),
 			},
 			{
@@ -85,9 +84,9 @@ data "betterado_workitemtrackingprocess_list" "test" {
 `, name)
 }
 
-// captureListDataSourceEvidence reads the picklist back from the API and
-// records the response next to the data source's own read.
-func captureListDataSourceEvidence(tfNode string) resource.TestCheckFunc {
+// checkProcessListReadsBack reads the picklist behind the data source back from the Azure DevOps API
+// and fails when its id is invalid or it cannot be read.
+func checkProcessListReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -102,12 +101,10 @@ func captureListDataSourceEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetList(context.Background(), workitemtrackingprocess.GetListArgs{ListId: &listID})
+		_, err = agg.WorkItemTrackingProcessClient.GetList(context.Background(), workitemtrackingprocess.GetListArgs{ListId: &listID})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/lists/%s?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"), listID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-list", url, apiResponse)
 		return nil
 	}
 }

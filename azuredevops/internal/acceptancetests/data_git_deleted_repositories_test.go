@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -130,9 +128,6 @@ func checkGitDeletedRepositoriesAgainstTheService(name string) resource.TestChec
 					if r.DeletedBy == nil || r.DeletedBy.Id == nil || *r.DeletedBy.Id != attrs["repositories.0.deleted_by.id"] {
 						return fmt.Errorf("deleted_by: the service says %v, the data source %s", r.DeletedBy, attrs["repositories.0.deleted_by.id"])
 					}
-					url := fmt.Sprintf("%s/%s/_apis/git/recycleBin/repositories?api-version=7.1",
-						strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"])
-					_ = testutils.CaptureLiveEvidence("acceptance-data-git_deleted_repositories", url, r)
 					return nil
 				}
 			}

@@ -33,17 +33,6 @@ func extensionMgmtDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
-// extensionMgmtOrgName returns the organisation name from AZDO_ORG_SERVICE_URL.
-func extensionMgmtOrgName() string {
-	parts := strings.Split(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "/")
-	return parts[len(parts)-1]
-}
-
-// extensionMgmtURL renders a GET url on the extension management host for evidence capture.
-func extensionMgmtURL(route string) string {
-	return fmt.Sprintf("https://extmgmt.dev.azure.com/%s/_apis/ExtensionManagement/%s?api-version=7.1-preview.1", extensionMgmtOrgName(), route)
-}
-
 // extensionMgmtFindHost picks an installed extension to work against: the first,
 // by name, that is not published by Microsoft, preferring one that carries a
 // registration id when needRegistration is set. It skips the test when the

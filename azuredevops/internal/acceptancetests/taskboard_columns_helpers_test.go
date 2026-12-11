@@ -202,24 +202,6 @@ func taskboardColumnsAccLiveMapping(node, column, workItemType, state string) re
 	}
 }
 
-func taskboardColumnsAccEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		got, err := taskboardColumnsAccLive(s, node)
-		if err != nil || got == nil {
-			return nil //nolint:nilerr // best-effort demo evidence never fails a test
-		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/taskboardcolumns?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-taskboard-columns", url, got)
-		return nil
-	}
-}
-
 // taskboardColumnsAccCheckRestored asserts that destroying the resource put the columns the
 // team held before the test back: the prior value read back through the API (rule 6 of AGENTS.md).
 func taskboardColumnsAccCheckRestored(prior []azwork.TaskboardColumn) resource.TestCheckFunc {

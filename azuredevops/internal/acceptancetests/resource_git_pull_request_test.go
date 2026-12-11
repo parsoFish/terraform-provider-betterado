@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -62,7 +60,7 @@ func TestAccGitPullRequest_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(gitPullRequestNode, "has_multiple_merge_bases", "false"),
 					resource.TestCheckResourceAttr(gitPullRequestNode, "auto_complete", "false"),
 					resource.TestCheckNoResourceAttr(gitPullRequestNode, "closed_date"),
-					captureGitPullRequestEvidence(),
+					checkGitPullRequestReadsBack(),
 					checkGitPullRequestLive(func(pr *git.GitPullRequest) error {
 						if *pr.Title != "First title" || !*pr.IsDraft || *pr.Description != "First description" {
 							return fmt.Errorf("live pull request: title=%q draft=%v description=%q", *pr.Title, *pr.IsDraft, *pr.Description)
@@ -533,17 +531,12 @@ func checkGitPullRequestLiveLabels(want ...string) resource.TestCheckFunc {
 	}
 }
 
-func captureGitPullRequestEvidence() resource.TestCheckFunc {
+// checkGitPullRequestReadsBack reads the pull request straight from the API and fails when it cannot be read back.
+func checkGitPullRequestReadsBack() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		pr, err := gitPullRequestLive(s)
-		if err != nil {
+		if _, err := gitPullRequestLive(s); err != nil {
 			return err
 		}
-		res := s.RootModule().Resources[gitPullRequestNode]
-		url := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/pullRequests/%s?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["repository_id"], res.Primary.Attributes["pull_request_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git_pull_request", url, pr)
 		return nil
 	}
 }

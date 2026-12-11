@@ -67,7 +67,6 @@ func TestAccBuildDefinition_Framework_checkoutOptionsAndComputed(t *testing.T) {
 						}
 						return nil
 					}),
-					captureBuildDefinitionEvidence(tfNode),
 				),
 			},
 			{Config: hclBuildDefinitionCheckout(name, fixture, false), PlanOnly: true, ExpectNonEmptyPlan: false},

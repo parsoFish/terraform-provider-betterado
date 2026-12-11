@@ -38,7 +38,6 @@ func TestAccCommercePackageDataSource_basic(t *testing.T) {
 					if want.OfferSubscriptions == nil || len(*want.OfferSubscriptions) == 0 {
 						return fmt.Errorf("the commerce package lists no offer subscription")
 					}
-					_ = testutils.CaptureLiveEvidence("acceptance-data-commerce-package", memberEntitlement05VsspsURL("commerce/commercepackage"), want)
 
 					meter := (*want.OfferMeters)[0]
 					subscription := (*want.OfferSubscriptions)[0]

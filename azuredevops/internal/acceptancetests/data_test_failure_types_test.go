@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -59,8 +57,6 @@ func testFailureTypesMatchLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("testFailureTypesMatchLive: listing the failure types: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/TCMServiceMigration/testfailuretype?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-failure-types", url, live)
 
 		if got := res.Primary.Attributes["failure_types.#"]; got != strconv.Itoa(len(live)) {
 			return fmt.Errorf("data source lists %s failure types, the service %d", got, len(live))

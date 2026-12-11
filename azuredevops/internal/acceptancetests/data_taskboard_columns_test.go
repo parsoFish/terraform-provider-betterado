@@ -4,9 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -56,8 +54,6 @@ func taskboardColumnsAccDataMatchesLive(node string) resource.TestCheckFunc {
 			return fmt.Errorf("the service returned no taskboard columns")
 		}
 		attrs := s.RootModule().Resources[node].Primary.Attributes
-		_ = testutils.CaptureLiveEvidence("acceptance-data-taskboard-columns", fmt.Sprintf("%s/%s/%s/_apis/work/taskboardcolumns?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], attrs["team_id"]), got)
 		count := 0
 		if got.Columns != nil {
 			count = len(*got.Columns)

@@ -57,7 +57,7 @@ func TestPipelineRunDataSource_Schema(t *testing.T) {
 	assert.True(t, projectID.IsRequired(), "project_id must be required")
 	assert.False(t, projectID.IsOptional(), "project_id must not be optional")
 
-	// Computed attributes (AC2: id, name, state, result, created_date, finished_date, pipeline_id).
+	// Computed attributes (id, name, state, result, created_date, finished_date, pipeline_id).
 	id, ok := attrs["id"]
 	require.True(t, ok, "Schema must have 'id' attribute")
 	assert.True(t, id.IsComputed(), "id must be computed")

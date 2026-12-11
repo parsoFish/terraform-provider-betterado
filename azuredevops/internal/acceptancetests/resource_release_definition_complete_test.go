@@ -10,14 +10,14 @@ import (
 // TestAccReleaseDefinition_complete is the exhaustive acceptance test that exercises
 // EVERY non-default option of betterado_release_definition in a single live ADO round-trip:
 //   - real agent queue resolved from the test project (not 0)
-//   - agent_specification set to "ubuntu-22.04" (non-default; AC2/WI-9)
+//   - agent_specification set to "ubuntu-22.04" (non-default)
 //   - demands on the agent deploy phase
 //   - skip_artifacts_download = true, enable_access_token = true
 //   - non-default retention policy
 //   - pre/post approvals with approval_options
 //   - pre/post deployment gates with a real "Query Work Items" gate referencing a real shared query
-//     (AC3/WI-9: a betterado_workitemquery resource creates the query so queryId is non-empty)
-//   - cd_artifact_trigger + schedule_trigger with NO branch_filter (AC1/WI-9)
+//     (a betterado_workitemquery resource creates the query so queryId is non-empty)
+//   - cd_artifact_trigger + schedule_trigger with NO branch_filter
 //   - a multiConfiguration parallel_execution deploy phase
 //   - a runOnServer agentless deploy phase with a Delay workflow task
 //   - definition-level and env-level variables
@@ -70,7 +70,7 @@ func TestAccReleaseDefinition_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "stages.0.variables.%", "1"),
 
 					// real queue_id set (not 0), agent_specification, demands, skip_artifacts_download, enable_access_token
-					// AC2/WI-9: agent_specification persists as "ubuntu-22.04"
+					// agent_specification persists as "ubuntu-22.04"
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.#", "2"),
 					resource.TestCheckResourceAttrSet(tfNode, "stages.0.deploy_phase.0.deployment_input.0.queue_id"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.0.deployment_input.0.agent_specification", "ubuntu-22.04"),
@@ -137,11 +137,11 @@ func TestAccReleaseDefinition_complete(t *testing.T) {
 					checkReleaseDefinitionHasGates(),
 					// checkReleaseDefinitionQueueSet verifies queue_id != 0 via the API
 					checkReleaseDefinitionQueueSet(),
-					// checkReleaseDefinitionAgentSpecification verifies agentSpecification.identifier persisted (AC2/WI-9)
+					// checkReleaseDefinitionAgentSpecification verifies agentSpecification.identifier persisted
 					checkReleaseDefinitionAgentSpecification("ubuntu-22.04"),
 				),
 			},
-			// AC3/WI-5: second step verifies idempotency — no diff (ExpectNonEmptyPlan: false).
+			// second step verifies idempotency — no diff (ExpectNonEmptyPlan: false).
 			{
 				Config:             hclReleaseDefinitionComplete(name, fixture),
 				PlanOnly:           true,
@@ -155,8 +155,8 @@ func TestAccReleaseDefinition_complete(t *testing.T) {
 // with block syntax (stages { … }, deploy_phase { … }, etc.) correctly applies,
 // reads back, and produces no perpetual diff (idempotency).
 //
-// AC1: test uses block syntax HCL — no array syntax fixtures.
-// AC2: terraform apply succeeds, stages.0.name = "Production" is readable, idempotency
+// test uses block syntax HCL — no array syntax fixtures.
+// terraform apply succeeds, stages.0.name = "Production" is readable, idempotency
 // re-plan produces no diff (ExpectNonEmptyPlan: false), and terraform destroy completes cleanly.
 func TestAccReleaseDefinition_blockSyntax(t *testing.T) {
 	fixture := SharedReleaseFixture(t)
@@ -178,10 +178,6 @@ func TestAccReleaseDefinition_blockSyntax(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "stages.0.name", "Production"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.0.name", "Agent job"),
-					// Capture live demo evidence (a real REST GET) while the resource
-					// is live, before destroy — forge demo render back-fills it into
-					// demo.json. Best-effort; never fails the test.
-					captureReleaseEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency — re-plan must produce no diff.

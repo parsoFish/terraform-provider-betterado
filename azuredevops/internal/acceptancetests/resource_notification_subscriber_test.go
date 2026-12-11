@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -145,16 +143,12 @@ func notificationSubscriberAccEventuallyServes(s *terraform.State, tfNode, prefe
 	return last, err
 }
 
+// checkNotificationSubscriberOnService waits until the service serves the wanted delivery
+// preference and email for the subscriber behind the named state node.
 func checkNotificationSubscriberOnService(tfNode, preference, email string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		sub, err := notificationSubscriberAccEventuallyServes(s, tfNode, preference, email)
-		if err != nil {
-			return err
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/notification/subscribers/%s?api-version=7.1-preview.1", orgURL, s.RootModule().Resources[tfNode].Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_notification_subscriber", url, sub)
-		return nil
+		_, err := notificationSubscriberAccEventuallyServes(s, tfNode, preference, email)
+		return err
 	}
 }
 

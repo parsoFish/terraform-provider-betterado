@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -255,11 +254,6 @@ func releaseRuntimeAccDeployPlan(rel *releaseapi.Release, environmentID int) (st
 		}
 	}
 	return "", 0
-}
-
-// releaseRuntimeAccVsrmURL is the base URL of the release (vsrm) host.
-func releaseRuntimeAccVsrmURL() string {
-	return strings.Replace(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "//dev.azure.com", "//vsrm.dev.azure.com", 1)
 }
 
 // releaseRuntimeAccCheckReleaseKept is the CheckDestroy of the tests: a data source is read-only, so the

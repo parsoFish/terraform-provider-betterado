@@ -8,7 +8,6 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy"
@@ -51,38 +50,6 @@ func checkBuildValidationPolicyDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureBuildValidationPolicyEvidence performs a live API GET of the created
-// policy configuration and records it as demo evidence. Best-effort: a failure
-// to capture never fails the test (always returns nil).
-func captureBuildValidationPolicyEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		policyID, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
-		if err != nil {
-			return nil
-		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
-			Project:         &projectID,
-			ConfigurationId: &policyID,
-		})
-		if err != nil || cfg == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1", orgURL, projectID, policyID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-branch_policy_build_validation", url, cfg)
-		return nil
-	}
 }
 
 // hclBuildValidationTemplate is the repository and build definition a build

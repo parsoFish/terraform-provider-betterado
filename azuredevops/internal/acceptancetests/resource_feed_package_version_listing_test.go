@@ -170,13 +170,6 @@ func checkFeedPackageVersionListingLive(tfNode string, want bool) resource.TestC
 		if got == nil || *got != want {
 			return fmt.Errorf("NuGet package %s %s has listed=%v, want %t", ref.PackageName, ref.Version, got, want)
 		}
-		scope := ""
-		if ref.Project != "" {
-			scope = "/" + ref.Project
-		}
-		restURL := fmt.Sprintf("%s%s/_apis/packaging/feeds/%s/nuget/packages/%s/versions/%s?api-version=7.1-preview.1",
-			feedPackageStateOrgURL(), scope, ref.FeedID, ref.PackageName, ref.Version)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-package-version-listing", restURL, map[string]bool{"listed": *got})
 		return nil
 	}
 }

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -131,8 +130,6 @@ func checkReleaseFoldersDataListing(tfDataNode, name string, descending bool) re
 		if strings.Join(fromAPI, "|") != strings.Join(listed, "|") {
 			return fmt.Errorf("the API orders the test's folders as %v, the data source as %v", fromAPI, listed)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/folders?queryOrder=%s&api-version=7.1", releaseFoldersDataVsrmURL(), projectID, order)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-folders", url, folders)
 		return nil
 	}
 }
@@ -215,10 +212,6 @@ func checkReleaseFoldersDataDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-func releaseFoldersDataVsrmURL() string {
-	return strings.Replace(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "//dev.azure.com", "//vsrm.dev.azure.com", 1)
 }
 
 // releaseFoldersDataPath is the path of the parent folder (empty suffix) or one of its sub-folders.

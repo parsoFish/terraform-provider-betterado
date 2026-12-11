@@ -39,7 +39,6 @@ func TestAccPipelinePermissions_lifecycle(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "resource_type", "endpoint"),
 					resource.TestCheckResourceAttrPair(node, "resource_id", "betterado_serviceendpoint_generic.test", "id"),
 					pipelinePermissionsLiveIs(node, false, []string{"betterado_build_definition.a", "betterado_build_definition.b"}),
-					pipelinePermissionsLiveEvidence(node),
 				),
 			},
 			{
@@ -278,19 +277,6 @@ func pipelinePermissionsLiveIs(node string, wantAll bool, wantPipelines []string
 		if strings.Join(gotIDs, ",") != strings.Join(wantIDs, ",") {
 			return fmt.Errorf("live authorised pipelines = %v, want %v", gotIDs, wantIDs)
 		}
-		return nil
-	}
-}
-
-// pipelinePermissionsLiveEvidence stores the live permissions as demo evidence; capturing never
-// fails a test.
-func pipelinePermissionsLiveEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		got, url, _, err := pipelinePermissionsLiveGet(s, node)
-		if err != nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-pipeline-permissions", url, got)
 		return nil
 	}
 }

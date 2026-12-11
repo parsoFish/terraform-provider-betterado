@@ -49,7 +49,7 @@ func TestAccWorkitemtrackingprocessBehavior_DataSource_Get(t *testing.T) {
 					resource.TestCheckResourceAttrSet(systemNode, "rank"),
 					resource.TestCheckResourceAttr(systemNode, "expand", "none"),
 					resource.TestCheckResourceAttr(systemNode, "fields.#", "0"),
-					behaviorAccCaptureEvidence(resNode),
+					behaviorAccCheckServed(resNode),
 				),
 			},
 			{

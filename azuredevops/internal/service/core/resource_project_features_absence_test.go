@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestProjectFramework_FeaturesAbsence_Documented verifies AC4/AC5:
+// TestProjectFramework_FeaturesAbsence_Documented verifies that
 // the framework betterado_project resource schema MUST NOT contain a
 // "features" attribute (the attribute was deliberately removed in the
 // framework migration; see docs/core-parity.md and CHANGELOG.md
@@ -37,7 +37,7 @@ func TestProjectFramework_FeaturesAbsence_Documented(t *testing.T) {
 			"See docs/core-parity.md and CHANGELOG.md BREAKING CHANGES.")
 }
 
-// TestProjectFeaturesFramework_SchemaHasValidators verifies AC5 complementary:
+// TestProjectFeaturesFramework_SchemaHasValidators verifies the complement:
 // the betterado_project_features framework resource DOES provide the features
 // attribute with map key/value validators as the replacement for the inline
 // betterado_project.features approach.
@@ -53,7 +53,7 @@ func TestProjectFeaturesFramework_SchemaHasValidators(t *testing.T) {
 	require.True(t, hasFeaturesAttr,
 		"betterado_project_features must have a 'features' map attribute")
 
-	// The features attribute must have validators (AC3 / AC5 requirement).
+	// The features attribute must have validators.
 	mapAttr, ok := featuresAttr.(interface{ GetValidators() interface{} })
 	_ = mapAttr
 	_ = ok
@@ -62,7 +62,7 @@ func TestProjectFeaturesFramework_SchemaHasValidators(t *testing.T) {
 	// right type by successfully getting the schema without panics.
 	assert.NotNil(t, featuresAttr, "features attribute must be non-nil")
 
-	// project_id must also exist with validators (AC3).
+	// project_id must also exist with validators.
 	projectIDAttr, hasProjectID := schemaResp.Schema.Attributes["project_id"]
 	require.True(t, hasProjectID,
 		"betterado_project_features must have a 'project_id' string attribute")
@@ -71,7 +71,7 @@ func TestProjectFeaturesFramework_SchemaHasValidators(t *testing.T) {
 
 // TestProjectFeaturesFramework_ValidatorsPresent is a roundtrip (no-API) test
 // that confirms the framework schema for betterado_project_features has
-// validator entries on the features map and project_id string, satisfying AC3.
+// validator entries on the features map and project_id string.
 func TestProjectFeaturesFramework_ValidatorsPresent(t *testing.T) {
 	t.Parallel()
 

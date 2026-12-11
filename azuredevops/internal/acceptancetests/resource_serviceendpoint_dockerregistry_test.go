@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/google/uuid"
@@ -21,7 +20,7 @@ const svcEpDockerRegistryType = "betterado_serviceendpoint_dockerregistry"
 // betterado_serviceendpoint_dockerregistry resource end-to-end:
 //
 //  1. apply — creates a DockerRegistry service endpoint in the pre-existing shared project
-//  2. read-back — asserts name, project_id, the server defaults + captures live evidence
+//  2. read-back — asserts name, project_id, the server defaults
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
 //  4. import — by project ID and by project name (the password is write-only)
 //  5. destroy — endpoint is removed cleanly
@@ -50,7 +49,6 @@ func TestAccServiceEndpointDockerRegistry_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "docker_email", "test@email.com"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "registry_type", "DockerHub"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "UsernamePassword"),
-					captureServiceEndpointDockerRegistryEvidence(tfSvcEpNode),
 				),
 			},
 			{
@@ -200,40 +198,6 @@ func checkServiceEndpointDockerRegistryDestroyed(resourceType string) resource.T
 				return fmt.Errorf("service endpoint %s still exists after destroy", id)
 			}
 		}
-		return nil
-	}
-}
-
-// captureServiceEndpointDockerRegistryEvidence performs a real live API GET of the
-// created service endpoint and persists the response as forge demo live-evidence
-// (before destroy). Label "acceptance-resource-dockerregistry" matches the forge
-// unifier checkpoint. Best-effort: a capture failure never fails the test.
-func captureServiceEndpointDockerRegistryEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
-			serviceendpoint.GetServiceEndpointDetailsArgs{
-				EndpointId: &id,
-				Project:    &projectID,
-			})
-		if err != nil || ep == nil {
-			return nil
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		endpointURL := fmt.Sprintf("%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-dockerregistry", endpointURL, ep)
 		return nil
 	}
 }

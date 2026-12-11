@@ -29,14 +29,14 @@ func dashboardGroupAccClient() (*client.AggregatedClient, error) {
 }
 
 // dashboardGroupAccRead reads the group of the team in the named resource from the service.
-func dashboardGroupAccRead(s *terraform.State, node string) (*azdodashboard.DashboardGroup, string, error) {
+func dashboardGroupAccRead(s *terraform.State, node string) (*azdodashboard.DashboardGroup, error) {
 	res, ok := s.RootModule().Resources[node]
 	if !ok {
-		return nil, "", fmt.Errorf("did not find %s in the Terraform state", node)
+		return nil, fmt.Errorf("did not find %s in the Terraform state", node)
 	}
 	clients, err := dashboardGroupAccClient()
 	if err != nil {
-		return nil, "", fmt.Errorf("getting client: %w", err)
+		return nil, fmt.Errorf("getting client: %w", err)
 	}
 	project, team := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
 	group, err := clients.DashboardGroupClient.GetDashboardGroup(context.Background(), dashboardgroup.GetDashboardGroupArgs{
@@ -44,11 +44,9 @@ func dashboardGroupAccRead(s *terraform.State, node string) (*azdodashboard.Dash
 		Team:    converter.String(team),
 	})
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	url := fmt.Sprintf("%s/%s/%s/_apis/dashboard/dashboards?api-version=%s",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, team, dashboardgroup.APIVersion)
-	return group, url, nil
+	return group, nil
 }
 
 // dashboardGroupTeamListTop bounds the team list read by the destroy check (the shared project holds a few

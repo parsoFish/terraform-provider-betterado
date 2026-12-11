@@ -69,7 +69,7 @@ func TestAccDataPipelineRunDetails(t *testing.T) {
 			{
 				ConfigFile: configFile,
 				Check: resource.ComposeTestCheckFunc(
-					pipelineRunDetailsEvidence(node, &pipelineIDStr, &runIDStr),
+					checkPipelineRunDetailsReadBack(node, &pipelineIDStr, &runIDStr),
 					resource.TestCheckResourceAttrSet(node, "id"),
 					resource.TestCheckResourceAttr(node, "state", "completed"),
 					resource.TestCheckResourceAttr(node, "pipeline_name", name),
@@ -332,7 +332,10 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 	}
 }
 
-func pipelineRunDetailsEvidence(tfNode string, pipelineIDStr, runIDStr *string) resource.TestCheckFunc {
+// checkPipelineRunDetailsReadBack reads the run straight from the API and fails when the data source
+// is not in the state, the pipeline or run id does not parse, the client cannot be built or the
+// read fails.
+func checkPipelineRunDetailsReadBack(tfNode string, pipelineIDStr, runIDStr *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -351,12 +354,10 @@ func pipelineRunDetailsEvidence(tfNode string, pipelineIDStr, runIDStr *string) 
 		if err != nil {
 			return err
 		}
-		r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{Project: &projectID, PipelineId: &pipelineID, RunId: &runID})
+		_, err = clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{Project: &projectID, PipelineId: &pipelineID, RunId: &runID})
 		if err != nil {
-			return fmt.Errorf("read run for evidence: %v", err)
+			return fmt.Errorf("read run from the API: %v", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/%d/runs/%d?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, pipelineID, runID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline-run", url, r)
 		return nil
 	}
 }

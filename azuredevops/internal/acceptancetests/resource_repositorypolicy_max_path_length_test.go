@@ -226,7 +226,6 @@ func TestAccRepositoryPolicyMaxPathLength_attributes(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "created_by"),
 					resource.TestCheckResourceAttrSet(node, "created_date"),
 					checkRepoPolicyMaxPathLengthAgainstAPI(node, 321, true),
-					captureRepoPolicyMaxPathLengthEvidence(node),
 				),
 			},
 			{

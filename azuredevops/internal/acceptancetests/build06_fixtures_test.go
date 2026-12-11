@@ -356,17 +356,3 @@ func build06AccOpenPullRequest(pr *build06AccPullRequest) resource.TestCheckFunc
 		return nil
 	}
 }
-
-// build06AccEvidence returns a TestCheckFunc that captures one live GET of the build area's route
-// under the shared project, for the data source evidence.
-func build06AccEvidence(label, route string, fetch func() (interface{}, error)) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		got, err := fetch()
-		if err != nil {
-			return fmt.Errorf("reading %s back from the API: %w", route, err)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence(label, fmt.Sprintf("%s/%s/%s", orgURL, SharedFixtureProjectName, route), got)
-		return nil
-	}
-}

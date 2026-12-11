@@ -5,17 +5,13 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const advancedSecurityProjectDataEvidenceLabel = "acceptance-data-advanced-security-project-enablement"
 
 // TestAccDataAdvancedSecurityProjectEnablement_read reads the Advanced Security
 // status of the shared fixture project (read-only) and compares the defaults and
@@ -68,8 +64,6 @@ func checkAdvancedSecurityProjectMatchesTheAPI(node string) resource.TestCheckFu
 		if err != nil {
 			return fmt.Errorf("reading the project enablement: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(advancedSecurityProjectDataEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://advsec.dev.azure.com/", 1)+"/"+project+"/_apis/management/enablement?api-version=7.2-preview.3", got)
 
 		if got.EnablementOnCreateSettings == nil {
 			return fmt.Errorf("the API returned no on-create settings")

@@ -61,7 +61,6 @@ func TestAccServicehookDatadogPostEventInDatadog_basic(t *testing.T) {
 		consumer:     "datadog",
 		action:       "postEventInDatadog",
 		eventType:    "workitem.created",
-		evidence:     "acceptance-resource-servicehook-datadog-post-event-in-datadog",
 		configA:      datadogPostEventConfig(projectID, keyA, "eu", "first "+name, ""),
 		configB:      datadogPostEventConfig(projectID, keyB, "us5", "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

@@ -4,9 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -76,7 +74,6 @@ data "betterado_location_service_definitions" "by_id" {
 					resource.TestCheckResourceAttr(byID, "definitions.#", "1"),
 					resource.TestCheckResourceAttr(byID, "definitions.0.description", "widget service"),
 					resource.TestCheckResourceAttr(byID, "definitions.0.relative_to_setting", "fullyQualified"),
-					captureLocationServiceDefinitionsEvidence(byID, serviceType, identifier),
 				),
 			},
 		},
@@ -93,19 +90,6 @@ func checkLocationServiceDefinitionsNotEmpty(node string) resource.TestCheckFunc
 		if err != nil || n == 0 {
 			return fmt.Errorf("data source %s lists no definitions (definitions.# = %q)", node, rs.Primary.Attributes["definitions.#"])
 		}
-		return nil
-	}
-}
-
-func captureLocationServiceDefinitionsEvidence(node, serviceType, identifier string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		url := fmt.Sprintf("%s/_apis/ServiceDefinitions/%s/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), serviceType, identifier)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-location-service-definitions", url, rs.Primary.Attributes)
 		return nil
 	}
 }

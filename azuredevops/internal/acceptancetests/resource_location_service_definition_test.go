@@ -8,7 +8,6 @@ import (
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -94,10 +93,6 @@ func checkLocationServiceDefinitionLive(node, displayName, description string, m
 				return fmt.Errorf("live location of %s is %q, want %q", moniker, live[moniker], loc)
 			}
 		}
-		rs := s.RootModule().Resources[node]
-		url := fmt.Sprintf("%s/_apis/ServiceDefinitions/%s/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), rs.Primary.Attributes["service_type"], rs.Primary.Attributes["identifier"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-location-service-definition", url, def)
 		return nil
 	}
 }

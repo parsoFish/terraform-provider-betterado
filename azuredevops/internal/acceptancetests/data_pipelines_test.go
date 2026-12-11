@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -36,7 +34,7 @@ func TestAccDataPipelines_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
 					resource.TestCheckResourceAttrPair(tfDataNode, "id", tfResNode, "project_id"),
 					checkDataPipelinesListsPipeline(tfDataNode, tfResNode, name, `\tf-acc-list`),
-					captureDataPipelinesEvidence(tfDataNode),
+					checkDataPipelinesReadBack(tfDataNode),
 				),
 			},
 			{
@@ -91,8 +89,9 @@ func checkDataPipelinesListsPipeline(tfDataNode, tfResNode, name, folder string)
 	}
 }
 
-// captureDataPipelinesEvidence reads the list through the API and persists it as live evidence.
-func captureDataPipelinesEvidence(tfDataNode string) resource.TestCheckFunc {
+// checkDataPipelinesReadBack lists the pipelines of the project through the Azure DevOps API
+// and fails when the list cannot be read.
+func checkDataPipelinesReadBack(tfDataNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfDataNode]
 		if !ok {
@@ -101,15 +100,12 @@ func captureDataPipelinesEvidence(tfDataNode string) resource.TestCheckFunc {
 		projectID := res.Primary.Attributes["project_id"]
 		clients, err := getDirectClient()
 		if err != nil {
-			return fmt.Errorf("captureDataPipelinesEvidence: build client: %v", err)
+			return fmt.Errorf("checkDataPipelinesReadBack: build client: %v", err)
 		}
-		list, err := clients.PipelinesClient.ListPipelines(context.Background(), adoPipelines.ListPipelinesArgs{Project: &projectID})
+		_, err = clients.PipelinesClient.ListPipelines(context.Background(), adoPipelines.ListPipelinesArgs{Project: &projectID})
 		if err != nil {
-			return fmt.Errorf("captureDataPipelinesEvidence: ListPipelines: %v", err)
+			return fmt.Errorf("checkDataPipelinesReadBack: ListPipelines: %v", err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/pipelines?api-version=7.1-preview.1", orgURL, projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-pipelines", url, list)
 		return nil
 	}
 }

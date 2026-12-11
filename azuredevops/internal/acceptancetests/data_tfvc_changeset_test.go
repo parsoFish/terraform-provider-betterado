@@ -46,7 +46,6 @@ data "betterado_tfvc_changeset" "root" {
 					resource.TestCheckResourceAttr(tf, "changes.0.is_folder", "true"),
 					resource.TestMatchResourceAttr(tf, "changes.0.change_type", regexp.MustCompile(`add`)),
 					resource.TestCheckResourceAttr(tf, "work_items.#", "0"),
-					captureTfvcEvidence("acceptance-data-tfvc-changeset", "_apis/tfvc/changesets/1?api-version=7.1", tf),
 				),
 			},
 		},

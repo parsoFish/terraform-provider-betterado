@@ -67,7 +67,6 @@ func dataResourceAreaLookupCheck(dsNode string, want location.ResourceAreaInfo) 
 		if err != nil {
 			return fmt.Errorf("reading resource area %s: %w", want.Id, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-resource-area", os.Getenv("AZDO_ORG_SERVICE_URL")+"/_apis/resourceAreas/"+want.Id.String()+"?api-version=7.1-preview.1", got)
 		if got == nil || got.Id == nil || got.Name == nil || got.LocationUrl == nil {
 			return fmt.Errorf("the service returned an incomplete resource area for %s", want.Id)
 		}

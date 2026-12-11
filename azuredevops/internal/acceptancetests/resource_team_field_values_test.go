@@ -124,11 +124,10 @@ func teamFieldValuesAccLive(s *terraform.State, tfNode string) (*adowork.TeamFie
 // and each area path with its include_children.
 func teamFieldValuesAccCheckLive(tfNode, wantDefault string, want map[string]bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		got, url, err := teamFieldValuesAccLive(s, tfNode)
+		got, _, err := teamFieldValuesAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team-field-values", url, got)
 		if got.DefaultValue == nil || !strings.EqualFold(*got.DefaultValue, wantDefault) {
 			return fmt.Errorf("live defaultValue = %v, want %q", got.DefaultValue, wantDefault)
 		}

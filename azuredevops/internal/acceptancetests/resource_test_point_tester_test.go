@@ -93,8 +93,6 @@ func testPointTesterMatchesLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("testPointTesterMatchesLive: reading the point: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Plans/%d/Suites/%d/TestPoint/%s?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, planID, suiteID, pointIDs)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-test-point-tester", url, live)
 
 		if len(live.Value) != 1 || live.Value[0].Tester == nil || live.Value[0].Tester.Id == nil {
 			return fmt.Errorf("the service reports no tester on point %s", pointIDs)

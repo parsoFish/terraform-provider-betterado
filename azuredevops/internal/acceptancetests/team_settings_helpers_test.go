@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -17,14 +16,14 @@ import (
 )
 
 // teamSettingsAccLive reads the settings of the team the test created straight from the API.
-func teamSettingsAccLive(s *terraform.State, tfNode string) (*work.TeamSetting, string, error) {
+func teamSettingsAccLive(s *terraform.State, tfNode string) (*work.TeamSetting, error) {
 	rs, ok := s.RootModule().Resources[tfNode]
 	if !ok {
-		return nil, "", fmt.Errorf("resource %s not found in state", tfNode)
+		return nil, fmt.Errorf("resource %s not found in state", tfNode)
 	}
 	clients, err := testutils.GetDirectClient()
 	if err != nil {
-		return nil, "", fmt.Errorf("building the client: %w", err)
+		return nil, fmt.Errorf("building the client: %w", err)
 	}
 	projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
 	got, err := clients.WorkClient.GetTeamSettings(context.Background(), work.GetTeamSettingsArgs{
@@ -32,11 +31,9 @@ func teamSettingsAccLive(s *terraform.State, tfNode string) (*work.TeamSetting, 
 		Team:    converter.String(teamID),
 	})
 	if err != nil {
-		return nil, "", fmt.Errorf("reading the settings of team %s: %w", teamID, err)
+		return nil, fmt.Errorf("reading the settings of team %s: %w", teamID, err)
 	}
-	url := fmt.Sprintf("%s/%s/%s/_apis/work/teamsettings?api-version=7.1-preview.1",
-		strings.TrimSuffix(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, teamID)
-	return got, url, nil
+	return got, nil
 }
 
 // checkTeamSettingsTeamDestroyed asserts that the teams of the test are gone. The settings of a
@@ -79,11 +76,10 @@ func checkTeamSettingsTeamDestroyed(s *terraform.State) error {
 // checkTeamSettingsDataSourceLive compares the data source's attributes with the service.
 func checkTeamSettingsDataSourceLive(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		got, url, err := teamSettingsAccLive(s, tfNode)
+		got, err := teamSettingsAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-team-settings", url, got)
 		if got.BugsBehavior == nil || teamSettingsAccAttr(s, tfNode, "bugs_behavior") != string(*got.BugsBehavior) {
 			return fmt.Errorf("bugs_behavior = %q, live = %v", teamSettingsAccAttr(s, tfNode, "bugs_behavior"), got.BugsBehavior)
 		}

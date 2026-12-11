@@ -6,7 +6,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 |---|---:|
 | implemented | 61 |
 | implemented, not live-verified | 12 |
-| ruled out of scope by the operator (2026-12-04) | 4 |
+| ruled out of scope | 4 |
 
 "Implemented, not live-verified" means the code and offline unit tests exist and the acceptance test skips because this organisation lacks its prerequisite; the prerequisite is named in the detail column.
 
@@ -90,11 +90,11 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 
 ## Ruled out of scope
 
-Each row is outside declarative management for the reason given; the classes were ruled by the operator on 2026-12-04.
+Each row is outside declarative management for the reason given; the classes are listed in the gap registry.
 
 | ID | Target | API reference | Class | Reason |
 |---|---|---|---|---|
 | featuremanagement-017 | `betterado_feature (new data source)` | featuremanagement.ContributedFeature.Links (json _links) | REST navigation metadata | REST navigation links (icon, learn) only. |
-| featuremanagement-029 | `betterado_feature_flag` | featuremanagement.SetFeatureStateArgs.UserScope=me; ContributedFeatureSettingScope.UserScoped=true; PATCH _apis/FeatureManagement/FeatureStates/me/{featureId} | internal platform or per-user preference surface | Per-user UI preference toggle of whichever principal runs Terraform (preview opt-ins); fits O4 (per-user UI preference surface) but is technically settable, so flagged for operator ruling. |
+| featuremanagement-029 | `betterado_feature_flag` | featuremanagement.SetFeatureStateArgs.UserScope=me; ContributedFeatureSettingScope.UserScoped=true; PATCH _apis/FeatureManagement/FeatureStates/me/{featureId} | internal platform or per-user preference surface | Per-user UI preference toggle of whichever principal runs Terraform (preview opt-ins); fits O4 (per-user UI preference surface) but is technically settable, so flagged as a decision still open. |
 | featuremanagement-047 | `betterado_feature_availability_flag (new resource and data source)` | featureavailability.FeatureFlag.Uri (_apis/FeatureFlags/{name}) | REST navigation metadata | Self url of the flag object, REST navigation only. |
 | featuremanagement-051 | `betterado_feature_availability_flag` | featureavailability.*Args.CheckFeatureExists; query checkFeatureExists | imperative or runtime operation with no desired state | Request-time existence-check switch with no desired state; the provider can always verify existence on read. |

@@ -61,7 +61,7 @@ func CheckPipelineCheckDestroyed(resourceType string) resource.TestCheckFunc {
 // GetADOClientsFromEnv builds an AggregatedClient directly from environment variables.
 // It is needed because the provider GetProviderFactories() starts runs in another
 // process, so its client cannot be reached from a check.
-// Exported so acceptance test files in the parent package can call it directly for live evidence capture.
+// Exported so acceptance test files in the parent package can call it directly.
 func GetADOClientsFromEnv() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

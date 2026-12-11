@@ -95,37 +95,6 @@ func checkRepoPolicyMaxPathLengthAgainstAPI(tfNode string, wantLength int64, wan
 	}
 }
 
-// captureRepoPolicyMaxPathLengthEvidence performs a live GET of the created
-// configuration and records it. Best-effort: failure does not fail the test.
-func captureRepoPolicyMaxPathLengthEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		policyID, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
-		if err != nil {
-			return nil
-		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
-			Project:         &projectID,
-			ConfigurationId: &policyID,
-		})
-		if err != nil || cfg == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1", orgURL, projectID, policyID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-repository_policy_max_path_length", url, cfg)
-		return nil
-	}
-}
-
 func hclRepoPolicyMaxPathLength(projectID string, repoName string, length int, enterprise bool) string {
 	return fmt.Sprintf(`
 resource "betterado_git_repository" "test" {

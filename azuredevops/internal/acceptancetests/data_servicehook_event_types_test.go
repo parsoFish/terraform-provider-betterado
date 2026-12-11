@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -96,24 +95,9 @@ data "betterado_servicehook_event_types" "rm" {
 				resource.TestCheckResourceAttrSet("data.betterado_servicehook_event_types.tfs", "event_types.0.name"),
 				resource.TestCheckResourceAttrSet("data.betterado_servicehook_event_types.tfs", "event_types.0.supported_resource_versions.#"),
 				checkEventTypesAgainstTheService("data.betterado_servicehook_event_types.rm", "rm"),
-				captureEventTypesEvidence("tfs"),
 			),
 		}},
 	})
-}
-
-// captureEventTypesEvidence stores the service's own listing as live evidence.
-// Best effort: a capture failure never fails the test.
-func captureEventTypesEvidence(publisher string) resource.TestCheckFunc {
-	return func(*terraform.State) error {
-		listed, err := eventTypesOnTheService(publisher)
-		if err == nil {
-			orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-			apiURL := fmt.Sprintf("%s/_apis/hooks/publishers/%s/eventTypes?api-version=7.1", orgURL, publisher)
-			_ = testutils.CaptureLiveEvidence("acceptance-data-servicehook-event-types", apiURL, listed)
-		}
-		return nil
-	}
 }
 
 // TestAccServicehookEventTypeDataSource_basic reads one event type of an

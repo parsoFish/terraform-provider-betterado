@@ -60,7 +60,6 @@ func TestAccWorkItemTypeDataSource_read(t *testing.T) {
 					witCatalogAccListHas(node, "transitions", "from", "New"),
 					witCatalogAccListHas(node, "transitions", "to", "Closed"),
 					checkWorkItemTypeMatchesAPI(node, "Task"),
-					captureWorkItemTypeDataSourceEvidence(node, "Task"),
 				),
 			},
 			// Idempotency: re-planning the same configuration produces no diff.
@@ -119,24 +118,5 @@ func checkWorkItemTypeMatchesAPI(node, typeName string) resource.TestCheckFunc {
 			witCatalogAccCount(node, "transitions", func() (int, error) { return transitions, nil }),
 			resource.TestCheckResourceAttr(node, "color", color),
 		)(s)
-	}
-}
-
-// captureWorkItemTypeDataSourceEvidence persists a live GET of the work item type as demo
-// evidence. Best-effort: a failure never fails the test.
-func captureWorkItemTypeDataSourceEvidence(node, typeName string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		workItemType, err := witTypeFromAPI(projectID, typeName)
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/workitemtypes/%s?api-version=7.1", witCatalogAccOrgURL(), projectID, typeName)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-type", url, workItemType)
-		return nil
 	}
 }

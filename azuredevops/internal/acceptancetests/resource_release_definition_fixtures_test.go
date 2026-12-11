@@ -9,7 +9,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// TestAccReleaseDefinition_providerHCLConfig proves WI-5: the framework provider
+// TestAccReleaseDefinition_providerHCLConfig proves that the framework provider
 // builds its Azure DevOps client from the HCL provider block
 // (org_service_url + personal_access_token), not only from environment variables.
 // Before v1.0.1 the framework provider read credentials exclusively from env vars
@@ -34,7 +34,7 @@ func TestAccReleaseDefinition_providerHCLConfig(t *testing.T) {
 	tfNode := "betterado_release_definition.test"
 
 	// Clear the PAT env var so the provider can ONLY succeed by reading the
-	// credential from the HCL provider block below (the WI-5 fix).
+	// credential from the HCL provider block below (the provider-client wiring).
 	t.Setenv("AZDO_PERSONAL_ACCESS_TOKEN", "")
 
 	providerBlock := fmt.Sprintf(`
@@ -79,11 +79,11 @@ provider "betterado" {
 
 // hclReleaseDefinitionBasicFixture creates a minimal release definition with one stage,
 // referencing a fixture-supplied project ID directly (no inline betterado_project block).
-// The fixture (from SharedReleaseFixture / WI-1) owns and cleans up the project, repo,
+// The fixture (from SharedReleaseFixture) owns and cleans up the project, repo,
 // and build definition — this HCL only creates the betterado_release_definition itself.
 //
-// AC2: project_id is the fixture-supplied UUID; no betterado_project resource is emitted here.
-// AC3: retention_policy + pre/post approvals satisfy VS402982 / VS402877.
+// project_id is the fixture-supplied UUID; no betterado_project resource is emitted here.
+// retention_policy + pre/post approvals satisfy VS402982 / VS402877.
 func hclReleaseDefinitionBasicFixture(name string, fixture SharedFixtureResult) string {
 	return fmt.Sprintf(`
 resource "betterado_release_definition" "test" {
@@ -211,7 +211,7 @@ resource "betterado_release_definition" "test" {
     # stage, else create fails with VS402877 ("Pre-approvals or post-approvals
     # … are empty"). The exhaustive _complete test always carried both; the
     # minimal fixtures carried only pre and were never live-run (only _complete
-    # was INIT-1's merge gate), so the gap surfaced when every test was finally
+    # was run live), so the gap surfaced when every test was finally
     # run with TF_ACC.
     post_deploy_approval = [{
       approver = [{
@@ -275,7 +275,7 @@ resource "betterado_release_definition" "test" {
     # stage, else create fails with VS402877 ("Pre-approvals or post-approvals
     # … are empty"). The exhaustive _complete test always carried both; the
     # minimal fixtures carried only pre and were never live-run (only _complete
-    # was INIT-1's merge gate), so the gap surfaced when every test was finally
+    # was run live), so the gap surfaced when every test was finally
     # run with TF_ACC.
     post_deploy_approval = [{
       approver = [{

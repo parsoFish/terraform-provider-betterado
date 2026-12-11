@@ -51,7 +51,6 @@ func TestAccServicehookTeamsPostMessageToTeam_basic(t *testing.T) {
 		consumer:     "teams",
 		action:       "postMessageToTeam",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-teams-post-message-to-team",
 		configA:      teamsPostMessageToTeamConfig(projectID, urlA, "first "+name, ""),
 		configB:      teamsPostMessageToTeamConfig(projectID, urlB, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

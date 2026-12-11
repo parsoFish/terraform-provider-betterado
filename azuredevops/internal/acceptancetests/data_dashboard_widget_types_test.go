@@ -54,17 +54,14 @@ func dashboardWidgetTypesAccCheckMatchesService(node string, scope dashboard.Wid
 			return fmt.Errorf("creating the client: %w", err)
 		}
 		args := dashboard.GetWidgetTypesArgs{Scope: &scope}
-		url := fmt.Sprintf("%s/_apis/dashboard/widgettypes?$scope=%s&api-version=7.1-preview.1", os.Getenv("AZDO_ORG_SERVICE_URL"), scope)
 		if withProject {
 			project := attrs["project_id"]
 			args.Project = &project
-			url = fmt.Sprintf("%s/%s/_apis/dashboard/widgettypes?$scope=%s&api-version=7.1-preview.1", os.Getenv("AZDO_ORG_SERVICE_URL"), project, scope)
 		}
 		got, err := clients.DashboardClient.GetWidgetTypes(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("reading the widget types: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-dashboard_widget_types", url, got)
 		if got == nil || got.WidgetTypes == nil || len(*got.WidgetTypes) == 0 {
 			return fmt.Errorf("the service returned no widget types for scope %s", scope)
 		}

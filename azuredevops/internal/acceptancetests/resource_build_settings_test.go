@@ -175,8 +175,6 @@ func checkBuildSettingsLive(v build04AccSettingsValues) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("reading the build settings: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-settings",
-			fmt.Sprintf("%s/%s/_apis/build/settings?api-version=7.1-preview.1", build04AccOrgURL(), SharedFixtureProjectName), got)
 		if got.DaysToKeepDeletedBuildsBeforeDestroy == nil || *got.DaysToKeepDeletedBuildsBeforeDestroy != v.deletedDays {
 			return fmt.Errorf("days to keep deleted builds is %v on the service, want %d", got.DaysToKeepDeletedBuildsBeforeDestroy, v.deletedDays)
 		}

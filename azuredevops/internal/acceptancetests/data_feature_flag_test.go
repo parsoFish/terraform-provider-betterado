@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -109,10 +108,6 @@ func checkFeatureFlagDataSourceReadBack(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/FeatureManagement/FeatureStates/host/%s/%s/%s?api-version=7.1-preview.1",
-			orgURL, attrs["scope_name"], attrs["scope_value"], attrs["feature_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feature-flag", url, state)
 		return nil
 	}
 }

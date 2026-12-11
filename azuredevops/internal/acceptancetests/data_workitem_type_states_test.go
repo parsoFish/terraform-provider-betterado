@@ -35,7 +35,7 @@ data "betterado_workitem_type_states" "test" {
 					witTypeAccEntryEquals(tfNode, "states", "name", "New", map[string]string{"color": "b2b2b2", "category": "Proposed"}),
 					witTypeAccEntryEquals(tfNode, "states", "name", "Active", map[string]string{"color": "007acc", "category": "InProgress"}),
 					witTypeAccEntryEquals(tfNode, "states", "name", "Closed", map[string]string{"color": "339933", "category": "Completed"}),
-					captureWorkitemTypeStatesEvidence(tfNode),
+					checkWorkitemTypeStatesReadBack(tfNode),
 				),
 			},
 			{
@@ -65,9 +65,9 @@ data "betterado_workitem_type_states" "test" {
 	})
 }
 
-// captureWorkitemTypeStatesEvidence records what the service returns for the
-// states of the work item type.
-func captureWorkitemTypeStatesEvidence(tfNode string) resource.TestCheckFunc {
+// checkWorkitemTypeStatesReadBack reads the states of the work item type straight from the API and
+// fails when the data source is not in the state, the client cannot be built or the read fails.
+func checkWorkitemTypeStatesReadBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -79,11 +79,10 @@ func captureWorkitemTypeStatesEvidence(tfNode string) resource.TestCheckFunc {
 		}
 		project := res.Primary.Attributes["project_id"]
 		witName := res.Primary.Attributes["work_item_type"]
-		apiResponse, err := agg.WorkItemTrackingClient.GetWorkItemTypeStates(context.Background(), workitemtracking.GetWorkItemTypeStatesArgs{Project: &project, Type: &witName})
+		_, err = agg.WorkItemTrackingClient.GetWorkItemTypeStates(context.Background(), workitemtracking.GetWorkItemTypeStatesArgs{Project: &project, Type: &witName})
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-type-states", witTypeAccAPIURL("wit/workitemtypes/"+witName+"/states?api-version=7.1-preview.1"), apiResponse)
 		return nil
 	}
 }

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -47,7 +46,6 @@ func TestAccFeedNpmPackageDistTag_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "id"),
 					checkFeedNpmPackageDistTagOnRegistry(ref, pkgName, "beta", first),
 					checkFeedNpmPackageDistTagOnRegistry(ref, pkgName, "latest", second),
-					captureFeedNpmPackageDistTagEvidence(ref, pkgName),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -223,29 +221,6 @@ func checkFeedNpmPackageDistTagDestroyed(ref *feedPackagesFeedRef, name, tag str
 			}
 			return nil
 		})
-	}
-}
-
-// captureFeedNpmPackageDistTagEvidence does a real GET of the dist-tags and
-// persists the response as live evidence. Best-effort: it never fails the test.
-func captureFeedNpmPackageDistTagEvidence(ref *feedPackagesFeedRef, name string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		feedID, projectID := ref.get()
-		tags, err := clients.FeedPackagesClient.GetNpmDistTags(context.Background(), feedpackages.DistTagArgs{
-			Project: projectID, FeedID: feedID, PackageName: name,
-		})
-		if err != nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		pkgsURL := strings.Replace(orgURL, "https://dev.azure.com/", "https://pkgs.dev.azure.com/", 1)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-npm-package-dist-tag",
-			fmt.Sprintf("%s/%s/_packaging/%s/npm/registry/-/package/%s/dist-tags", pkgsURL, projectID, feedID, strings.Replace(name, "/", "%2f", 1)), tags)
-		return nil
 	}
 }
 

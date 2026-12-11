@@ -16,7 +16,6 @@ import (
 // the extension is installed.
 const (
 	svcEpSonarCloudExtensionEnv       = "AZDO_TEST_SONARCLOUD_EXTENSION"
-	svcEpSonarCloudEvidenceLabel      = "acceptance-resource-serviceendpoint-sonarcloud"
 	svcEpSonarCloudEndpointType       = "sonarcloud"
 	svcEpSonarCloudURL                = "https://sonarcloud.io"
 	svcEpSonarCloudDefaultDescription = "Managed by Terraform"
@@ -47,7 +46,6 @@ func TestAccServiceEndpointSonarCloud_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "token", "redacted"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "Token"),
 					checkSvcEpSnykSonarCloudReadBack(tfSvcEpNode, svcEpSonarCloudEndpointType, svcEpSonarCloudURL, serviceEndpointName, svcEpSonarCloudDefaultDescription),
-					captureSvcEpEvidence(svcEpSonarCloudEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{

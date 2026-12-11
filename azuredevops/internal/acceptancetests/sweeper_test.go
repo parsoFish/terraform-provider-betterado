@@ -86,7 +86,7 @@ func init() {
 // sweepFixtureProjects reaps ADO projects left behind by acceptance runs that were
 // killed, timed out, or panicked before their per-test t.Cleanup / CheckDestroy
 // could fire. The normal path is still handled per-test; this is the backstop for
-// the abnormal one (and the reason orphans accumulated during the capstone).
+// the abnormal one.
 //
 // With the project pool on (AZDO_TEST_PROJECT_POOL=1) a live fixture-named project is a
 // standing project under lease, left by a run that died: the sweep returns it to the

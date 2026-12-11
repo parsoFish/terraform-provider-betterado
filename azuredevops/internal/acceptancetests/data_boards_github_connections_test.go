@@ -47,8 +47,6 @@ data "betterado_boards_github_connections" "test" {
 					resource.TestCheckResourceAttrSet(tf, "connections.#"),
 					func(s *terraform.State) error {
 						res := s.RootModule().Resources[tf]
-						url := fmt.Sprintf("%s/%s/_apis/githubconnections?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), res.Primary.Attributes["project_id"])
-						_ = testutils.CaptureLiveEvidence("acceptance-data-boards_github_connections", url, res.Primary.Attributes)
 						if wantID == "" {
 							return nil
 						}

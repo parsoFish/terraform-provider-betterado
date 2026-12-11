@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -42,7 +41,7 @@ func TestAccGitTemplates_dataSource(t *testing.T) {
 
 					gitListingCheckElement(gitignore, "templates", "name", "Go.gitignore", map[string]string{"type": "gitignore"}),
 					gitListingCheckNoElement(gitignore, "templates", "name", "README.md"),
-					gitTemplatesEvidence(all),
+					checkGitTemplatesReadBack(all),
 				),
 			},
 			// Idempotency: the same configuration plans to no change.
@@ -85,8 +84,9 @@ data "betterado_git_templates" "gitignore" {
 `, SharedFixtureProjectName, readmeType)
 }
 
-// gitTemplatesEvidence captures one live response for the templates route.
-func gitTemplatesEvidence(node string) resource.TestCheckFunc {
+// checkGitTemplatesReadBack lists the git templates of the project through the Azure DevOps API
+// and fails when they cannot be read.
+func checkGitTemplatesReadBack(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
 		if !ok {
@@ -96,12 +96,10 @@ func gitTemplatesEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		templates, err := clients.GitTemplatesClient.GetTemplates(context.Background(), gittemplates.GetTemplatesArgs{Project: converter.String(rs.Primary.Attributes["project_id"])})
+		_, err = clients.GitTemplatesClient.GetTemplates(context.Background(), gittemplates.GetTemplatesArgs{Project: converter.String(rs.Primary.Attributes["project_id"])})
 		if err != nil {
-			return fmt.Errorf("reading templates for evidence: %w", err)
+			return fmt.Errorf("reading templates back: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_templates",
-			fmt.Sprintf("%s/%s/_apis/git/templates", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.Attributes["project_id"]), templates)
 		return nil
 	}
 }

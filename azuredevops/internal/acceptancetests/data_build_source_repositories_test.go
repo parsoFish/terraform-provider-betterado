@@ -51,8 +51,6 @@ func checkBuildSourceRepositoryLive() resource.TestCheckFunc {
 			return fmt.Errorf("the API lists %v repositories for %s, want 1", got, repoID)
 		}
 		repo := (*got.Repositories)[0]
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-source-repositories",
-			fmt.Sprintf("sourceProviders/TfsGit/repositories?repository=%s", repoID), got)
 		node := "data.betterado_build_source_repositories.test"
 		return resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(node, "repositories.0.id", converter.ToString(repo.Id, "")),

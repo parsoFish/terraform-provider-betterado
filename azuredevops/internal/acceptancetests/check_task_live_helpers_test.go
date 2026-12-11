@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
@@ -82,21 +81,6 @@ func checkTaskLiveInputs(node, definitionID string, wantInputs map[string]string
 				return fmt.Errorf("live settings.%s = %q, want %q", k, got, fmt.Sprint(want))
 			}
 		}
-		return nil
-	}
-}
-
-// checkTaskLiveEvidence stores the live check as demo evidence; capturing never fails a test.
-func checkTaskLiveEvidence(label, node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		check, err := checkTaskLiveCheck(s, node)
-		if err != nil || check == nil {
-			return nil
-		}
-		res := s.RootModule().Resources[node]
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/checks/configurations/%s?$expand=settings&api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), res.Primary.Attributes["project_id"], res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence(label, url, check)
 		return nil
 	}
 }

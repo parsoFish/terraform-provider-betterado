@@ -27,11 +27,10 @@ resource "betterado_board_chart" "test" {
 // checkBoardChartLive asserts the settings the service holds against the wanted values.
 func checkBoardChartLive(tfNode, wantStart string, wantHideIn, wantHideOut bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		chart, url, err := boardChartAccLive(s, tfNode)
+		chart, _, err := boardChartAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-board-chart", url, chart)
 		start, hideIn, hideOut, err := boardChartAccLiveSettings(chart)
 		if err != nil {
 			return err

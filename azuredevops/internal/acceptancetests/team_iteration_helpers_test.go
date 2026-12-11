@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -61,19 +59,19 @@ func teamIterationAccDates() (future, past [2]string) {
 }
 
 // teamIterationAccLive reads the team iteration the resource address holds straight from the API.
-func teamIterationAccLive(s *terraform.State, tfNode string) (*work.TeamSettingsIteration, string, error) {
+func teamIterationAccLive(s *terraform.State, tfNode string) (*work.TeamSettingsIteration, error) {
 	rs, ok := s.RootModule().Resources[tfNode]
 	if !ok {
-		return nil, "", fmt.Errorf("resource %s not found in state", tfNode)
+		return nil, fmt.Errorf("resource %s not found in state", tfNode)
 	}
 	clients, err := testutils.GetDirectClient()
 	if err != nil {
-		return nil, "", fmt.Errorf("building the client: %w", err)
+		return nil, fmt.Errorf("building the client: %w", err)
 	}
 	projectID, teamID, iterationID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"], rs.Primary.Attributes["iteration_id"]
 	id, err := uuid.Parse(iterationID)
 	if err != nil {
-		return nil, "", fmt.Errorf("iteration_id %q: %w", iterationID, err)
+		return nil, fmt.Errorf("iteration_id %q: %w", iterationID, err)
 	}
 	got, err := clients.WorkClient.GetTeamIteration(context.Background(), work.GetTeamIterationArgs{
 		Project: converter.String(projectID),
@@ -81,11 +79,9 @@ func teamIterationAccLive(s *terraform.State, tfNode string) (*work.TeamSettings
 		Id:      &id,
 	})
 	if err != nil {
-		return nil, "", fmt.Errorf("reading iteration %s of team %s: %w", iterationID, teamID, err)
+		return nil, fmt.Errorf("reading iteration %s of team %s: %w", iterationID, teamID, err)
 	}
-	url := fmt.Sprintf("%s/%s/%s/_apis/work/teamsettings/iterations/%s?api-version=7.1-preview.1",
-		strings.TrimSuffix(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, teamID, iterationID)
-	return got, url, nil
+	return got, nil
 }
 
 // teamIterationAccCheckDestroyed asserts that no team iteration of the test is left: a team

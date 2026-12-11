@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -78,7 +76,6 @@ func TestAccReleaseSettings_basic(t *testing.T) {
 					checkReleaseSettingsAttrs(tfNode, !prior),
 					checkReleaseSettingsAttrs(dataNode, !prior),
 					checkReleaseSettingsLive(tfNode, !prior),
-					captureReleaseSettingsEvidence(tfNode),
 				),
 			},
 			{
@@ -216,26 +213,6 @@ func checkReleaseSettingsRestored(prior bool) resource.TestCheckFunc {
 				return fmt.Errorf("release settings of project %s were not restored: %w", projectID, err)
 			}
 		}
-		return nil
-	}
-}
-
-// captureReleaseSettingsEvidence records a real GET of the settings of the project.
-// Best-effort: a failure never fails the test.
-func captureReleaseSettingsEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		got, err := releaseSettingsFromAPI(res.Primary.ID)
-		if err != nil || got == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrmURL := strings.Replace(orgURL, "https://dev.azure.com", "https://vsrm.dev.azure.com", 1)
-		url := fmt.Sprintf("%s/%s/_apis/release/releasesettings?api-version=7.1-preview.1", vsrmURL, res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-release-settings", url, got)
 		return nil
 	}
 }

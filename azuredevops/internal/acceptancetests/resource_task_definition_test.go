@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -166,9 +165,6 @@ func checkTaskDefinitionResourceMatchesTheService(tfNode string) resource.TestCh
 		if def.Description == nil || *def.Description != res.Primary.Attributes["description"] {
 			return fmt.Errorf("the service reports another description than the state")
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-task-definition",
-			fmt.Sprintf("%s/_apis/distributedtask/tasks/%s/%s?api-version=7.1-preview.1", orgURL, taskID, version), def)
 		return nil
 	}
 }

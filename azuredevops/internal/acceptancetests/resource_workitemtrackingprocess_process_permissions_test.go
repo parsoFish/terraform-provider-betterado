@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -365,21 +363,9 @@ func checkWitProcessPermissionsLive(tfNode string, want map[string]string) resou
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			witProcessPermissionsEvidence(token, details)
 			return nil
 		})
 	}
-}
-
-var witProcessPermissionsEvidenceOnce sync.Once
-
-// witProcessPermissionsEvidence persists the real ACL GET as live evidence, once.
-func witProcessPermissionsEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	witProcessPermissionsEvidenceOnce.Do(func() {
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), witProcessPermissionsAccNamespace, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-process-permissions", url, details)
-	})
 }
 
 // checkWitProcessPermissionsCleared is the CheckDestroy of the tests that write to a system

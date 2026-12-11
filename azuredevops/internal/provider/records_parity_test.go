@@ -39,7 +39,7 @@ const (
 
 // recordsSkippedDirs are not searched for tests: dependencies and tool state.
 var recordsSkippedDirs = map[string]bool{
-	"vendor": true, ".git": true, "node_modules": true, ".terraform": true, ".forge": true,
+	"vendor": true, ".git": true, "node_modules": true, ".terraform": true,
 }
 
 var (
@@ -53,7 +53,7 @@ var (
 		"out of scope":                   "out of scope",
 		"blocked":                        "blocked",
 		recordsRemovedStatus:             "removed",
-		"ruled out of scope by the operator (2026-12-04)": "ruled out",
+		"ruled out of scope":             "ruled out",
 	}
 )
 

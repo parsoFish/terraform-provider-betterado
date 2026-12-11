@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -96,8 +95,6 @@ func testPlansRecycleBinMatchesLive(tfNode string) resource.TestCheckFunc {
 			}
 			token = page.ContinuationToken
 		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/recycleBin/TestPlan?api-version=7.2-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-plans-recycle-bin", url, map[string][]string{"ids": liveIDs})
 
 		if got := res.Primary.Attributes["plans.#"]; got != strconv.Itoa(len(liveIDs)) {
 			return fmt.Errorf("data source lists %s deleted plans, the service %d", got, len(liveIDs))

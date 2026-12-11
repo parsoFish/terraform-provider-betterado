@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -131,7 +130,6 @@ func feedUpstreamingProtocolTest(t *testing.T, protocol, packageName string) {
 					resource.TestCheckResourceAttr(tf, "versions_from_external_upstreams", allow),
 					resource.TestCheckResourceAttrSet(tf, "id"),
 					feedUpstreamingLive(tf, allow),
-					feedUpstreamingEvidence(tf),
 				),
 			},
 			{
@@ -244,18 +242,4 @@ resource "betterado_feed_package_upstreaming_behavior" "test" {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps:                    steps,
 	})
-}
-
-func feedUpstreamingEvidence(tf string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tf]
-		if !ok {
-			return nil
-		}
-		a := rs.Primary.Attributes
-		url := fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/%s/packages/%s/upstreaming?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), a["project_id"], a["feed_id"], a["protocol"], a["package_name"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_feed_package_upstreaming_behavior", url, a["versions_from_external_upstreams"])
-		return nil
-	}
 }

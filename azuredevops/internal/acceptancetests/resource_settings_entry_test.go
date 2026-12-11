@@ -89,28 +89,6 @@ func settingsEntryAccCheckLive(tfNode string, want interface{}) resource.TestChe
 	}
 }
 
-func settingsEntryAccEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		clients, err := settingsEntryAccClient()
-		if err != nil {
-			return nil
-		}
-		key := rs.Primary.Attributes["key"]
-		got, found, err := settingsEntryAccRead(clients, rs.Primary.Attributes["scope_name"], rs.Primary.Attributes["scope_value"], key)
-		if err != nil || !found {
-			return nil
-		}
-		parent := key[:strings.LastIndex(key, "/")]
-		url := fmt.Sprintf("%s/_apis/settings/entries/host/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), parent)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-settings-entry", url, got)
-		return nil
-	}
-}
-
 func settingsEntryAccCheckDestroy(s *terraform.State) error {
 	clients, err := settingsEntryAccClient()
 	if err != nil {
@@ -159,7 +137,6 @@ func TestAccSettingsEntry_host(t *testing.T) {
 					resource.TestCheckNoResourceAttr(tf, "scope_name"),
 					resource.TestCheckResourceAttr(tf, "id", "host///"+key),
 					settingsEntryAccCheckLive(tf, map[string]interface{}{"enabled": true, "level": float64(3), "tags": []interface{}{"a", "b"}}),
-					settingsEntryAccEvidence(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -217,7 +194,6 @@ func TestAccSettingsEntry_project(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tf, "scope_value", "data.betterado_project.fixture", "id"),
 					resource.TestCheckResourceAttr(tf, "user_scope", "host"),
 					settingsEntryAccCheckLive(tf, "enabled"),
-					settingsEntryAccEvidence(tf),
 				),
 			},
 			{

@@ -83,8 +83,6 @@ func checkFeedPackageProvenanceDataLive(tfNode string) resource.TestCheckFunc {
 		if got.Provenance.PublisherUserIdentity != nil && a["publisher_user_identity_id"] != got.Provenance.PublisherUserIdentity.String() {
 			return fmt.Errorf("publisher_user_identity_id = %q, the API reports %s", a["publisher_user_identity_id"], got.Provenance.PublisherUserIdentity)
 		}
-		url := fmt.Sprintf("%s/_apis/packaging/feeds/%s/packages/%s/versions/%s/provenance?api-version=7.1-preview.1", feedPackageStateOrgURL(), feedID, packageID, versionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-package-version-provenance", url, got)
 		return nil
 	}
 }

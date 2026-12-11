@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -114,33 +112,6 @@ func witWorkItemsCheckDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// witWorkItemsCaptureEvidence reads the work item from the API and keeps the
-// response as live evidence. Best-effort: it never fails the test.
-func witWorkItemsCaptureEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		wi, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
-		if err != nil || wi == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/workitems/%d?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitems", url, wi)
-		return nil
-	}
-}
-
 // TestAccWorkItemsDataSource_Read reads two work items by id, by WIQL and by a
 // saved query.
 func TestAccWorkItemsDataSource_Read(t *testing.T) {
@@ -182,7 +153,6 @@ func TestAccWorkItemsDataSource_Read(t *testing.T) {
 					resource.TestCheckResourceAttrPair(queryNode, "work_item_ids.1", twoNode, "id"),
 					resource.TestCheckResourceAttr(queryNode, "work_items.0.fields.System.Title", title+"-one"),
 					resource.TestCheckResourceAttrSet(queryNode, "work_items.0.fields.System.AreaPath"),
-					witWorkItemsCaptureEvidence(oneNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

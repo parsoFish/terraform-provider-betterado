@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -81,7 +80,7 @@ func TestAccServiceEndpoints_dataSource(t *testing.T) {
 					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.other_scheme", "endpoints.#", "0"),
 					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.other_owner", "endpoints.#", "0"),
 
-					captureServiceEndpointsListEvidence(epA),
+					checkServiceEndpointsListReadsBack(epA),
 				),
 			},
 			{
@@ -107,9 +106,9 @@ func TestAccServiceEndpoints_dataSource(t *testing.T) {
 	})
 }
 
-// captureServiceEndpointsListEvidence stores a live GET of the list route as
-// evidence, filtered to the endpoint behind the node.
-func captureServiceEndpointsListEvidence(tfNode string) resource.TestCheckFunc {
+// checkServiceEndpointsListReadsBack lists the service endpoints of the project behind the node
+// through the Azure DevOps API and fails when the list cannot be read.
+func checkServiceEndpointsListReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -117,16 +116,14 @@ func captureServiceEndpointsListEvidence(tfNode string) resource.TestCheckFunc {
 		}
 		clients, err := getDirectClient()
 		if err != nil {
-			return fmt.Errorf("captureServiceEndpointsListEvidence: build client: %w", err)
+			return fmt.Errorf("checkServiceEndpointsListReadsBack: build client: %w", err)
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		eps, err := clients.ServiceEndpointClient.GetServiceEndpoints(context.Background(),
+		_, err = clients.ServiceEndpointClient.GetServiceEndpoints(context.Background(),
 			serviceendpoint.GetServiceEndpointsArgs{Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("listing service endpoints: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/serviceendpoint/endpoints?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-serviceendpoints", url, eps)
 		return nil
 	}
 }

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -43,7 +42,6 @@ func TestAccPipeline_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "url"),
 					resource.TestMatchResourceAttr(tfNode, "web_url", regexp.MustCompile(`_build/definition\?definitionId=\d+$`)),
 					pipelineAccCheckAgainstAPI(tfNode, name, `\tf-acc`),
-					capturePipelineEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency, no perpetual diff.
@@ -289,41 +287,4 @@ func checkPipelineDestroyed(s *terraform.State) error {
 	}
 
 	return nil
-}
-
-// capturePipelineEvidence performs a real live API GET of the created pipeline
-// and persists the response as forge demo live-evidence (before the resource is
-// destroyed). Best-effort: a capture failure never fails the test.
-//
-// Satisfies AC2: CaptureLiveEvidence("acceptance-resource-pipeline", <GET URL>, <API response>)
-func capturePipelineEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		pipelineID, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-
-		pipeline, err := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
-			Project:    &projectID,
-			PipelineId: &pipelineID,
-		})
-		if err != nil || pipeline == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/%d?api-version=7.1-preview.1", orgURL, projectID, pipelineID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-pipeline", url, pipeline)
-		return nil
-	}
 }

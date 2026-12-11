@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -109,8 +107,6 @@ func testResultRetentionAccCheckLive(tfNode string, automated, manual int) resou
 		if got.ManualResultsRetentionDuration == nil || *got.ManualResultsRetentionDuration != manual {
 			return fmt.Errorf("the service holds manual retention %v, want %d", got.ManualResultsRetentionDuration, manual)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/test/ResultRetentionSettings?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-test-result-retention-settings", url, got)
 		return nil
 	}
 }

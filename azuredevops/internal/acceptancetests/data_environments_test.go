@@ -3,16 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccEnvironments_dataSource lists the environments of the standing fixture project after
@@ -39,11 +35,6 @@ func TestAccEnvironments_dataSource(t *testing.T) {
 					taskagent23ListHasItem(dsFiltered, "environments", "id", "name", "betterado_environment.a", "name"),
 					resource.TestCheckResourceAttr(dsFiltered, "name", nameA),
 					taskagent23EnvironmentsFilterExcludes(dsFiltered, "betterado_environment.b"),
-					taskagent23CaptureEvidence("acceptance-data-environments", "{project}/_apis/distributedtask/environments?api-version=7.1-preview.1",
-						func(c *client.AggregatedClient) (interface{}, error) {
-							project := SharedFixtureProjectName
-							return c.TaskAgentClient.GetEnvironments(context.Background(), taskagent.GetEnvironmentsArgs{Project: &project, Top: converter.Int(10)})
-						}),
 				),
 			},
 			{

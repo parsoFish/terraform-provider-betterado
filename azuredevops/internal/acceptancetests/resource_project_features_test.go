@@ -64,7 +64,6 @@ func TestAccProjectFeatures_roundtrip(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "features.artifacts", flipped["artifacts"]),
 					resource.TestCheckResourceAttr(tfNode, "features.boards", flipped["boards"]),
 					projectFeaturesAccCheckAPI(tfNode, flipped),
-					captureProjectFeaturesEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency, the same config plans no change.
@@ -209,41 +208,6 @@ func projectFeaturesAccCheckRestored(projectID string) resource.TestCheckFunc {
 		return testutils.EventuallyGone(func() error {
 			return projectFeaturesAccExpectStates(projectID, map[string]string{"artifacts": "enabled", "boards": "enabled"})
 		})
-	}
-}
-
-// captureProjectFeaturesEvidence reads back the feature states via the ADO REST
-// API and records live evidence for the forge demo pipeline. Best-effort: never
-// fails the test check.
-func captureProjectFeaturesEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("resource %s not found in state", tfNode)
-		}
-		projectID := rs.Primary.ID
-
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		if orgURL == "" || pat == "" {
-			return nil // not in a live environment — skip evidence capture
-		}
-
-		// Build client. Best-effort: ignore errors so evidence capture never
-		// fails an assertion.
-		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-		if err == nil {
-			states, sErr := core.GetProjectFeatureStatesForEvidence(context.Background(), clients, projectID)
-			if sErr == nil {
-				apiURL := fmt.Sprintf(
-					"%s/_apis/FeatureManagement/FeatureStatesForScope/host/project/%s?api-version=7.1",
-					orgURL, projectID,
-				)
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-project_features", apiURL, states)
-			}
-		}
-
-		return nil
 	}
 }
 

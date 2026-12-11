@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -96,7 +94,7 @@ func TestAccTaskGroupsDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("data.betterado_task_groups.by_name", "task_groups.0.task_count", "1"),
 					resource.TestCheckResourceAttr("data.betterado_task_groups.by_id", "task_groups.#", "1"),
 					resource.TestCheckResourceAttrPair("data.betterado_task_groups.by_id", "task_groups.0.id", groupNode, "id"),
-					checkTaskGroupsEvidence(groupNode),
+					checkTaskGroupsReadBack(groupNode),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -109,7 +107,9 @@ func TestAccTaskGroupsDataSource_basic(t *testing.T) {
 	})
 }
 
-func checkTaskGroupsEvidence(groupNode string) resource.TestCheckFunc {
+// checkTaskGroupsReadBack lists the task groups of the project behind the node through the Azure
+// DevOps API and fails when the list cannot be read.
+func checkTaskGroupsReadBack(groupNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[groupNode]
 		if !ok {
@@ -124,8 +124,6 @@ func checkTaskGroupsEvidence(groupNode string) resource.TestCheckFunc {
 		if err != nil || groups == nil {
 			return fmt.Errorf("listing the task groups of %s: %v", projectID, err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-task-groups", fmt.Sprintf("%s/%s/_apis/distributedtask/taskgroups?api-version=7.1-preview.1", orgURL, projectID), *groups)
 		return nil
 	}
 }

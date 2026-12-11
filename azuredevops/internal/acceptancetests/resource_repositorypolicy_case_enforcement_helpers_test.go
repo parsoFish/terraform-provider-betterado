@@ -94,25 +94,6 @@ func checkRepoPolicyCaseEnforcementDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// captureRepoPolicyCaseEnforcementEvidence performs a live GET of the created policy
-// configuration and writes it to the live-evidence file. Best-effort: it never fails the test.
-func captureRepoPolicyCaseEnforcementEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		cfg, err := getRepoPolicyCaseEnforcement(res.Primary.Attributes["project_id"], res.Primary.ID)
-		if err != nil || cfg == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%s?api-version=7.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), res.Primary.Attributes["project_id"], res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-repository_policy_case_enforcement", url, cfg)
-		return nil
-	}
-}
-
 func getRepoPolicyCaseEnforcement(projectID, id string) (*policy.PolicyConfiguration, error) {
 	policyID, err := strconv.Atoi(id)
 	if err != nil {

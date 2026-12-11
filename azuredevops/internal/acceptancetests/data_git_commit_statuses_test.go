@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -143,9 +142,6 @@ func checkGitCommitStatusesLive(tfNode string) resource.TestCheckFunc {
 		if got == nil || fmt.Sprint(len(*got)) != rs.Primary.Attributes["statuses.#"] {
 			return fmt.Errorf("statuses.# is %s in state, the API lists %v", rs.Primary.Attributes["statuses.#"], got)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/git/repositories/%s/commits/%s/statuses?api-version=7.1", orgURL, rs.Primary.Attributes["repository_id"], rs.Primary.Attributes["commit_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git-commit-statuses", url, got)
 		return nil
 	}
 }

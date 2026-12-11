@@ -5,17 +5,13 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const advancedSecurityOrganizationDataEvidenceLabel = "acceptance-data-advanced-security-organization-enablement"
 
 // TestAccDataAdvancedSecurityOrganizationEnablement_read reads the Advanced
 // Security status of the organisation (read-only) and compares the defaults and
@@ -54,8 +50,6 @@ func checkAdvancedSecurityOrganizationMatchesTheAPI(node string) resource.TestCh
 		if err != nil {
 			return fmt.Errorf("reading the organization enablement: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(advancedSecurityOrganizationDataEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://advsec.dev.azure.com/", 1)+"/_apis/management/enablement?api-version=7.2-preview.3", got)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

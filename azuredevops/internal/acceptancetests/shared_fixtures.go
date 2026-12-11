@@ -12,7 +12,7 @@ package acceptancetests
 //
 // All resources are torn down via t.Cleanup so no orphaned cloud resources survive.
 //
-// AC3: if TF_ACC is not set the function calls t.Skip immediately, before any ADO API call.
+// if TF_ACC is not set the function calls t.Skip immediately, before any ADO API call.
 
 import (
 	"context"
@@ -70,7 +70,7 @@ const (
 func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 	t.Helper()
 
-	// AC3: skip immediately if TF_ACC is not set — keep offline unit suite creds-free.
+	// skip immediately if TF_ACC is not set — keep offline unit suite creds-free.
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live fixture")
 	}

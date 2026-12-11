@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -84,7 +83,6 @@ func TestAccServicehookPublishersDataSource_basic(t *testing.T) {
 				checkPublishersAgainstTheService(node),
 				resource.TestCheckResourceAttrSet(node, "publishers.0.id"),
 				resource.TestCheckResourceAttrSet(node, "publishers.0.name"),
-				captureServicehookPublishersEvidence(),
 			),
 		}},
 	})
@@ -124,20 +122,4 @@ data "betterado_servicehook_publishers" "by_inputs" {
 			),
 		}},
 	})
-}
-
-// captureServicehookPublishersEvidence stores the service's publisher list as live evidence.
-func captureServicehookPublishersEvidence() resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // evidence is best effort
-		}
-		listed, err := clients.ServiceHooksClient.ListPublishers(context.Background(), servicehooks.ListPublishersArgs{})
-		if err == nil && listed != nil {
-			apiURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/hooks/publishers?api-version=7.1"
-			_ = testutils.CaptureLiveEvidence("acceptance-data-servicehook-publishers", apiURL, listed)
-		}
-		return nil
-	}
 }

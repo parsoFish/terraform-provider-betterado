@@ -5,12 +5,10 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/nuget"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -47,7 +45,6 @@ func TestAccFeedNugetPackageVersionDataSource_readsAPublishedVersion(t *testing.
 					resource.TestCheckNoResourceAttr(node, "deleted_date"),
 					resource.TestCheckNoResourceAttr(node, "permanently_deleted_date"),
 					resource.TestCheckResourceAttr(node, "source_chain.#", "0"),
-					captureFeedNugetPackageVersionEvidence(ref, pkgName, version),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -77,29 +74,6 @@ func feedNugetPackageVersionPublish(t *testing.T, ref *feedPackagesFeedRef, name
 		return getErr
 	}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// captureFeedNugetPackageVersionEvidence does a real GET of the version and
-// persists the response as live evidence. Best-effort: it never fails the test.
-func captureFeedNugetPackageVersionEvidence(ref *feedPackagesFeedRef, name, version string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		feedID, projectID := ref.get()
-		pkg, err := clients.FeedPackagesClient.GetNugetPackageVersion(context.Background(), nuget.GetPackageVersionArgs{
-			FeedId: &feedID, Project: &projectID, PackageName: &name, PackageVersion: &version,
-		})
-		if err != nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		pkgsURL := strings.Replace(orgURL, "https://dev.azure.com/", "https://pkgs.dev.azure.com/", 1)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-nuget-package-version",
-			fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/nuget/packages/%s/versions/%s?api-version=7.1-preview.1", pkgsURL, projectID, feedID, name, version), pkg)
-		return nil
 	}
 }
 

@@ -76,8 +76,6 @@ func checkFeedPackagesDataLive(tfNode, protocol, name string) resource.TestCheck
 		if want := (*got)[0].Id.String(); res.Primary.Attributes["packages.0.id"] != want {
 			return fmt.Errorf("packages.0.id = %s, the API reports %s", res.Primary.Attributes["packages.0.id"], want)
 		}
-		url := fmt.Sprintf("%s/_apis/packaging/feeds/%s/packages?protocolType=%s&packageNameQuery=%s&api-version=7.1-preview.1", feedPackageStateOrgURL(), feedID, protocol, name)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-packages", url, got)
 		return nil
 	}
 }

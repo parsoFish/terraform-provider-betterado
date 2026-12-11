@@ -3,14 +3,11 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasereads"
 )
 
 // TestAccDataReleaseDefinitionEnvironmentTemplates_Basic lists the stage templates of the shared
@@ -39,7 +36,6 @@ func TestAccDataReleaseDefinitionEnvironmentTemplates_Basic(t *testing.T) {
 						"category":   "Deployment",
 						"can_delete": "false",
 					}),
-					captureReleaseEnvironmentTemplatesEvidence(node),
 				),
 			},
 			// Idempotency.
@@ -79,26 +75,4 @@ data "betterado_release_definition_environment_templates" "test" {
   %[2]s
 }
 `, SharedFixtureProjectName, extra)
-}
-
-// captureReleaseEnvironmentTemplatesEvidence records the live API response the data source was read from.
-func captureReleaseEnvironmentTemplatesEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort evidence
-		}
-		got, err := clients.ReleaseReadsClient.ListEnvironmentTemplates(context.Background(), releasereads.ListEnvironmentTemplatesArgs{Project: &projectID})
-		if err != nil || got == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions/environmenttemplates?api-version=7.1", releaseReadsAccReleaseHostURL(), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-definition-environment-templates", url, *got)
-		return nil
-	}
 }

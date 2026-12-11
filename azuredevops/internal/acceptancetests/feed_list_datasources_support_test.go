@@ -67,15 +67,6 @@ func feedListSupportOrgURL() string {
 	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 }
 
-// feedListSupportFeedsURL is the REST url of the packaging root of a project, or
-// of the organisation when projectID is empty.
-func feedListSupportFeedsURL(projectID string) string {
-	if projectID == "" {
-		return feedListSupportOrgURL() + "/_apis/packaging/feeds"
-	}
-	return feedListSupportOrgURL() + "/" + projectID + "/_apis/packaging/feeds"
-}
-
 // feedListSupportFeedDestroyed is the CheckDestroy of the tests that create a
 // betterado_feed: the service stops serving the feed (or marks it deleted).
 func feedListSupportFeedDestroyed(s *terraform.State) error {

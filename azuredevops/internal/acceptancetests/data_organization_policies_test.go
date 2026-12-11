@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"testing"
 
@@ -14,8 +13,6 @@ import (
 	adoorganizationpolicy "github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const organizationPoliciesEvidenceLabel = "acceptance-data-organization-policies"
 
 // organizationPoliciesAcceptanceNames are policies an MSA-backed organisation serves.
 var organizationPoliciesAcceptanceNames = []string{
@@ -79,10 +76,6 @@ func checkOrganizationPoliciesMatchTheAPI(node string) resource.TestCheckFunc {
 			policy, err := clients.OrganizationPolicyClient.GetPolicy(context.Background(), adoorganizationpolicy.GetPolicyArgs{PolicyName: &name})
 			if err != nil {
 				return fmt.Errorf("reading policy %s: %w", name, err)
-			}
-			if i == 0 {
-				_ = testutils.CaptureLiveEvidence(organizationPoliciesEvidenceLabel,
-					os.Getenv("AZDO_ORG_SERVICE_URL")+"/_apis/OrganizationPolicy/Policies/"+name+"?defaultValue=false&api-version=7.1-preview.1", policy)
 			}
 			prefix := fmt.Sprintf("policies.%d.", i)
 			if got := attrs[prefix+"name"]; got != name {

@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -135,10 +133,6 @@ func checkDashboardWidgetTypeAccLive(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("lightbox_options.width: state %q, API %v", rs.Primary.Attributes["lightbox_options.width"], m.LightboxOptions)
 		}
 
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/dashboard/widgettypes/%s?api-version=7.1-preview.1",
-			orgURL, rs.Primary.Attributes["project_id"], dashboardWidgetTypeAccMarkdown)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-dashboard-widget-type", url, got)
 		return nil
 	}
 }

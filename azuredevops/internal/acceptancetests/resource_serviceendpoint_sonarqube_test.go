@@ -12,8 +12,7 @@ import (
 )
 
 const (
-	svcEpSonarQubeResourceType  = "betterado_serviceendpoint_sonarqube"
-	svcEpSonarQubeEvidenceLabel = "acceptance-resource-serviceendpoint-sonarqube"
+	svcEpSonarQubeResourceType = "betterado_serviceendpoint_sonarqube"
 	// The sonarqube endpoint type is contributed by a marketplace extension
 	// that is absent from the live organisation; installing one is an
 	// organisation-level change the tests never make.
@@ -46,7 +45,6 @@ func TestAccServiceEndpointSonarQube_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "UsernamePassword"),
-					captureSvcEpEvidence(svcEpSonarQubeEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{
@@ -79,7 +77,6 @@ func TestAccServiceEndpointSonarQube_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "url", "https://url.com/"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "description", description),
-					captureSvcEpEvidence(svcEpSonarQubeEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{

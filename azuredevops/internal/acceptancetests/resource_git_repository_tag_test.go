@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -196,9 +195,6 @@ func checkGitTagLive(node, wantMessage string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("reading annotated tag %s: %w", *ref.ObjectId, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git-repository-tag",
-			fmt.Sprintf("%s/%s/_apis/git/repositories/%s/annotatedtags/%s?api-version=7.1-preview.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, repoID, *ref.ObjectId), tag)
 		if tag.Message == nil || strings.TrimSpace(*tag.Message) != wantMessage {
 			return fmt.Errorf("annotated tag message: API %v, want %q", tag.Message, wantMessage)
 		}

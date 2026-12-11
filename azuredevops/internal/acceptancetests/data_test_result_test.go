@@ -394,8 +394,6 @@ func testResultAccCheckAgainstService(tf string, fixture *testResultAccFixture) 
 		if err != nil {
 			return fmt.Errorf("reading test result %d of run %d from the service: %w", fixture.resultID, fixture.runID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-result",
-			fmt.Sprintf("GET {project}/_apis/test/Runs/%d/Results/%d?detailsToInclude=%s", fixture.runID, fixture.resultID, testResultAccDetails), got)
 
 		var problems []string
 		scalar := func(attr string, want *string) {

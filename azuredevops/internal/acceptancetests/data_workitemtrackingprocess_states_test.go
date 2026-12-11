@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -41,7 +40,7 @@ func TestAccWorkitemtrackingprocessStates_DataSource_Get(t *testing.T) {
 					checkStatesContainCustom(tfNode, stateNode),
 					// A state every inherited work item type brings along.
 					checkNestedListEntry(tfNode, "states", "name", "New", map[string]string{"state_category": "Proposed"}),
-					captureStatesDataSourceEvidence(tfNode),
+					checkStatesDataSourceReadsBack(tfNode),
 				),
 			},
 			{
@@ -101,8 +100,9 @@ func checkStatesContainCustom(tfNode, stateNode string) resource.TestCheckFunc {
 	}
 }
 
-// captureStatesDataSourceEvidence records the state definitions the API returns.
-func captureStatesDataSourceEvidence(tfNode string) resource.TestCheckFunc {
+// checkStatesDataSourceReadsBack reads the state definitions of the work item type behind the data
+// source back from the Azure DevOps API and fails when they cannot be read.
+func checkStatesDataSourceReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -115,15 +115,13 @@ func captureStatesDataSourceEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetStateDefinitions(context.Background(), workitemtrackingprocess.GetStateDefinitionsArgs{
+		_, err = agg.WorkItemTrackingProcessClient.GetStateDefinitions(context.Background(), workitemtrackingprocess.GetStateDefinitionsArgs{
 			ProcessId:  converter.UUID(processID),
 			WitRefName: converter.String(witRefName),
 		})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/states?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"), processID, witRefName)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-states", url, apiResponse)
 		return nil
 	}
 }

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -57,35 +56,6 @@ func se28CheckEndpointGone(resourceType string) resource.TestCheckFunc {
 				return err
 			}
 		}
-		return nil
-	}
-}
-
-// se28CaptureEndpointEvidence performs a live GET of the service endpoint
-// behind the node and stores the response as live evidence under the label.
-// Best effort: evidence that cannot be captured never fails a test.
-func se28CaptureEndpointEvidence(label, tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, found := s.RootModule().Resources[tfNode]
-		if !found {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
-			serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
-		if err != nil || ep == nil {
-			return nil
-		}
-		endpointURL := fmt.Sprintf("%s/%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, id)
-		_ = testutils.CaptureLiveEvidence(label, endpointURL, ep)
 		return nil
 	}
 }
@@ -171,34 +141,6 @@ func se28CheckOAuthConfigurationGone(resourceType string) resource.TestCheckFunc
 				return err
 			}
 		}
-		return nil
-	}
-}
-
-// se28CaptureOAuthConfigurationEvidence performs a live GET of the OAuth
-// configuration behind the node and stores the response as live evidence under
-// the label. Best effort: evidence that cannot be captured never fails a test.
-func se28CaptureOAuthConfigurationEvidence(label, tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, found := s.RootModule().Resources[tfNode]
-		if !found {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		cfg, err := clients.OAuthConfigurationClient.GetOAuthConfiguration(context.Background(),
-			oauthconfiguration.GetOAuthConfigurationArgs{ConfigurationId: &id})
-		if err != nil || cfg == nil {
-			return nil
-		}
-		configURL := fmt.Sprintf("%s/_apis/serviceendpoint/oauthconfiguration/%s?api-version=7.1-preview.1", os.Getenv("AZDO_ORG_SERVICE_URL"), id)
-		_ = testutils.CaptureLiveEvidence(label, configURL, cfg)
 		return nil
 	}
 }

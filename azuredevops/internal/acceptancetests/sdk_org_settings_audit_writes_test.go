@@ -21,7 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The write routes of the SDK clients the org-settings-audit lane adds. Each one
+// The write routes of the SDK clients the org-settings-audit work added. Each one
 // governs how people or tokens get into the organisation, or how the
 // organisation looks, so none of them runs unless the operator sets an explicit
 // opt-in variable, AZDO_TEST_ORG_WRITE_<WHAT>, naming the object to work on.

@@ -115,7 +115,6 @@ func checkIdentityScopeDataLive(tfNode string) resource.TestCheckFunc {
 		if scope.SubjectDescriptor == nil || *scope.SubjectDescriptor != rs.Primary.Attributes["subject_descriptor"] {
 			return fmt.Errorf("scope %s subject descriptor %v differs from state %q", id, scope.SubjectDescriptor, rs.Primary.Attributes["subject_descriptor"])
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-identity-scope", identityScopeRESTURL(id.String()), scope)
 		return nil
 	}
 }

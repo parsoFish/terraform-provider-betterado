@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -102,31 +101,6 @@ func witQueriesCheckWiql(tfNode, want string) resource.TestCheckFunc {
 	}
 }
 
-// witQueriesCaptureEvidence reads the query from the API and keeps the response
-// as live evidence. Best-effort: it never fails the test.
-func witQueriesCaptureEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		expand := workitemtracking.QueryExpandValues.Wiql
-		q, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{Project: &projectID, Query: &id, Expand: &expand})
-		if err != nil || q == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/queries/%s?$expand=wiql&api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemqueries", url, q)
-		return nil
-	}
-}
-
 // TestAccWorkItemQueriesDataSource_Read creates a query, then reads the query
 // hierarchy (roots, and one level down), searches the query by name and reads it
 // by id.
@@ -175,7 +149,6 @@ func TestAccWorkItemQueriesDataSource_Read(t *testing.T) {
 					witQueriesCheckWiql(idNode, wiql),
 					resource.TestCheckResourceAttrSet(idNode, "queries.0.created_date"),
 					resource.TestCheckResourceAttrSet(idNode, "queries.0.created_by"),
-					witQueriesCaptureEvidence(queryNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

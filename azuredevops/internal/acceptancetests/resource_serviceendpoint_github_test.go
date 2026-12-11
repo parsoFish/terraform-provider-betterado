@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -20,7 +19,7 @@ import (
 // betterado_serviceendpoint_github resource end-to-end:
 //
 //  1. apply — creates a GitHub (PAT) service endpoint in the pre-existing shared project
-//  2. read-back — asserts name + project_id + captures live evidence
+//  2. read-back — asserts name + project_id
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
 //  4. destroy — endpoint is removed cleanly
 //
@@ -46,7 +45,6 @@ func TestAccServiceEndpointGitHub_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "description", "Managed by Terraform"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "Token"),
-					captureServiceEndpointGitHubEvidence(tfSvcEpNode),
 				),
 			},
 			{
@@ -297,7 +295,7 @@ resource "betterado_serviceendpoint_github" "serviceendpoint" {
 	return fmt.Sprintf("%s\n%s", projectResource, serviceEndpointResource)
 }
 
-// ── CheckDestroy / evidence ───────────────────────────────────────────────���───
+// ── CheckDestroy ───────────────────────────────────────────────���───
 
 // checkServiceEndpointGitHubDestroyed verifies all GitHub service endpoints in
 // the state have been deleted. Uses getDirectClient: the provider the test harness
@@ -333,40 +331,6 @@ func checkServiceEndpointGitHubDestroyed(resourceType string) resource.TestCheck
 				return err
 			}
 		}
-		return nil
-	}
-}
-
-// captureServiceEndpointGitHubEvidence performs a real live API GET of the
-// created GitHub service endpoint and persists the response as forge demo
-// live-evidence (before destroy). Label "acceptance-resource-github" matches
-// the forge unifier checkpoint. Best-effort: a capture failure never fails the test.
-func captureServiceEndpointGitHubEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
-			serviceendpoint.GetServiceEndpointDetailsArgs{
-				EndpointId: &id,
-				Project:    &projectID,
-			})
-		if err != nil || ep == nil {
-			return nil
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		endpointURL := fmt.Sprintf("%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-github", endpointURL, ep)
 		return nil
 	}
 }

@@ -52,7 +52,6 @@ func TestAccWikiResource_projectWiki(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "is_disabled", "false"),
 					resource.TestCheckResourceAttrSet(tf, "properties.%"),
 					resource.TestCheckResourceAttrSet(tf, "remote_url"),
-					captureWikiEvidence(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -111,7 +110,6 @@ func TestAccWikiResource_codeWiki(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "mapped_path", "/"),
 					resource.TestCheckResourceAttr(tf, "is_disabled", "false"),
 					resource.TestCheckResourceAttrSet(tf, "properties.%"),
-					captureWikiEvidence(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -399,33 +397,6 @@ func checkWikiDestroyedFramework(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureWikiEvidence performs a real live API GET of the created wiki and
-// persists the response as forge demo live-evidence. Best-effort: a failure
-// never fails the test.
-func captureWikiEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		wikiID := res.Primary.ID
-		clients, err := getWikiDirectClient()
-		if err != nil {
-			return nil
-		}
-		wikiResp, err := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
-		if err != nil || wikiResp == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		projectID := res.Primary.Attributes["project_id"]
-		url := fmt.Sprintf("%s/%s/_apis/wiki/wikis/%s?api-version=7.1", orgURL, projectID, wikiID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-wiki", url, wikiResp)
-		return nil
-	}
 }
 
 // wikiLive reads the wiki behind a resource node straight from the API.

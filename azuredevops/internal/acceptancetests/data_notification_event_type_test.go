@@ -8,7 +8,6 @@ import (
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -55,8 +54,8 @@ func TestAccNotificationEventTypeDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(workItem, "color"),
 					resource.TestCheckResourceAttrSet(workItem, "icon"),
 					resource.TestCheckResourceAttrSet(workItem, "fields.%"),
-					checkNotificationEventTypeMatchesAPI(workItem, notificationEventTypeWorkItem, true),
-					checkNotificationEventTypeMatchesAPI(build, notificationEventTypeBuild, false),
+					checkNotificationEventTypeMatchesAPI(workItem, notificationEventTypeWorkItem),
+					checkNotificationEventTypeMatchesAPI(build, notificationEventTypeBuild),
 					resource.TestCheckResourceAttr(build, "id", notificationEventTypeBuild),
 					resource.TestCheckResourceAttrSet(build, "fields.ms.vss-build.build-reason-event-field.id"),
 					resource.TestCheckResourceAttr(build, "fields.ms.vss-build.build-reason-event-field.name", "Build reason"),
@@ -105,9 +104,8 @@ data "betterado_notification_event_type" "build" {
 }
 
 // checkNotificationEventTypeMatchesAPI compares the data source in state with a
-// fresh GET of the event type. When capture is set the response is stored as
-// live evidence.
-func checkNotificationEventTypeMatchesAPI(tfNode, eventType string, capture bool) resource.TestCheckFunc {
+// fresh GET of the event type.
+func checkNotificationEventTypeMatchesAPI(tfNode, eventType string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -124,11 +122,6 @@ func checkNotificationEventTypeMatchesAPI(tfNode, eventType string, capture bool
 		et, err := clients.NotificationClient.GetEventType(context.Background(), notificationapi.GetEventTypeArgs{EventType: &eventType})
 		if err != nil {
 			return fmt.Errorf("reading event type %s: %w", eventType, err)
-		}
-		if capture {
-			url := fmt.Sprintf("%s/_apis/notification/EventTypes/%s?api-version=7.1-preview.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), eventType)
-			_ = testutils.CaptureLiveEvidence("acceptance-data-notification-event-type", url, et)
 		}
 
 		attrs := rs.Primary.Attributes

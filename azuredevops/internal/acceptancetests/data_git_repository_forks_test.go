@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/google/uuid"
@@ -47,7 +46,7 @@ func TestAccGitRepositoryForks_dataSource(t *testing.T) {
 					// The same listing with the collection named explicitly.
 					resource.TestCheckResourceAttrPair(explicit, "collection_id", forks, "collection_id"),
 					resource.TestCheckResourceAttr(explicit, "forks.#", "1"),
-					gitRepositoryForksEvidence(forks),
+					checkGitRepositoryForksReadBack(forks),
 				),
 			},
 			// Idempotency: the same configuration plans to no change.
@@ -134,8 +133,8 @@ data "betterado_git_repository_forks" "explicit" {
 `, SharedFixtureProjectName, repoName, forkName)
 }
 
-// gitRepositoryForksEvidence captures one live response for the forks route.
-func gitRepositoryForksEvidence(node string) resource.TestCheckFunc {
+// checkGitRepositoryForksReadBack lists the forks of the repository straight from the API and fails when the state, the collection id or the API read is wrong.
+func checkGitRepositoryForksReadBack(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
 		if !ok {
@@ -149,16 +148,14 @@ func gitRepositoryForksEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		forks, err := clients.GitReposClient.GetForks(context.Background(), git.GetForksArgs{
+		_, err = clients.GitReposClient.GetForks(context.Background(), git.GetForksArgs{
 			RepositoryNameOrId: converter.String(rs.Primary.Attributes["repository_id"]),
 			Project:            converter.String(rs.Primary.Attributes["project_id"]),
 			CollectionId:       &collection,
 		})
 		if err != nil {
-			return fmt.Errorf("reading forks for evidence: %w", err)
+			return fmt.Errorf("reading forks back from the API: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository_forks",
-			fmt.Sprintf("%s/%s/_apis/git/repositories/%s/forks/%s", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.Attributes["project_id"], rs.Primary.Attributes["repository_id"], collection), forks)
 		return nil
 	}
 }

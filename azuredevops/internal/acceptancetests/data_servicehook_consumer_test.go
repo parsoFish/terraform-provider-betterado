@@ -93,7 +93,6 @@ func checkConsumerMatchesService(node, consumerID string) resource.TestCheckFunc
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-servicehook-consumer", hooksConsumerAPIURL("/"+consumerID), want)
 
 		checks := []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr(node, "name", *want.Name),

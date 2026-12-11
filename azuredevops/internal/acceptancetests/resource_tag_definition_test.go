@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -80,8 +79,7 @@ func tagDefinitionLive(c *client.AggregatedClient, scope, tag uuid.UUID) (*core.
 }
 
 // checkTagDefinitionLive reads the tag definition straight from the Tagging
-// service, waits for it to show the expected name and activity, and captures
-// the live evidence.
+// service, waits for it to show the expected name and activity.
 func checkTagDefinitionLive(tfNode, wantName string, wantActive bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		scope, tag, err := tagDefinitionIDs(s, tfNode)
@@ -112,8 +110,6 @@ func checkTagDefinitionLive(tfNode, wantName string, wantActive bool) resource.T
 		}); err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/Tagging/scopes/%s/tags/%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), scope, tag)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-tag-definition", url, got)
 		return nil
 	}
 }

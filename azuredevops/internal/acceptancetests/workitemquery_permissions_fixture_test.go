@@ -148,8 +148,8 @@ type wiqPermsProbe struct {
 	managed    []string
 }
 
-// capture records the entry of the permissions resource in state and keeps a live
-// GET of its ACL as evidence. Call it in a step that applied the resource.
+// capture records the entry of the permissions resource in state. Call it in a step that
+// applied the resource.
 func (p *wiqPermsProbe) capture(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -177,13 +177,6 @@ func (p *wiqPermsProbe) capture(tfNode string) resource.TestCheckFunc {
 			if name, isPerm := strings.CutPrefix(key, "permissions."); isPerm && name != "%" {
 				p.managed = append(p.managed, name)
 			}
-		}
-		acl, err := p.queryACL(clients)
-		if err == nil && acl != nil {
-			orgURL := strings.TrimSuffix(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-			url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&descriptors=%s&includeExtendedInfo=true&api-version=7.1",
-				orgURL, wiqPermsAccNamespaceID(), p.token, p.descriptor)
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemquery-permissions", url, acl)
 		}
 		return nil
 	}

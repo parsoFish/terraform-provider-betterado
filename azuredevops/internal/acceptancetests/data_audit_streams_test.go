@@ -16,8 +16,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const auditStreamsListEvidenceLabel = "acceptance-data-audit-streams"
-
 // TestAccDataAuditStreams_list reads the audit streams of the organisation
 // through the data source and compares them with what the API returns. The
 // test never creates a stream (a stream sends the audit log to an endpoint).
@@ -56,8 +54,6 @@ func checkAuditStreamsListMatchesTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("listing audit streams: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(auditStreamsListEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://auditservice.dev.azure.com/", 1)+"/_apis/audit/streams?api-version=7.1-preview.1", found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

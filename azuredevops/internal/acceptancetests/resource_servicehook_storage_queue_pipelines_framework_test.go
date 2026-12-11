@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -87,7 +85,7 @@ func TestAccServicehookStorageQueuePipelinesFramework_basic(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkServicehookStorageQueuePipelinesFrameworkDestroyed,
 		Steps: []resource.TestStep{
-			// Step 1: create + assert read-back + capture evidence
+			// Step 1: create + assert read-back
 			{
 				Config: sqpHCL(fixture.ProjectID, base(sqpAccQueue, 3600, 30), stageEvent("Completed", "Succeeded")),
 				Check: resource.ComposeTestCheckFunc(
@@ -103,7 +101,6 @@ func TestAccServicehookStorageQueuePipelinesFramework_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(sqpAccNode, "stage_state_changed_event.0.stage_state_filter", "Completed"),
 					resource.TestCheckResourceAttr(sqpAccNode, "stage_state_changed_event.0.stage_result_filter", "Succeeded"),
 					sqpComputedChecks(),
-					captureServicehookStorageQueueEvidence(sqpAccNode),
 				),
 			},
 			// Step 2: idempotency
@@ -221,7 +218,6 @@ func TestAccServicehookStorageQueuePipelinesFramework_writableFields(t *testing.
 					resource.TestCheckResourceAttr(sqpAccNode, "business_justification", "audit trail"),
 					resource.TestCheckResourceAttr(sqpAccNode, "team_id", fixture.ApproverID),
 					resource.TestCheckResourceAttr(sqpAccNode, "subscriber_id", fixture.ApproverID),
-					captureServicehookStorageQueueEvidence(sqpAccNode),
 					sqpComputedChecks(),
 				),
 			},
@@ -383,34 +379,4 @@ func checkServicehookStorageQueuePipelinesFrameworkDestroyed(s *terraform.State)
 		}
 	}
 	return nil
-}
-
-// captureServicehookStorageQueueEvidence performs a live ADO REST GET of the
-// created subscription and persists it as forge demo live-evidence (before destroy).
-// Best-effort: a capture failure never fails the acceptance test.
-func captureServicehookStorageQueueEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		subID, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort; do not fail the test
-		}
-		subscription, err := clients.ServiceHooksClient.GetSubscription(context.Background(), servicehooks.GetSubscriptionArgs{
-			SubscriptionId: &subID,
-		})
-		if err != nil || subscription == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		apiURL := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s?api-version=7.1", orgURL, subID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-storage-queue", apiURL, subscription)
-		return nil
-	}
 }

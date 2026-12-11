@@ -94,7 +94,6 @@ func checkConsumersMatchService(node string, publisherID *string) resource.TestC
 		if want == nil || len(*want) == 0 {
 			return fmt.Errorf("the service lists no consumers")
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-servicehook-consumers", hooksConsumerAPIURL(""), want)
 
 		got, err := hooksConsumerAttrCount(s, node, "consumers.#")
 		if err != nil {

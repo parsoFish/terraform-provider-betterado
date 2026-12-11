@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -78,9 +77,6 @@ func envelopeCheckAgainstAPI(node string, wantDisabled bool) resource.TestCheckF
 		if ep.ModifiedBy != nil && ep.ModifiedBy.Id != nil && *ep.ModifiedBy.Id != attrs["modified_by.id"] {
 			return fmt.Errorf("the API reports modifiedBy=%+v, state has %q", ep.ModifiedBy, attrs["modified_by.id"])
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", orgURL, attrs["project_id"], attrs["id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-serviceendpoint-envelope", url, ep)
 		return nil
 	}
 }

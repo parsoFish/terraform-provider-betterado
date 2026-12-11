@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -63,7 +62,7 @@ func TestAccWorkitemtrackingprocessBehaviors_DataSource_SystemProcess(t *testing
 						"fields.#":                   "3",
 						"fields.1.behavior_field_id": "RemainingWork",
 					}),
-					captureBehaviorsDataSourceEvidence(tfNode),
+					checkBehaviorsDataSourceReadsBack(tfNode),
 				),
 			},
 			{
@@ -135,8 +134,8 @@ data "betterado_workitemtrackingprocess_behaviors" "test" {
 `, processExpr)
 }
 
-// captureBehaviorsDataSourceEvidence records the processAdmin behaviors the API returns.
-func captureBehaviorsDataSourceEvidence(tfNode string) resource.TestCheckFunc {
+// checkBehaviorsDataSourceReadsBack reads the processAdmin behaviors of the process straight from the API.
+func checkBehaviorsDataSourceReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -148,14 +147,12 @@ func captureBehaviorsDataSourceEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		apiResponse, err := agg.WitProcessTemplateClient.GetBehaviors(context.Background(), workitemtrackingprocesstemplate.GetBehaviorsArgs{
+		_, err = agg.WitProcessTemplateClient.GetBehaviors(context.Background(), workitemtrackingprocesstemplate.GetBehaviorsArgs{
 			ProcessId: converter.UUID(processID),
 		})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processAdmin/%s/behaviors?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"), processID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-behaviors", url, apiResponse)
 		return nil
 	}
 }

@@ -104,8 +104,6 @@ func checkBuildFoldersMatchAPI(tfNode, path string, order build.FolderQueryOrder
 		if err != nil {
 			return fmt.Errorf("reading the folders under %s: %w", path, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-folders",
-			build05AccOrgURL()+"/"+SharedFixtureProjectName+"/_apis/build/folders/"+path+"?api-version=7.1-preview.2", want)
 		if want == nil || len(*want) == 0 {
 			return fmt.Errorf("the API lists no folder under %s", path)
 		}

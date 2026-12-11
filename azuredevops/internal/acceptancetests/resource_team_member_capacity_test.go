@@ -38,7 +38,6 @@ func TestAccTeamMemberCapacity_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(teamMemberCapacityAccNode, "team_member.descriptor"),
 					resource.TestCheckResourceAttr(teamMemberCapacityAccNode, "team_member.is_deleted_in_origin", "false"),
 					teamMemberCapacityAccLiveActivities(teamMemberCapacityAccNode, "Development=6.5", "Testing=2"),
-					teamMemberCapacityAccEvidence(teamMemberCapacityAccNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

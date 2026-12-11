@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -39,7 +38,7 @@ func witTypeBehaviorAccGet(agg *client.AggregatedClient, processID, witRefName s
 }
 
 // witTypeBehaviorAccCheckAPI reads the association back from the service and
-// asserts the default flag, and writes live evidence once.
+// asserts the default flag.
 func witTypeBehaviorAccCheckAPI(tfNode string, wantDefault bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -62,9 +61,6 @@ func witTypeBehaviorAccCheckAPI(tfNode string, wantDefault bool) resource.TestCh
 		if got.Behavior == nil || got.Behavior.Id == nil || *got.Behavior.Id != witTypeBehaviorAccBehavior {
 			return fmt.Errorf("service reports behavior %+v, want %s", got.Behavior, witTypeBehaviorAccBehavior)
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypesBehaviors/%s/behaviors/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), processID, witRefName, witTypeBehaviorAccBehavior)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-workitemtype-behavior", url, got)
 		return nil
 	}
 }

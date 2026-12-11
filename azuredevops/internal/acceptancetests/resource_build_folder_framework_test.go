@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -157,8 +155,7 @@ func checkBuildFolderFrameworkDestroyed() resource.TestCheckFunc {
 }
 
 // checkBuildFolderFrameworkAuditMatchesAPI GETs the folder from the service, asserts
-// the audit attributes in state equal what the service reports, and captures the
-// response as live evidence.
+// the audit attributes in state equal what the service reports.
 func checkBuildFolderFrameworkAuditMatchesAPI(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -188,11 +185,6 @@ func checkBuildFolderFrameworkAuditMatchesAPI(tfNode string) resource.TestCheckF
 		if folder == nil {
 			return fmt.Errorf("build folder %q not returned by the API", path)
 		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		apiURL := fmt.Sprintf("%s/%s/_apis/build/folders/%s?api-version=7.1-preview.2",
-			orgURL, projectID, url.PathEscape(strings.TrimPrefix(path, `\`)))
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build_folder", apiURL, folder)
 
 		attrs := res.Primary.Attributes
 		if folder.CreatedBy == nil || folder.CreatedBy.DisplayName == nil || folder.CreatedOn == nil {

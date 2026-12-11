@@ -39,7 +39,6 @@ func TestAccServiceEndpointAppCenter_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "url", "https://api.appcenter.ms/v0.1"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-appcenter", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

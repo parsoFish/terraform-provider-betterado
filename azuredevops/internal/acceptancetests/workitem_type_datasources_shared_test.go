@@ -34,19 +34,14 @@ data "betterado_project" "project" {
 }
 
 // witTypeAccClient builds an aggregated client from the AZDO env vars for the
-// evidence captures; the provider the test harness starts runs in another process.
+// read-backs straight from the API; the provider the test harness starts runs
+// in another process.
 func witTypeAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
 		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
-}
-
-// witTypeAccAPIURL is the REST address of a project scoped route, for the
-// evidence file.
-func witTypeAccAPIURL(route string) string {
-	return fmt.Sprintf("%s/%s/_apis/%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), SharedFixtureProjectName, route)
 }
 
 // witTypeAccEntry runs check against the attribute map of the entry of a

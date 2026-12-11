@@ -13,7 +13,6 @@ import (
 	"image/color"
 	"image/png"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -105,13 +104,9 @@ func checkProjectAvatarProjectResolves(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		project, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)})
-		if err != nil {
+		if _, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)}); err != nil {
 			return fmt.Errorf("reading the project: %w", err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-project-avatar",
-			fmt.Sprintf("%s/_apis/projects/%s?api-version=7.1", orgURL, rs.Primary.ID), project)
 		return nil
 	}
 }

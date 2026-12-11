@@ -22,7 +22,7 @@ import (
 //
 // Note: builds the client directly from environment variables, so it needs no PreCheck.
 func CheckProcessDestroyed(s *terraform.State) error {
-	// Load secrets.env so credentials are available when running under forge.
+	// Load secrets.env so credentials are available regardless of the runner's environment.
 	loadSecretsEnv()
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")

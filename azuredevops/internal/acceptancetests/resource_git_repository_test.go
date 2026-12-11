@@ -39,7 +39,6 @@ func TestAccGitRepository_withDefaultBranch(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfRepoNode, "web_url"),
 					resource.TestCheckResourceAttr(tfRepoNode, "name", gitRepoName),
 					resource.TestCheckResourceAttr(tfRepoNode, "default_branch", "refs/heads/main"),
-					captureGitRepositoryEvidence(tfRepoNode),
 				),
 			},
 			// Idempotency check — no perpetual diff
@@ -439,44 +438,6 @@ func TestAccGitRepository_privateUserNamePasswordImportBranchNotEmpty(t *testing
 			},
 		},
 	})
-}
-
-// captureGitRepositoryEvidence captures a live ADO API GET for forge demo evidence.
-// It is called from a test Check step while the resource still exists (before destroy).
-func captureGitRepositoryEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		// best-effort: evidence capture must never fail a test assertion
-		captureGitEvidence(s, tfNode)
-		return nil
-	}
-}
-
-// captureGitEvidence performs a live ADO API GET and writes forge demo evidence.
-// All errors are silently swallowed — evidence capture is advisory, not a test gate.
-func captureGitEvidence(s *terraform.State, tfNode string) {
-	rs, ok := s.RootModule().Resources[tfNode]
-	if !ok {
-		return
-	}
-	repoID := rs.Primary.ID
-	projectID := rs.Primary.Attributes["project_id"]
-
-	clients, err := getDirectClient()
-	if err != nil {
-		return
-	}
-
-	repo, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{
-		RepositoryId: converter.String(repoID),
-		Project:      converter.String(projectID),
-	})
-	if err != nil {
-		return
-	}
-
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	liveURL := fmt.Sprintf("%s/_apis/git/repositories/%s?api-version=7.0", orgURL, repoID)
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-git_repository", liveURL, repo)
 }
 
 // checkGitRepoExists verifies (1) the resource is in state and (2) exists in AzDO

@@ -57,7 +57,6 @@ func TestAccDataAccounts(t *testing.T) {
 					resource.TestCheckNoResourceAttr("data.betterado_accounts.test", "member_id"),
 					resource.TestCheckResourceAttrSet("data.betterado_accounts.test", "accounts.#"),
 					accountsAccCheckOrganizationAccount("data.betterado_accounts.test", facts),
-					accountsAccCaptureEvidence(facts),
 				),
 			},
 			{
@@ -193,25 +192,6 @@ func accountsAccCheckOrganizationAccount(address string, facts accountsAccFacts)
 			return nil
 		}
 		return fmt.Errorf("none of the %d accounts is the organization under test", count)
-	}
-}
-
-// accountsAccCaptureEvidence persists a real GET of the organization record as
-// forge demo live-evidence (id, name and status only). Best-effort: a capture
-// failure never fails the test.
-func accountsAccCaptureEvidence(facts accountsAccFacts) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		url := fmt.Sprintf("https://vssps.dev.azure.com/%s/_apis/Organization/Collections/Me?api-version=7.1-preview", facts.orgName)
-		var coll struct {
-			ID     string `json:"id"`
-			Name   string `json:"name"`
-			Status string `json:"status"`
-		}
-		if err := accountsAccGet(facts.auth, url, &coll); err != nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-accounts", url, coll)
-		return nil
 	}
 }
 

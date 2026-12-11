@@ -279,9 +279,6 @@ func notificationSubscriptionsAccMatchesAPI(dsNode string) resource.TestCheckFun
 		if listed == nil || len(*listed) != 1 {
 			return fmt.Errorf("the service listed %v subscriptions for id %s, want 1", listed, created.Primary.ID)
 		}
-		url := fmt.Sprintf("%s/_apis/notification/subscriptions?ids=%s&queryFlags=includeFilterDetails&api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), created.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-notification-subscriptions", url, listed)
 
 		api := (*listed)[0]
 		str := func(p *string) string {

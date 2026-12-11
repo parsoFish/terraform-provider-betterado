@@ -61,7 +61,6 @@ func checkLicensingAccountUsageAgainstService(tf string) resource.TestCheckFunc 
 		if err != nil {
 			return fmt.Errorf("reading the licence usage: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-licensing-account-usage", licensingAccServiceURL("vssps", "_apis/licensing/usage"), rows)
 		if rows == nil || len(*rows) == 0 {
 			return fmt.Errorf("the service returned no usage rows")
 		}

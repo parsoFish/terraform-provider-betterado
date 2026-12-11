@@ -8,7 +8,6 @@ import (
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -50,7 +49,6 @@ func TestAccAgentPool_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "properties.%"),
 					resource.TestCheckNoResourceAttr(tfNode, "agent_cloud_id"),
 					resource.TestCheckNoResourceAttr(tfNode, "metadata"),
-					captureAgentPoolEvidence(tfNode),
 				),
 			},
 			// Idempotency: no perpetual diff
@@ -345,35 +343,6 @@ func checkAgentPoolAPI(tfNode, wantOptions string, wantAutoSize bool, wantMetada
 		if metadata != wantMetadata {
 			return fmt.Errorf("API metadata = %q, want %q", metadata, wantMetadata)
 		}
-		return nil
-	}
-}
-
-// captureAgentPoolEvidence performs a real live API GET of the created agent pool
-// and persists the response as forge demo live-evidence (before destroy).
-// Best-effort: a capture failure never fails the test.
-func captureAgentPoolEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		poolIDStr := res.Primary.ID
-		poolID, err := strconv.Atoi(poolIDStr)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-		agentPool, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &poolID})
-		if err != nil || agentPool == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/distributedtask/pools/%s?api-version=7.1", orgURL, poolIDStr)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-agent-pool", url, agentPool)
 		return nil
 	}
 }

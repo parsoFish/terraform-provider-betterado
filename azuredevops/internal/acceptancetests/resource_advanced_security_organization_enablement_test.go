@@ -6,15 +6,12 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const advancedSecurityOrganizationEvidenceLabel = "acceptance-resource-advanced-security-organization-enablement"
 
 // advancedSecurityOrganizationPreCheck skips a test that would overwrite an
 // on-create default that is on, which bills the organisation if the test is
@@ -136,8 +133,6 @@ func checkAdvancedSecurityOrganizationSettingsMatchTheAPI(node string) resource.
 		if err != nil {
 			return fmt.Errorf("reading the organization enablement: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(advancedSecurityOrganizationEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://advsec.dev.azure.com/", 1)+"/_apis/management/enablement?api-version=7.2-preview.3", got)
 		res, ok := s.RootModule().Resources[node]
 		if !ok {
 			return fmt.Errorf("%s not found in state", node)

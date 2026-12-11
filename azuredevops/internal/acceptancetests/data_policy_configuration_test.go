@@ -92,18 +92,14 @@ func policyConfigurationAccCheckAgainstAPI(wantRevisions int) resource.TestCheck
 		if err != nil {
 			return err
 		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{Project: &projectID, ConfigurationId: &policyID})
+		_, err = clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{Project: &projectID, ConfigurationId: &policyID})
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-policy_configuration",
-			fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, policyID), cfg)
 		revisions, err := clients.PolicyClient.GetPolicyConfigurationRevisions(context.Background(), policy.GetPolicyConfigurationRevisionsArgs{Project: &projectID, ConfigurationId: &policyID})
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-policy_configuration_revisions",
-			fmt.Sprintf("%s/%s/_apis/policy/configurations/%d/revisions?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, policyID), revisions)
 		if revisions == nil || len(*revisions) != wantRevisions {
 			return fmt.Errorf("the API lists %d revisions, want %d", len(*revisions), wantRevisions)
 		}

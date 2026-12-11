@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"strings"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
@@ -111,36 +109,6 @@ func checkTaggingPermissionsLive(tfNode string, want map[string]string, exactOth
 			}
 			return nil
 		})
-	}
-}
-
-// captureTaggingPermissionsEvidence records the access control list the provider read.
-func captureTaggingPermissionsEvidence(tfNode, label string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("resource %s not found in state", tfNode)
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return err
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		principal := res.Primary.Attributes["principal"]
-		sn, err := taggingPermissionsNamespace(clients, projectID)
-		if err != nil {
-			return err
-		}
-		perms, err := sn.GetPrincipalPermissions(&[]string{principal})
-		if err != nil {
-			return err
-		}
-		_ = testutils.CaptureLiveEvidence(label,
-			fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=/%s&descriptors=%s&includeExtendedInfo=true",
-				strings.TrimRight(clients.OrganizationURL, "/"),
-				uuid.UUID(securityhelper.SecurityNamespaceIDValues.Tagging).String(), projectID, principal),
-			perms)
-		return nil
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -99,8 +98,6 @@ func checkIdentityServiceLive(tfNode string) resource.TestCheckFunc {
 		if got == nil || got.Id == nil || got.Id.String() != res.Primary.ID {
 			return fmt.Errorf("the service does not serve identity %s", res.Primary.ID)
 		}
-		url := fmt.Sprintf("%s/_apis/identities/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-identity-service", url, got)
 		return nil
 	}
 }

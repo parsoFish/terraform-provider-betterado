@@ -121,8 +121,6 @@ func checkBuildTimelineMatchesAPI(tfNode string, buildID int) resource.TestCheck
 		if err != nil {
 			return fmt.Errorf("reading the timeline of build %d: %w", buildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-timeline",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d/timeline?api-version=7.1-preview.2", build04AccOrgURL(), SharedFixtureProjectName, buildID), timeline)
 		if timeline.Records == nil {
 			return fmt.Errorf("the service returned no records for build %d", buildID)
 		}
@@ -148,8 +146,6 @@ func checkBuildStageTimelineMatchesAPI(tfNode string, buildID int, stage string)
 		if err != nil {
 			return fmt.Errorf("reading the stage %q timeline of build %d: %w", stage, buildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-stage-timeline",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d/Timeline/stages/%s?api-version=7.2-preview.1", build04AccOrgURL(), SharedFixtureProjectName, buildID, stage), timeline)
 		if timeline.Records == nil || len(*timeline.Records) == 0 {
 			return fmt.Errorf("the service returned no records for stage %q of build %d", stage, buildID)
 		}

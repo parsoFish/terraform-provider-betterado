@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -108,9 +107,6 @@ func checkTfvcFileOnTheService(want string) resource.TestCheckFunc {
 		if item == nil || item.Content == nil || *item.Content != want {
 			return fmt.Errorf("the service holds %v for %s, want %q", item, *args.Path, want)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/tfvc/items?path=%s&includeContent=true&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), *args.Project, *args.Path)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-tfvc_file", url, item)
 		return nil
 	}
 }

@@ -26,7 +26,6 @@ func TestAccServicehookVsoSimulateComment_basic(t *testing.T) {
 		action:       "simulateComment",
 		publisher:    "github",
 		eventType:    "externalgit.issuecomment",
-		evidence:     "acceptance-resource-servicehook-vso-simulate-comment",
 		configA:      vsoSimulateConfig(vsoSimulateCommentType, "github", "externalgit.issuecomment", inputs, "first "+name, ""),
 		configB:      vsoSimulateConfig(vsoSimulateCommentType, "github", "externalgit.issuecomment", inputs, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

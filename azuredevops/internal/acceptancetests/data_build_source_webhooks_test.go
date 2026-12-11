@@ -3,43 +3,13 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-// dataBuildSourceWebhooksCaptureEvidence GETs the webhooks live and persists the response.
-func dataBuildSourceWebhooksCaptureEvidence(dsNode, provider string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[dsNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		hooks, err := clients.BuildClient.ListWebhooks(context.Background(), build.ListWebhooksArgs{
-			Project: converter.String(projectID), ProviderName: converter.String(provider),
-		})
-		if err != nil || hooks == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/sourceProviders/%s/webhooks?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, provider)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-source-webhooks", url, hooks)
-		return nil
-	}
-}
 
 // TestAccDataBuildSourceWebhooks_azureRepos reads the webhooks of Azure Repos. An organisation
 // with no external source connection registers none, so the list is empty: this proves the route
@@ -69,7 +39,6 @@ data "betterado_build_source_webhooks" "test" {
 					resource.TestCheckResourceAttrSet(ds, "id"),
 					resource.TestCheckResourceAttr(ds, "provider_name", "TfsGit"),
 					resource.TestCheckResourceAttr(ds, "webhooks.#", "0"),
-					dataBuildSourceWebhooksCaptureEvidence(ds, "TfsGit"),
 				),
 			},
 			{Config: hcl, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -109,7 +78,6 @@ data "betterado_build_source_webhooks" "test" {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(ds, "id"),
 					resource.TestCheckResourceAttrSet(ds, "webhooks.#"),
-					dataBuildSourceWebhooksCaptureEvidence(ds, provider),
 				),
 			},
 			{Config: hcl, PlanOnly: true, ExpectNonEmptyPlan: false},

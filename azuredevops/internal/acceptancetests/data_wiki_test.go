@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -34,7 +33,7 @@ func TestAccWikiDataSource_codeWiki(t *testing.T) {
 			{
 				Config: hclWikiDataSource(repoName, wikiName),
 				Check: resource.ComposeTestCheckFunc(
-					captureDataWikiEvidence("data.betterado_wiki.by_name"),
+					checkDataWikiReadsBack("data.betterado_wiki.by_name"),
 					checkWikiDataSourceMatches("data.betterado_wiki.by_name", res),
 					checkWikiDataSourceMatches("data.betterado_wiki.by_id", res),
 					resource.TestCheckResourceAttr("data.betterado_wiki.by_name", "name", wikiName),
@@ -114,41 +113,29 @@ data "betterado_wiki" "by_id" {
 `
 }
 
-// captureDataWikiEvidence persists a live GET of the looked-up wiki as demo
-// evidence. Best-effort: a failure never fails the test.
-func captureDataWikiEvidence(tfNode string) resource.TestCheckFunc {
+// checkDataWikiReadsBack reads the wiki the data source looked up back from the Azure DevOps API
+// and fails when the node is missing from the state or the wiki cannot be read.
+func checkDataWikiReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		if err := recordDataWikiEvidence(s, tfNode); err != nil {
-			fmt.Fprintf(os.Stderr, "live evidence not captured: %v\n", err)
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("data source %s not in state", tfNode)
 		}
-		return nil
-	}
-}
-
-func recordDataWikiEvidence(s *terraform.State, tfNode string) error {
-	res, ok := s.RootModule().Resources[tfNode]
-	if !ok {
-		return fmt.Errorf("data source %s not in state", tfNode)
-	}
-	clients, err := client.GetAzdoClient(
-		context.Background(),
-		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
-		os.Getenv("AZDO_ORG_SERVICE_URL"),
-	)
-	if err != nil {
+		clients, err := client.GetAzdoClient(
+			context.Background(),
+			azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
+			os.Getenv("AZDO_ORG_SERVICE_URL"),
+		)
+		if err != nil {
+			return err
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		_, err = clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{
+			Project:        converter.String(projectID),
+			WikiIdentifier: converter.String(res.Primary.ID),
+		})
 		return err
 	}
-	projectID := res.Primary.Attributes["project_id"]
-	w, err := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{
-		Project:        converter.String(projectID),
-		WikiIdentifier: converter.String(res.Primary.ID),
-	})
-	if err != nil {
-		return err
-	}
-	url := fmt.Sprintf("%s/%s/_apis/wiki/wikis/%s?api-version=7.1",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, res.Primary.ID)
-	return testutils.CaptureLiveEvidence("acceptance-data-wiki", url, w)
 }
 
 // checkDataWikiFixtureDestroyed asserts the wiki the data source test created is gone.

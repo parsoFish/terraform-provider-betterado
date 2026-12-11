@@ -68,7 +68,6 @@ func TestAccServicePrincipal_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "member_of.#", "1"),
 					resource.TestCheckTypeSetElemAttrPair(tf, "member_of.*", "betterado_group.a", "descriptor"),
 					checkServicePrincipalMemberOfLive(tf, "betterado_group.a", true),
-					captureServicePrincipalEvidence(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -237,28 +236,6 @@ func checkServicePrincipalStorageKeyLive(tfNode, want string) resource.TestCheck
 		if key == nil || key.Value == nil || !strings.EqualFold(key.Value.String(), want) {
 			return fmt.Errorf("storage key of %s: got %v, want %s", descriptor, key, want)
 		}
-		return nil
-	}
-}
-
-// captureServicePrincipalEvidence records the live GET of the service principal.
-func captureServicePrincipalEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		descriptor, err := servicePrincipalFromState(s, tfNode)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-		sp, err := clients.GraphClient.GetServicePrincipal(context.Background(), graph.GetServicePrincipalArgs{ServicePrincipalDescriptor: &descriptor})
-		if err != nil || sp == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/graph/serviceprincipals/%s?api-version=7.1-preview.1", strings.Replace(orgURL, "//dev.azure.com", "//vssps.dev.azure.com", 1), descriptor)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-service-principal", url, sp)
 		return nil
 	}
 }

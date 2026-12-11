@@ -96,7 +96,6 @@ func checkUserDataSourceMatchesAPI(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("reading user %s: %w", descriptor, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-user", "GET https://vssps.dev.azure.com/{organization}/_apis/graph/users/{userDescriptor}?api-version=7.1-preview.1", user)
 
 		optional := map[string]*string{
 			"directory_alias":   user.DirectoryAlias,

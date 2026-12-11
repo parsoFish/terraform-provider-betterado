@@ -68,7 +68,7 @@ func iterationPermissionsAccDetails(attrs map[string]string) (*securityhelper.Pr
 }
 
 // checkIterationPermissionsLive asserts the ACE the API holds for the principal shows
-// each action as allow, deny or notset, and records the raw ACL once as evidence.
+// each action as allow, deny or notset.
 func checkIterationPermissionsLive(tfNode string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -77,13 +77,11 @@ func checkIterationPermissionsLive(tfNode string, want map[string]string) resour
 		}
 		// The service is eventually consistent: a read right after a write can still
 		// serve the previous ACE, so the assertion retries until it holds.
-		var token string
-		err := testutils.EventuallyGone(func() error {
-			details, tok, err := iterationPermissionsAccDetails(res.Primary.Attributes)
+		return testutils.EventuallyGone(func() error {
+			details, _, err := iterationPermissionsAccDetails(res.Primary.Attributes)
 			if err != nil {
 				return err
 			}
-			token = tok
 			for action, perm := range want {
 				if got := string(details.Explicit[securityhelper.ActionName(action)]); got != perm {
 					return fmt.Errorf("live permission %s is %q, want %q", action, got, perm)
@@ -91,26 +89,6 @@ func checkIterationPermissionsLive(tfNode string, want map[string]string) resour
 			}
 			return nil
 		})
-		if err != nil {
-			return err
-		}
-		clients, err := iterationPermissionsAccClient()
-		if err != nil {
-			return err
-		}
-		nsID := securityhelper.SecurityNamespaceIDValues.Iteration
-		nsUUID := uuid.UUID(nsID)
-		acl, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
-			SecurityNamespaceId: &nsUUID,
-			Token:               &token,
-			IncludeExtendedInfo: converter.Bool(true),
-		})
-		if err == nil {
-			url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), nsUUID, token)
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-iteration-permissions", url, acl)
-		}
-		return nil
 	}
 }
 

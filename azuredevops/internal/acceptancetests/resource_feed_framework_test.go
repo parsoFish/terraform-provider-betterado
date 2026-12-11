@@ -5,16 +5,12 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 // TestAccFeedFramework_basic verifies the betterado_feed resource
@@ -34,7 +30,6 @@ func TestAccFeedFramework_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", feedName),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
-					captureFeedFrameworkEvidence(tfNode),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -160,52 +155,6 @@ func checkFeedFrameworkDestroyedOnce(s *terraform.State) error {
 		return fmt.Errorf("feed (ID: %s) should not exist after destroy", id)
 	}
 	return nil
-}
-
-// captureFeedFrameworkEvidence performs a real live API GET of the created feed
-// and persists the response as forge demo live-evidence. Best-effort: a capture
-// failure never fails the test.
-func captureFeedFrameworkEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		feedID := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-
-		clients, err := getFeedDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-
-		feedDetail, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
-			FeedId:  &feedID,
-			Project: nilIfEmptyStr(projectID),
-		})
-		if err != nil || feedDetail == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		var url string
-		if projectID != "" {
-			url = fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s?api-version=7.1", orgURL, projectID, feedID)
-		} else {
-			url = fmt.Sprintf("%s/_apis/packaging/feeds/%s?api-version=7.1", orgURL, feedID)
-		}
-
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feed", url, feedDetail)
-		return nil
-	}
-}
-
-// getFeedDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used because the provider the test harness starts runs in another process.
-func getFeedDirectClient() (*client.AggregatedClient, error) {
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 func hclFeedFrameworkBasic(name string) string {

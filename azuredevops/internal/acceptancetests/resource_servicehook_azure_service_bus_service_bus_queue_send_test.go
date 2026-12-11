@@ -54,7 +54,6 @@ func TestAccServicehookAzureServiceBusServiceBusQueueSend_basic(t *testing.T) {
 		consumer:     "azureServiceBus",
 		action:       "serviceBusQueueSend",
 		eventType:    "build.complete",
-		evidence:     "acceptance-resource-servicehook-azure-service-bus-queue-send",
 		configA:      azureServiceBusQueueSendConfig(projectID, connection, name, true, "minimal", "text", "html", ""),
 		configB:      azureServiceBusQueueSendConfig(projectID, connection, name+"-b", false, "none", "markdown", "none", "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

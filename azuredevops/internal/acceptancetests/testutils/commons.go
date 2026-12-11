@@ -18,8 +18,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// checkClient is the API client the check helpers (CheckDestroy, CheckExists, the
-// evidence helpers) read through GetCheckClient. It is built once per test
+// checkClient is the API client the check helpers (CheckDestroy, CheckExists and
+// the read-back helpers) read through GetCheckClient. It is built once per test
 // process by PreCheck, from the same credentials the framework provider uses.
 var (
 	checkClient     *client.AggregatedClient
@@ -47,7 +47,7 @@ func ensureCheckClient(t *testing.T) {
 }
 
 // GetDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used by CheckDestroy and evidence helpers, which run outside the provider
+// Used by CheckDestroy and read-back helpers, which run outside the provider
 // process the framework test harness starts.
 func GetDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
@@ -57,7 +57,7 @@ func GetDirectClient() (*client.AggregatedClient, error) {
 
 // GetMuxProviderFactories returns a ProtoV6ProviderFactories map that serves the
 // pure framework provider. The mux layer has been removed as part of the
-// mux-free cutover (WI-4); all resources are now served by the framework provider.
+// mux-free cutover; all resources are now served by the framework provider.
 // It is GetProviderFactories under its older name, project pool included.
 func GetMuxProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
 	return GetProviderFactories()
@@ -76,9 +76,9 @@ func ComputeProjectQualifiedResourceImportID(resourceNode string) resource.Impor
 }
 
 // PreCheck checks that the requisite environment variables are set. It first
-// loads the project's secrets.env (the first-class forge live-validation creds
+// loads the project's secrets.env (the live-validation credentials
 // file) so the tests are self-sufficient — they do not depend on the exact env
-// the runner (forge / CI / shell) injects. Already-exported vars still win.
+// the runner (CI / shell) injects. Already-exported vars still win.
 func PreCheck(t *testing.T, additionalEnvVars *[]string) {
 	loadSecretsEnv()
 
@@ -202,7 +202,7 @@ func TestCheckAttrGreaterThan(addr, key string, count int) resource.TestCheckFun
 	})
 }
 
-// checkContext is the context of a CheckDestroy, evidence or fixture helper.
+// checkContext is the context of a CheckDestroy, read-back or fixture helper.
 // No context.Background() call is needed elsewhere in these helpers: they run
 // after Terraform has finished its request, so there is no request context to
 // carry, and nothing here is bounded by a resource timeout.

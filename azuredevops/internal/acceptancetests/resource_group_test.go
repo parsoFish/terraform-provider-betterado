@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -43,7 +42,6 @@ func TestAccGroupResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(groupNode, "descriptor"),
 					resource.TestCheckResourceAttr(groupNode, "is_deleted", "false"),
 					resource.TestCheckNoResourceAttr(groupNode, "member_of.#"),
-					captureGroupEvidence(groupNode),
 				),
 			},
 			{
@@ -511,21 +509,6 @@ func attrEquals(tfNode, attr string, want *string) resource.TestCheckFunc {
 		if got := res.Primary.Attributes[attr]; got != *want || got == "" {
 			return fmt.Errorf("%s changed from %q to %q: the group was replaced instead of updated", attr, *want, got)
 		}
-		return nil
-	}
-}
-
-// captureGroupEvidence records the live API response for the group.
-func captureGroupEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		g, err := getLiveGroup(s, tfNode)
-		if err != nil {
-			return err
-		}
-		descriptor := s.RootModule().Resources[tfNode].Primary.Attributes["descriptor"]
-		url := fmt.Sprintf("%s/_apis/graph/groups/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), descriptor)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-group", url, g)
 		return nil
 	}
 }

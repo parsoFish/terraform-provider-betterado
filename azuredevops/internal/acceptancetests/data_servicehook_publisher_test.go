@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -66,17 +65,6 @@ func checkPublisherAgainstTheService(node, id string) resource.TestCheckFunc {
 	}
 }
 
-// capturePublisherEvidence stores the service's own view of the publisher as live evidence.
-func capturePublisherEvidence(id string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		if p, err := publisherOnTheService(id); err == nil && p != nil {
-			apiURL := fmt.Sprintf("%s/_apis/hooks/publishers/%s?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), id)
-			_ = testutils.CaptureLiveEvidence("acceptance-data-servicehook-publisher", apiURL, p)
-		}
-		return nil
-	}
-}
-
 // TestAccServicehookPublisherDataSource_basic reads one publisher served by the
 // organisation host and one served by the release host and compares each with
 // the service (servicehook-022).
@@ -106,7 +94,6 @@ data "betterado_servicehook_publisher" "rm" {
 				resource.TestCheckResourceAttr(rm, "id", "rm"),
 				resource.TestCheckResourceAttrSet(rm, "supported_events.0.id"),
 				checkPublisherAgainstTheService(rm, "rm"),
-				capturePublisherEvidence("tfs"),
 			),
 		}},
 	})

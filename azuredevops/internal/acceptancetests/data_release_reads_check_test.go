@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -71,12 +70,6 @@ func releaseReadsAccCheckListItem(node, list, keyAttr, keyValue string, want map
 		}
 		return nil
 	}
-}
-
-// releaseReadsAccReleaseHostURL is the organisation URL on the release (vsrm) host, for evidence only.
-func releaseReadsAccReleaseHostURL() string {
-	org := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-	return strings.Replace(org, "://dev.azure.com", "://vsrm.dev.azure.com", 1)
 }
 
 // releaseReadsAccCheckDefinitionsGone asserts every betterado_release_definition of the state is

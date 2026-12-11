@@ -41,7 +41,7 @@ data "betterado_workitem_type_fields" "test" {
 					witTypeAccEntryListHas(tfNode, "fields", "reference_name", "System.State", "allowed_values", "Closed"),
 					witTypeAccEntryListHas(tfNode, "fields", "reference_name", "System.State", "dependent_fields", "System.Reason"),
 					witTypeAccEntryAttrMatches(tfNode, "fields", "reference_name", "System.State", "help_text", witTypeAccNonBlank),
-					captureWorkitemTypeFieldsEvidence(tfNode),
+					checkWorkitemTypeFieldsReadBack(tfNode),
 				),
 			},
 			{
@@ -114,9 +114,8 @@ data "betterado_workitem_type_fields" "test" {
 	})
 }
 
-// captureWorkitemTypeFieldsEvidence records what the service returns for the
-// fields of the work item type.
-func captureWorkitemTypeFieldsEvidence(tfNode string) resource.TestCheckFunc {
+// checkWorkitemTypeFieldsReadBack reads the fields of the work item type straight from the API.
+func checkWorkitemTypeFieldsReadBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -129,11 +128,10 @@ func captureWorkitemTypeFieldsEvidence(tfNode string) resource.TestCheckFunc {
 		project := res.Primary.Attributes["project_id"]
 		witName := res.Primary.Attributes["work_item_type"]
 		expand := workitemtracking.WorkItemTypeFieldsExpandLevelValues.All
-		apiResponse, err := agg.WorkItemTrackingClient.GetWorkItemTypeFieldsWithReferences(context.Background(), workitemtracking.GetWorkItemTypeFieldsWithReferencesArgs{Project: &project, Type: &witName, Expand: &expand})
+		_, err = agg.WorkItemTrackingClient.GetWorkItemTypeFieldsWithReferences(context.Background(), workitemtracking.GetWorkItemTypeFieldsWithReferencesArgs{Project: &project, Type: &witName, Expand: &expand})
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-type-fields", witTypeAccAPIURL("wit/workitemtypes/"+witName+"/fields?$expand=all&api-version=7.1-preview.3"), apiResponse)
 		return nil
 	}
 }

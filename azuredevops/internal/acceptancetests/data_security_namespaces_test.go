@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -110,8 +108,6 @@ func dataSecurityNamespacesMatchAPI(tfNode string, localOnly *bool) resource.Tes
 		if len(apiList) == 0 {
 			return fmt.Errorf("the service returned no security namespaces")
 		}
-		url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/securitynamespaces?api-version=7.1"
-		_ = testutils.CaptureLiveEvidence("acceptance-data-security-namespaces", url, apiList)
 
 		count, err := strconv.Atoi(attrs["namespaces.#"])
 		if err != nil || count != len(apiList) {

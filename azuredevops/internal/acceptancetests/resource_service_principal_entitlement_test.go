@@ -53,7 +53,6 @@ func TestAccServicePrincipalEntitlement_create(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "msdn_license_type"),
 					resource.TestCheckResourceAttrSet(tfNode, "group_assignments.#"),
 					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.#"),
-					captureServicePrincipalEntitlementEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must show no diff.
@@ -271,38 +270,6 @@ func checkServicePrincipalEntitlementDestroyed(s *terraform.State) error {
 	}
 
 	return nil
-}
-
-// captureServicePrincipalEntitlementEvidence performs a real live API GET of the
-// created service principal entitlement and persists the response as forge demo
-// live-evidence (before the resource is destroyed). Best-effort: a capture
-// failure never fails the test.
-func captureServicePrincipalEntitlementEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-		spe, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(context.Background(),
-			memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
-				ServicePrincipalId: &id,
-			})
-		if err != nil || spe == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/memberentitlementmanagement/serviceprincipals/%s?api-version=7.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-sp-entitlement", url, spe)
-		return nil
-	}
 }
 
 func hclServicePrincipalEntitlementResource(servicePrincipalId, accountLicenseType, licensingSource string) string {

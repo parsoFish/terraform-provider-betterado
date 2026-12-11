@@ -33,7 +33,7 @@ resource "betterado_taskboard_card_settings" "test" {
 // taskboardCardSettingsPrepareTeam gives the team the test created the backlog
 // iteration and the team field (area path) of the fixture project's default team.
 // Until a team has both the service refuses its taskboard card settings
-// (TF400497, TF400499), and nothing else on the trunk sets them. It writes to the
+// (TF400497, TF400499), and nothing else in the provider sets them. It writes to the
 // team of this test only, which is destroyed with the test.
 func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {

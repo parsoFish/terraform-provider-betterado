@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -71,7 +69,7 @@ resource "betterado_test_failure_type" "test" {
 }
 
 // testFailureTypeCheckListed asserts, straight from the service, that the project lists
-// the failure type of the resource with the wanted name, and captures the GET as evidence.
+// the failure type of the resource with the wanted name.
 func testFailureTypeCheckListed(node, wantName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
@@ -99,10 +97,6 @@ func testFailureTypeCheckListed(node, wantName string) resource.TestCheckFunc {
 				if ft.Name == nil || *ft.Name != wantName {
 					return fmt.Errorf("failure type %d is named %v, want %q", id, ft.Name, wantName)
 				}
-				org := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-				org = org[strings.LastIndex(org, "/")+1:]
-				url := fmt.Sprintf("https://vstmr.dev.azure.com/%s/%s/_apis/testresults/testfailuretype?api-version=7.1-preview.1", org, projectID)
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-test-failure-type", url, list)
 				return nil
 			}
 		}

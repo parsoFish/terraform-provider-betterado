@@ -6,18 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"sort"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const oauthWhitelistEntriesEvidenceLabel = "acceptance-data-oauth-whitelist-entries"
 
 // TestAccDataOAuthWhitelistEntries_list reads the OAuth whitelist through the
 // data source and compares it with what the API returns. The read is free; the
@@ -56,8 +52,6 @@ func checkOAuthWhitelistEntriesMatchTheAPI(node string) resource.TestCheckFunc {
 		if listed == nil {
 			return fmt.Errorf("the whitelist read answered nothing")
 		}
-		_ = testutils.CaptureLiveEvidence(oauthWhitelistEntriesEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://vssps.dev.azure.com/", 1)+"/_apis/OAuthWhitelist/OAuthWhitelistEntries?api-version=7.1-preview.1", listed)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

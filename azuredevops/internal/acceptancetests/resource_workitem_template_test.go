@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -89,7 +88,7 @@ func workItemTemplateAccLive(s *terraform.State, node string) (*workitemtracking
 	return clients.WorkItemTrackingClient.GetTemplate(context.Background(), workitemtracking.GetTemplateArgs{Project: &project, Team: &team, TemplateId: &id})
 }
 
-// workItemTemplateAccCheckLive asserts the live template carries the name, description and the field values, and captures the evidence.
+// workItemTemplateAccCheckLive asserts the live template carries the name, description and the field values.
 func workItemTemplateAccCheckLive(node, name, description string, fields map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		var t *workitemtracking.WorkItemTemplate
@@ -125,9 +124,6 @@ func workItemTemplateAccCheckLive(node, name, description string, fields map[str
 		if converter.ToString(t.WorkItemTypeName, "") != "Task" {
 			return fmt.Errorf("live template work item type = %q, want Task", converter.ToString(t.WorkItemTypeName, ""))
 		}
-		attrs := s.RootModule().Resources[node].Primary.Attributes
-		url := fmt.Sprintf("%s/%s/%s/_apis/wit/templates/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], attrs["team_id"], t.Id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitem_template", url, t)
 		return nil
 	}
 }

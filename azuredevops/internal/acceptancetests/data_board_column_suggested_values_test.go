@@ -37,8 +37,6 @@ func checkBoardColumnSuggestedValuesLive(tfNode, project string) resource.TestCh
 		if live == nil || len(*live) == 0 {
 			return fmt.Errorf("the service returned no suggested column names")
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-board-column-suggested-values",
-			os.Getenv("AZDO_ORG_SERVICE_URL")+"/"+project+"/_apis/work/boardcolumns?api-version=7.1-preview.1", live)
 		if got := rs.Primary.Attributes["values.#"]; got != strconv.Itoa(len(*live)) {
 			return fmt.Errorf("state lists %s names, the service returns %d", got, len(*live))
 		}

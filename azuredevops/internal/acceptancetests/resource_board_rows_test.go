@@ -58,7 +58,6 @@ func TestAccBoardRows_basic(t *testing.T) {
 					boardRowsAccLiveRow(boardRowsAccNode, 1, "Expedite", "#ff0000"),
 					boardRowsAccLiveRow(boardRowsAccNode, 2, "Blocked", ""),
 					boardRowsAccRememberID(1, &expediteID),
-					boardRowsAccEvidence(boardRowsAccNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

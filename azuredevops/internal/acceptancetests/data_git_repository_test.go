@@ -2,7 +2,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -36,7 +35,7 @@ func TestAccGitRepository_DataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(byIDNode, "name", repoName),
 					resource.TestCheckResourceAttrPair(byIDNode, "id", gitRepoNode, "id"),
 					resource.TestCheckResourceAttrPair(byIDNode, "valid_remote_urls.#", tfNode, "valid_remote_urls.#"),
-					checkGitDataSourceEvidence(tfNode),
+					checkGitDataSourceReadsBack(tfNode),
 				),
 			},
 			{
@@ -102,19 +101,15 @@ data "betterado_git_repository" "test" {
 	})
 }
 
-// checkGitDataSourceEvidence captures the live GET behind the data source once.
-func checkGitDataSourceEvidence(tfNode string) resource.TestCheckFunc {
+// checkGitDataSourceReadsBack reads the repository behind the data source (with its parent) straight from the API.
+func checkGitDataSourceReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
+		if _, ok := s.RootModule().Resources[tfNode]; !ok {
 			return fmt.Errorf("%s not found in state", tfNode)
 		}
-		repo, err := getGitRepoWithParent(s, tfNode)
-		if err != nil {
+		if _, err := getGitRepoWithParent(s, tfNode); err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository",
-			fmt.Sprintf("%s/_apis/git/repositories/%s?includeParent=true", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.ID), repo)
 		return nil
 	}
 }

@@ -193,12 +193,11 @@ func feedPermissionAccCheckRole(node string, want feedapi.FeedRole) resource.Tes
 }
 
 func feedPermissionAccCheckRoleOnce(s *terraform.State, node string, want feedapi.FeedRole) error {
-	rows, url, err := feedPermissionAccGet(s, node)
+	rows, _, err := feedPermissionAccGet(s, node)
 	if err != nil {
 		return err
 	}
 	identityID := s.RootModule().Resources[node].Primary.Attributes["identity_id"]
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-permission", url, rows)
 
 	var direct []feedapi.FeedPermission
 	for _, row := range *rows {

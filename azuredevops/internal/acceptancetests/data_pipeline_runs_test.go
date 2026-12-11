@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -146,7 +144,7 @@ func queueDataPipelineRunsRun(tfResNode string, runID *int) resource.TestCheckFu
 }
 
 // checkDataPipelineRunsListsRun asserts the queued run is the listed run, with
-// the name the API reports for it, and persists the API list as live evidence.
+// the name the API reports for it.
 func checkDataPipelineRunsListsRun(tfDataNode string, runID *int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfDataNode]
@@ -166,9 +164,6 @@ func checkDataPipelineRunsListsRun(tfDataNode string, runID *int) resource.TestC
 		if err != nil {
 			return fmt.Errorf("checkDataPipelineRunsListsRun: ListRuns: %v", err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/%d/runs?api-version=7.1-preview.1", orgURL, projectID, pipelineID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline-runs", url, runs)
 
 		if runs == nil || len(*runs) != 1 || (*runs)[0].Id == nil || *(*runs)[0].Id != *runID {
 			return fmt.Errorf("API runs %v do not hold exactly the queued run %d", runs, *runID)

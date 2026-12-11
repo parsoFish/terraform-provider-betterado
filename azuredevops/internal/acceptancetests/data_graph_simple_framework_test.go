@@ -10,7 +10,7 @@ import (
 
 // TestAccGraphSimpleDataSources_Framework is the top-level test that groups
 // the four framework-migrated graph data sources under a single test name
-// so the WI-4 quality gate can run them all with:
+// so they can all be run with:
 //
 //	go test -tags all -run TestAccGraphSimpleDataSources_Framework ./azuredevops/internal/acceptancetests/
 func TestAccGraphSimpleDataSources_Framework(t *testing.T) {

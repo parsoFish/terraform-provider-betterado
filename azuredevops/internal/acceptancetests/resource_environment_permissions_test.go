@@ -40,7 +40,7 @@ func TestAccEnvironmentPermissions_environmentScope(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "permissions.View", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.Use", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.ManageHistory", "deny"),
-					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, "acceptance-resource-environment-permissions", initial),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, initial),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -62,7 +62,7 @@ func TestAccEnvironmentPermissions_environmentScope(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "permissions.View", "deny"),
 					resource.TestCheckResourceAttr(tf, "permissions.Use", "notset"),
 					resource.TestCheckResourceAttr(tf, "permissions.Create", "allow"),
-					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, "acceptance-resource-environment-permissions", updated),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, updated),
 				),
 			},
 			{
@@ -81,7 +81,6 @@ func TestAccEnvironmentPermissions_replace(t *testing.T) {
 	groupName := testutils.GenerateResourceName()
 	tf := "betterado_environment_permissions.test"
 	legacy := ""
-	const evidence = "acceptance-resource-environment-permissions"
 	replaced := hclEnvironmentPermissionsExtra(envName, groupName, "replace = true", map[string]string{"View": "allow"})
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -94,20 +93,20 @@ func TestAccEnvironmentPermissions_replace(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					sp20AccRememberLegacyDescriptor("betterado_group.principal", &legacy),
 					resource.TestCheckResourceAttr(tf, "replace", "false"),
-					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, evidence, map[string]string{"View": "allow", "Use": "deny"}),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, map[string]string{"View": "allow", "Use": "deny"}),
 				),
 			},
 			{
 				// Merge: Use is no longer named and is left as it is.
 				Config: hclEnvironmentPermissionsExtra(envName, groupName, "replace = false", map[string]string{"View": "allow"}),
-				Check:  sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, evidence, map[string]string{"View": "allow", "Use": "deny"}),
+				Check:  sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, map[string]string{"View": "allow", "Use": "deny"}),
 			},
 			{
 				// Replace: whatever the configuration does not name is cleared from the entry.
 				Config: replaced,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tf, "replace", "true"),
-					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, evidence, map[string]string{"View": "allow", "Use": "notset"}),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, map[string]string{"View": "allow", "Use": "notset"}),
 				),
 			},
 			{
@@ -139,7 +138,7 @@ func TestAccEnvironmentPermissions_projectScope(t *testing.T) {
 					resource.TestCheckNoResourceAttr(tf, "environment_id"),
 					resource.TestCheckResourceAttr(tf, "permissions.View", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.Administer", "deny"),
-					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, "acceptance-resource-environment-permissions-project", perms),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, perms),
 				),
 			},
 			{

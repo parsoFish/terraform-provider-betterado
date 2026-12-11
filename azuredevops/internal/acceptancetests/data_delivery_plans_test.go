@@ -97,8 +97,7 @@ data "betterado_delivery_plans" "test" {
 }
 
 // checkDeliveryPlansListsPlan asserts the plan appears in the data source with
-// the attributes the service holds for it, and captures the service's answer as
-// live evidence.
+// the attributes the service holds for it.
 func checkDeliveryPlansListsPlan(name, id string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[deliveryPlansTF]
@@ -117,9 +116,6 @@ func checkDeliveryPlansListsPlan(name, id string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("reading plan %s from the service: %w", id, err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/work/plans/%s?api-version=7.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"], id)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-delivery-plans", url, live)
 
 		n, _ := strconv.Atoi(attrs["plans.#"])
 		for i := 0; i < n; i++ {

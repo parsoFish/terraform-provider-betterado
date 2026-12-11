@@ -70,7 +70,6 @@ data "betterado_pipeline_approval" "pending" {
 					resource.TestCheckResourceAttr(node, "steps.0.assigned_approver.id", me),
 					resource.TestCheckResourceAttrSet(node, "steps.0.initiated_on"),
 					func(*terraform.State) error {
-						pipelineApprovalAccCapture("acceptance-data-pipeline_approval", run)
 						pipelineApprovalAccCancel(t, run)
 						return nil
 					},

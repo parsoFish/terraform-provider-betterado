@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"testing"
 
@@ -58,9 +57,9 @@ func boardCardSettingsDefaultTeamID(t *testing.T, projectID string) string {
 }
 
 // checkBoardCardSettingsMatchService compares the state with the card fields
-// the service holds for the board, field by field, and captures the response as
-// live evidence. The service is eventually consistent after a write, so a
-// mismatch is checked again for a while before it fails the step.
+// the service holds for the board, field by field. The service is eventually
+// consistent after a write, so a mismatch is checked again for a while before
+// it fails the step.
 func checkBoardCardSettingsMatchService(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -68,17 +67,10 @@ func checkBoardCardSettingsMatchService(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("resource %s not found in state", tfNode)
 		}
 		attrs := rs.Primary.Attributes
-		captured := false
 		return testutils.EventuallyGone(func() error {
 			got, err := getBoardCardSettingsLive(attrs["project_id"], attrs["team_id"], attrs["board"])
 			if err != nil {
 				return err
-			}
-			if !captured {
-				captured = true
-				url := fmt.Sprintf("%s/%s/%s/_apis/work/boards/%s/cardsettings?api-version=7.1-preview.2",
-					os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"], attrs["team_id"], attrs["board"])
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-board-card-settings", url, got)
 			}
 			return boardCardSettingsDiffFromService(attrs, got)
 		})

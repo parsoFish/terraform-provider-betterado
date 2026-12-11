@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -19,8 +17,7 @@ import (
 
 const checkExclusiveLockNode = "betterado_check_exclusive_lock.test"
 
-// checkExclusiveLockReadBack fetches the check from the service, hands it to check, and records
-// the service's own answer as evidence.
+// checkExclusiveLockReadBack fetches the check from the service, hands it to check.
 func checkExclusiveLockReadBack(tfNode string, check func(*pipelineschecksextras.CheckConfiguration) error) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -42,8 +39,6 @@ func checkExclusiveLockReadBack(tfNode string, check func(*pipelineschecksextras
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/checks/configurations/%d?$expand=settings", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-check-exclusive-lock", url, got)
 		return check(got)
 	}
 }

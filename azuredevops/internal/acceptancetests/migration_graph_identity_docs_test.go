@@ -11,8 +11,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// TestAccGraphIdentityMigrationDocs is the quality-gate test for WI-7 (docs, changelog,
-// and version bump). It exercises a representative subset of the migrated graph and
+// TestAccGraphIdentityMigrationDocs checks the docs migration of the graph and identity
+// resources and data sources. It exercises a representative subset of the migrated graph and
 // identity resources/data sources to confirm that the framework implementations match
 // the published docs schemas (correct attribute names, correct cardinality, correct
 // computed/required designations).
@@ -524,7 +524,7 @@ data "betterado_project" "shared" {
 resource "betterado_group" "test" {
   scope        = data.betterado_project.shared.id
   display_name = %[1]q
-  description  = "Managed by Terraform acceptance test for WI-7 docs migration."
+  description  = "Managed by Terraform acceptance test for the docs migration."
 }
 `, groupName, SharedFixtureProjectName)
 }

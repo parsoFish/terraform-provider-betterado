@@ -79,8 +79,6 @@ func checkBuildPipelineAnalysisMatchAPI(tfNode string, buildID int) resource.Tes
 		if analysisErr != nil && resultErr != nil {
 			return fmt.Errorf("the service has no analysis for build %d: %v / %v", buildID, analysisErr, resultErr)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-pipeline-analysis",
-			fmt.Sprintf("%s/%s/_apis/build/pipelineAnalyzer/%d?api-version=7.2-preview.1", build05AccOrgURL(), SharedFixtureProjectName, buildID), analysis)
 		if analysisErr == nil {
 			if err := build05AccCheckAttr(s, tfNode, "analysis_json", analysis); err != nil {
 				return err

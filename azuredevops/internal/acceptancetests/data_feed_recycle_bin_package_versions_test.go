@@ -3,16 +3,11 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -54,7 +49,6 @@ func TestAccFeedRecycleBinPackageVersionsDataSource_listsDeletedVersions(t *test
 					resource.TestCheckResourceAttr(node, "versions.0.is_deleted", "true"),
 					resource.TestCheckResourceAttrSet(node, "versions.0.deleted_date"),
 					resource.TestCheckResourceAttrSet(node, "versions.0.scheduled_permanent_delete_date"),
-					captureFeedRecycleBinPackageVersionsEvidence(ref, node),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -65,36 +59,6 @@ func TestAccFeedRecycleBinPackageVersionsDataSource_listsDeletedVersions(t *test
 			},
 		},
 	})
-}
-
-// captureFeedRecycleBinPackageVersionsEvidence does a real GET of the versions
-// and persists the response as live evidence. Best-effort: it never fails the test.
-func captureFeedRecycleBinPackageVersionsEvidence(ref *feedBinFeedRef, node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		packageID, err := uuid.Parse(rs.Primary.Attributes["package_id"])
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		feedID, projectID := ref.get()
-		got, err := clients.FeedClient.GetRecycleBinPackageVersions(context.Background(), feedapi.GetRecycleBinPackageVersionsArgs{
-			FeedId: &feedID, Project: feedBinNilIfEmpty(projectID), PackageId: &packageID,
-		})
-		if err != nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-recycle-bin-package-versions",
-			fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/RecycleBin/packages/%s/versions?api-version=7.1-preview.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, feedID, packageID), got)
-		return nil
-	}
 }
 
 func hclFeedRecycleBinPackageVersionsFeedOnly(feedName, pkgVar string) string {

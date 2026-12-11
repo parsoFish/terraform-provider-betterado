@@ -57,11 +57,10 @@ func iterationCapacitiesAccCompare(tfNode string) resource.TestCheckFunc {
 		if rs == nil {
 			return fmt.Errorf("data source %s not found in state", tfNode)
 		}
-		got, url, err := iterationCapacitiesAccLive(s, tfNode)
+		got, _, err := iterationCapacitiesAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-iteration-capacities", url, got)
 
 		attrs := rs.Primary.Attributes
 		if got.TotalIterationCapacityPerDay == nil || attrs["total_iteration_capacity_per_day"] != strconv.FormatFloat(*got.TotalIterationCapacityPerDay, 'f', -1, 64) {

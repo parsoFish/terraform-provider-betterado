@@ -6,10 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -46,10 +44,6 @@ func TestAccTaskGroup_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "input.0.name", "myParam"),
 					resource.TestCheckResourceAttr(tfNode, "task.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "task.0.display_name", "Echo Step"),
-					// Capture a real API GET of the live resource as forge demo
-					// evidence (before destroy) — proves the demo shows the actual
-					// task group, not a test-name table.
-					captureTaskGroupEvidence(tfNode),
 					checkTaskGroupReadOnlyAttributes(tfNode),
 					checkTaskGroupExtraReadOnlyAttributes(tfNode),
 					resource.TestCheckResourceAttr(tfNode, "comment", ""),
@@ -170,7 +164,6 @@ func TestAccTaskGroup_update(t *testing.T) {
 					checkTaskGroupExtraReadOnlyAttributes(tfNode),
 					checkTaskGroupAPIComment(tfNode, "second revision"),
 					checkTaskGroupAPIValidation(tfNode, "isUrl(value)", "must be a URL"),
-					captureTaskGroupEvidence(tfNode),
 					resource.TestCheckResourceAttrWith(tfNode, "revision", func(v string) error {
 						revisionBeforeDeleteComment = v
 						return nil
@@ -474,7 +467,6 @@ func TestAccTaskGroup_withGapFields(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "input.0.aliases.0", "targetEnvAlias"),
 					resource.TestCheckResourceAttr(tfNode, "input.0.properties.EndpointId", ""),
 					resource.TestCheckResourceAttrSet(tfNode, "revision"),
-					captureTaskGroupEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency — no perpetual diff
@@ -571,37 +563,4 @@ func checkTaskGroupDestroyed(s *terraform.State) error {
 	}
 
 	return nil
-}
-
-// captureTaskGroupEvidence performs a real live API GET of the created task group
-// and persists the response as forge demo live-evidence (before the resource is
-// destroyed). Best-effort: a capture failure never fails the test — the read-back
-// assertions above are the authoritative live proof; this only feeds the demo.
-func captureTaskGroupEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		tgID, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{
-			Project:     &projectID,
-			TaskGroupId: &tgID,
-		})
-		if err != nil || taskGroups == nil || len(*taskGroups) == 0 {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/taskgroups/%s?api-version=7.1", orgURL, projectID, tgID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-task-group", url, (*taskGroups)[0])
-		return nil
-	}
 }

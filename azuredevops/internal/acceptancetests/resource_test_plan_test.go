@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -42,7 +41,7 @@ func TestAccTestPlan_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "revision"),
 					resource.TestCheckResourceAttrSet(tfNode, "updated_by"),
 					resource.TestCheckResourceAttrSet(tfNode, "updated_date"),
-					captureTestPlanEvidence(tfNode),
+					checkTestPlanReadsBack(tfNode),
 				),
 			},
 			{Config: hclTestPlanBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -94,7 +93,7 @@ func TestAccTestSuite_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfSuite, "plan_name", tfPlan, "name"),
 					resource.TestCheckResourceAttr(tfSuite, "has_children", "false"),
 					resource.TestCheckResourceAttr(tfSuite, "children.#", "0"),
-					captureTestSuiteEvidence(tfSuite),
+					checkTestSuiteReadsBack(tfSuite),
 				),
 			},
 			{Config: hclTestSuiteBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -130,7 +129,7 @@ func TestAccTestConfiguration_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", name),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
-					captureTestConfigurationEvidence(tfNode),
+					checkTestConfigurationReadsBack(tfNode),
 				),
 			},
 			{Config: hclTestConfigurationBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -154,7 +153,7 @@ func TestAccTestVariable_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", name),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
-					captureTestVariableEvidence(tfNode),
+					checkTestVariableReadsBack(tfNode),
 				),
 			},
 			{Config: hclTestVariableBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -283,6 +282,45 @@ func checkTestPlanDestroyed(s *terraform.State) error {
 	return nil
 }
 
+// checkTestSuiteReadsBack reads the created test suite back from the API and fails when the
+// state entry, its suite or plan id, the client or the read does not hold up, or the service
+// returns no suite.
+func checkTestSuiteReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("checkTestSuiteReadsBack: resource %s not found in state", tfNode)
+		}
+		suiteIDStr := res.Primary.ID
+		suiteID, err := strconv.Atoi(suiteIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: parse suite ID %q: %w", suiteIDStr, err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		planIDStr := res.Primary.Attributes["plan_id"]
+		planID, err := strconv.Atoi(planIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: parse plan ID %q: %w", planIDStr, err)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: get direct client: %w", err)
+		}
+		suite, err := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
+			Project: &projectID,
+			PlanId:  &planID,
+			SuiteId: &suiteID,
+		})
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: GetTestSuiteById(%d): %w", suiteID, err)
+		}
+		if suite == nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: GetTestSuiteById(%d) returned nil", suiteID)
+		}
+		return nil
+	}
+}
+
 func checkTestSuiteDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {
@@ -397,166 +435,98 @@ func checkTestVariableDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// ── Evidence capture helpers ──────────────────────────────────────────────────
-
-// captureTestPlanEvidence performs a live API GET of the created test plan and
-// persists the response as forge demo evidence before destroy.
-// Uses a per-type label ("acceptance-resource-test_plan") so it never overwrites captures
-// from other resource types. Errors from CaptureLiveEvidence are surfaced so
-// the gate can detect a failed capture rather than silently missing evidence.
-func captureTestPlanEvidence(tfNode string) resource.TestCheckFunc {
+// checkTestVariableReadsBack reads the created test variable straight from the API and fails when the state, the
+// variable id, the API read or the variable itself is missing.
+func checkTestVariableReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
-			return fmt.Errorf("captureTestPlanEvidence: resource %s not found in state", tfNode)
-		}
-		planIDStr := res.Primary.ID
-		planID, err := strconv.Atoi(planIDStr)
-		if err != nil {
-			return fmt.Errorf("captureTestPlanEvidence: parse plan ID %q: %w", planIDStr, err)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("captureTestPlanEvidence: get direct client: %w", err)
-		}
-		plan, err := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
-			Project: &projectID,
-			PlanId:  &planID,
-		})
-		if err != nil {
-			return fmt.Errorf("captureTestPlanEvidence: GetTestPlanById(%d): %w", planID, err)
-		}
-		if plan == nil {
-			return fmt.Errorf("captureTestPlanEvidence: GetTestPlanById(%d) returned nil", planID)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/testplan/plans/%s?api-version=7.1", orgURL, projectID, planIDStr)
-		if err := testutils.CaptureLiveEvidence("acceptance-resource-test_plan", url, plan); err != nil {
-			return fmt.Errorf("captureTestPlanEvidence: CaptureLiveEvidence: %w", err)
-		}
-		return nil
-	}
-}
-
-// captureTestSuiteEvidence performs a live API GET of the created test suite
-// and persists the response as forge demo evidence before destroy.
-// Uses a per-type label ("acceptance-resource-test_suite") so it never overwrites captures
-// from other resource types. Errors from CaptureLiveEvidence are surfaced.
-func captureTestSuiteEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("captureTestSuiteEvidence: resource %s not found in state", tfNode)
-		}
-		suiteIDStr := res.Primary.ID
-		suiteID, err := strconv.Atoi(suiteIDStr)
-		if err != nil {
-			return fmt.Errorf("captureTestSuiteEvidence: parse suite ID %q: %w", suiteIDStr, err)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		planIDStr := res.Primary.Attributes["plan_id"]
-		planID, err := strconv.Atoi(planIDStr)
-		if err != nil {
-			return fmt.Errorf("captureTestSuiteEvidence: parse plan ID %q: %w", planIDStr, err)
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("captureTestSuiteEvidence: get direct client: %w", err)
-		}
-		suite, err := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
-			Project: &projectID,
-			PlanId:  &planID,
-			SuiteId: &suiteID,
-		})
-		if err != nil {
-			return fmt.Errorf("captureTestSuiteEvidence: GetTestSuiteById(%d): %w", suiteID, err)
-		}
-		if suite == nil {
-			return fmt.Errorf("captureTestSuiteEvidence: GetTestSuiteById(%d) returned nil", suiteID)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/testplan/plans/%s/suites/%s?api-version=7.1", orgURL, projectID, planIDStr, suiteIDStr)
-		if err := testutils.CaptureLiveEvidence("acceptance-resource-test_suite", url, suite); err != nil {
-			return fmt.Errorf("captureTestSuiteEvidence: CaptureLiveEvidence: %w", err)
-		}
-		return nil
-	}
-}
-
-// captureTestConfigurationEvidence performs a live API GET of the created test
-// configuration and persists the response as forge demo evidence before destroy.
-// Uses a per-type label ("acceptance-test-configuration") so it never overwrites
-// captures from other resource types. Errors from CaptureLiveEvidence are surfaced.
-func captureTestConfigurationEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("captureTestConfigurationEvidence: resource %s not found in state", tfNode)
-		}
-		cfgIDStr := res.Primary.ID
-		cfgID, err := strconv.Atoi(cfgIDStr)
-		if err != nil {
-			return fmt.Errorf("captureTestConfigurationEvidence: parse cfg ID %q: %w", cfgIDStr, err)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("captureTestConfigurationEvidence: get direct client: %w", err)
-		}
-		cfg, err := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
-			Project:             &projectID,
-			TestConfigurationId: &cfgID,
-		})
-		if err != nil {
-			return fmt.Errorf("captureTestConfigurationEvidence: GetTestConfigurationById(%d): %w", cfgID, err)
-		}
-		if cfg == nil {
-			return fmt.Errorf("captureTestConfigurationEvidence: GetTestConfigurationById(%d) returned nil", cfgID)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/test/configurations/%s?api-version=7.1", orgURL, projectID, cfgIDStr)
-		if err := testutils.CaptureLiveEvidence("acceptance-test-configuration", url, cfg); err != nil {
-			return fmt.Errorf("captureTestConfigurationEvidence: CaptureLiveEvidence: %w", err)
-		}
-		return nil
-	}
-}
-
-// captureTestVariableEvidence performs a live API GET of the created test
-// variable and persists the response as forge demo evidence before destroy.
-// Uses a per-type label ("acceptance-test-variable") so it never overwrites
-// captures from other resource types. Errors from CaptureLiveEvidence are surfaced.
-func captureTestVariableEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("captureTestVariableEvidence: resource %s not found in state", tfNode)
+			return fmt.Errorf("checkTestVariableReadsBack: resource %s not found in state", tfNode)
 		}
 		varIDStr := res.Primary.ID
 		varID, err := strconv.Atoi(varIDStr)
 		if err != nil {
-			return fmt.Errorf("captureTestVariableEvidence: parse var ID %q: %w", varIDStr, err)
+			return fmt.Errorf("checkTestVariableReadsBack: parse var ID %q: %w", varIDStr, err)
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		clients, err := getDirectClient()
 		if err != nil {
-			return fmt.Errorf("captureTestVariableEvidence: get direct client: %w", err)
+			return fmt.Errorf("checkTestVariableReadsBack: get direct client: %w", err)
 		}
 		v, err := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
 			Project:        &projectID,
 			TestVariableId: &varID,
 		})
 		if err != nil {
-			return fmt.Errorf("captureTestVariableEvidence: GetTestVariableById(%d): %w", varID, err)
+			return fmt.Errorf("checkTestVariableReadsBack: GetTestVariableById(%d): %w", varID, err)
 		}
 		if v == nil {
-			return fmt.Errorf("captureTestVariableEvidence: GetTestVariableById(%d) returned nil", varID)
+			return fmt.Errorf("checkTestVariableReadsBack: GetTestVariableById(%d) returned nil", varID)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/testplan/variables/%s?api-version=7.1", orgURL, projectID, varIDStr)
-		if err := testutils.CaptureLiveEvidence("acceptance-test-variable", url, v); err != nil {
-			return fmt.Errorf("captureTestVariableEvidence: CaptureLiveEvidence: %w", err)
+		return nil
+	}
+}
+
+// checkTestPlanReadsBack reads the created test plan straight from the API and fails when the state, the plan id,
+// the API read or the plan itself is missing.
+func checkTestPlanReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("checkTestPlanReadsBack: resource %s not found in state", tfNode)
+		}
+		planIDStr := res.Primary.ID
+		planID, err := strconv.Atoi(planIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestPlanReadsBack: parse plan ID %q: %w", planIDStr, err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestPlanReadsBack: get direct client: %w", err)
+		}
+		plan, err := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
+			Project: &projectID,
+			PlanId:  &planID,
+		})
+		if err != nil {
+			return fmt.Errorf("checkTestPlanReadsBack: GetTestPlanById(%d): %w", planID, err)
+		}
+		if plan == nil {
+			return fmt.Errorf("checkTestPlanReadsBack: GetTestPlanById(%d) returned nil", planID)
+		}
+		return nil
+	}
+}
+
+// checkTestConfigurationReadsBack reads the created test configuration straight from the API and fails
+// when the state, the configuration id or the API read is bad, or the service returns no configuration.
+// Every error it returns is prefixed with checkTestConfigurationReadsBack.
+func checkTestConfigurationReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("checkTestConfigurationReadsBack: resource %s not found in state", tfNode)
+		}
+		cfgIDStr := res.Primary.ID
+		cfgID, err := strconv.Atoi(cfgIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestConfigurationReadsBack: parse cfg ID %q: %w", cfgIDStr, err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestConfigurationReadsBack: get direct client: %w", err)
+		}
+		cfg, err := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
+			Project:             &projectID,
+			TestConfigurationId: &cfgID,
+		})
+		if err != nil {
+			return fmt.Errorf("checkTestConfigurationReadsBack: GetTestConfigurationById(%d): %w", cfgID, err)
+		}
+		if cfg == nil {
+			return fmt.Errorf("checkTestConfigurationReadsBack: GetTestConfigurationById(%d) returned nil", cfgID)
 		}
 		return nil
 	}

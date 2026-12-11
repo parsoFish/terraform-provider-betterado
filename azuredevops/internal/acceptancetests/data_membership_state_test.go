@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -77,8 +75,6 @@ func checkMembershipStateReadBack(tfNode string) resource.TestCheckFunc {
 		if strconv.FormatBool(*got.Active) != res.Primary.Attributes["active"] {
 			return fmt.Errorf("active in state is %q, the service says %t", res.Primary.Attributes["active"], *got.Active)
 		}
-		url := fmt.Sprintf("%s/_apis/graph/membershipstates/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), descriptor)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-membership-state", url, got)
 		return nil
 	}
 }

@@ -60,7 +60,7 @@ func TestAccWorkitemtrackingprocessBehavior_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "fields.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "fields.0.name", "Stack Rank"),
 					resource.TestCheckResourceAttr(tfNode, "fields.0.reference_name", "Microsoft.VSTS.Common.StackRank"),
-					behaviorAccCaptureEvidence(tfNode),
+					behaviorAccCheckServed(tfNode),
 					behaviorAccCheckRemote(tfNode, behaviorName, "FF8800"),
 				),
 			},
@@ -185,7 +185,7 @@ func behaviorAccCheckRemote(tfNode, name, color string) resource.TestCheckFunc {
 	}
 }
 
-func behaviorAccCaptureEvidence(tfNode string) resource.TestCheckFunc {
+func behaviorAccCheckServed(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -204,7 +204,7 @@ func behaviorAccCaptureEvidence(tfNode string) resource.TestCheckFunc {
 		// read the behavior. This direct read is the test's own and goes to whichever replica answers: for a
 		// moment after the create the service can still answer VS403192 "behavior does not exist". Wait for it,
 		// bounded; any other error is final.
-		apiResponse, err := retry.UntilValue(context.Background(), retry.Options{
+		_, err = retry.UntilValue(context.Background(), retry.Options{
 			What:      fmt.Sprintf("the service to serve the behavior %s it created", ref),
 			Timeout:   behaviorAccReadLagTimeout,
 			Interval:  behaviorAccReadLagInterval,
@@ -218,8 +218,6 @@ func behaviorAccCaptureEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/behaviors/%s?api-version=7.1-preview.2", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), processID, ref)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-behavior", url, apiResponse)
 		return nil
 	}
 }

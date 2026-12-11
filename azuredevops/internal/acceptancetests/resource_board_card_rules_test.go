@@ -301,9 +301,8 @@ resource "betterado_board_card_rules" "test" {
 }
 
 // checkBoardCardRulesMatchService compares the state with the rules the service
-// holds for the board, rule by rule, and captures the response as live evidence.
-// The service is eventually consistent after a write, so a mismatch is checked
-// again for a while before it fails the step.
+// holds for the board, rule by rule. The service is eventually consistent after
+// a write, so a mismatch is checked again for a while before it fails the step.
 func checkBoardCardRulesMatchService(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -311,17 +310,10 @@ func checkBoardCardRulesMatchService(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("resource %s not found in state", tfNode)
 		}
 		attrs := rs.Primary.Attributes
-		captured := false
 		return testutils.EventuallyGone(func() error {
 			got, err := getBoardCardRulesLive(attrs["project_id"], attrs["team_id"], attrs["board"])
 			if err != nil {
 				return err
-			}
-			if !captured {
-				captured = true
-				url := fmt.Sprintf("%s/%s/%s/_apis/work/boards/%s/cardrulesettings?api-version=7.1-preview.2",
-					os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"], attrs["team_id"], attrs["board"])
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-board-card-rules", url, got)
 			}
 			return boardCardRulesDiffFromService(attrs, got)
 		})

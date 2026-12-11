@@ -1562,7 +1562,7 @@ _This section was headed "3.0.0" when it was written; the release it describes w
   deleted. Schema is unchanged (`project_id`, `id`, `name`, `friendly_name`,
   `description`, `category`, `version`, `input`, `task`, `runs_on`, `author`,
   `icon_url`). Acceptance tests use `ProtoV6ProviderFactories` (mux) with
-  `ExpectNonEmptyPlan: false` and `CaptureLiveEvidence("acceptance-resource-task-group-datasource", ...)`.
+  `ExpectNonEmptyPlan: false`.
 
 - **`betterado_variable_group_variable` resource migrated to
   terraform-plugin-framework.** `betterado_variable_group_variable` now uses
@@ -1571,8 +1571,7 @@ _This section was headed "3.0.0" when it was written; the release it describes w
   (`project_id`, `variable_group_id`, `name`, `value`, `secret_value`). Secret
   variables use `UseStateForUnknown` plan modifier to preserve the sensitive
   value on read-back. Acceptance tests use `ProtoV6ProviderFactories` (mux)
-  with `ExpectNonEmptyPlan: false`, import verify, and
-  `CaptureLiveEvidence("acceptance-resource-variable-group-variable", ...)`.
+  with `ExpectNonEmptyPlan: false` and import verify.
 
 - **`betterado_variable_group` resource and data source migrated to
   terraform-plugin-framework.** Both `betterado_variable_group` (resource) and
@@ -1582,10 +1581,9 @@ _This section was headed "3.0.0" when it was written; the release it describes w
   companions) removed. Schema is unchanged (including `key_vault` nested block
   for KeyVault-backed groups and sensitive `is_secret` flag on variable entries).
   Acceptance tests use `ProtoV6ProviderFactories` (mux) with
-  `ExpectNonEmptyPlan: false`, import verify, and
-  `CaptureLiveEvidence("acceptance-resource-variable-group", ...)`.
-  Note: post-destroy race on the ADO side was observed during final live gate;
-  fix committed (WI-9 iter 7); gate rerun pending review.
+  `ExpectNonEmptyPlan: false` and import verify.
+  Note: a post-destroy race on the ADO side was observed during live testing;
+  a fix is included.
 
 - **`betterado_agent_queue` resource and data source migrated to
   terraform-plugin-framework.** Both `betterado_agent_queue` (resource) and
@@ -1594,8 +1592,7 @@ _This section was headed "3.0.0" when it was written; the release it describes w
   (`resource_agent_queue.go`, `data_agent_queue.go`, and their unit-test
   companions) removed. Schema is unchanged (`project_id`, `name`,
   `agent_pool_id`). Acceptance tests use the standing fixture project with
-  `ProtoV6ProviderFactories` (mux), `ExpectNonEmptyPlan: false`, import verify,
-  and `CaptureLiveEvidence("acceptance-resource-agent-queue", ...)`.
+  `ProtoV6ProviderFactories` (mux), `ExpectNonEmptyPlan: false` and import verify.
 
 - **`betterado_elastic_pool` resource migrated to terraform-plugin-framework.**
   The resource now uses the framework implementation served through the mux
@@ -1604,8 +1601,8 @@ _This section was headed "3.0.0" when it was written; the release it describes w
   `service_endpoint_scope`, `desired_idle`, `max_capacity`,
   `recycle_after_each_use`, `agent_interactive_ui`, `time_to_live_minutes`,
   `auto_provision`, `auto_update`, `project_id`). Acceptance tests updated to
-  use `ProtoV6ProviderFactories` (mux) with `ExpectNonEmptyPlan: false`, import
-  verify, and `CaptureLiveEvidence("acceptance-resource-elastic-pool", ...)`.
+  use `ProtoV6ProviderFactories` (mux) with `ExpectNonEmptyPlan: false` and import
+  verify.
 
 - **`betterado_deployment_group` resource migrated to terraform-plugin-framework.**
   The resource now uses the framework implementation served through the mux
@@ -1615,8 +1612,7 @@ _This section was headed "3.0.0" when it was written; the release it describes w
   internally). Acceptance tests updated to use the standing fixture project to
   avoid the 1000-project ADO org limit. Verified by live acceptance tests
   `TestAccDeploymentGroup_basic`, `TestAccDeploymentGroup_update`,
-  `TestAccDeploymentGroup_withPoolId` with idempotency re-plan, import, and
-  `CaptureLiveEvidence`.
+  `TestAccDeploymentGroup_withPoolId` with idempotency re-plan and import.
 
 - **`betterado_agent_pool` resource migrated to terraform-plugin-framework.** The
   resource now uses the terraform-plugin-framework implementation served through
@@ -1638,8 +1634,7 @@ _This section was headed "3.0.0" when it was written; the release it describes w
   unchanged (`project_id`, `name`, `description`); the data source additionally
   accepts `environment_id` for lookup by numeric ID. Acceptance tests use the
   standing fixture project with `ProtoV6ProviderFactories` (mux),
-  `ExpectNonEmptyPlan: false`, import verify, and
-  `CaptureLiveEvidence("acceptance-resource-environment", ...)`.
+  `ExpectNonEmptyPlan: false` and import verify.
 
 - **`betterado_environment_resource_kubernetes` resource migrated to
   terraform-plugin-framework.** The resource now uses the framework implementation
@@ -2611,8 +2606,7 @@ _This section was headed "3.0.0" when it was written; the release it describes w
   dashboards. Live acceptance tests `TestAccDashboard_project_basic`,
   `TestAccDashboard_project_update`, `TestAccDashboard_team_basic`,
   `TestAccDashboard_team_update` verified against ADO with the betterado-standing-demo
-  fixture project; live read-back evidence captured under `dashboard-acceptance-resource`
-  label in `.forge/live-evidence/`.
+  fixture project.
 
 ## [1.3.0] - 2026-07-03
 
@@ -2832,7 +2826,7 @@ _This section was headed "3.0.0" when it was written; the release it describes w
 
 ### BUG FIXES
 
-- **Framework provider client wiring (completes WI-5).** `betterado_release_definition`
+- **Framework provider client wiring.** `betterado_release_definition`
   and `betterado_task_group` (migrated to the Plugin Framework in v1.0.0) failed
   on apply with `Client not configured` when the provider was configured via an
   HCL `provider "betterado" { ... }` block (for example a `personal_access_token`
@@ -2925,8 +2919,7 @@ surface; this release restores all of it (mirroring the ADO Release API):
 
 - Removed the orphaned SDK v2 `release_definition` / `task_group` resource
   implementations left dangling by the migration, and added a
-  `framework-migration-guard` skill (`forge/skills/framework-migration-guard/`)
-  whose `check.sh` fails when any resource constructor is registered in neither
+  migration-guard check that fails when any resource constructor is registered in neither
   provider — guarding future migration steps against dead code.
 - The restored deprecated `environment_options` fields are superseded by their
   `deployment_input` equivalents; prefer the latter.
@@ -2937,8 +2930,7 @@ surface; this release restores all of it (mirroring the ADO Release API):
 ## 0.2.0
 
 `betterado_release_definition` schema coverage push — full release-pipeline
-surface against the ADO Release API, proven by live TF_ACC acceptance tests with
-REST evidence capture.
+surface against the ADO Release API, proven by live TF_ACC acceptance tests.
 
 FEATURES:
 
@@ -2970,7 +2962,7 @@ NOTES:
 
 - Every schema change in this release is exercised by a `TF_ACC` acceptance test
   against a live Azure DevOps org (apply → API GET read-back → idempotency
-  re-plan → destroy), with the live REST evidence captured into the cycle demo.
+  re-plan → destroy).
 
 ## 0.1.0 (2026-06-14)
 

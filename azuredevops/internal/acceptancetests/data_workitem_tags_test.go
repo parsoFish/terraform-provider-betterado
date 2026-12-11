@@ -51,7 +51,6 @@ func TestAccWorkItemTagsDataSource_read(t *testing.T) {
 					resource.TestCheckResourceAttrPair(node, "project_id", "data.betterado_project.project", "id"),
 					witCatalogAccListHas(node, "tags", "name", tag),
 					checkWorkItemTagsMatchAPI(node, tag),
-					captureWorkItemTagsEvidence(node),
 				),
 			},
 			// Idempotency: re-planning the same configuration produces no diff.
@@ -129,28 +128,5 @@ func checkWorkItemTagsMatchAPI(node, tag string) resource.TestCheckFunc {
 			return witCatalogAccListHas(node, "tags", "id", apiTag.Id.String())(s)
 		}
 		return fmt.Errorf("the live API does not list tag %q", tag)
-	}
-}
-
-// captureWorkItemTagsEvidence persists a live GET of the project tags as demo
-// evidence. Best-effort: a failure never fails the test.
-func captureWorkItemTagsEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		clients, err := witCatalogAccClient()
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		tags, err := witTagsListFromAPI(clients, projectID)
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/tags?api-version=7.1", witCatalogAccOrgURL(), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-tags", url, tags)
-		return nil
 	}
 }

@@ -89,7 +89,6 @@ func TestAccDataCheckConfiguration_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(lock, "check_type_id", checkConfigAccExclusiveLockTypeID),
 					resource.TestCheckResourceAttr(lock, "timeout", "43200"),
 					resource.TestCheckResourceAttrPair(lock, "id", "betterado_check_exclusive_lock.lock", "id"),
-					checkConfigAccEvidence("acceptance-data-check-configuration", "betterado_check_branch_control.branch"),
 				),
 			},
 			{
@@ -137,7 +136,6 @@ data "betterado_check_configurations" "test" {
 					}),
 					resource.TestCheckTypeSetElemAttrPair(ds, "checks.*.id", "betterado_check_branch_control.branch", "id"),
 					resource.TestCheckTypeSetElemAttrPair(ds, "checks.*.id", "betterado_check_exclusive_lock.lock", "id"),
-					checkConfigAccEvidence("acceptance-data-check-configurations", "betterado_check_branch_control.branch"),
 				),
 			},
 			{
@@ -211,7 +209,6 @@ data "betterado_check_configurations_query" "test" {
 					}),
 					resource.TestCheckTypeSetElemAttrPair(ds, "checks.*.id", "betterado_check_branch_control.env", "id"),
 					resource.TestCheckTypeSetElemAttrPair(ds, "checks.*.id", "betterado_check_exclusive_lock.lock", "id"),
-					checkConfigAccEvidence("acceptance-data-check-configurations-query", "betterado_check_branch_control.env"),
 				),
 			},
 			{

@@ -42,7 +42,7 @@ func TestAccTestVariable_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "allowed_values.1", "alpha"),
 					resource.TestCheckResourceAttr(tfNode, "allowed_values.2", "Mid"),
 					testVariableAccCheckAPI(tfNode, name, "first description", []string{"zeta", "alpha", "Mid"}),
-					captureTestVariableEvidence(tfNode),
+					checkTestVariableReadsBack(tfNode),
 				),
 			},
 			{

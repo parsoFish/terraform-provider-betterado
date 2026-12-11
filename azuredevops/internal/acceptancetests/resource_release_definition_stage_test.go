@@ -305,7 +305,6 @@ func TestAccReleaseDefinition_stageExtras(t *testing.T) {
 						live := strconv.Itoa(converter.ToInt((*def.Environments)[0].DeployStep.Id, 0))
 						return resource.TestCheckResourceAttr(releaseDefinitionExtNode, "stages.0.deploy_step_id", live)(s)
 					},
-					captureReleaseEvidence(releaseDefinitionExtNode),
 				),
 			},
 			{Config: config(first), PlanOnly: true, ExpectNonEmptyPlan: false},

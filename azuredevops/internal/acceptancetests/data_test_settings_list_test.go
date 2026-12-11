@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -71,9 +70,6 @@ func testSettingsListAccCheckDefaultSettings(node string) resource.TestCheckFunc
 		if len(listed) == 0 {
 			return fmt.Errorf("the API lists no test settings for project %s", projectID)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/TCMServiceMigration/testsettings2?api-version=7.1-preview.1", orgURL, projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-settings-list", url, listed)
 
 		count, err := strconv.Atoi(attrs["test_settings.#"])
 		if err != nil || count < len(listed) {

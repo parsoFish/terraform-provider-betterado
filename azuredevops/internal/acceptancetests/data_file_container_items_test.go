@@ -15,8 +15,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/filecontainers"
 )
 
-const fileContainerItemsEvidenceLabel = "acceptance-data-file-container-items"
-
 // fileContainerItemsFixture finds a container of the shared fixture project that
 // holds items, preferring the oldest, whose items no longer change.
 func fileContainerItemsFixture(t *testing.T) (scope string, container filecontainers.Container) {
@@ -95,8 +93,6 @@ func checkFileContainerItemsMatchTheAPI(node string, containerID uint64, scope s
 		if err != nil {
 			return fmt.Errorf("listing file container items: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(fileContainerItemsEvidenceLabel,
-			fmt.Sprintf("%s/_apis/resources/Containers/%d?scope=%s&api-version=7.1-preview.4", os.Getenv("AZDO_ORG_SERVICE_URL"), containerID, scope), found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

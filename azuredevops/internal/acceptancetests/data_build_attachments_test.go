@@ -96,8 +96,6 @@ func checkBuildAttachmentsMatchAPI(tfNode string, run *build04AccRun) resource.T
 		if err != nil {
 			return fmt.Errorf("reading the attachments of build %d: %w", run.BuildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-attachments",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d/attachments/%s?api-version=7.1-preview.2", build04AccOrgURL(), SharedFixtureProjectName, run.BuildID, build04AccAttachmentType), list)
 		checks := []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr(tfNode, "attachments.#", fmt.Sprint(len(*list))),
 			resource.TestCheckResourceAttr(tfNode, "id", fmt.Sprintf("%s/%d/%s", s.RootModule().Resources["data.betterado_project.fixture"].Primary.ID, run.BuildID, build04AccAttachmentType)),

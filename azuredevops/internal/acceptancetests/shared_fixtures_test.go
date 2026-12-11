@@ -22,7 +22,7 @@ const zeroUUID = "00000000-0000-0000-0000-000000000000"
 func TestSharedReleaseFixture(t *testing.T) {
 	result := SharedReleaseFixture(t)
 
-	// AC1: all IDs must be non-zero / non-empty.
+	// all IDs must be non-zero / non-empty.
 	if result.ProjectID == "" || result.RepoID == "" || result.BuildDefinitionID == 0 ||
 		result.VariableGroupID == 0 || result.ReleaseDefinitionID == 0 {
 		t.Fatalf("SharedReleaseFixture: incomplete result: %+v", result)

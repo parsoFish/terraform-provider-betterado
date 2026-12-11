@@ -399,36 +399,3 @@ func checkNotificationSubscriptionDestroyed(s *terraform.State) error {
 
 	return nil
 }
-
-// captureNotificationSubscriptionEvidence performs a real live API GET of the created
-// subscription and persists the response as forge demo live-evidence (before the
-// resource is destroyed). Best-effort: a capture failure never fails the test.
-func captureNotificationSubscriptionEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		subID := res.Primary.ID
-		if subID == "" {
-			return nil
-		}
-
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-
-		sub, err := clients.NotificationClient.GetSubscription(context.Background(), notificationapi.GetSubscriptionArgs{
-			SubscriptionId: &subID,
-		})
-		if err != nil || sub == nil {
-			return nil // best-effort
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/notification/subscriptions/%s?api-version=7.1", orgURL, subID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-notification_subscription", url, sub)
-		return nil
-	}
-}

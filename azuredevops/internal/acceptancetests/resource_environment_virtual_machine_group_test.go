@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -108,7 +107,7 @@ func environmentVirtualMachineGroupKey(rs *terraform.ResourceState) (project str
 }
 
 // checkEnvironmentVirtualMachineGroupLive reads the group from the API and
-// checks its name and pool, then captures the response as live evidence.
+// checks its name and pool.
 func checkEnvironmentVirtualMachineGroupLive(tfNode, wantName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -133,9 +132,6 @@ func checkEnvironmentVirtualMachineGroupLive(tfNode, wantName string) resource.T
 		if group.PoolId == nil || strconv.Itoa(*group.PoolId) != rs.Primary.Attributes["pool_id"] {
 			return fmt.Errorf("group %d has pool %v, state has %s", groupID, group.PoolId, rs.Primary.Attributes["pool_id"])
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/environments/%d/providers/virtualmachinegroups/%d?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, environmentID, groupID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-environment-virtual-machine-group", url, group)
 		return nil
 	}
 }

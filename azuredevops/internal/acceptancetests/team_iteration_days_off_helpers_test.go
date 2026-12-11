@@ -51,35 +51,33 @@ data "betterado_iteration" "test" {
 
 // teamIterationDaysOffAccLive reads the days off behind a resource address straight from the API,
 // as sorted "start..end" strings in UTC.
-func teamIterationDaysOffAccLive(projectID, teamID, iterationID string) ([]string, *work.TeamSettingsDaysOff, string, error) {
+func teamIterationDaysOffAccLive(projectID, teamID, iterationID string) ([]string, error) {
 	clients, err := getTeamIterationDaysOffDirectClient()
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("building ADO client: %w", err)
+		return nil, fmt.Errorf("building ADO client: %w", err)
 	}
 	iteration, err := uuid.Parse(iterationID)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("iteration id %q: %w", iterationID, err)
+		return nil, fmt.Errorf("iteration id %q: %w", iterationID, err)
 	}
 	got, err := clients.WorkClient.GetTeamDaysOff(context.Background(), work.GetTeamDaysOffArgs{
 		Project: converter.String(projectID), Team: converter.String(teamID), IterationId: &iteration,
 	})
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("reading the days off: %w", err)
+		return nil, fmt.Errorf("reading the days off: %w", err)
 	}
 	if got == nil || got.DaysOff == nil {
-		return nil, nil, "", fmt.Errorf("the live days off have no list")
+		return nil, fmt.Errorf("the live days off have no list")
 	}
 	out := make([]string, 0, len(*got.DaysOff))
 	for _, r := range *got.DaysOff {
 		if r.Start == nil || r.End == nil {
-			return nil, nil, "", fmt.Errorf("a live range has no start or end")
+			return nil, fmt.Errorf("a live range has no start or end")
 		}
 		out = append(out, r.Start.Time.UTC().Format(time.RFC3339)+".."+r.End.Time.UTC().Format(time.RFC3339))
 	}
 	sort.Strings(out)
-	url := fmt.Sprintf("%s/%s/%s/_apis/work/teamsettings/iterations/%s/teamdaysoff?api-version=7.1",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, teamID, iterationID)
-	return out, got, url, nil
+	return out, nil
 }
 
 // checkTeamIterationDaysOffDestroyed asserts the days off of every iteration of the state are empty again.
@@ -90,7 +88,7 @@ func checkTeamIterationDaysOffDestroyed(s *terraform.State) error {
 		}
 		attrs := rs.Primary.Attributes
 		err := testutils.EventuallyGone(func() error {
-			live, _, _, err := teamIterationDaysOffAccLive(attrs["project_id"], attrs["team_id"], attrs["iteration_id"])
+			live, err := teamIterationDaysOffAccLive(attrs["project_id"], attrs["team_id"], attrs["iteration_id"])
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil
@@ -131,7 +129,7 @@ func teamIterationDaysOffAccRecordPrior(t *testing.T, p *teamIterationDaysOffAcc
 			}
 			*dest = rs.Primary.ID
 		}
-		live, _, _, err := teamIterationDaysOffAccLive(p.project, p.team, p.iteration)
+		live, err := teamIterationDaysOffAccLive(p.project, p.team, p.iteration)
 		if err != nil {
 			return fmt.Errorf("reading the days off before the test: %w", err)
 		}
@@ -173,7 +171,7 @@ func teamIterationDaysOffAccCheckRestored(p *teamIterationDaysOffAccPrior) resou
 			return fmt.Errorf("the days off were not recorded before the test, so the restore cannot be checked")
 		}
 		return testutils.EventuallyGone(func() error {
-			live, _, _, err := teamIterationDaysOffAccLive(p.project, p.team, p.iteration)
+			live, err := teamIterationDaysOffAccLive(p.project, p.team, p.iteration)
 			if err != nil {
 				return err
 			}

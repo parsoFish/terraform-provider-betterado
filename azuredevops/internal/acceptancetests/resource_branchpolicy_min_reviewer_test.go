@@ -3,20 +3,13 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 func TestAccBranchPolicyMinReviewers_basic(t *testing.T) {
@@ -46,9 +39,6 @@ func TestAccBranchPolicyMinReviewers_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "created_by"),
 					resource.TestMatchResourceAttr(node, "created_date", regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T`)),
 					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "false"),
-					// Capture a real API GET of the live policy config as forge demo evidence
-					// (before destroy) — proves the demo shows the actual resource, not just test names.
-					captureMinReviewersPolicyEvidence(node),
 				),
 			}, {
 				// Idempotency: the same config plans no change.
@@ -251,53 +241,6 @@ resource "betterado_branch_policy_min_reviewers" "test" {
 			},
 		},
 	})
-}
-
-// captureMinReviewersPolicyEvidence performs a live API GET of the created policy
-// configuration and writes it to .forge/live-evidence/acceptance-resource.json.
-// Best-effort: failure does not fail the test (always returns nil).
-func captureMinReviewersPolicyEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		if err := doCapturePolicyEvidence(s, tfNode); err != nil {
-			// best-effort: evidence capture must never fail the real assertion
-			_ = err
-		}
-		return nil
-	}
-}
-
-func doCapturePolicyEvidence(s *terraform.State, tfNode string) error {
-	res, ok := s.RootModule().Resources[tfNode]
-	if !ok {
-		return nil
-	}
-	policyID, err := strconv.Atoi(res.Primary.ID)
-	if err != nil {
-		return err
-	}
-	projectID := res.Primary.Attributes["project_id"]
-
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-	if err != nil {
-		return err
-	}
-
-	cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
-		Project:         &projectID,
-		ConfigurationId: &policyID,
-	})
-	if err != nil {
-		return err
-	}
-	if cfg == nil {
-		return nil
-	}
-
-	url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1",
-		orgURL, projectID, policyID)
-	return testutils.CaptureLiveEvidence("acceptance-resource-branch_policy_min_reviewers", url, cfg)
 }
 
 func hclPolicyMinReviewersBasic(projectID string, reviewers int, name string) string {

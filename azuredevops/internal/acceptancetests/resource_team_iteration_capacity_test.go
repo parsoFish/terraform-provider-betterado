@@ -50,7 +50,6 @@ func TestAccTeamIterationCapacity_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(teamIterationCapacityAccNode, "total_days_off"),
 					teamIterationCapacityAccLiveActivities(teamIterationCapacityAccNode, "Development=6.5", "Testing=2"),
 					teamIterationCapacityAccLiveDaysOff(teamIterationCapacityAccNode, dayOne),
-					teamIterationCapacityAccEvidence(teamIterationCapacityAccNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

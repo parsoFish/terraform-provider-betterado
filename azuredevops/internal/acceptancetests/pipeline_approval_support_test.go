@@ -18,7 +18,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinesapproval"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
 const (
@@ -267,14 +266,4 @@ func pipelineApprovalAccGetApproval(projectID, approvalID string) (*pipelinesapp
 	return clients.PipelinesApprovalClient.GetApproval(context.Background(), pipelinesapproval.GetApprovalArgs{
 		Project: &projectID, ApprovalId: &id, Expand: &expand,
 	})
-}
-
-// pipelineApprovalAccCapture records the live read of an approval as evidence, once per run.
-func pipelineApprovalAccCapture(label string, run pipelineApprovalAccRun) {
-	approval, err := pipelineApprovalAccGetApproval(run.ProjectID, run.ApprovalID)
-	if err != nil || approval == nil {
-		return
-	}
-	url := fmt.Sprintf("%s/%s/_apis/pipelines/approvals/%s?$expand=steps,permissions&api-version=7.2-preview.2", pipelineApprovalAccOrgURL(), run.ProjectID, run.ApprovalID)
-	_ = testutils.CaptureLiveEvidence(label, url, approval)
 }

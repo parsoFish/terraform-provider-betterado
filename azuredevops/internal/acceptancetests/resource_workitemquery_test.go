@@ -18,8 +18,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-// getQueryDirectClient builds an AggregatedClient directly from AZDO env vars for
-// use in CheckDestroy and evidence helpers (ProtoV6ProviderFactories does not expose Meta).
+// getQueryDirectClient builds an AggregatedClient directly from AZDO env vars for use in
+// CheckDestroy and read-back helpers (ProtoV6ProviderFactories does not expose Meta).
 func getQueryDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
@@ -59,37 +59,6 @@ func checkQueryDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// captureQueryEvidence performs a live API GET of the created query and persists
-// the response as forge demo live-evidence. Best-effort: failure never fails the test.
-func captureQueryEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getQueryDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		q, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{
-			Project: &projectID,
-			Query:   &id,
-		})
-		if err != nil || q == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/queries/%s?api-version=7.1", orgURL, projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemquery", url, q)
-		return nil
-	}
-}
-
 // workItemQueryFlatWiql is a flat query used by most tests of this resource.
 const workItemQueryFlatWiql = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project"
 
@@ -121,9 +90,8 @@ func workItemQuerySameID(tfNode string, id *string) resource.TestCheckFunc {
 }
 
 // TestAccWorkItemQuery_UnderArea creates a work item query under "My Queries" in the
-// shared fixture project, reads every attribute back, captures live evidence,
-// verifies idempotency, renames it and changes its WIQL in place, imports it,
-// then destroys.
+// shared fixture project, reads every attribute back, verifies idempotency, renames
+// it and changes its WIQL in place, imports it, then destroys.
 func TestAccWorkItemQuery_UnderArea(t *testing.T) {
 	queryName := testutils.GenerateResourceName()
 	renamed := testutils.GenerateResourceName()
@@ -159,7 +127,6 @@ func TestAccWorkItemQuery_UnderArea(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "created_date"),
 					resource.TestCheckResourceAttrSet(tfNode, "last_modified_by"),
 					resource.TestCheckResourceAttrSet(tfNode, "last_modified_date"),
-					captureQueryEvidence(tfNode),
 					workItemQueryRememberID(tfNode, &id),
 				),
 			},

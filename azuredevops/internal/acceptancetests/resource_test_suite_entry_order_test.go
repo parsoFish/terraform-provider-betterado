@@ -234,9 +234,6 @@ func testSuiteEntryOrderAccCheckLive(node string, order []string) resource.TestC
 		if err != nil {
 			return fmt.Errorf("GetSuiteEntries: %w", err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/testplan/SuiteEntry/%d?api-version=7.1-preview.1", orgURL, projectID, suiteID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-test-suite-entry-order", url, entries)
 
 		listed := append([]testplan.SuiteEntry(nil), *entries...)
 		sort.SliceStable(listed, func(i, j int) bool { return *listed[i].SequenceNumber < *listed[j].SequenceNumber })

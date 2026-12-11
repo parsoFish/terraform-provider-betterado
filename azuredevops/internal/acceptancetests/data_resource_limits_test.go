@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -76,8 +74,6 @@ func checkResourceLimitsMatchTheService(tfNode string) resource.TestCheckFunc {
 				return fmt.Errorf("%squota_id does not match the service", prefix)
 			}
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-resource-limits", orgURL+"/_apis/distributedtask/resourcelimits?api-version=7.1-preview.1", limits)
 		return nil
 	}
 }

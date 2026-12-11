@@ -84,7 +84,5 @@ func checkPipelineRepositoryConfigurationsAgainstTheService(s *terraform.State) 
 			return fmt.Errorf("configuration %d differs: data source %q, service %v", i, attrs[prefix+"path"], file.Path)
 		}
 	}
-	_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline_repository_configurations",
-		pipelineRepoAnalysisEvidenceURL(attrs["project_id"], "configurations", attrs["repository_id"]), files)
 	return nil
 }

@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -152,11 +151,6 @@ func releaseInstanceAccStartStage(t *testing.T, clients *client.AggregatedClient
 		}
 		time.Sleep(2 * time.Second)
 	}
-}
-
-// releaseInstanceAccVsrmURL is the base URL of the release (vsrm) host.
-func releaseInstanceAccVsrmURL() string {
-	return strings.Replace(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "//dev.azure.com", "//vsrm.dev.azure.com", 1)
 }
 
 // releaseInstanceAccCheckReleaseKept is the CheckDestroy of the tests: a data source is read-only, so the

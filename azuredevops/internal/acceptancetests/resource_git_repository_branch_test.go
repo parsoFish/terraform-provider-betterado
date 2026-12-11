@@ -3,9 +3,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -173,9 +171,6 @@ func checkRepositoryBranchExist(expectedName string) resource.TestCheckFunc {
 		if *branch.Name != expectedName {
 			return fmt.Errorf("Branch Name=%s, but expected Name=%s", *branch.Name, expectedName)
 		}
-		evidenceURL := fmt.Sprintf("%s/_apis/git/repositories/%s/stats/branches?name=%s&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), repoId, branchName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git-repository-branch", evidenceURL, branch)
 		return nil
 	}
 }

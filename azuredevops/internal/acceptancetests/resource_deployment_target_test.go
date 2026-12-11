@@ -103,8 +103,7 @@ func TestAccDeploymentTarget_basic(t *testing.T) {
 	})
 }
 
-// checkDeploymentTargetTagsLive asserts the tags the service holds and captures
-// the API response as live evidence.
+// checkDeploymentTargetTagsLive asserts the tags the service holds.
 func checkDeploymentTargetTagsLive(groupID, targetID int, want []string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := testutils.GetDirectClient()
@@ -118,9 +117,6 @@ func checkDeploymentTargetTagsLive(groupID, targetID int, want []string) resourc
 		if err != nil {
 			return fmt.Errorf("reading deployment target %d: %v", targetID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-deployment-target",
-			fmt.Sprintf("%s/%s/_apis/distributedtask/deploymentgroups/%d/targets/%d?api-version=7.1-preview.1",
-				os.Getenv("AZDO_ORG_SERVICE_URL"), project, groupID, targetID), machine)
 		var got []string
 		if machine.Tags != nil {
 			got = *machine.Tags

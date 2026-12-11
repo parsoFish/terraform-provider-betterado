@@ -107,7 +107,6 @@ func checkBuildArtifactsMatchAPI(tfNode string, run *build03AccRun, name string)
 			return err
 		}
 		var want []build.BuildArtifact
-		evidenceURL := fmt.Sprintf("%s/%s/_apis/build/builds/%d/artifacts", build03AccOrgURL(), SharedFixtureProjectName, run.BuildID)
 		if name == "" {
 			list, listErr := clients.BuildClient.GetArtifacts(context.Background(), build.GetArtifactsArgs{
 				Project: converter.String(SharedFixtureProjectName),
@@ -116,7 +115,6 @@ func checkBuildArtifactsMatchAPI(tfNode string, run *build03AccRun, name string)
 			if listErr != nil {
 				return fmt.Errorf("reading the artifacts of build %d: %w", run.BuildID, listErr)
 			}
-			_ = testutils.CaptureLiveEvidence("acceptance-data-build-artifacts", evidenceURL+"?api-version=7.1", list)
 			if list != nil {
 				want = *list
 			}

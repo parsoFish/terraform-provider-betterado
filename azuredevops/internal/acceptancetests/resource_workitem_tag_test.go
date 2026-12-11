@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -71,8 +70,8 @@ func workItemTagAccLive(s *terraform.State, node string) (*workitemtracking.Work
 }
 
 // workItemTagAccCheckLive asserts the live tag carries the name and the id of the
-// state, and captures the evidence. The service shows a rename a few seconds late,
-// so the name is awaited rather than read once.
+// state. The service shows a rename a few seconds late, so the name is awaited
+// rather than read once.
 func workItemTagAccCheckLive(node, wantName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		var tag *workitemtracking.WorkItemTagDefinition
@@ -97,8 +96,6 @@ func workItemTagAccCheckLive(node, wantName string) resource.TestCheckFunc {
 		if tag.LastUpdated == nil || attrs["last_updated"] == "" {
 			return fmt.Errorf("last_updated must be set (live %v, state %q)", tag.LastUpdated, attrs["last_updated"])
 		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/tags/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], tag.Id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitem_tag", url, tag)
 		return nil
 	}
 }

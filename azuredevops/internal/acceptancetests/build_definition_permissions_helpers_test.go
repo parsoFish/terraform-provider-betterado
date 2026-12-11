@@ -5,13 +5,11 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
@@ -136,8 +134,6 @@ func checkBuildDefinitionPermissionsLive(node string, computed bool, want map[st
 					return fmt.Errorf("inherited_permissions.%s in state is %q, the service reports %q", name, got, wantValue)
 				}
 			}
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-build_definition_permissions",
-				"_apis/accesscontrollists/"+uuid.UUID(securityhelper.SecurityNamespaceIDValues.Build).String()+"?includeExtendedInfo=true&token="+url.QueryEscape(token), details)
 			return nil
 		})
 	}

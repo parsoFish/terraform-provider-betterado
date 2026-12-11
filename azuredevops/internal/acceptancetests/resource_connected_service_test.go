@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -97,9 +96,6 @@ func checkConnectedServiceLive(tfNode, wantDescription string) resource.TestChec
 			*got.ConnectedServiceMetaData.Description != wantDescription {
 			return fmt.Errorf("live connected service is %+v, want description %q", got, wantDescription)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-connected-service",
-			fmt.Sprintf("%s/_apis/projects/%s/connectedServices/%s?api-version=7.1-preview.1", orgURL, rs.Primary.Attributes["project_id"], rs.Primary.Attributes["name"]), got)
 		return nil
 	}
 }

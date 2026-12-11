@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -39,7 +38,7 @@ func TestAccGitRepositoryTree_dataSource(t *testing.T) {
 					gitListingCheckElement(tree, "tree_entries", "relative_path", "docs", map[string]string{"git_object_type": "tree"}),
 					gitListingCheckNoElement(tree, "tree_entries", "relative_path", "docs/guide.md"),
 					resource.TestMatchResourceAttr(tree, "tree_entries.0.object_id", regexp.MustCompile(`^[0-9a-f]{40}$`)),
-					gitRepositoryTreeEvidence(tree),
+					checkGitRepositoryTreeReadBack(tree),
 				),
 			},
 			// Idempotency: the same configuration plans to no change.
@@ -133,8 +132,9 @@ data "betterado_git_repository_tree" "root" {
 `, SharedFixtureProjectName, repoName, recursive)
 }
 
-// gitRepositoryTreeEvidence captures one live response for the tree route.
-func gitRepositoryTreeEvidence(node string) resource.TestCheckFunc {
+// checkGitRepositoryTreeReadBack reads the tree of the repository straight from the API and fails
+// when the data source is not in the state, the client cannot be built or the read fails.
+func checkGitRepositoryTreeReadBack(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
 		if !ok {
@@ -144,16 +144,14 @@ func gitRepositoryTreeEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		tree, err := clients.GitReposClient.GetTree(context.Background(), git.GetTreeArgs{
+		_, err = clients.GitReposClient.GetTree(context.Background(), git.GetTreeArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			Project:      converter.String(rs.Primary.Attributes["project_id"]),
 			Sha1:         converter.String(rs.Primary.Attributes["object_id"]),
 		})
 		if err != nil {
-			return fmt.Errorf("reading tree for evidence: %w", err)
+			return fmt.Errorf("reading the tree from the API: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository_tree",
-			fmt.Sprintf("%s/%s/_apis/git/repositories/%s/trees/%s", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.Attributes["project_id"], rs.Primary.Attributes["repository_id"], rs.Primary.Attributes["object_id"]), tree)
 		return nil
 	}
 }

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -192,9 +191,6 @@ func checkGraphSubjectMatchesAPI(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-graph_subject",
-			fmt.Sprintf("%s/_apis/graph/subjectlookup?api-version=7.1-preview.1", orgURL), found)
 
 		str := func(p *string) string {
 			if p == nil {

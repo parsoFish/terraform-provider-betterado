@@ -53,7 +53,6 @@ func testAccServicehookUservoiceSendLinkedWorkItemEvent(t *testing.T, eventType 
 		consumer:     "userVoice",
 		action:       "sendLinkedWorkItemEvent",
 		eventType:    eventType,
-		evidence:     "acceptance-resource-servicehook-uservoice-send-linked-work-item-event",
 		configA:      uservoiceSendLinkedWorkItemEventConfig(projectID, eventType, urlA, "token-a-"+name, "first "+name, ""),
 		configB:      uservoiceSendLinkedWorkItemEventConfig(projectID, eventType, urlB, "token-b-"+name, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

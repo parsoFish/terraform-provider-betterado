@@ -145,7 +145,6 @@ func TestAccCheckApproval_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfCheckNode, "blocked_approvers.#", "0"),
 					approvalCheckEnvelopeChecks(tfCheckNode),
 					approvalCheckAPISettings(tfCheckNode, "anyOrder", 0, 1),
-					captureCheckApprovalEvidence(tfCheckNode),
 				),
 			},
 			{
@@ -356,42 +355,6 @@ func TestAccCheckApproval_invalidArguments(t *testing.T) {
 				}},
 			})
 		})
-	}
-}
-
-// captureCheckApprovalEvidence performs a live GET of the check configuration and
-// writes it to .forge/live-evidence/acceptance-resource.json, satisfying the forge
-// demo live-evidence contract (label "acceptance-resource").
-func captureCheckApprovalEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		resourceState, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("captureCheckApprovalEvidence: resource %q not found in state", tfNode)
-		}
-		checkID, err := strconv.Atoi(resourceState.Primary.ID)
-		if err != nil {
-			return fmt.Errorf("captureCheckApprovalEvidence: invalid check ID %q: %w", resourceState.Primary.ID, err)
-		}
-		projectID := resourceState.Primary.Attributes["project_id"]
-
-		clients, err := testutils.GetADOClientsFromEnv()
-		if err != nil {
-			return err
-		}
-
-		check, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
-			Project: &projectID,
-			Id:      &checkID,
-			Expand:  converter.ToPtr(pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings),
-		})
-		if err != nil {
-			return err
-		}
-
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/checks/configurations/%d?api-version=7.1",
-			clients.OrganizationURL, projectID, checkID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-check_approval", url, check)
-		return nil
 	}
 }
 

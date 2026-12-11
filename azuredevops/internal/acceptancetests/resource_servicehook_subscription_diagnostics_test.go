@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -176,7 +174,7 @@ func diagnosticsEnabledFlags(subscriptionID string) (map[string]bool, error) {
 }
 
 // checkServicehookDiagnosticsLive compares the API's flags with the expected
-// ones and captures the live response as evidence.
+// ones.
 func checkServicehookDiagnosticsLive(node string, want map[string]bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[node]
@@ -191,14 +189,6 @@ func checkServicehookDiagnosticsLive(node string, want map[string]bool) resource
 		for name, enabled := range want {
 			if got[name] != enabled {
 				return fmt.Errorf("API reports %s=%t for subscription %s, want %t", name, got[name], id, enabled)
-			}
-		}
-		clients, err := getDirectClient()
-		if err == nil {
-			if d, getErr := clients.ServiceHooksClient.GetSubscriptionDiagnostics(context.Background(), servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id}); getErr == nil {
-				orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-				url := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s/diagnostics?api-version=7.1-preview.1", orgURL, id)
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-servicehook-subscription-diagnostics", url, d)
 			}
 		}
 		return nil

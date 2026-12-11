@@ -120,8 +120,6 @@ func checkReportingChartLive(node, title, chartType, groupBy, direction string) 
 		if to == nil || *to.GroupBy != groupBy || *to.OrderBy.Direction != direction || *to.Measure.Aggregation != "count" {
 			return fmt.Errorf("live transform options are %+v, want group by %q, direction %q, count", to, groupBy, direction)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/Reporting/ChartConfiguration/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), rs.Primary.Attributes["project_id"], rs.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-reporting-chart-configuration", url, chart)
 		return nil
 	}
 }

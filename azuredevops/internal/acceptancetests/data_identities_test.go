@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -75,7 +74,7 @@ func identitiesAccDirectClient() (*client.AggregatedClient, error) {
 }
 
 // identitiesAccCheckReadBack compares the by_id lookup with the same batch
-// request sent straight to the service, and captures the evidence.
+// request sent straight to the service.
 func identitiesAccCheckReadBack(membership string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		group := s.RootModule().Resources[identitiesAccGroupNode]
@@ -107,9 +106,6 @@ func identitiesAccCheckReadBack(membership string) resource.TestCheckFunc {
 		if got := state["identities.0.provider_display_name"]; got != *(*live)[0].ProviderDisplayName {
 			return fmt.Errorf("identities.0.provider_display_name = %q, the service says %q", got, *(*live)[0].ProviderDisplayName)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/identities?identityIds=%s&queryMembership=%s&api-version=7.1", orgURL, id, membership)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-identities", url, live)
 		return nil
 	}
 }

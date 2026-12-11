@@ -99,7 +99,6 @@ func TestAccBuildDefinition_Framework_DataSourceReferences(t *testing.T) {
 						}
 						return nil
 					}),
-					captureBuildDefinitionFrameworkDSEvidence(byID),
 				)...),
 			},
 			{Config: config(1), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -196,7 +195,6 @@ func TestAccBuildDefinition_Framework_DataSourceCheckoutAndProperties(t *testing
 					// build-118..124: whatever retention rules the service holds.
 					bddsAccCheckRetentionAgainstAPI(byID),
 					bddsAccCheckRetentionAgainstAPI(byName),
-					captureBuildDefinitionFrameworkDSEvidence(byID),
 				)...),
 			},
 			{Config: config(false), PlanOnly: true, ExpectNonEmptyPlan: false},

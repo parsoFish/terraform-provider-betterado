@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -102,7 +101,7 @@ func notifDiagAccCheckRestored(prior *notifDiagAccSwitches) resource.TestCheckFu
 }
 
 // checkNotifDiagLive reads the diagnostics straight from the API and asserts the
-// three switches, and (once per run) captures the response as live evidence.
+// three switches.
 func checkNotifDiagLive(tfNode string, delivery, evaluation bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -125,8 +124,6 @@ func checkNotifDiagLive(tfNode string, delivery, evaluation bool) resource.TestC
 				return fmt.Errorf("API %s.enabled: want %t, got %+v", k, w, got[k])
 			}
 		}
-		url := fmt.Sprintf("%s/_apis/notification/subscriptions/%s/diagnostics?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), subID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_notification_subscription_diagnostics", url, d)
 		return nil
 	}
 }

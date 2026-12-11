@@ -93,7 +93,7 @@ resource "betterado_group_membership" "test" {
 // ── Framework provider tests ──────────────────────────────────────────────────
 
 // membershipGetDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used by CheckDestroy and evidence helpers when using ProtoV6ProviderFactories.
+// Used by CheckDestroy and read-back helpers when using ProtoV6ProviderFactories.
 func membershipGetDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
@@ -103,8 +103,8 @@ func membershipGetDirectClient() (*client.AggregatedClient, error) {
 // TestAccGroupMembership_Framework exercises betterado_group_membership via the muxed
 // (terraform-plugin-framework) provider path.
 //
-// AC1: overwrite mode — create with a member, idempotency re-plan shows no changes.
-// AC3: update from overwrite → add mode — exercises the update path; idempotency re-plan is clean.
+// overwrite mode — create with a member, idempotency re-plan shows no changes.
+// update from overwrite → add mode — exercises the update path; idempotency re-plan is clean.
 // Import: the add-mode resource is imported by the group descriptor and matches the applied state.
 func TestAccGroupMembership_Framework(t *testing.T) {
 	groupName := testutils.GenerateResourceName()
@@ -124,16 +124,15 @@ func TestAccGroupMembership_Framework(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "members.#", "1"),
 					resource.TestCheckTypeSetElemAttrPair(tfNode, "members.*", "betterado_group.member", "descriptor"),
 					checkGroupMembershipContainsMember(tfNode, "betterado_group.member"),
-					captureMembershipEvidence(tfNode, groupName),
 				),
 			},
-			// Step 2: Idempotency — re-plan must show no changes (AC1).
+			// Step 2: Idempotency — re-plan must show no changes.
 			{
 				Config:             hclGroupMembershipFrameworkOverwrite(groupName, memberGroupName),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Step 3: Update mode from overwrite→add (AC3); idempotency must remain clean.
+			// Step 3: Update mode from overwrite→add; idempotency must remain clean.
 			{
 				Config: hclGroupMembershipFrameworkAdd(groupName, memberGroupName),
 				Check: resource.ComposeTestCheckFunc(
@@ -141,7 +140,7 @@ func TestAccGroupMembership_Framework(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "members.#", "1"),
 				),
 			},
-			// Step 4: Idempotency after mode update (AC3).
+			// Step 4: Idempotency after mode update.
 			{
 				Config:             hclGroupMembershipFrameworkAdd(groupName, memberGroupName),
 				PlanOnly:           true,
@@ -231,35 +230,6 @@ func checkGroupMembershipContainsMember(tfNode, memberNode string) resource.Test
 	}
 }
 
-// captureMembershipEvidence performs a live ADO API list of the group memberships and
-// persists the response as forge demo live-evidence. Best-effort: failures are ignored
-// so they never cause a test assertion failure.
-func captureMembershipEvidence(tfNode, groupName string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		groupDescriptor := res.Primary.Attributes["group"]
-		clients, err := membershipGetDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		memberships, err := clients.GraphClient.ListMemberships(context.Background(), graph.ListMembershipsArgs{
-			SubjectDescriptor: converter.String(groupDescriptor),
-			Direction:         &graph.GraphTraversalDirectionValues.Down,
-			Depth:             converter.Int(1),
-		})
-		if err != nil || memberships == nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		url := fmt.Sprintf("%s/_apis/graph/memberships/%s?direction=down&api-version=7.1", orgURL, groupDescriptor)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-group_membership", url, memberships)
-		return nil
-	}
-}
-
 // hclGroupMembershipFrameworkOverwrite creates two groups and sets up a group_membership
 // in overwrite mode with one member. Uses the shared persistent project (no project create).
 func hclGroupMembershipFrameworkOverwrite(groupName, memberGroupName string) string {
@@ -287,7 +257,7 @@ resource "betterado_group_membership" "test" {
 }
 
 // hclGroupMembershipFrameworkAdd is the same configuration but with mode=add,
-// exercising the mode-change update path (AC3).
+// exercising the mode-change update path.
 func hclGroupMembershipFrameworkAdd(groupName, memberGroupName string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "shared" {
