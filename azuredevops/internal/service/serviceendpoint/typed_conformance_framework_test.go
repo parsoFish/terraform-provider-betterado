@@ -9,11 +9,16 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
+	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/stretchr/testify/assert"
@@ -99,16 +104,25 @@ func TestEveryKind_DeletingAGoneEndpointSucceeds(t *testing.T) {
 }
 
 func TestEveryKind_ReadTreatsTheServicesNotFoundAnswersAsGone(t *testing.T) {
-	missingProject := azuredevops.WrappedError{StatusCode: converter.Int(400), Message: converter.String("VS800075: The project does not exist")}
+	answers := map[string]struct {
+		ep  *serviceendpoint.ServiceEndpoint
+		err error
+	}{
+		"missing project": {err: azuredevops.WrappedError{StatusCode: converter.Int(400), Message: converter.String("VS800075: The project does not exist")}},
+		"404":             {err: azuredevops.WrappedError{StatusCode: converter.Int(404)}},
+		"empty body":      {},
+	}
 	for name, spec := range allKindSpecs() {
-		t.Run(name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, missingProject)
-			r := endpointResourceWithClient(spec, agg)
-			resp := runReadFrom(t, r, se27State(t, r, kindState(t, r)))
-			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-			assert.True(t, resp.State.Raw.IsNull())
-		})
+		for answer, result := range answers {
+			t.Run(name+"/"+answer, func(t *testing.T) {
+				se, _, agg := newImportMocks(t)
+				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
+				r := endpointResourceWithClient(spec, agg)
+				resp := runReadFrom(t, r, se27State(t, r, kindState(t, r)))
+				require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+				assert.True(t, resp.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
+			})
+		}
 	}
 }
 
@@ -200,4 +214,225 @@ func TestEveryKind_OnlyANotFoundOrAMissingProjectMeansGone(t *testing.T) {
 	assert.True(t, utils.ResponseWasNotFound(azuredevops.WrappedError{StatusCode: converter.Int(404)}))
 	assert.False(t, utils.ResponseWasNotFound(errors.New("boom")))
 	assert.False(t, utils.ResponseWasNotFound(nil))
+}
+
+// kindEndpoint is the smallest endpoint a read of the kind can refresh from.
+func kindEndpoint(spec endpointSpec) *serviceendpoint.ServiceEndpoint {
+	return &serviceendpoint.ServiceEndpoint{
+		Id: &importTestEndpointID, Name: converter.String("ep-name"), Type: converter.String(spec.EndpointType),
+		Description:   converter.String("ep description"),
+		Authorization: &serviceendpoint.EndpointAuthorization{Scheme: converter.String(kindScheme(spec))},
+	}
+}
+
+// kindScheme is the authorization scheme a read reports for the kind. The workload identity kind reports its own
+// whatever the service answers.
+func kindScheme(spec endpointSpec) string {
+	if spec.TypeName == "azuredevops_workload_identity" {
+		return serviceEndpointWorkloadIdentityScheme
+	}
+	return "Token"
+}
+
+func importID() string { return importTestProjectID.String() + "/" + importTestEndpointID.String() }
+
+func TestEveryKind_ImportThenReadFillsTheSharedAttributes(t *testing.T) {
+	for name, spec := range allKindSpecs() {
+		t.Run(name, func(t *testing.T) {
+			se, _, agg := newImportMocks(t)
+			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), serviceendpoint.GetServiceEndpointDetailsArgs{
+				EndpointId: &importTestEndpointID,
+				Project:    converter.String(importTestProjectID.String()),
+			}).Return(kindEndpoint(spec), nil)
+			r := endpointResourceWithClient(spec, agg)
+			_, ok := resource.Resource(r).(resource.ResourceWithImportState)
+			require.True(t, ok)
+
+			imp := runImport(t, r, importID())
+			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
+			read := runReadFrom(t, r, imp.State)
+			require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
+			require.False(t, read.State.Raw.IsNull(), "state must survive Read")
+			for attr, want := range map[string]string{
+				attrEndpointProj: importTestProjectID.String(), attrEndpointID: importTestEndpointID.String(),
+				attrEndpointName: "ep-name", attrEndpointDesc: "ep description",
+			} {
+				assert.Equal(t, want, stringAttr(t, read.State, attr).ValueString(), attr)
+			}
+			var auth types.Map
+			require.False(t, read.State.GetAttribute(context.Background(), path.Root(attrEndpointAuth), &auth).HasError())
+			assert.Equal(t, kindScheme(spec), auth.Elements()["scheme"].(types.String).ValueString())
+		})
+	}
+}
+
+func TestEveryKind_ImportResolvesAProjectName(t *testing.T) {
+	for name, spec := range allKindSpecs() {
+		t.Run(name, func(t *testing.T) {
+			_, co, agg := newImportMocks(t)
+			co.EXPECT().GetProject(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, args core.GetProjectArgs) (*core.TeamProject, error) {
+					require.NotNil(t, args.ProjectId)
+					assert.Equal(t, "my project", *args.ProjectId)
+					return &core.TeamProject{Id: &importTestProjectID}, nil
+				},
+			)
+			imp := runImport(t, endpointResourceWithClient(spec, agg), "my project/"+importTestEndpointID.String())
+			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
+			assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, attrEndpointProj).ValueString())
+			assert.Equal(t, importTestEndpointID.String(), stringAttr(t, imp.State, attrEndpointID).ValueString())
+		})
+	}
+}
+
+func TestEveryKind_ImportRejectsABadID(t *testing.T) {
+	for name, spec := range allKindSpecs() {
+		t.Run(name, func(t *testing.T) {
+			// A malformed ID makes no API call: the mocks fail the test on any call.
+			_, _, agg := newImportMocks(t)
+			r := endpointResourceWithClient(spec, agg)
+			for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
+				assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
+			}
+		})
+	}
+}
+
+func TestEveryKind_ReadKeepsTheStateOnAServerError(t *testing.T) {
+	for name, spec := range allKindSpecs() {
+		t.Run(name, func(t *testing.T) {
+			se, _, agg := newImportMocks(t)
+			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
+				Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
+			r := endpointResourceWithClient(spec, agg)
+			read := runReadFrom(t, r, se27State(t, r, kindState(t, r)))
+			assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
+			assert.False(t, read.State.Raw.IsNull())
+		})
+	}
+}
+
+func TestEveryKind_ReadWithoutAClientFails(t *testing.T) {
+	for name, spec := range allKindSpecs() {
+		t.Run(name, func(t *testing.T) {
+			r := newEndpointResource(spec)
+			read := runReadFrom(t, r, se27State(t, r, kindState(t, r)))
+			assert.True(t, read.Diagnostics.HasError())
+			d := newEndpointDataSource(spec)
+			assert.True(t, readDS(t, d, map[string]string{"project_id": "p", "service_endpoint_name": "n"}).Diagnostics.HasError())
+		})
+	}
+}
+
+func TestEveryKindDataSource_RequiresExactlyOneOfIDAndName(t *testing.T) {
+	for name, spec := range allKindSpecs() {
+		t.Run(name, func(t *testing.T) {
+			ds := newEndpointDataSource(spec)
+			validate := func(values map[string]string) bool {
+				failed := false
+				for _, v := range ds.ConfigValidators(context.Background()) {
+					resp := &datasource.ValidateConfigResponse{}
+					v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, values)}, resp)
+					failed = failed || resp.Diagnostics.HasError()
+				}
+				return failed
+			}
+			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}))
+			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_name": "n"}))
+			assert.True(t, validate(map[string]string{"project_id": "p"}))
+			assert.True(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "n"}))
+		})
+	}
+}
+
+func TestEveryKindDataSource_ReadsByIDAndByName(t *testing.T) {
+	for name, spec := range allKindSpecs() {
+		t.Run(name+"/by id", func(t *testing.T) {
+			se, _, agg := newImportMocks(t)
+			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), serviceendpoint.GetServiceEndpointDetailsArgs{
+				EndpointId: &importTestEndpointID,
+				Project:    converter.String("some project"),
+			}).Return(kindEndpoint(spec), nil)
+			resp := readDS(t, endpointDataSourceWithClient(spec, agg), map[string]string{"project_id": "some project", "service_endpoint_id": importTestEndpointID.String()})
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.Equal(t, "some project", stringAttr(t, resp.State, "project_id").ValueString())
+			assert.Equal(t, importTestEndpointID.String(), stringAttr(t, resp.State, "service_endpoint_id").ValueString())
+			assert.Equal(t, "ep-name", stringAttr(t, resp.State, "service_endpoint_name").ValueString())
+			assert.Equal(t, "ep description", stringAttr(t, resp.State, "description").ValueString())
+			var auth types.Map
+			require.False(t, resp.State.GetAttribute(context.Background(), path.Root("authorization"), &auth).HasError())
+			assert.Equal(t, kindScheme(spec), auth.Elements()["scheme"].(types.String).ValueString())
+		})
+		t.Run(name+"/by name", func(t *testing.T) {
+			se, _, agg := newImportMocks(t)
+			wantArgs := serviceendpoint.GetServiceEndpointsByNamesArgs{
+				Project:       converter.String("p"),
+				EndpointNames: &[]string{"the-name"},
+				Type:          converter.String(spec.EndpointType),
+			}
+			if spec.DataType != "" {
+				wantArgs.Type = converter.String(spec.DataType)
+			}
+			if spec.DataIncludeFailed {
+				wantArgs.IncludeFailed = converter.Bool(true)
+			}
+			se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), wantArgs).Return(&[]serviceendpoint.ServiceEndpoint{*kindEndpoint(spec)}, nil)
+			resp := readDS(t, endpointDataSourceWithClient(spec, agg), map[string]string{"project_id": "p", "service_endpoint_name": "the-name"})
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.Equal(t, "ep-name", stringAttr(t, resp.State, "service_endpoint_name").ValueString())
+			assert.Equal(t, importTestEndpointID.String(), stringAttr(t, resp.State, "service_endpoint_id").ValueString())
+		})
+	}
+}
+
+func TestEveryKindDataSource_ReportsWhatWentWrong(t *testing.T) {
+	byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
+	byName := map[string]string{"project_id": "p", "service_endpoint_name": "n"}
+	cases := map[string]struct {
+		cfg   map[string]string
+		setup func(se *azdosdkmocks.MockServiceendpointClient, spec endpointSpec)
+		want  string
+	}{
+		"404 by id": {
+			cfg: byID,
+			setup: func(se *azdosdkmocks.MockServiceendpointClient, _ endpointSpec) {
+				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
+			},
+			want: "no service endpoint with ID",
+		},
+		"wrong type by id": {
+			cfg: byID,
+			setup: func(se *azdosdkmocks.MockServiceendpointClient, spec endpointSpec) {
+				wrongType := kindEndpoint(spec)
+				wrongType.Type = converter.String("someothertype")
+				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
+			},
+			want: "someothertype",
+		},
+		"no match by name": {
+			cfg: byName,
+			setup: func(se *azdosdkmocks.MockServiceendpointClient, _ endpointSpec) {
+				se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
+			},
+			want: "found in project",
+		},
+		"api error by name": {
+			cfg: byName,
+			setup: func(se *azdosdkmocks.MockServiceendpointClient, _ endpointSpec) {
+				se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
+			},
+			want: "kaboom",
+		},
+	}
+	for name, spec := range allKindSpecs() {
+		for caseName, c := range cases {
+			t.Run(name+"/"+caseName, func(t *testing.T) {
+				se, _, agg := newImportMocks(t)
+				c.setup(se, spec)
+				resp := readDS(t, endpointDataSourceWithClient(spec, agg), c.cfg)
+				require.True(t, resp.Diagnostics.HasError())
+				assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
+			})
+		}
+	}
 }
