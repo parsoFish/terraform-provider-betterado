@@ -46,6 +46,9 @@ func UseExtension(t *testing.T, publisherId, extensionId string) {
 		return
 	}
 
+	// Registered before the install: an install whose answer is lost, or a wait that fails,
+	// must not leave the extension behind. Uninstalling one that is absent is not an error.
+	t.Cleanup(func() { uninstallExtension(t, clients, publisherId, extensionId) })
 	_, installErr := clients.ExtensionManagementClient.InstallExtensionByName(checkContext(), extensionmanagement.InstallExtensionByNameArgs{
 		PublisherName: &publisherId,
 		ExtensionName: &extensionId,
@@ -53,8 +56,6 @@ func UseExtension(t *testing.T, publisherId, extensionId string) {
 	if installErr != nil {
 		t.Fatalf("UseExtension: install extension %s.%s: %v", publisherId, extensionId, installErr)
 	}
-	// Registered before the wait: a wait that fails must not leave the install behind.
-	t.Cleanup(func() { uninstallExtension(t, clients, publisherId, extensionId) })
 	waitForExtensionContributions(t, clients, publisherId, extensionId)
 }
 
