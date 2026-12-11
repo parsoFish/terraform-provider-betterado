@@ -15,8 +15,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const svcEpAzureCREvidenceLabel = "acceptance-resource-serviceendpoint-azurecr"
-
 // azureCRFixture holds the throwaway Azure identifiers of one test. The
 // connections are created manually, so the service stores them without calling
 // Azure: nothing here has to exist.
@@ -193,7 +191,6 @@ func TestAccServiceEndpointAzureCR_manualServicePrincipal(t *testing.T) {
 				resource.TestCheckResourceAttr(node, "login_server", f.registryName+".azurecr.io"),
 				resource.TestCheckResourceAttr(node, "registry_id", scope),
 				resource.TestCheckResourceAttr(node, "authorization.scheme", "ServicePrincipal"),
-				captureSvcEpEvidence(svcEpAzureCREvidenceLabel, node),
 			),
 		},
 		idempotent(first),

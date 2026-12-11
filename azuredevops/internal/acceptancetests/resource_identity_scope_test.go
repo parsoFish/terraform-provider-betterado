@@ -141,7 +141,6 @@ func checkIdentityScopeLive(tfNode, wantName string) resource.TestCheckFunc {
 		if gotType != rs.Primary.Attributes["scope_type"] {
 			return fmt.Errorf("scope %s has scope type %q, state has %q", id, gotType, rs.Primary.Attributes["scope_type"])
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-identity-scope", identityScopeRESTURL(id.String()), scope)
 		return nil
 	}
 }

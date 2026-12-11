@@ -49,7 +49,6 @@ func TestAccCheckAzureMonitor_lifecycle(t *testing.T) {
 							"timeRange": "1h", "alertState": "Acknowledged,New", "monitorCondition": "Fired",
 						},
 						map[string]interface{}{"displayName": displayName}),
-					checkTaskLiveEvidence("acceptance-resource-check-azure-monitor", node),
 				),
 			},
 			{

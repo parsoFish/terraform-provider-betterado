@@ -85,7 +85,7 @@ func releaseDefinitionStepsStageHCL(fixture SharedFixtureResult, notify bool) st
 // the state, and that the state carries the very ids the service gave them.
 func releaseDefinitionStepsCheckLive(notify bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[releaseDefinitionExtNode]
+		_, ok := s.RootModule().Resources[releaseDefinitionExtNode]
 		if !ok {
 			return fmt.Errorf("%s not in state", releaseDefinitionExtNode)
 		}
@@ -93,8 +93,6 @@ func releaseDefinitionStepsCheckLive(notify bool) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-release_definition",
-			fmt.Sprintf("https://vsrm.dev.azure.com/%s/_apis/release/definitions/%s", res.Primary.Attributes["project_id"], res.Primary.ID), def)
 		if def.Environments == nil || len(*def.Environments) != 1 {
 			return fmt.Errorf("service holds environments %v, want one", def.Environments)
 		}

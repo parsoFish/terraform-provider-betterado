@@ -52,7 +52,6 @@ func TestAccServicehookZendeskCreatePrivateComment_basic(t *testing.T) {
 		consumer:     "zendesk",
 		action:       "createPrivateComment",
 		eventType:    "workitem.commented",
-		evidence:     "acceptance-resource-servicehook-zendesk-create-private-comment",
 		configA:      zendeskCreatePrivateCommentConfig(projectID, "acct-a", "agent-a@example.com", "token-a-"+name, "first "+name, ""),
 		configB:      zendeskCreatePrivateCommentConfig(projectID, "acct-b", "agent-b@example.com", "token-b-"+name, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

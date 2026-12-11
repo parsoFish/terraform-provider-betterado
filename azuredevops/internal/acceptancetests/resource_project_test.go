@@ -7,23 +7,20 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccProviderMuxFree verifies that the pure-framework provider (no mux
-// scaffold) can read the betterado_project data source against real ADO.
-// It uses GetProviderFactories() (proto v6, framework-only) and asserts the
-// standing demo project is readable and captures live evidence.
+// scaffold) can read the betterado_project data source against real ADO. It
+// uses GetProviderFactories() (proto v6, framework-only) and asserts the
+// standing demo project is readable.
 //
 // NOTE: betterado-standing-demo is a SHARED, NEVER-DELETED fixture project.
 // Do NOT create a new project — the ADO org is at the 1000-project quota.
@@ -32,8 +29,6 @@ func TestAccProviderMuxFree(t *testing.T) {
 		t.Skip("Skipping as TF_ACC is not set")
 	}
 	projectName := SharedFixtureProjectName // "betterado-standing-demo"
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	projectURL := fmt.Sprintf("%s/_apis/projects/%s?api-version=7.0", orgURL, projectName)
 
 	resource.ParallelTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
@@ -45,14 +40,6 @@ data "betterado_project" "muxfree" {
 }`, projectName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("data.betterado_project.muxfree", "name", projectName),
-					func(s *terraform.State) error {
-						// Capture live evidence: real GET response for demo purposes.
-						return testutils.CaptureLiveEvidence(
-							"acceptance-provider-mux-free",
-							projectURL,
-							map[string]string{"project": projectName, "status": "read-back-ok"},
-						)
-					},
 				),
 			},
 		},
@@ -99,7 +86,6 @@ func TestAccProject_basic(t *testing.T) {
 					resource.TestMatchResourceAttr(tfNode, "web_url", regexp.MustCompile(`/`+projectName+`$`)),
 					resource.TestMatchResourceAttr(tfNode, "default_team_image_url", regexp.MustCompile(`/_apis/GraphProfile/MemberAvatars/`)),
 					resource.TestCheckResourceAttr(tfNode, "abbreviation", ""),
-					captureProjectEvidence(tfNode),
 
 					// The data source reports the same project.
 					resource.TestCheckResourceAttrPair(dataNode, "id", tfNode, "id"),
@@ -136,8 +122,7 @@ func TestAccProject_basic(t *testing.T) {
 //  1. Imports betterado-standing-demo by name via the framework provider.
 //  2. Asserts read-back attributes (name, visibility, version_control, work_item_template,
 //     process_template_id) against known values for the standing-demo project.
-//  3. Captures live evidence to .forge/live-evidence/acceptance-resource.json.
-//  4. Re-plans with the same config (ExpectNonEmptyPlan: false — idempotency gate).
+//  3. Re-plans with the same config (ExpectNonEmptyPlan: false — idempotency gate).
 func TestAccProject_importByName(t *testing.T) {
 	tfNode := "betterado_project.test"
 	// betterado-standing-demo is the persistent shared fixture project that is
@@ -149,20 +134,20 @@ func TestAccProject_importByName(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
 		// No CheckDestroy: the standing-demo project must never be deleted.
 		Steps: []resource.TestStep{
-			// Step 1 — import by name; assert read-back + capture live evidence.
-			// NOTE: ImportStateVerify is intentionally omitted here. ImportStateVerify
-			// compares the imported state against the pre-import state, but since this
-			// test imports an existing project (no prior terraform apply), there is no
-			// pre-import state to compare against. The checkProjectImportByName function
-			// verifies all required attributes (name, visibility, version_control,
-			// work_item_template, process_template_id). Step 2's PlanOnly +
-			// ExpectNonEmptyPlan: false verifies idempotency.
-			// ImportStatePersist: true is required so that the imported state is written
-			// to the main test working directory (testCaseWorkingDir) rather than a
-			// temporary directory that is discarded after this step. Without this flag,
-			// terraform-plugin-testing runs the import in a throw-away workingDir, the
-			// state is never propagated back, and Step 2 plans against empty state,
-			// showing "Plan: 1 to add" (false non-empty plan failure).
+			// Step 1 — import by name; assert read-back. NOTE: ImportStateVerify is
+			// intentionally omitted here. ImportStateVerify compares the imported state
+			// against the pre-import state, but since this test imports an existing
+			// project (no prior terraform apply), there is no pre-import state to
+			// compare against. The checkProjectImportByName function verifies all
+			// required attributes (name, visibility, version_control,
+			// work_item_template, process_template_id). Step 2's PlanOnly
+			// ExpectNonEmptyPlan: false verifies idempotency. ImportStatePersist: true
+			// is required so that the imported state is written to the main test working
+			// directory (testCaseWorkingDir) rather than a temporary directory that is
+			// discarded after this step. Without this flag, terraform-plugin-testing
+			// runs the import in a throw-away workingDir, the state is never propagated
+			// back, and Step 2 plans against empty state, showing "Plan: 1 to add"
+			// (false non-empty plan failure).
 			{
 				Config:             hclProjectStandingDemo(),
 				ResourceName:       tfNode,
@@ -223,8 +208,8 @@ resource "betterado_project" "test" {
 }`, SharedFixtureProjectName)
 }
 
-// checkProjectImportByName asserts read-back attributes for an imported project and
-// captures live evidence. It is used as ImportStateCheck in TestAccProject_importByName.
+// checkProjectImportByName asserts read-back attributes for an imported project. It is
+// used as ImportStateCheck in TestAccProject_importByName.
 func checkProjectImportByName(expectedName string) resource.ImportStateCheckFunc {
 	return func(states []*terraform.InstanceState) error {
 		if len(states) != 1 {
@@ -252,28 +237,6 @@ func checkProjectImportByName(expectedName string) resource.ImportStateCheckFunc
 		}
 		if got := state.Attributes["process_template_id"]; got == "" {
 			return fmt.Errorf("process_template_id attribute is not set after import")
-		}
-
-		// Capture live evidence (best-effort) — build client directly from env vars
-		// rather than using getDirectClient() (defined in a build-tagged file) so
-		// that this file compiles without any build tags.
-		projectID := state.ID
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		if orgURL != "" && pat != "" {
-			clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-			if err == nil {
-				project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
-					ProjectId:           &projectID,
-					IncludeCapabilities: converter.Bool(true),
-					IncludeHistory:      converter.Bool(false),
-				})
-				if err == nil {
-					apiURL := fmt.Sprintf("%s/_apis/projects/%s?includeCapabilities=true&api-version=7.1",
-						orgURL, projectID)
-					_ = testutils.CaptureLiveEvidence("acceptance-resource", apiURL, project)
-				}
-			}
 		}
 
 		return nil
@@ -523,20 +486,6 @@ func checkProjectReadBack(tfNode, wantName, wantDescription string) resource.Tes
 		if got := converter.ToString(project.Abbreviation, ""); got != attrs["abbreviation"] {
 			return fmt.Errorf("the service holds abbreviation %q, the state has %q", got, attrs["abbreviation"])
 		}
-		return nil
-	}
-}
-
-// captureProjectEvidence records the project's live GET response once per run.
-func captureProjectEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		project, err := getProjectLive(s, tfNode)
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/_apis/projects/%s?includeCapabilities=true&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), s.RootModule().Resources[tfNode].Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_project", url, project)
 		return nil
 	}
 }

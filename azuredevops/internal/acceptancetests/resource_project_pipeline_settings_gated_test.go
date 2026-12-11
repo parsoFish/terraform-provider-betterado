@@ -51,7 +51,6 @@ func projectPipelineSettingsGatedRun(t *testing.T, envVar string, attrs []projec
 
 	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_project_pipeline_settings.test"
-	var evidence bool
 
 	checks := func(value bool) resource.TestCheckFunc {
 		want := map[string]any{}
@@ -60,7 +59,7 @@ func projectPipelineSettingsGatedRun(t *testing.T, envVar string, attrs []projec
 			funcs = append(funcs, resource.TestCheckResourceAttr(tfNode, attr.attribute, fmt.Sprintf("%t", value)))
 			want[attr.apiKey] = value
 		}
-		funcs = append(funcs, checkProjectPipelineSettingsServed(&evidence, want))
+		funcs = append(funcs, checkProjectPipelineSettingsServed(want))
 		return resource.ComposeTestCheckFunc(funcs...)
 	}
 

@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -103,24 +102,6 @@ func checkSecureFileLive(node, name string, props map[string]string, allowAccess
 	}
 }
 
-func checkSecureFileEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		c, projectID, id, err := secureFileLive(s, node)
-		if err != nil {
-			return nil
-		}
-		fileID := uuid.MustParse(id)
-		file, err := (*c).GetSecureFile(context.Background(), &securefiles.GetSecureFileArgs{Project: &projectID, SecureFileID: &fileID})
-		if err != nil || file == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/securefiles/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-secure-file", url, file)
-		return nil
-	}
-}
-
 func checkSecureFileDestroyed(s *terraform.State) error {
 	clients, err := secureFileDirectClient()
 	if err != nil {
@@ -177,7 +158,6 @@ func TestAccSecureFileResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "properties.purpose", "signing"),
 					resource.TestCheckResourceAttrSet(tf, "created_by"),
 					resource.TestCheckResourceAttrSet(tf, "created_on"),
-					checkSecureFileEvidence(tf),
 					checkSecureFileLive(tf, name, map[string]string{"thumbprint": "ABC123", "purpose": "signing"}, true),
 				),
 			},

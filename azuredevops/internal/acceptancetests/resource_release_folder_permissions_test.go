@@ -5,14 +5,11 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -208,7 +205,7 @@ func releaseFolderPermissionsACLReadBack(clients *client.AggregatedClient, proje
 }
 
 // checkReleaseFolderPermissionsACL asserts the ACL of the folder's token carries the wanted permissions for the
-// principal, and captures the ACL as live evidence.
+// principal.
 func checkReleaseFolderPermissionsACL(tfNode, name string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -240,15 +237,6 @@ func checkReleaseFolderPermissionsACL(tfNode, name string, want map[string]strin
 			return nil
 		}); err != nil {
 			return err
-		}
-		namespaceUUID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.ReleaseManagement2)
-		acl, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
-			SecurityNamespaceId: &namespaceUUID,
-			Token:               &token,
-		})
-		if err == nil {
-			url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), namespaceUUID, token)
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-release-folder-permissions", url, acl)
 		}
 		return nil
 	}

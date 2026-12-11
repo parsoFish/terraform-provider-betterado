@@ -86,8 +86,6 @@ func checkBuildWorkItemsMatchAPI(run, between string, buildID, fromID, toID int)
 		if err != nil {
 			return fmt.Errorf("reading the work items between builds %d and %d: %w", fromID, toID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-work-items",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d/workitems?api-version=7.1-preview.2", build04AccOrgURL(), SharedFixtureProjectName, buildID), forRun)
 		checks := []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr(run, "work_items.#", fmt.Sprint(len(*forRun))),
 			resource.TestCheckResourceAttr(between, "work_items.#", fmt.Sprint(len(*forRange))),

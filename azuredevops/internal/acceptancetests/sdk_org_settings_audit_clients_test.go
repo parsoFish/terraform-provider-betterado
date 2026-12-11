@@ -42,7 +42,6 @@ func TestAccOrgSettingsAuditSDK_ReadRoutes(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotNil(t, information.Description, "the policy information has a description")
 		assert.NotNil(t, information.MoreInfoLink)
-		_ = testutils.CaptureLiveEvidence("acceptance-sdk-organization-policy-information", "GET _apis/OrganizationPolicy/PolicyInformation/"+name, information)
 
 		policy, err := client.GetPolicy(ctx, organizationpolicy.GetPolicyArgs{PolicyName: &name})
 		require.NoError(t, err)
@@ -57,7 +56,6 @@ func TestAccOrgSettingsAuditSDK_ReadRoutes(t *testing.T) {
 		entries, err := oauthwhitelist.NewClient(connection).ListEntries(ctx)
 		require.NoError(t, err)
 		require.NotNil(t, entries)
-		_ = testutils.CaptureLiveEvidence("acceptance-sdk-oauth-whitelist-entries", "GET _apis/OAuthWhitelist/OAuthWhitelistEntries", map[string]int{"entries": len(*entries)})
 	})
 
 	t.Run("organization", func(t *testing.T) {
@@ -67,7 +65,6 @@ func TestAccOrgSettingsAuditSDK_ReadRoutes(t *testing.T) {
 		assert.NotNil(t, account.Id)
 		require.NotNil(t, account.Collections)
 		assert.NotEmpty(t, *account.Collections, "the account holds the organisation under test")
-		_ = testutils.CaptureLiveEvidence("acceptance-sdk-organization-account", "GET _apis/Organization/Organizations/me", map[string]int{"collections": len(*account.Collections)})
 
 		// The collection id of the organisation under test, from the collection read the provider already uses.
 		var collectionId *string
@@ -107,6 +104,5 @@ func TestAccOrgSettingsAuditSDK_ReadRoutes(t *testing.T) {
 		rules, err := client.ListRevocationRules(ctx)
 		require.NoError(t, err)
 		require.NotNil(t, rules)
-		_ = testutils.CaptureLiveEvidence("acceptance-sdk-token-revocation-rules", "GET _apis/TokenRevocation/Rules", map[string]int{"rules": len(*rules)})
 	})
 }

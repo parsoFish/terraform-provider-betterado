@@ -2,12 +2,10 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -36,7 +34,6 @@ func TestAccGitRepository_DataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(byIDNode, "name", repoName),
 					resource.TestCheckResourceAttrPair(byIDNode, "id", gitRepoNode, "id"),
 					resource.TestCheckResourceAttrPair(byIDNode, "valid_remote_urls.#", tfNode, "valid_remote_urls.#"),
-					checkGitDataSourceEvidence(tfNode),
 				),
 			},
 			{
@@ -100,23 +97,6 @@ data "betterado_git_repository" "test" {
 			},
 		},
 	})
-}
-
-// checkGitDataSourceEvidence captures the live GET behind the data source once.
-func checkGitDataSourceEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", tfNode)
-		}
-		repo, err := getGitRepoWithParent(s, tfNode)
-		if err != nil {
-			return err
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository",
-			fmt.Sprintf("%s/_apis/git/repositories/%s?includeParent=true", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.ID), repo)
-		return nil
-	}
 }
 
 func TestAccGitRepository_DataSource_notExist(t *testing.T) {

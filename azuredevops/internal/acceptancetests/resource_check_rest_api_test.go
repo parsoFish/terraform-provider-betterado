@@ -5,16 +5,13 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -51,34 +48,6 @@ func checkRestAPIDestroyed(s *terraform.State) error {
 	})
 }
 
-// checkRestAPICaptureEvidence records the service's own answer for the check once per run.
-func checkRestAPICaptureEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", tfNode)
-		}
-		clients, err := testutils.GetADOClientsFromEnv()
-		if err != nil {
-			return err
-		}
-		var id int
-		if _, err := fmt.Sscanf(res.Primary.ID, "%d", &id); err != nil {
-			return err
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		check, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
-			Project: &projectID, Id: &id, Expand: converter.ToPtr(pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings),
-		})
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/checks/configurations/%d?$expand=settings", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-check-rest-api", url, check)
-		return nil
-	}
-}
-
 // checkRestAPIComputedChecks asserts the server-assigned attributes are set; the service reports no issue for a healthy check.
 func checkRestAPIComputedChecks(tfNode string) resource.TestCheckFunc {
 	return resource.ComposeTestCheckFunc(
@@ -108,7 +77,6 @@ func TestAccCheckRestAPI_basic(t *testing.T) {
 				Config: hclCheckRestAPIResourceBasic(projectID, serviceConnectionName, displayName),
 				Check: resource.ComposeTestCheckFunc(
 					testutils.CheckPipelineCheckExistsWithName(checkRestAPINode, displayName),
-					checkRestAPICaptureEvidence(checkRestAPINode),
 					resource.TestCheckResourceAttr(checkRestAPINode, "project_id", projectID),
 					resource.TestCheckResourceAttr(checkRestAPINode, "target_resource_type", "endpoint"),
 					resource.TestCheckResourceAttrPair(checkRestAPINode, "target_resource_id", "betterado_serviceendpoint_generic.test", "id"),

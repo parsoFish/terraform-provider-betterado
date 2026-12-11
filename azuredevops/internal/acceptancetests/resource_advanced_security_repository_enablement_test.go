@@ -16,10 +16,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 )
 
-const (
-	advancedSecurityRepositoryEvidenceLabel = "acceptance-resource-advanced-security-repository-enablement"
-)
-
 func hclAdvancedSecurityRepositoryEnablement(repoName, settings string) string {
 	return hclAdvancedSecurityRepositoryFixture(repoName) + fmt.Sprintf(`
 resource "betterado_advanced_security_repository_enablement" "test" {
@@ -64,7 +60,7 @@ func TestAccAdvancedSecurityRepositoryEnablement_disabled(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "code_security_enabled", "false"),
 					resource.TestCheckResourceAttrSet(node, "id"),
 					resource.TestCheckResourceAttrSet(node, "is_bundled_sku"),
-					checkAdvancedSecurityRepositoryMatchesTheAPI(node, advancedSecurityRepositoryEvidenceLabel),
+					checkAdvancedSecurityRepositoryMatchesTheAPI(node),
 				),
 			},
 			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -115,7 +111,7 @@ func TestAccAdvancedSecurityRepositoryEnablement_enabled(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "codeql_enabled", "false"),
 					resource.TestCheckResourceAttrSet(node, "secret_protection_last_changed_date"),
 					resource.TestCheckResourceAttrSet(node, "code_security_changed_by"),
-					checkAdvancedSecurityRepositoryMatchesTheAPI(node, advancedSecurityRepositoryEvidenceLabel),
+					checkAdvancedSecurityRepositoryMatchesTheAPI(node),
 				),
 			},
 			{Config: enabled, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -124,7 +120,7 @@ func TestAccAdvancedSecurityRepositoryEnablement_enabled(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(node, "dependabot_enabled", "false"),
 					resource.TestCheckResourceAttr(node, "codeql_enabled", "true"),
-					checkAdvancedSecurityRepositoryMatchesTheAPI(node, advancedSecurityRepositoryEvidenceLabel),
+					checkAdvancedSecurityRepositoryMatchesTheAPI(node),
 				),
 			},
 			{ResourceName: node, ImportState: true, ImportStateVerify: true},

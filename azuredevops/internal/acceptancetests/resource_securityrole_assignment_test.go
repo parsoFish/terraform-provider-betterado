@@ -115,14 +115,11 @@ func sraAssignedCheck(c sraScopeCase, role string) resource.TestCheckFunc {
 }
 
 // runSraScopeTest runs apply, idempotency, update and import against a scope.
-func runSraScopeTest(t *testing.T, c sraScopeCase, evidence bool) {
+func runSraScopeTest(t *testing.T, c sraScopeCase) {
 	t.Helper()
 	groupName := testutils.GenerateResourceName()
 
 	checkA := []resource.TestCheckFunc{sraAssignedCheck(c, c.roleA)}
-	if evidence {
-		checkA = append(checkA, captureSecurityRoleAssignmentEvidence(sraNode))
-	}
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -272,7 +269,7 @@ func TestAccSecurityRoleAssignmentResource_basic(t *testing.T) {
 		resourceIDExpr: sraProjectIDExpr,
 		roleA:          "Reader",
 		roleB:          "User",
-	}, true)
+	})
 }
 
 // TestAccSecurityRoleAssignmentResource_update changes the role of an
@@ -284,7 +281,7 @@ func TestAccSecurityRoleAssignmentResource_update(t *testing.T) {
 		resourceIDExpr: `"${data.betterado_project.fixture.id}_${betterado_environment.sra.id}"`,
 		roleA:          "Administrator",
 		roleB:          "User",
-	}, false)
+	})
 }
 
 func TestAccSecurityRoleAssignmentResource_environmentRole(t *testing.T) {
@@ -294,7 +291,7 @@ func TestAccSecurityRoleAssignmentResource_environmentRole(t *testing.T) {
 		resourceIDExpr: "betterado_environment.sra.id",
 		roleA:          "Administrator",
 		roleB:          "User",
-	}, false)
+	})
 }
 
 func TestAccSecurityRoleAssignmentResource_serviceEndpointRole(t *testing.T) {
@@ -304,7 +301,7 @@ func TestAccSecurityRoleAssignmentResource_serviceEndpointRole(t *testing.T) {
 		resourceIDExpr: `"${data.betterado_project.fixture.id}_${betterado_serviceendpoint_generic.sra.id}"`,
 		roleA:          "Reader",
 		roleB:          "User",
-	}, false)
+	})
 }
 
 func TestAccSecurityRoleAssignmentResource_libraryRole(t *testing.T) {
@@ -313,7 +310,7 @@ func TestAccSecurityRoleAssignmentResource_libraryRole(t *testing.T) {
 		resourceIDExpr: sraProjectIDExpr,
 		roleA:          "Reader",
 		roleB:          "User",
-	}, false)
+	})
 }
 
 func TestAccSecurityRoleAssignmentResource_variableGroupRole(t *testing.T) {
@@ -323,7 +320,7 @@ func TestAccSecurityRoleAssignmentResource_variableGroupRole(t *testing.T) {
 		resourceIDExpr: `join("$", [data.betterado_project.fixture.id, betterado_variable_group.sra.id])`,
 		roleA:          "Reader",
 		roleB:          "User",
-	}, false)
+	})
 }
 
 func TestAccSecurityRoleAssignmentResource_agentPoolRole(t *testing.T) {
@@ -333,7 +330,7 @@ func TestAccSecurityRoleAssignmentResource_agentPoolRole(t *testing.T) {
 		resourceIDExpr: "betterado_agent_pool.sra.id",
 		roleA:          "Reader",
 		roleB:          "ServiceAccount",
-	}, false)
+	})
 }
 
 func TestAccSecurityRoleAssignmentResource_globalAgentPoolRole(t *testing.T) {
@@ -343,7 +340,7 @@ func TestAccSecurityRoleAssignmentResource_globalAgentPoolRole(t *testing.T) {
 		resourceIDExpr: "betterado_agent_pool.sra.id",
 		roleA:          "Reader",
 		roleB:          "ServiceAccount",
-	}, false)
+	})
 }
 
 func TestAccSecurityRoleAssignmentResource_agentQueueRole(t *testing.T) {
@@ -353,7 +350,7 @@ func TestAccSecurityRoleAssignmentResource_agentQueueRole(t *testing.T) {
 		resourceIDExpr: `"${data.betterado_project.fixture.id}_${betterado_agent_queue.sra.id}"`,
 		roleA:          "Reader",
 		roleB:          "User",
-	}, false)
+	})
 }
 
 func TestAccSecurityRoleAssignmentResource_globalAgentQueueRole(t *testing.T) {
@@ -362,7 +359,7 @@ func TestAccSecurityRoleAssignmentResource_globalAgentQueueRole(t *testing.T) {
 		resourceIDExpr: sraProjectIDExpr,
 		roleA:          "Reader",
 		roleB:          "User",
-	}, false)
+	})
 }
 
 // sraDeploymentPoolID returns the id of an existing deployment pool, or skips:
@@ -385,7 +382,7 @@ func TestAccSecurityRoleAssignmentResource_deploymentPoolRole(t *testing.T) {
 		resourceIDExpr: fmt.Sprintf("%q", sraDeploymentPoolID(t)),
 		roleA:          "Reader",
 		roleB:          "User",
-	}, false)
+	})
 }
 
 func TestAccSecurityRoleAssignmentResource_globalDeploymentPoolRole(t *testing.T) {
@@ -394,5 +391,5 @@ func TestAccSecurityRoleAssignmentResource_globalDeploymentPoolRole(t *testing.T
 		resourceIDExpr: fmt.Sprintf("%q", sraDeploymentPoolID(t)),
 		roleA:          "Reader",
 		roleB:          "User",
-	}, false)
+	})
 }

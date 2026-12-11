@@ -82,8 +82,7 @@ func checkDataReleaseDefinitionTagsContain(tfDataNode, tag string) resource.Test
 	}
 }
 
-// checkDataReleaseDefinitionTagsMatchAPI compares the listing with the API's, and captures the API response as
-// live evidence.
+// checkDataReleaseDefinitionTagsMatchAPI compares the listing with the API's.
 func checkDataReleaseDefinitionTagsMatchAPI(tfDataNode string, fixture releaseTrackingAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
@@ -99,8 +98,6 @@ func checkDataReleaseDefinitionTagsMatchAPI(tfDataNode string, fixture releaseTr
 		if got, want := mustReleaseTrackingAttr(s, tfDataNode, "tags.#"), strconv.Itoa(len(tags)); got != want {
 			return fmt.Errorf("tags.# = %q, the API lists %s", got, want)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions/%d/tags?api-version=7.1", releaseTrackingAccVsrmURL(), fixture.ProjectID, fixture.DefinitionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-definition-tags", url, tags)
 		return nil
 	}
 }

@@ -10,9 +10,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
@@ -23,42 +21,6 @@ func getIterationDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
-
-// captureIterationEvidence performs a live API GET of the iteration classification node
-// and persists the response as forge demo live-evidence. Best-effort: never fails the test.
-func captureIterationEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		path := res.Primary.Attributes["path"]
-
-		clients, err := getIterationDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		structureType := workitemtracking.TreeStructureGroupValues.Iterations
-		node, err := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
-			Project:        &projectID,
-			StructureGroup: &structureType,
-			Path:           &path,
-		})
-		if err != nil || node == nil {
-			return nil //nolint:nilerr
-		}
-
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/classificationnodes/iterations/%s?api-version=7.1",
-			orgURL, SharedFixtureProjectName, path)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-iteration", url, node)
-		return nil
-	}
 }
 
 // hclIterationDataSource returns HCL that looks up the shared fixture project and reads
@@ -96,7 +58,6 @@ func TestAccIterationDataSource_Read(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "attributes.%"),
 					resource.TestCheckResourceAttr(tfNode, "path", "/"),
 					resource.TestCheckResourceAttr(tfNode, "depth", "1"),
-					captureIterationEvidence(tfNode),
 				),
 			},
 		},

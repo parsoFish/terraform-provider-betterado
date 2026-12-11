@@ -3,16 +3,11 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 func TestAccWorkitemtrackingprocessWorkItemTypes_DataSource_List(t *testing.T) {
@@ -110,19 +105,6 @@ func TestAccWorkitemtrackingprocessWorkItemTypes_DataSource_Expanded(t *testing.
 						"customization":               "custom",
 						"layout.system_controls.0.id": "System.Title",
 					}),
-					witp13Evidence("acceptance-data-workitemtrackingprocess-workitemtypes",
-						func(c *client.AggregatedClient, s *terraform.State) (string, interface{}, error) {
-							processID, err := witp13ProcessID(s)
-							if err != nil {
-								return "", nil, err
-							}
-							expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.States
-							wits, err := c.WorkItemTrackingProcessClient.GetProcessWorkItemTypes(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypesArgs{
-								ProcessId: converter.UUID(processID),
-								Expand:    &expand,
-							})
-							return fmt.Sprintf("_apis/work/processes/%s/workItemTypes?$expand=states&api-version=7.1", processID), wits, err
-						}),
 				),
 			},
 			{

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -201,10 +200,6 @@ func checkTfvcPermissionsLive(node string, wantAllow, wantDeny int) resource.Tes
 		if acl == nil || acl.AcesDictionary == nil {
 			return fmt.Errorf("no ACL on %s", token)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		nsID := securityhelper.SecurityNamespaceIDValues.VersionControlItems
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-tfvc-permissions",
-			fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1", orgURL, uuid.UUID(nsID), token), acl)
 		var explicit []string
 		for descriptor, ace := range *acl.AcesDictionary {
 			allow, deny := 0, 0

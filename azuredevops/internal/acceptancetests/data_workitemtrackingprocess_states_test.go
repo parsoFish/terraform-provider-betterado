@@ -3,19 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 func TestAccWorkitemtrackingprocessStates_DataSource_Get(t *testing.T) {
@@ -41,7 +34,6 @@ func TestAccWorkitemtrackingprocessStates_DataSource_Get(t *testing.T) {
 					checkStatesContainCustom(tfNode, stateNode),
 					// A state every inherited work item type brings along.
 					checkNestedListEntry(tfNode, "states", "name", "New", map[string]string{"state_category": "Proposed"}),
-					captureStatesDataSourceEvidence(tfNode),
 				),
 			},
 			{
@@ -98,32 +90,5 @@ func checkStatesContainCustom(tfNode, stateNode string) resource.TestCheckFunc {
 			"customization_type": "custom",
 			"url":                res.Primary.Attributes["url"],
 		})(s)
-	}
-}
-
-// captureStatesDataSourceEvidence records the state definitions the API returns.
-func captureStatesDataSourceEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", tfNode)
-		}
-		processID := res.Primary.Attributes["process_id"]
-		witRefName := res.Primary.Attributes["work_item_type_id"]
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
-		if err != nil {
-			return err
-		}
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetStateDefinitions(context.Background(), workitemtrackingprocess.GetStateDefinitionsArgs{
-			ProcessId:  converter.UUID(processID),
-			WitRefName: converter.String(witRefName),
-		})
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/states?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"), processID, witRefName)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-states", url, apiResponse)
-		return nil
 	}
 }

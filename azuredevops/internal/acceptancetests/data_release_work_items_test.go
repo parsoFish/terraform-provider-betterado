@@ -3,19 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseworkitems"
 )
 
 // TestAccDataReleaseWorkItems_Basic reads the work items of a release created through the SDK (Terraform
@@ -36,7 +29,6 @@ func TestAccDataReleaseWorkItems_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfDataNode, "release_id", fmt.Sprint(fixture.ReleaseID)),
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
 					resource.TestCheckResourceAttr(tfDataNode, "work_items.#", "0"),
-					releaseWorkItemsCaptureEvidence(fixture),
 				),
 			},
 			// Idempotency.
@@ -55,26 +47,6 @@ func TestAccDataReleaseWorkItems_Basic(t *testing.T) {
 			},
 		},
 	})
-}
-
-// releaseWorkItemsCaptureEvidence records the API's answer for the release as live evidence.
-func releaseWorkItemsCaptureEvidence(fixture releaseInstanceFixtureResult) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		refs, err := fixture.Clients.ReleaseWorkItemsClient.GetReleaseWorkItemsRefs(context.Background(), releaseworkitems.GetReleaseWorkItemsRefsArgs{
-			Project:   converter.String(fixture.ProjectID),
-			ReleaseId: converter.Int(fixture.ReleaseID),
-		})
-		if err != nil {
-			return fmt.Errorf("reading the work items of release %d straight from the API: %w", fixture.ReleaseID, err)
-		}
-		if refs == nil {
-			refs = []releaseapi.ReleaseWorkItemRef{}
-		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d/workitems?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), fixture.ProjectID, fixture.ReleaseID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-work-items", url, refs)
-		return nil
-	}
 }
 
 func hclDataReleaseWorkItems(fixture releaseInstanceFixtureResult) string {

@@ -151,25 +151,6 @@ func checkSubscriptionOnService(tfNode, eventType string, wantStatus servicehook
 	}
 }
 
-// captureServicehookSubscriptionEvidence stores the service's own view of the
-// subscription as live evidence. Best effort: a capture failure never fails the test.
-func captureServicehookSubscriptionEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		sub, err := getSubscriptionFromAPI(res.Primary.ID, res.Primary.Attributes["publisher_id"])
-		if err != nil || sub == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		apiURL := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s?api-version=7.1", orgURL, res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-servicehook-subscription", apiURL, sub)
-		return nil
-	}
-}
-
 // checkEventTypes asserts, for each resource name, its event_type and that the
 // service holds an enabled subscription of that type.
 func checkEventTypes(resourceToEvent map[string]string) resource.TestCheckFunc {
@@ -264,7 +245,6 @@ func TestAccServicehookSubscription_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "action_description"),
 					checkSubscriptionOnService(tfNode, "git.push", servicehooks.SubscriptionStatusValues.Enabled,
 						map[string]string{"url": urlA, "resourceDetailsToSend": "minimal", "messagesToSend": "none"}),
-					captureServicehookSubscriptionEvidence(tfNode),
 				),
 			},
 			{

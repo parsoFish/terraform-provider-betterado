@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -250,19 +248,9 @@ func checkServicehookPermissionsLive(tfNode string, want map[string]string) reso
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			servicehookPermissionsEvidenceOnce.Do(func() { captureServicehookPermissionsEvidence(token, details) })
 			return nil
 		})
 	}
-}
-
-var servicehookPermissionsEvidenceOnce sync.Once
-
-// captureServicehookPermissionsEvidence persists the real ACL GET as live evidence, once.
-func captureServicehookPermissionsEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), servicehookPermissionsAccNamespace, token)
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-servicehook-permissions", url, details)
 }
 
 // checkServicehookPermissionsCleared is the CheckDestroy of the tests above: the resource

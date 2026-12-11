@@ -3,19 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // The Agile system process: read-only, so nothing is created or destroyed.
@@ -63,7 +56,6 @@ func TestAccWorkitemtrackingprocessBehaviors_DataSource_SystemProcess(t *testing
 						"fields.#":                   "3",
 						"fields.1.behavior_field_id": "RemainingWork",
 					}),
-					captureBehaviorsDataSourceEvidence(tfNode),
 				),
 			},
 			{
@@ -133,29 +125,4 @@ data "betterado_workitemtrackingprocess_behaviors" "test" {
   process_id = %s
 }
 `, processExpr)
-}
-
-// captureBehaviorsDataSourceEvidence records the processAdmin behaviors the API returns.
-func captureBehaviorsDataSourceEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", tfNode)
-		}
-		processID := res.Primary.Attributes["process_id"]
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
-		if err != nil {
-			return err
-		}
-		apiResponse, err := agg.WitProcessTemplateClient.GetBehaviors(context.Background(), workitemtrackingprocesstemplate.GetBehaviorsArgs{
-			ProcessId: converter.UUID(processID),
-		})
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/_apis/work/processAdmin/%s/behaviors?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"), processID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-behaviors", url, apiResponse)
-		return nil
-	}
 }

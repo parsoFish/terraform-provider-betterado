@@ -140,8 +140,6 @@ resource "betterado_release_definition" "test" {
 //
 // AC2/WI-5: apply succeeds, triggers.0.container_image_trigger.0.artifact_alias and
 // .label round-trip cleanly, idempotency re-plan produces no diff, destroy cleans up.
-// AC4/WI-5: captureReleaseEvidence is called while the resource is live (before destroy)
-// so .forge/live-evidence/acceptance-resource.json is written with the real vsrm REST GET URL.
 func TestAccReleaseDefinition_withContainerImageTrigger(t *testing.T) {
 	fixture := SharedReleaseFixture(t)
 	name := testutils.GenerateResourceName()
@@ -162,7 +160,6 @@ func TestAccReleaseDefinition_withContainerImageTrigger(t *testing.T) {
 						"triggers.0.container_image_trigger.0.artifact_alias", "_build"),
 					resource.TestCheckResourceAttr(tfNode,
 						"triggers.0.container_image_trigger.0.label", "latest"),
-					captureReleaseEvidence(tfNode),
 				),
 			},
 			{

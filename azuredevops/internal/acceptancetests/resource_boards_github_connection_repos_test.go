@@ -142,7 +142,6 @@ func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "repository_urls.#", "1"),
 					resource.TestCheckTypeSetElemAttr(node, "repository_urls.*", repoURL),
 					boardsGithubReposAccCheckAttached(node, repoURL, true),
-					boardsGithubReposAccCaptureEvidence(project, connection),
 				),
 			},
 			{
@@ -157,27 +156,6 @@ func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
 			},
 		},
 	})
-}
-
-// boardsGithubReposAccCaptureEvidence records the live repositories of the connection once per run.
-func boardsGithubReposAccCaptureEvidence(project, connection string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
-		if err != nil {
-			return err
-		}
-		id, err := uuid.Parse(connection)
-		if err != nil {
-			return err
-		}
-		repos, err := clients.WorkItemTrackingClient.GetGithubConnectionRepositories(context.Background(), workitemtracking.GetGithubConnectionRepositoriesArgs{Project: &project, ConnectionId: &id})
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/%s/_apis/githubconnections/%s/repos?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, connection)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-boards_github_connection_repos", url, repos)
-		return nil
-	}
 }
 
 // TestAccBoardsGithubConnectionRepos_update changes the managed set: it adds a

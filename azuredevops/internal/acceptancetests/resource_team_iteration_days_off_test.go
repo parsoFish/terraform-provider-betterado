@@ -45,11 +45,10 @@ func checkTeamIterationDaysOffLive(tfNode string, want ...string) resource.TestC
 			return fmt.Errorf("resource %s not found in state", tfNode)
 		}
 		attrs := rs.Primary.Attributes
-		live, got, url, err := teamIterationDaysOffAccLive(attrs["project_id"], attrs["team_id"], attrs["iteration_id"])
+		live, err := teamIterationDaysOffAccLive(attrs["project_id"], attrs["team_id"], attrs["iteration_id"])
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team-iteration-days-off", url, got)
 		sorted := append([]string{}, want...)
 		sort.Strings(sorted)
 		if strings.Join(live, ",") != strings.Join(sorted, ",") {

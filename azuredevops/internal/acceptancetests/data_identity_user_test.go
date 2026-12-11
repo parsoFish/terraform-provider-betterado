@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -139,10 +138,6 @@ func identityUserDSCheckReadBack(t *testing.T, searchFilter, name string, queryM
 		if api == nil {
 			return fmt.Errorf("identity %s not returned by the service for %s %q", attrs["id"], searchFilter, name)
 		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-identity-user",
-			fmt.Sprintf("%s/_apis/identities?searchFilter=%s&filterValue=%s&api-version=7.1-preview.1", orgURL, searchFilter, url.QueryEscape(name)), api)
 
 		var checks []resource.TestCheckFunc
 		str := func(attr string, v *string) {

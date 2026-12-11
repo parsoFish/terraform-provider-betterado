@@ -84,9 +84,6 @@ data "betterado_group_entitlement_members" "test" {
 					if want.Members != nil {
 						count = len(*want.Members)
 					}
-					// The evidence carries the count only: the members are personal data.
-					_ = testutils.CaptureLiveEvidence("acceptance-data-group-entitlement-members",
-						memberEntitlement05VsaexURL("groupentitlements/"+group.String()+"/members"), map[string]int{"count": count})
 					checks := []resource.TestCheckFunc{
 						resource.TestCheckResourceAttr(ds, "id", group.String()),
 						resource.TestCheckResourceAttr(ds, "group_id", group.String()),

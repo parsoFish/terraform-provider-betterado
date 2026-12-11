@@ -3,17 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccWorkitemtrackingprocessLayout_DataSource reads the form layout of an inherited system work item
@@ -58,18 +53,6 @@ func TestAccWorkitemtrackingprocessLayout_DataSource(t *testing.T) {
 					resource.TestCheckResourceAttrPair(custom, "pages.0.id", customResource, "pages.0.id"),
 					resource.TestCheckResourceAttrPair(custom, "system_controls.#", customResource, "layout.system_controls.#"),
 					resource.TestCheckResourceAttrPair(custom, "extensions.#", customResource, "layout.extensions.#"),
-					witp13Evidence("acceptance-data-workitemtrackingprocess-layout",
-						func(c *client.AggregatedClient, s *terraform.State) (string, interface{}, error) {
-							processID, err := witp13ProcessID(s)
-							if err != nil {
-								return "", nil, err
-							}
-							layout, err := c.WorkItemTrackingProcessClient.GetFormLayout(context.Background(), workitemtrackingprocess.GetFormLayoutArgs{
-								ProcessId:  converter.UUID(processID),
-								WitRefName: converter.String("Microsoft.VSTS.WorkItemTypes.Epic"),
-							})
-							return fmt.Sprintf("_apis/work/processes/%s/workItemTypes/Microsoft.VSTS.WorkItemTypes.Epic/layout?api-version=7.1", processID), layout, err
-						}),
 				),
 			},
 			{

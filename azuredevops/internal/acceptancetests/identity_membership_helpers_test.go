@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -119,26 +118,6 @@ func identityAccCheckSetContains(dataNode, attribute, groupNode string) func(*te
 			}
 		}
 		return fmt.Errorf("%s.%s = %v does not hold the descriptor %s of %s", dataNode, attribute, identityAccSetValues(res, attribute), want, groupNode)
-	}
-}
-
-// identityAccCaptureEvidence persists the identity behind groupNode as live
-// evidence of the membership routes' subject. Best effort by contract.
-func identityAccCaptureEvidence(label, groupNode string) func(*terraform.State) error {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[groupNode]
-		if !ok {
-			return nil
-		}
-		id := res.Primary.Attributes["origin_id"]
-		found, err := identityAccIdentity(id)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture: API failure never fails the test
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/identities/%s?api-version=7.1-preview.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence(label, url, found)
-		return nil
 	}
 }
 

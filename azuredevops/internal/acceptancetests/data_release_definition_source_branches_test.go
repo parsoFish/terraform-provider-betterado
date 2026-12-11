@@ -57,8 +57,7 @@ func TestAccDataReleaseDefinitionSourceBranches_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseDefinitionSourceBranchesMatchAPI compares the listing with the API's, and captures the API
-// response as live evidence.
+// checkDataReleaseDefinitionSourceBranchesMatchAPI compares the listing with the API's.
 func checkDataReleaseDefinitionSourceBranchesMatchAPI(tfDataNode string, fixture releaseTrackingAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		got, err := releaseTrackingAccAttribute(s, tfDataNode, "source_branches.#")
@@ -83,8 +82,6 @@ func checkDataReleaseDefinitionSourceBranchesMatchAPI(tfDataNode string, fixture
 				return fmt.Errorf("source_branches.%d = %q, the API says %q", i, v, branch)
 			}
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions/%d/sourcebranches?api-version=7.1", releaseTrackingAccVsrmURL(), fixture.ProjectID, fixture.DefinitionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-definition-source-branches", url, branches)
 		return nil
 	}
 }

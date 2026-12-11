@@ -5,13 +5,10 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -58,7 +55,6 @@ func TestAccDataTestResultAttachments_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(ds, "attachments.0.comment", "result attachment comment"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.created_date"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.url"),
-					captureTestResultAttachmentsEvidence(ds),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -75,33 +71,4 @@ data "betterado_test_result_attachments" "test" {
   result_id  = %q
 }
 `, strconv.Itoa(runID), strconv.Itoa(resultID))
-}
-
-func captureTestResultAttachmentsEvidence(dsNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[dsNode]
-		if !ok {
-			return fmt.Errorf("captureTestResultAttachmentsEvidence: %s not found in state", dsNode)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		runID, err := strconv.Atoi(res.Primary.Attributes["run_id"])
-		if err != nil {
-			return fmt.Errorf("captureTestResultAttachmentsEvidence: parse run_id: %w", err)
-		}
-		resultID, err := strconv.Atoi(res.Primary.Attributes["result_id"])
-		if err != nil {
-			return fmt.Errorf("captureTestResultAttachmentsEvidence: parse result_id: %w", err)
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("captureTestResultAttachmentsEvidence: get direct client: %w", err)
-		}
-		list, err := clients.TestClient.GetTestResultAttachments(context.Background(), test.GetTestResultAttachmentsArgs{Project: &projectID, RunId: &runID, TestCaseResultId: &resultID})
-		if err != nil {
-			return fmt.Errorf("captureTestResultAttachmentsEvidence: GetTestResultAttachments: %w", err)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/test/Runs/%d/Results/%d/attachments?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, runID, resultID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-result-attachments", url, list)
-		return nil
-	}
 }

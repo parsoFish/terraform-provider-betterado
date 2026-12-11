@@ -7,12 +7,9 @@ import (
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -52,20 +49,10 @@ data "betterado_location_service_definition" "test" {
 					resource.TestCheckResourceAttr(tf, "released_version", *want.ReleasedVersion),
 					resource.TestCheckResourceAttr(tf, "resource_version", strconv.Itoa(*want.ResourceVersion)),
 					resource.TestCheckResourceAttrSet(tf, "location_mappings.#"),
-					captureLocationServiceDefinitionDataEvidence(want),
 				),
 			},
 		},
 	})
-}
-
-func captureLocationServiceDefinitionDataEvidence(def location.ServiceDefinition) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		url := fmt.Sprintf("%s/_apis/ServiceDefinitions/%s/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), *def.ServiceType, def.Identifier.String())
-		_ = testutils.CaptureLiveEvidence("acceptance-data-location-service-definition", url, def)
-		return nil
-	}
 }
 
 // TestAccLocationServiceDefinitionDataSource_notFound reads a definition that

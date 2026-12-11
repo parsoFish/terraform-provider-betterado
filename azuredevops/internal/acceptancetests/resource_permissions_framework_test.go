@@ -6,11 +6,9 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -22,7 +20,7 @@ import (
 // implementation of betterado_project_permissions via the mux provider path:
 //
 //  1. apply — sets project-level permissions on the Readers group of an existing project
-//  2. read-back checkpoint — asserts each permission value + captures live evidence
+//  2. read-back checkpoint — asserts each permission value
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
 //  4. destroy — cleans up cleanly
 //
@@ -61,7 +59,6 @@ func TestAccProjectPermissionsFramework(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.EDIT_BUILD_STATUS", "notset"),
 					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.WORK_ITEM_MOVE", "allow"),
 					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.DELETE_TEST_RESULTS", "deny"),
-					captureProjectPermissionsFrameworkEvidence(tfNodePermissions),
 				),
 			},
 			{
@@ -141,37 +138,4 @@ resource "betterado_project_permissions" "fw_permissions" {
   }
 }
 `, projectID, groupName)
-}
-
-// captureProjectPermissionsFrameworkEvidence writes
-// .forge/live-evidence/acceptance-resource.json with a real ADO Security REST API
-// ACL GET URL. Best-effort: a failure never fails the test.
-//
-// Token format: "$PROJECT:vstfs:///Classification/TeamProject/{projectId}"
-// URL: {orgURL}/_apis/accesscontrollists/52d39943-cb85-4d7f-8fa8-c6baac873819?token={encodedToken}&api-version=7.1
-func captureProjectPermissionsFrameworkEvidence(tfNode string) resource.TestCheckFunc {
-	// Project security namespace ID (from namespaces.go SecurityNamespaceIDValues.Project)
-	const projectNsID = "52d39943-cb85-4d7f-8fa8-c6baac873819"
-
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		if projectID == "" {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		// Build the ACL token exactly as buildProjectToken() does.
-		token := fmt.Sprintf("$PROJECT:vstfs:///Classification/TeamProject/%s", projectID)
-		url := fmt.Sprintf(
-			"%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1",
-			orgURL,
-			projectNsID,
-			token,
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource", url, nil)
-		return nil
-	}
 }

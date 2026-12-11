@@ -5,11 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"net/url"
-	"os"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -172,31 +169,6 @@ func projectPermissionsAccCheckLiveSetBits(tfNode string, wantSet int) func(*ter
 func projectPermissionsAccRetried(check func(*terraform.State) error) func(*terraform.State) error {
 	return func(s *terraform.State) error {
 		return testutils.EventuallyGone(func() error { return check(s) })
-	}
-}
-
-// projectPermissionsAccCaptureEvidence stores the live ACL read-back once.
-func projectPermissionsAccCaptureEvidence(tfNode string) func(*terraform.State) error {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		c, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		principal := res.Primary.Attributes["principal"]
-		perms, found, err := projectPermissionsAccExplicit(c, projectID, principal)
-		if err != nil || !found {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		endpoint := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1",
-			orgURL, uuid.UUID(securityhelper.SecurityNamespaceIDValues.Project).String(), url.QueryEscape(projectPermissionsAccTokenPrefix+projectID))
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-project-permissions", endpoint, perms)
-		return nil
 	}
 }
 

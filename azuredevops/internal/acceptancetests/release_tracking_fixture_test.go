@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 	"time"
 
@@ -168,11 +167,6 @@ func releaseTrackingAccStartStage(t *testing.T, clients *client.AggregatedClient
 		}
 		time.Sleep(3 * time.Second)
 	}
-}
-
-// releaseTrackingAccVsrmURL is the base URL of the release (vsrm) host.
-func releaseTrackingAccVsrmURL() string {
-	return strings.Replace(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "//dev.azure.com", "//vsrm.dev.azure.com", 1)
 }
 
 // releaseTrackingAccVsrmClient is an HTTP client bound to the release (vsrm) host, for the routes the SDK has no method for.

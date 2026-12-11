@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -331,21 +329,9 @@ func checkBuildFolderPermissionsLive(tfNode string, want map[string]string) reso
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			captureBuildFolderPermissionsEvidence(token, details)
 			return nil
 		})
 	}
-}
-
-var buildFolderPermissionsEvidenceOnce sync.Once
-
-// captureBuildFolderPermissionsEvidence persists the real ACL GET as live evidence, once.
-func captureBuildFolderPermissionsEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	buildFolderPermissionsEvidenceOnce.Do(func() {
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), buildFolderPermissionsAccNamespace, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-folder-permissions", url, details)
-	})
 }
 
 // checkBuildFolderPermissionsCleared is the CheckDestroy of the tests above: the resource

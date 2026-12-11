@@ -49,7 +49,6 @@ func TestAccIdentityScopeIdentitiesDataSource_basic(t *testing.T) {
 						"display_name": projectGroup("Project Valid Users"),
 						"is_container": "true",
 					}),
-					identityAccCaptureEvidence("acceptance-data-identity-scope-identities", group),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

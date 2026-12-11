@@ -109,8 +109,6 @@ func checkBuildMatchesAPI(tfNode string, run *build04AccRun) resource.TestCheckF
 		if err != nil {
 			return fmt.Errorf("reading build %d: %w", run.BuildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d?api-version=7.1", build04AccOrgURL(), SharedFixtureProjectName, run.BuildID), got)
 		return resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(tfNode, "build_id", fmt.Sprint(run.BuildID)),
 			resource.TestCheckResourceAttr(tfNode, "build_number", *got.BuildNumber),

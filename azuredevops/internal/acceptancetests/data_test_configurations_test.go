@@ -3,13 +3,10 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -38,7 +35,6 @@ func TestAccDataTestConfigurations_basic(t *testing.T) {
 					}),
 					resource.TestCheckTypeSetElemAttrPair(ds, "configurations.*.id", "betterado_test_configuration.test", "id"),
 					resource.TestCheckTypeSetElemNestedAttrs(ds, "configurations.*", map[string]string{"is_default": "true"}),
-					dataTestConfigurationsCaptureEvidence("betterado_test_configuration.test"),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -68,26 +64,4 @@ data "betterado_test_configurations" "test" {
   depends_on = [betterado_test_configuration.test]
 }
 `, name, SharedFixtureProjectName)
-}
-
-// dataTestConfigurationsCaptureEvidence records the live list GET once the resource exists.
-func dataTestConfigurationsCaptureEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[node]
-		if !ok {
-			return fmt.Errorf("resource %s not found in state", node)
-		}
-		projectID := rs.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("building the direct client: %w", err)
-		}
-		configs, err := clients.TestPlanClient.GetTestConfigurations(context.Background(), testplan.GetTestConfigurationsArgs{Project: &projectID})
-		if err != nil {
-			return fmt.Errorf("listing test configurations: %w", err)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Configurations?api-version=7.1", dataTest08OrgURL(), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-configurations", url, configs)
-		return nil
-	}
 }

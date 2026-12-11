@@ -105,7 +105,6 @@ func TestAccNotificationSubscription_basic(t *testing.T) {
 						}
 						return nil
 					}),
-					captureNotificationSubscriptionEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency — no perpetual diff

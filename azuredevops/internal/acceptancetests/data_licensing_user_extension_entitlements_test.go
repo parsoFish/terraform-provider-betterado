@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -37,8 +35,6 @@ func dataLicensingUserExtensionEntitlementsCheckAgainstAPI(dsNode string) resour
 		if err != nil {
 			return fmt.Errorf("reading the extensions of the user: %w", err)
 		}
-		url := fmt.Sprintf("%s/_apis/licensing/extensionentitlements/%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), userID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-licensing-user-extension-entitlements", url, extensions)
 
 		got, err := strconv.Atoi(res.Primary.Attributes["extensions.#"])
 		if err != nil {

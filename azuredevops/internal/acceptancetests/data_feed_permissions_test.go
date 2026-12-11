@@ -3,15 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -44,7 +41,6 @@ func TestAccFeedPermissionsDataSource_listsAndFilters(t *testing.T) {
 					resource.TestCheckResourceAttr(one, "permissions.0.is_inherited_role", "false"),
 					resource.TestCheckResourceAttrSet(one, "permissions.0.display_name"),
 					feedPermissionsAllDirect(direct),
-					captureFeedPermissionsEvidence("betterado_feed.test"),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -101,32 +97,6 @@ func feedPermissionsAllDirect(dataNode string) resource.TestCheckFunc {
 				return fmt.Errorf("%s: %s is true although inherited permissions were excluded", dataNode, key)
 			}
 		}
-		return nil
-	}
-}
-
-// captureFeedPermissionsEvidence does a real GET of the feed permissions and
-// persists the response as live evidence. Best-effort: it never fails the test.
-func captureFeedPermissionsEvidence(feedNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[feedNode]
-		if !ok {
-			return nil
-		}
-		feedID, projectID := rs.Primary.ID, rs.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		perms, err := clients.FeedClient.GetFeedPermissions(context.Background(), feedapi.GetFeedPermissionsArgs{
-			FeedId: &feedID, Project: feedBinNilIfEmpty(projectID),
-		})
-		if err != nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-permissions",
-			fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/permissions?api-version=7.1-preview.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, feedID), perms)
 		return nil
 	}
 }

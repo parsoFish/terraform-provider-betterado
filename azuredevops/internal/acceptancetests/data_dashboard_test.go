@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -68,37 +67,6 @@ func dashboardDataAccDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// dashboardDataAccEvidence captures the service's answer for the dashboard the
-// data source read, once per resource type.
-func dashboardDataAccEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("data source %s not found in state", tfNode)
-		}
-		clients, err := dashboardDataAccClient()
-		if err != nil {
-			return err
-		}
-		id, err := uuid.Parse(res.Primary.Attributes["dashboard_id"])
-		if err != nil {
-			return err
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		args := dashboard.GetDashboardArgs{Project: &projectID, DashboardId: &id}
-		if team := res.Primary.Attributes["team_id"]; team != "" {
-			args.Team = converter.String(team)
-		}
-		got, err := clients.DashboardClient.GetDashboard(context.Background(), args)
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/%s/_apis/dashboard/dashboards/%s?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-dashboard", url, got)
-		return nil
-	}
-}
-
 func dashboardDataAccAttrsMatch(resourceNode, dataNode string) resource.TestCheckFunc {
 	checks := []resource.TestCheckFunc{}
 	for _, attr := range []string{
@@ -144,7 +112,6 @@ data "betterado_dashboard" "test" {
 					resource.TestCheckResourceAttr("data.betterado_dashboard.test", "widget_ids.#", "0"),
 					resource.TestCheckResourceAttrPair("data.betterado_dashboard.test", "id", "betterado_dashboard.test", "id"),
 					dashboardDataAccAttrsMatch("betterado_dashboard.test", "data.betterado_dashboard.test"),
-					dashboardDataAccEvidence("data.betterado_dashboard.test"),
 				),
 			},
 		},

@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -83,8 +81,6 @@ func checkAgentCloudTypesMatchTheAPI(tfNode string) resource.TestCheckFunc {
 				}
 			}
 		}
-		url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/distributedtask/agentcloudtypes?api-version=7.1-preview.1"
-		_ = testutils.CaptureLiveEvidence("acceptance-data-agent-cloud-types", url, types)
 		return nil
 	}
 }

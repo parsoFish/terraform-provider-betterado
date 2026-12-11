@@ -72,8 +72,6 @@ func checkFeedPackageVersionDataLive(tfNode string) resource.TestCheckFunc {
 		if got == nil || got.Version == nil || *got.Version != a["version"] {
 			return fmt.Errorf("the API reports version %v, the data source %s", got, a["version"])
 		}
-		url := fmt.Sprintf("%s/_apis/packaging/feeds/%s/packages/%s/versions/%s?api-version=7.1-preview.1", feedPackageStateOrgURL(), feedID, packageID, versionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-package-version", url, got)
 		return nil
 	}
 }

@@ -5,15 +5,12 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -42,9 +39,8 @@ func advancedSecurityBoolText(v *bool) string {
 }
 
 // checkAdvancedSecurityRepositoryMatchesTheAPI compares the settings of a
-// repository (data source or resource) with what the API returns and stores the
-// response as live evidence.
-func checkAdvancedSecurityRepositoryMatchesTheAPI(node, evidenceLabel string) resource.TestCheckFunc {
+// repository (data source or resource) with what the API returns.
+func checkAdvancedSecurityRepositoryMatchesTheAPI(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
 		if err != nil {
@@ -60,9 +56,6 @@ func checkAdvancedSecurityRepositoryMatchesTheAPI(node, evidenceLabel string) re
 		if err != nil {
 			return fmt.Errorf("reading the repository enablement: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(evidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://advsec.dev.azure.com/", 1)+
-				"/"+project+"/_apis/management/repositories/"+repository+"/enablement?api-version=7.2-preview.3", got)
 
 		if got.SecretProtectionFeatures == nil || got.CodeSecurityFeatures == nil {
 			return fmt.Errorf("the API returned no feature blocks")

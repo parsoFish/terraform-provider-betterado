@@ -450,7 +450,6 @@ func userResourceCheckAPI(tfNode string, expect func(user *graph.GraphUser, stor
 		if err != nil {
 			return fmt.Errorf("reading user %s: %w", descriptor, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-user", "GET https://vssps.dev.azure.com/{organization}/_apis/graph/users/{userDescriptor}?api-version=7.1-preview.1", user)
 		key, err := clients.GraphClient.GetStorageKey(context.Background(), graph.GetStorageKeyArgs{SubjectDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("reading the storage key of %s: %w", descriptor, err)
@@ -479,7 +478,6 @@ func userResourceCheckLive(tfNode, present, absent string) resource.TestCheckFun
 		if err != nil {
 			return fmt.Errorf("reading user %s: %w", descriptor, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-user", "GET https://vssps.dev.azure.com/{organization}/_apis/graph/users/{userDescriptor}?api-version=7.1-preview.1", user)
 		if want := res.Primary.Attributes["mail_address"]; !strings.EqualFold(converter.ToString(user.MailAddress, ""), want) {
 			return fmt.Errorf("the service reports mail address %v, expected %s", user.MailAddress, want)
 		}

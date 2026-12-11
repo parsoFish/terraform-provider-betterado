@@ -5,12 +5,10 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -38,7 +36,6 @@ func TestAccDeploymentGroupsDataSource_filters(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "ids.#", "2"),
 					resource.TestCheckTypeSetElemAttr(tfNode, "ids.*", "2147483000"),
 					resource.TestCheckResourceAttr(tfNode, "deployment_groups.#", "0"),
-					captureDeploymentGroupsDataEvidence(),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -121,29 +118,6 @@ func deploymentGroupsDataRequireClassicPipelines(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("deleting probe deployment group %d: %v", *probe.Id, err)
 		}
-	}
-}
-
-// captureDeploymentGroupsDataEvidence records the live list the data source reads.
-func captureDeploymentGroupsDataEvidence() resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources["data.betterado_deployment_groups.test"]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		page, err := clients.TaskAgentClient.GetDeploymentGroups(context.Background(), taskagent.GetDeploymentGroupsArgs{Project: &projectID})
-		if err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/deploymentgroups?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-deployment-groups", url, page)
-		return nil
 	}
 }
 

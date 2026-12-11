@@ -263,8 +263,6 @@ func testResultAccCheckFieldsAgainstService(tf string, fixture *testResultAccFix
 			scalar(prefix+"error_message", sub.ErrorMessage)
 		}
 
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-result-fields",
-			fmt.Sprintf("GET {project}/_apis/test/Runs/%d/Results/%d?detailsToInclude=%s", fixture.runID, fixture.resultID, testResultAccDetails), got)
 		if len(problems) > 0 {
 			return fmt.Errorf("state differs from the service:\n  %s", strings.Join(problems, "\n  "))
 		}

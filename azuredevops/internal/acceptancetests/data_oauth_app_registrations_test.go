@@ -16,8 +16,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const oauthAppRegistrationsListEvidenceLabel = "acceptance-data-oauth-app-registrations"
-
 // TestAccDataOAuthAppRegistrations_list reads the OAuth application
 // registrations of the organisation through the data source and compares them
 // with what the API returns. The test never creates a registration (it mints a
@@ -57,8 +55,6 @@ func checkOAuthAppRegistrationsListMatchesTheAPI(node string) resource.TestCheck
 		if err != nil {
 			return fmt.Errorf("listing OAuth application registrations: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(oauthAppRegistrationsListEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://vssps.dev.azure.com/", 1)+"/_apis/DelegatedAuth/Registration?api-version=7.1", found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

@@ -53,7 +53,6 @@ func checkLicensingAssignedExtensionsAgainstService(tf string) resource.TestChec
 		if err != nil {
 			return fmt.Errorf("reading the assigned extensions: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-licensing-account-assigned-extensions", licensingAccServiceURL("vssps", "_apis/licensing/accountassignedextensions"), found)
 		if found == nil {
 			return fmt.Errorf("the service returned no list")
 		}

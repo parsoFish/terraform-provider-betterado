@@ -318,9 +318,6 @@ func organizationPropertiesAccCheckLive(scope organization.Scope, want map[strin
 				return fmt.Errorf("%s property %q must be gone, the service still has it", scope, k)
 			}
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-organization-properties",
-			"https://vssps.dev.azure.com/{organization}/_apis/Organization/"+map[organization.Scope]string{organization.ScopeOrganization: "Organizations", organization.ScopeCollection: "Collections"}[scope]+"/Me?propertyNames={names}",
-			want)
 		return nil
 	}
 }

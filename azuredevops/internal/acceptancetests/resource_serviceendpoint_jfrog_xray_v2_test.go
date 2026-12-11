@@ -392,7 +392,6 @@ func TestAccServiceEndpointJFrogXRayV2_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "url", "https://first.example.com"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-jfrog-xray-v2", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

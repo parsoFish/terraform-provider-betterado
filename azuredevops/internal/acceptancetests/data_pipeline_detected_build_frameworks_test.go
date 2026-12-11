@@ -92,7 +92,5 @@ func checkPipelineDetectedBuildFrameworksAgainstTheService(s *terraform.State) e
 			return fmt.Errorf("framework %d: the data source has %s build targets, the service %d", i, attrs[prefix+"build_targets.#"], targets)
 		}
 	}
-	_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline_detected_build_frameworks",
-		pipelineRepoAnalysisEvidenceURL(attrs["project_id"], "RepositoryAnalysis/detectedbuildframeworks", attrs["repository_id"]), frameworks)
 	return nil
 }

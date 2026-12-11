@@ -138,7 +138,6 @@ func TestAccFeedFramework_settings(t *testing.T) {
 						}
 						return nil
 					}),
-					captureFeedFrameworkEvidence(tfNode),
 				),
 			},
 			// Idempotency — no perpetual diff.

@@ -134,7 +134,6 @@ func TestAccBuildDefinition_Framework_classicJobs(t *testing.T) {
 						}
 						return nil
 					}),
-					captureBuildDefinitionEvidence(tfNode),
 				),
 			},
 			{

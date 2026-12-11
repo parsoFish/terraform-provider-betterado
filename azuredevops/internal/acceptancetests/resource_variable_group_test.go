@@ -50,7 +50,6 @@ func TestAccVariableGroup_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "created_on"),
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "modified_by"),
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "modified_on"),
-					captureVariableGroupEvidence(tfVarGroupNode),
 				),
 			},
 			{
@@ -357,42 +356,6 @@ func checkVariableGroupAPIVariableReadOnly(tfNode, variableName string, expected
 		if got != expected {
 			return fmt.Errorf("variable %q has isReadOnly=%t, expected %t", variableName, got, expected)
 		}
-		return nil
-	}
-}
-
-// captureVariableGroupEvidence performs a real live API GET of the created variable group
-// and persists the response as forge demo live-evidence (before the resource is destroyed).
-// Best-effort: a capture failure never fails the test.
-func captureVariableGroupEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		vgIDStr := res.Primary.ID
-		vgID, parseErr := strconv.Atoi(vgIDStr)
-		if parseErr != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, clientErr := testutils.GetDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		vg, getErr := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{
-			GroupId: &vgID,
-			Project: &projectID,
-		})
-		if getErr != nil || vg == nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/variablegroups/%s?api-version=7.1", orgURL, projectID, vgIDStr)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-variable-group", url, vg)
 		return nil
 	}
 }

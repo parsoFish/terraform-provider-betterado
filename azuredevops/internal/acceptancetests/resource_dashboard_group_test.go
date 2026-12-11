@@ -18,14 +18,13 @@ import (
 )
 
 // checkDashboardGroupLive asserts, against the service, the name and position of each dashboard (by Terraform
-// address) and that the group carries a team permission; it records the live evidence once.
+// address) and that the group carries a team permission.
 func checkDashboardGroupLive(groupNode string, want map[string][2]interface{}) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		group, url, err := dashboardGroupAccRead(s, groupNode)
+		group, err := dashboardGroupAccRead(s, groupNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-dashboard_group", url, group) //nolint:errcheck
 		if group.TeamDashboardPermission == nil || *group.TeamDashboardPermission == "" {
 			return fmt.Errorf("the service reports no team dashboard permission")
 		}

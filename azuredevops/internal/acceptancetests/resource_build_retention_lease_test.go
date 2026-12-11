@@ -132,8 +132,6 @@ func checkBuildRetentionLeaseLive(tfNode, owner string, days int, protect bool) 
 		if err != nil {
 			return fmt.Errorf("reading lease %d: %w", id, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-retention-lease",
-			fmt.Sprintf("%s/%s/_apis/build/retention/leases/%d?api-version=7.1-preview.2", build03AccOrgURL(), SharedFixtureProjectName, id), lease)
 
 		if lease.OwnerId == nil || *lease.OwnerId != owner {
 			return fmt.Errorf("lease owner is %v, want %s", lease.OwnerId, owner)

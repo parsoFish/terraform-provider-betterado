@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"testing"
 
@@ -35,8 +34,6 @@ func checkBoardRowSuggestedValuesLive(tfNode, project string) resource.TestCheck
 		if live == nil {
 			return fmt.Errorf("the service returned no list")
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-board-row-suggested-values",
-			os.Getenv("AZDO_ORG_SERVICE_URL")+"/"+project+"/_apis/work/boardrows?api-version=7.1-preview.1", live)
 		if got := rs.Primary.Attributes["values.#"]; got != strconv.Itoa(len(*live)) {
 			return fmt.Errorf("state lists %s names, the service returns %d", got, len(*live))
 		}

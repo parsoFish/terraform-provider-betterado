@@ -16,7 +16,7 @@ import (
 )
 
 // licensingAccountEntitlementAccCheck compares the data source with the API's own answer.
-func licensingAccountEntitlementAccCheck(ds, route string, read func(*client.AggregatedClient) (*licensingreads.AccountEntitlement, error)) resource.TestCheckFunc {
+func licensingAccountEntitlementAccCheck(ds string, read func(*client.AggregatedClient) (*licensingreads.AccountEntitlement, error)) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := memberEntitlement05Client()
 		if err != nil {
@@ -26,11 +26,6 @@ func licensingAccountEntitlementAccCheck(ds, route string, read func(*client.Agg
 		if err != nil {
 			return fmt.Errorf("reading the licence from the API: %w", err)
 		}
-		// The evidence carries no identity: the licence of an organization's user is personal data.
-		evidence := *want
-		evidence.User = nil
-		_ = testutils.CaptureLiveEvidence("acceptance-data-licensing-account-entitlement", memberEntitlement05VsspsURL(route), evidence)
-
 		checks := []resource.TestCheckFunc{
 			resource.TestCheckResourceAttr(ds, "id", want.UserId.String()),
 			resource.TestCheckResourceAttr(ds, "user_id", want.UserId.String()),
@@ -72,7 +67,7 @@ data "betterado_licensing_account_entitlement" "by_id" {
 			{
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
-					licensingAccountEntitlementAccCheck(me, "licensing/entitlements/me", func(c *client.AggregatedClient) (*licensingreads.AccountEntitlement, error) {
+					licensingAccountEntitlementAccCheck(me, func(c *client.AggregatedClient) (*licensingreads.AccountEntitlement, error) {
 						return c.LicensingReadsClient.GetMyAccountEntitlement(context.Background())
 					}),
 					// The calling identity's rights are computed by the service.

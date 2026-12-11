@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -280,23 +278,9 @@ func checkGitPermissionsLive(tfNode string, want map[string]string) resource.Tes
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			captureGitPermissionsEvidence(token, principal, details)
 			return nil
 		})
 	}
-}
-
-// captureGitPermissionsEvidence persists the real ACL GET as live evidence, once.
-func captureGitPermissionsEvidence(token, _ string, details *securityhelper.PrincipalACEDetails) {
-	gitPermissionsEvidenceOnce.Do(func() { captureGitPermissionsEvidenceNow(token, details) })
-}
-
-var gitPermissionsEvidenceOnce sync.Once
-
-func captureGitPermissionsEvidenceNow(token string, details *securityhelper.PrincipalACEDetails) {
-	url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), gitPermissionsAccNamespace, token)
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-git-permissions", url, details)
 }
 
 // checkGitPermissionsCleared is the CheckDestroy of the tests above: the resource clears

@@ -20,8 +20,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const personalAccessTokensEvidenceLabel = "acceptance-data-personal-access-tokens"
-
 // personalAccessTokensOwnDescriptor reads the descriptor of the identity the
 // test credentials authenticate as. The data source only reads, and it is only
 // ever pointed at that identity.
@@ -109,7 +107,7 @@ func personalAccessTokensStateIDs(node string, attrs map[string]string) ([]strin
 // personalAccessTokensCheckMatchesTheAPI compares the data source with a
 // direct listing: the same authorization IDs, in the same (sorted) order, and
 // every reported field populated. It never prints or records a value read from
-// the service; the evidence it captures carries counts and field names only.
+// the service.
 func personalAccessTokensCheckMatchesTheAPI(node, descriptor string, isPublic *bool, wantPublic *bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[node]
@@ -151,9 +149,6 @@ func personalAccessTokensCheckMatchesTheAPI(node, descriptor string, isPublic *b
 				return fmt.Errorf("%s token %d does not match the is_public_filter", node, i)
 			}
 		}
-		_ = testutils.CaptureLiveEvidence(personalAccessTokensEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://vssps.dev.azure.com/", 1)+"/_apis/TokenAdmin/PersonalAccessTokens/{subjectDescriptor}?api-version=7.1-preview.1",
-			map[string]any{"tokenCount": len(want), "fieldsPerToken": []string{"accessId", "authorizationId", "displayName", "scope", "validFrom", "validTo", "isValid", "isPublic", "userId", "clientId", "hostAuthorizationId", "targetAccounts", "claims"}})
 		return nil
 	}
 }

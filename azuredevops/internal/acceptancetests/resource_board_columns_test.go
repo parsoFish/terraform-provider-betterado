@@ -87,7 +87,6 @@ func TestAccBoardColumns_basic(t *testing.T) {
 					boardColumnsAccLiveColumn(boardColumnsAccNode, 1, "Active", "inProgress", 3, true, "done means reviewed", map[string]string{"User Story": "Active"}),
 					boardColumnsAccLiveColumn(boardColumnsAccNode, 3, "Closed", "outgoing", 0, false, "", map[string]string{"User Story": "Closed"}),
 					boardColumnsAccRememberID(1, &activeID),
-					boardColumnsAccEvidence(boardColumnsAccNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

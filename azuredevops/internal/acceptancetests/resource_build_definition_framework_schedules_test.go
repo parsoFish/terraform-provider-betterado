@@ -76,7 +76,6 @@ func TestAccBuildDefinition_Framework_schedulesTagsAndVariableGroups(t *testing.
 						}
 						return nil
 					}),
-					captureBuildDefinitionEvidence(tfNode),
 				),
 			},
 			{Config: hclBuildDefinitionSchedules(name, fixture, 1), PlanOnly: true, ExpectNonEmptyPlan: false},

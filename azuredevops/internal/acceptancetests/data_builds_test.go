@@ -3,41 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-// dataBuildsCaptureEvidence GETs the definition's builds live and persists the response.
-func dataBuildsCaptureEvidence(dsNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[dsNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		top := 5
-		builds, err := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{Project: converter.String(projectID), Top: &top})
-		if err != nil || builds == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/build/builds?api-version=7.1&$top=5", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-builds", url, builds)
-		return nil
-	}
-}
 
 // TestAccDataBuilds_filters lists the builds of one definition. Step 1 has no build yet, so the
 // list is empty. Step 2 queues a build, cancels it and tags it; the data source then finds that
@@ -112,7 +83,6 @@ data "betterado_builds" "test" {
 					resource.TestCheckResourceAttr(ds, "builds.0.tags.0", tag),
 					resource.TestCheckResourceAttr(ds, "builds.0.repository_id", fixture.RepoID),
 					resource.TestCheckResourceAttr(ds, "builds.0.repository_type", "TfsGit"),
-					dataBuildsCaptureEvidence(ds),
 				),
 			},
 			{Config: hcl, PlanOnly: true, ExpectNonEmptyPlan: false},

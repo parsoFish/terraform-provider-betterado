@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -305,7 +304,7 @@ func workitemtrackingprocessFieldGet(res *terraform.ResourceState) (*workitemtra
 }
 
 // checkProcessFieldRequired asserts the API holds the wanted required flag for the
-// field assignment, and records the response as live evidence.
+// field assignment.
 func checkProcessFieldRequired(tfNode string, wantRequired bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -322,10 +321,6 @@ func checkProcessFieldRequired(tfNode string, wantRequired bool) resource.TestCh
 		if field.Name == nil || *field.Name != res.Primary.Attributes["name"] {
 			return fmt.Errorf("API name = %v, state name = %q", field.Name, res.Primary.Attributes["name"])
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/fields/%s?$expand=all&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["process_id"], res.Primary.Attributes["work_item_type_id"], res.Primary.Attributes["field_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-field", url, field)
 		return nil
 	}
 }

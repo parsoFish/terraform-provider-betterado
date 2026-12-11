@@ -164,8 +164,6 @@ func checkProjectPropertiesMatchTheProjectRoute(tfNode string, keys []string) re
 		if err != nil {
 			return fmt.Errorf("reading project properties: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-project-properties",
-			fmt.Sprintf("%s/_apis/projectsproperties?projectIds=%s&properties=%s&api-version=7.1-preview.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, keys[0]), api)
 		if api == nil || len(*api) != len(keys) {
 			return fmt.Errorf("the project route returned %v properties, want %d", api, len(keys))
 		}

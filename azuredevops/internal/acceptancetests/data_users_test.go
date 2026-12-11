@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -253,7 +251,6 @@ func usersDSCheckMatchesAPI(tfNode string) resource.TestCheckFunc {
 		if len(apiUsers) == 0 {
 			return fmt.Errorf("the scope %s lists no user: nothing to compare", scope)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-users", usersDSEvidenceURL(scope), apiUsers)
 
 		if len(users) != len(apiUsers) {
 			return fmt.Errorf("state holds %d users, the API %d", len(users), len(apiUsers))
@@ -296,13 +293,6 @@ func usersDSValue(v *string) string {
 		return ""
 	}
 	return *v
-}
-
-// usersDSEvidenceURL is the Graph REST URL behind the scoped listing.
-func usersDSEvidenceURL(scope string) string {
-	org := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-	org = org[strings.LastIndex(org, "/")+1:]
-	return fmt.Sprintf("https://vssps.dev.azure.com/%s/_apis/graph/users?scopeDescriptor=%s&api-version=7.1-preview.1", org, url.QueryEscape(scope))
 }
 
 func hclDataUserAllSvc() string {

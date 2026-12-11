@@ -46,7 +46,6 @@ data "betterado_extension_audit_log" "test" {
 						if log.Entries != nil {
 							want = len(*log.Entries)
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-data-extension-audit-log", extensionMgmtURL("AuditLog/"+host.Publisher+"/"+host.Extension), log)
 						if want == 0 {
 							return fmt.Errorf("extension %s/%s has no audit entries to compare with", host.Publisher, host.Extension)
 						}

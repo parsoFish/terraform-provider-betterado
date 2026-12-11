@@ -4,8 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -36,8 +34,6 @@ func featureAvailabilityFlagDataChecks(name, email string) resource.TestCheckFun
 		if err != nil {
 			return fmt.Errorf("reading feature flag %q: %w", name, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feature-availability-flag",
-			fmt.Sprintf("%s/_apis/FeatureFlags/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), name), flag)
 		want := map[string]string{
 			"id":              name,
 			"name":            name,

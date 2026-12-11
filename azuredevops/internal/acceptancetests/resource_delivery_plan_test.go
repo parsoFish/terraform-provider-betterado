@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -31,18 +30,18 @@ func deliveryPlanDirectClient() (*client.AggregatedClient, error) {
 }
 
 // deliveryPlanLive reads the plan behind a state resource straight from the API.
-func deliveryPlanLive(s *terraform.State, node string) (*azwork.Plan, string, error) {
+func deliveryPlanLive(s *terraform.State, node string) (*azwork.Plan, error) {
 	res, ok := s.RootModule().Resources[node]
 	if !ok {
-		return nil, "", fmt.Errorf("resource %s not found in state", node)
+		return nil, fmt.Errorf("resource %s not found in state", node)
 	}
 	clients, err := deliveryPlanDirectClient()
 	if err != nil {
-		return nil, "", fmt.Errorf("building the live client: %w", err)
+		return nil, fmt.Errorf("building the live client: %w", err)
 	}
 	project, id := res.Primary.Attributes["project_id"], res.Primary.ID
 	plan, err := clients.WorkClient.GetPlan(context.Background(), azwork.GetPlanArgs{Project: &project, Id: &id})
-	return plan, project, err
+	return plan, err
 }
 
 func deliveryPlanDestroyed(s *terraform.State) error {
@@ -76,24 +75,10 @@ func deliveryPlanDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// deliveryPlanCaptureEvidence records the live plan once per run.
-func deliveryPlanCaptureEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		plan, project, err := deliveryPlanLive(s, node)
-		if err != nil || plan == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/work/plans/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, s.RootModule().Resources[node].Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-delivery-plan", url, plan)
-		return nil
-	}
-}
-
 // deliveryPlanLiveCardSettings checks the card settings the service holds.
 func deliveryPlanLiveCardSettings(node string, want azwork.CardFieldSettings) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		plan, _, err := deliveryPlanLive(s, node)
+		plan, err := deliveryPlanLive(s, node)
 		if err != nil {
 			return err
 		}
@@ -210,7 +195,6 @@ func TestAccDeliveryPlanResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(deliveryPlanTF, "card_settings.core_fields.2.reference_name", "System.Parent"),
 					resource.TestCheckResourceAttrSet(deliveryPlanTF, "created_by.display_name"),
 					deliveryPlanLiveCardSettings(deliveryPlanTF, deliveryPlanWantFirst()),
-					deliveryPlanCaptureEvidence(deliveryPlanTF),
 				),
 			},
 			// Idempotency: the same config plans no change.

@@ -3,14 +3,11 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasereads"
 )
 
 // TestAccDataReleaseChanges_Basic reads the changes of a release created for the test. The release has
@@ -30,7 +27,6 @@ func TestAccDataReleaseChanges_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "id", fmt.Sprintf("%s/%d", rel.ProjectID, rel.ReleaseID)),
 					resource.TestCheckResourceAttr(node, "release_id", fmt.Sprint(rel.ReleaseID)),
 					resource.TestCheckResourceAttr(node, "changes.#", "0"),
-					captureReleaseChangesEvidence(node, rel),
 				),
 			},
 			// Idempotency.
@@ -62,24 +58,4 @@ data "betterado_release_changes" "test" {
   %[3]s
 }
 `, rel.ProjectID, rel.ReleaseID, extra)
-}
-
-// captureReleaseChangesEvidence records the live API response the data source was read from.
-func captureReleaseChangesEvidence(node string, rel releaseReadsAccRelease) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		if _, ok := s.RootModule().Resources[node]; !ok {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort evidence
-		}
-		got, err := clients.ReleaseReadsClient.GetReleaseChanges(context.Background(), releasereads.GetReleaseChangesArgs{Project: &rel.ProjectID, ReleaseID: &rel.ReleaseID})
-		if err != nil || got == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d/changes?api-version=7.1", releaseReadsAccReleaseHostURL(), rel.ProjectID, rel.ReleaseID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-changes", url, *got)
-		return nil
-	}
 }

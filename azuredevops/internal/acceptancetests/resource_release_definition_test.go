@@ -13,13 +13,11 @@ import (
 //
 // AC1/WI-6: uses array syntax for stages and artifact, UUID-prefixed name, non-default stage
 // name "Production", deploy_phase with rank=1, one artifact with definition_reference,
-// idempotency step (ExpectNonEmptyPlan:false), CheckDestroy via API 404, captureReleaseEvidence.
-// AC2/WI-6: partial-stages step (omitting workflow_task + all approval/gate blocks)
-// produces no perpetual diff. Evidence to release-def-partial-stages.json.
-// AC3/WI-6: partial-variables step (omitting is_secret/allow_override) produces no
-// perpetual diff. Evidence to release-def-partial-variables.json.
-// AC4/WI-6: artifact with minimal definition_reference keys — ADO-added keys are filtered.
-// Evidence to release-def-artifact-filter.json.
+// idempotency step (ExpectNonEmptyPlan:false), CheckDestroy via API 404.
+// AC2/WI-6: partial-stages step (omitting workflow_task + all approval/gate blocks) produces no
+// perpetual diff. AC3/WI-6: partial-variables step (omitting is_secret/allow_override) produces
+// no perpetual diff. AC4/WI-6: artifact with minimal definition_reference keys — ADO-added keys
+// are filtered.
 func TestAccReleaseDefinition_basic(t *testing.T) {
 	fixture := SharedReleaseFixture(t)
 
@@ -47,11 +45,6 @@ func TestAccReleaseDefinition_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.0.rank", "1"),
 					resource.TestCheckResourceAttr(tfNode, "artifact.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "artifact.0.alias", "_build"),
-					// AC4/WI-6: capture live evidence (a real vsrm REST GET) before destroy
-					// so forge demo render can back-fill it into demo.json. Best-effort.
-					captureReleaseEvidence(tfNode),
-					// AC4/WI-6: artifact-filter evidence — artifact_reference has no ADO-added keys.
-					captureArtifactFilterEvidence(tfNode),
 				),
 			},
 			// Step 2: import + verify all state attributes match.
@@ -76,7 +69,6 @@ func TestAccReleaseDefinition_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "stages.0.name", "Production"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.0.rank", "1"),
-					capturePartialStagesEvidence(tfNode),
 				),
 			},
 			// Step 5: idempotency for partial-stages — must produce no diff (AC2/WI-6).
@@ -90,7 +82,6 @@ func TestAccReleaseDefinition_basic(t *testing.T) {
 				Config: hclReleaseDefinitionPartialVariables(name, fixture),
 				Check: resource.ComposeTestCheckFunc(
 					checkReleaseDefinitionExists(name),
-					capturePartialVariablesEvidence(tfNode),
 				),
 			},
 			// Step 7: idempotency for partial-variables — must produce no diff (AC3/WI-6).

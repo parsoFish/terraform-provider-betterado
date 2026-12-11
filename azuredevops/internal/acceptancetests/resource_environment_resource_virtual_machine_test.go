@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -109,7 +107,7 @@ func environmentResourceVirtualMachineKey(rs *terraform.ResourceState) (project 
 }
 
 // checkEnvironmentResourceVirtualMachineLive reads the machine from the API,
-// checks name, tags and agent, and captures the response as live evidence.
+// checks name, tags and agent.
 func checkEnvironmentResourceVirtualMachineLive(tfNode, wantName string, wantTags []string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -157,9 +155,6 @@ func checkEnvironmentResourceVirtualMachineLive(tfNode, wantName string, wantTag
 		if pool.Id == nil || strconv.Itoa(*pool.Id) != rs.Primary.Attributes["pool_id"] {
 			return fmt.Errorf("environment %d has pool %v, state has pool_id %s", environmentID, pool.Id, rs.Primary.Attributes["pool_id"])
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/environments/%d/providers/virtualmachines?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, environmentID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-environment-resource-virtual-machine", url, machine)
 		return nil
 	}
 }

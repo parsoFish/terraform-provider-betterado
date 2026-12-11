@@ -69,7 +69,6 @@ func TestAccDataPipelineRunDetails(t *testing.T) {
 			{
 				ConfigFile: configFile,
 				Check: resource.ComposeTestCheckFunc(
-					pipelineRunDetailsEvidence(node, &pipelineIDStr, &runIDStr),
 					resource.TestCheckResourceAttrSet(node, "id"),
 					resource.TestCheckResourceAttr(node, "state", "completed"),
 					resource.TestCheckResourceAttr(node, "pipeline_name", name),
@@ -328,35 +327,6 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 			return fmt.Errorf("write config file: %v", err)
 		}
 		*configFilePath = f.Name()
-		return nil
-	}
-}
-
-func pipelineRunDetailsEvidence(tfNode string, pipelineIDStr, runIDStr *string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", tfNode)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		pipelineID, err := strconv.Atoi(*pipelineIDStr)
-		if err != nil {
-			return err
-		}
-		runID, err := strconv.Atoi(*runIDStr)
-		if err != nil {
-			return err
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return err
-		}
-		r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{Project: &projectID, PipelineId: &pipelineID, RunId: &runID})
-		if err != nil {
-			return fmt.Errorf("read run for evidence: %v", err)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/%d/runs/%d?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, pipelineID, runID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline-run", url, r)
 		return nil
 	}
 }

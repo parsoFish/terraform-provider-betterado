@@ -91,8 +91,6 @@ func checkProjectPipelineSettingsDataAgainstAPI(tfNode, projectID string) resour
 		if err != nil {
 			return err
 		}
-		apiURL := fmt.Sprintf("%s/%s/_apis/build/generalsettings?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-project_pipeline_settings", apiURL, got)
 
 		reported := 0
 		for _, attr := range projectPipelineSettingsDataAttrs {

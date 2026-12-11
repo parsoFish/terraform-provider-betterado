@@ -239,7 +239,7 @@ func SharedFixtureProjectID(t *testing.T) string {
 }
 
 // Fails loudly if the fixture project is not found — the org must have a
-// betterado-standing-demo project for live evidence to be valid.
+// betterado-standing-demo project for the live tests to be valid.
 func ResolveFixtureProjectID(t *testing.T) string {
 	t.Helper()
 

@@ -3,15 +3,10 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -96,7 +91,6 @@ func TestAccTaskGroupsDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("data.betterado_task_groups.by_name", "task_groups.0.task_count", "1"),
 					resource.TestCheckResourceAttr("data.betterado_task_groups.by_id", "task_groups.#", "1"),
 					resource.TestCheckResourceAttrPair("data.betterado_task_groups.by_id", "task_groups.0.id", groupNode, "id"),
-					checkTaskGroupsEvidence(groupNode),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -107,25 +101,4 @@ func TestAccTaskGroupsDataSource_basic(t *testing.T) {
 			},
 		},
 	})
-}
-
-func checkTaskGroupsEvidence(groupNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[groupNode]
-		if !ok {
-			return fmt.Errorf("%s is not in the state", groupNode)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("building the client: %w", err)
-		}
-		groups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{Project: &projectID})
-		if err != nil || groups == nil {
-			return fmt.Errorf("listing the task groups of %s: %v", projectID, err)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-task-groups", fmt.Sprintf("%s/%s/_apis/distributedtask/taskgroups?api-version=7.1-preview.1", orgURL, projectID), *groups)
-		return nil
-	}
 }

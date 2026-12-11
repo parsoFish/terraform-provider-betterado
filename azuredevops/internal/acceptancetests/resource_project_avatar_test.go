@@ -13,7 +13,6 @@ import (
 	"image/color"
 	"image/png"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -67,7 +66,6 @@ func TestAccProjectAvatar_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "image", first),
 					resource.TestCheckResourceAttr(tf, "image_sha256", firstHash),
 					resource.TestCheckResourceAttrPair(tf, "id", tf, "project_id"),
-					checkProjectAvatarProjectResolves(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -81,7 +79,6 @@ func TestAccProjectAvatar_basic(t *testing.T) {
 				Config: hclProjectAvatar(second),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tf, "image_sha256", secondHash),
-					checkProjectAvatarProjectResolves(tf),
 				),
 			},
 			// The image cannot be read back, so an import leaves it unset.
@@ -93,27 +90,6 @@ func TestAccProjectAvatar_basic(t *testing.T) {
 			},
 		},
 	})
-}
-
-func checkProjectAvatarProjectResolves(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("resource %s not found in state", tfNode)
-		}
-		clients, err := projectAvatarDirectClient()
-		if err != nil {
-			return err
-		}
-		project, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)})
-		if err != nil {
-			return fmt.Errorf("reading the project: %w", err)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-project-avatar",
-			fmt.Sprintf("%s/_apis/projects/%s?api-version=7.1", orgURL, rs.Primary.ID), project)
-		return nil
-	}
 }
 
 // checkProjectAvatarProjectIntact: destroying the avatar must leave the project.

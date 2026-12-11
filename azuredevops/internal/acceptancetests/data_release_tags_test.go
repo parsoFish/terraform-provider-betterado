@@ -51,8 +51,7 @@ func TestAccDataReleaseTags_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseTagsMatchAPI compares the data source with the tags as the API returns them and
-// captures the API response as live evidence.
+// checkDataReleaseTagsMatchAPI compares the data source with the tags as the API returns them.
 func checkDataReleaseTagsMatchAPI(tfDataNode string, fixture releaseRuntimeAccFixture, want []string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[tfDataNode]
@@ -75,8 +74,6 @@ func checkDataReleaseTagsMatchAPI(tfDataNode string, fixture releaseRuntimeAccFi
 				return fmt.Errorf("tags.%d = %q, the API says %q", i, got, tag)
 			}
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d/tags?api-version=7.1", releaseRuntimeAccVsrmURL(), fixture.ProjectID, fixture.ReleaseID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-tags", url, tags)
 		return nil
 	}
 }

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -225,9 +224,6 @@ func checkFeedViewLive(tf, name string, visibility feedapi.FeedVisibility) resou
 		}); err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/views/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, feedID, viewID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_feed_view", url, view)
 		return nil
 	}
 }

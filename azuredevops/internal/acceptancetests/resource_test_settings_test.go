@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -146,8 +145,6 @@ func testSettingsAccCheckLive(tfNode, name, description string, isPublic bool) r
 		if (got.IsPublic != nil && *got.IsPublic) != isPublic {
 			return fmt.Errorf("the service holds is_public %v, want %v", got.IsPublic, isPublic)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/test/TestSettings/%d?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-test-settings", url, got)
 		return nil
 	}
 }

@@ -79,7 +79,6 @@ func TestAccProjectProperties_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.betterado.owner", "team-a"),
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.betterado.cost-center", "cc-42"),
 					checkProjectPropertiesLive(map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42", projectPropertiesSeedName: "managed"}, nil),
-					captureProjectPropertiesEvidence(projectPropertiesNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -200,28 +199,6 @@ func checkProjectPropertiesGone(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureProjectPropertiesEvidence captures the live properties of the project.
-// Best-effort: never fails the test check.
-func captureProjectPropertiesEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		if orgURL == "" {
-			return nil
-		}
-		props, err := readProjectPropertiesLive(rs.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/properties?api-version=7.1-preview.1", orgURL, rs.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_project_properties", apiURL, props)
-		return nil
-	}
 }
 
 func hclProjectProperties(projectID string, props map[string]string) string {

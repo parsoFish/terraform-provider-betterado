@@ -10,13 +10,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const svcEpGenericEvidenceLabel = "acceptance-resource-generic"
-
 // TestAccServiceEndpointGeneric_basic verifies the framework-migrated
 // betterado_serviceendpoint_generic resource end-to-end:
 //
 //  1. apply — creates a Generic service endpoint in the pre-existing shared project
-//  2. read-back — asserts name, url, project_id + captures live evidence
+//  2. read-back — asserts name, url, project_id
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
 //  4. destroy — endpoint is removed cleanly
 //
@@ -41,7 +39,6 @@ func TestAccServiceEndpointGeneric_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "server_url", "https://some-server.example.com"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
-					captureSvcEpEvidence(svcEpGenericEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{
@@ -85,7 +82,6 @@ func TestAccServiceEndpointGeneric_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "username", "first-user"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
-					captureSvcEpEvidence(svcEpGenericEvidenceLabel, node),
 				),
 			},
 			{

@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -14,8 +13,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 )
-
-const advancedSecurityProjectEvidenceLabel = "acceptance-resource-advanced-security-project-enablement"
 
 func hclAdvancedSecurityProjectEnablement(secret, code bool) string {
 	return fmt.Sprintf(`
@@ -148,8 +145,6 @@ func checkAdvancedSecurityProjectSettingsMatchTheAPI(node string) resource.TestC
 		if err != nil {
 			return fmt.Errorf("reading the project enablement: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(advancedSecurityProjectEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://advsec.dev.azure.com/", 1)+"/"+project+"/_apis/management/enablement?api-version=7.2-preview.3", got)
 		if got.EnablementOnCreateSettings == nil {
 			return fmt.Errorf("the API returned no on-create settings")
 		}

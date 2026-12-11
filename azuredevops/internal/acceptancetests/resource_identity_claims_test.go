@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -106,9 +105,6 @@ func checkIdentityClaimsBound(node string) resource.TestCheckFunc {
 		if found == nil || found.Descriptor == nil || *found.Descriptor != res.Primary.Attributes["descriptor"] {
 			return fmt.Errorf("identity %s does not carry the descriptor %q held in state", res.Primary.ID, res.Primary.Attributes["descriptor"])
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-identity-claims",
-			fmt.Sprintf("%s/_apis/identities/%s?api-version=7.1-preview.1", orgURL, res.Primary.ID), found)
 		return nil
 	}
 }

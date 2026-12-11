@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -40,7 +38,7 @@ func TestAccTaskGroupRevisionsDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfData, "revisions.0.changed_by"),
 					resource.TestCheckResourceAttrSet(tfData, "revisions.0.changed_date"),
 					resource.TestCheckResourceAttrSet(tfData, "revisions.0.file_id"),
-					captureTaskGroupRevisionsEvidence(tfRes, 1),
+					checkTaskGroupRevisionsOnService(tfRes, 1),
 				),
 			},
 			{
@@ -57,7 +55,7 @@ func TestAccTaskGroupRevisionsDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfData, "revisions.1.revision", "2"),
 					resource.TestCheckResourceAttr(tfData, "revisions.1.change_type", "update"),
 					resource.TestCheckResourceAttrSet(tfData, "revisions.1.changed_date"),
-					captureTaskGroupRevisionsEvidence(tfRes, 2),
+					checkTaskGroupRevisionsOnService(tfRes, 2),
 				),
 			},
 		},
@@ -100,9 +98,8 @@ data "betterado_task_group_revisions" "test" {
 `, name, description, SharedFixtureProjectName)
 }
 
-// captureTaskGroupRevisionsEvidence reads the history straight from the API, checks its length, and
-// records it as live evidence.
-func captureTaskGroupRevisionsEvidence(tfRes string, want int) resource.TestCheckFunc {
+// checkTaskGroupRevisionsOnService reads the history straight from the API and checks its length.
+func checkTaskGroupRevisionsOnService(tfRes string, want int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfRes]
 		if !ok {
@@ -127,8 +124,6 @@ func captureTaskGroupRevisionsEvidence(tfRes string, want int) resource.TestChec
 		if revisions == nil || len(*revisions) != want {
 			return fmt.Errorf("the API lists %v revisions of task group %s, want %d", revisions, taskGroupID, want)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-task-group-revisions",
-			fmt.Sprintf("%s/%s/_apis/distributedtask/taskgroups/%s/revisions?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, taskGroupID), *revisions)
 		return nil
 	}
 }

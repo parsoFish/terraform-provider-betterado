@@ -123,8 +123,6 @@ func TestAccCollectionProperties_basic(t *testing.T) {
 						if err := collectionPropertiesCheckLive(t, keyA, "first"); err != nil {
 							return err
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-resource-collection-properties", "GET _apis/Organization/Collections/Me?propertyNames=*",
-							map[string]interface{}{"test_key_present": true})
 						return nil
 					},
 				),

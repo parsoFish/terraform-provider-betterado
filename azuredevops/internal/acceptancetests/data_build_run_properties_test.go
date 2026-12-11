@@ -3,16 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 func hclBuildRunPropertiesDataSource(pipelineName string, run *build06AccRun, filter string) string {
@@ -23,24 +19,6 @@ data "betterado_build_run_properties" "test" {
   %s
 }
 `, run.BuildID, filter)
-}
-
-func checkBuildRunPropertiesLive(run *build06AccRun) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return fmt.Errorf("building the ADO client: %w", err)
-		}
-		got, err := clients.BuildClient.GetBuildProperties(context.Background(), build.GetBuildPropertiesArgs{
-			Project: converter.String(run.ProjectID), BuildId: converter.Int(run.BuildID),
-		})
-		if err != nil {
-			return fmt.Errorf("reading the properties of run %d: %w", run.BuildID, err)
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-run-properties",
-			fmt.Sprintf("build/builds/%d/properties", run.BuildID), got)
-		return nil
-	}
 }
 
 // TestAccBuildRunPropertiesDataSource_basic runs a pipeline of the test's own, puts a property on
@@ -88,7 +66,6 @@ func TestAccBuildRunPropertiesDataSource_basic(t *testing.T) {
 						return nil
 					}),
 					resource.TestCheckResourceAttrPtr(node, "properties."+run.PropName, &run.PropValue),
-					checkBuildRunPropertiesLive(run),
 				),
 			},
 			{

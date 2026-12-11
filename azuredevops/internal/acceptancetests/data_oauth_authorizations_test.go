@@ -14,8 +14,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const oauthAuthorizationsEvidenceLabel = "acceptance-data-oauth-authorizations"
-
 // oauthAuthorizationsUnknownUser is a user id nobody holds: the service answers
 // an empty list for it, which shows that user_id selects the user.
 const oauthAuthorizationsUnknownUser = "00000000-0000-4000-8000-000000000f0d"
@@ -64,7 +62,7 @@ data "betterado_oauth_authorizations" "other" {
 }
 
 // checkOAuthAuthorizationsMatchTheAPI compares the data source with the list the
-// API returns for the signed-in user and stores the API response as live evidence.
+// API returns for the signed-in user.
 func checkOAuthAuthorizationsMatchTheAPI(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
@@ -79,8 +77,6 @@ func checkOAuthAuthorizationsMatchTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("listing OAuth authorizations: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(oauthAuthorizationsEvidenceLabel,
-			"https://vssps.dev.azure.com/{organization}/_apis/DelegatedAuth/Authorizations/{userId}?api-version=7.1", found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

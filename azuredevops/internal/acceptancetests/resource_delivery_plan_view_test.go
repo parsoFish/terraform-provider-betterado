@@ -184,7 +184,6 @@ func TestAccDeliveryPlanResource_viewSettings(t *testing.T) {
 					resource.TestCheckResourceAttrSet(deliveryPlanTF, "modified_by.display_name"),
 					deliveryPlanViewRevision(deliveryPlanTF, &revision),
 					deliveryPlanLiveView(deliveryPlanTF, "first description", 2, 2, 1),
-					deliveryPlanCaptureEvidence(deliveryPlanTF),
 				),
 			},
 			{
@@ -262,7 +261,7 @@ func TestAccDeliveryPlanResource_viewSettings(t *testing.T) {
 // markers and style rules the service holds.
 func deliveryPlanLiveView(node, description string, criteria, markers, styles int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		plan, _, err := deliveryPlanLive(s, node)
+		plan, err := deliveryPlanLive(s, node)
 		if err != nil {
 			return err
 		}

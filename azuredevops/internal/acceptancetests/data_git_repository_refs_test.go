@@ -3,17 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccGitRepositoryRefs_dataSource lists the refs of a repository with two
@@ -53,7 +48,6 @@ func TestAccGitRepositoryRefs_dataSource(t *testing.T) {
 
 					resource.TestCheckResourceAttr(capped, "top", "1"),
 					resource.TestCheckResourceAttr(capped, "refs.#", "1"),
-					gitRepositoryRefsEvidence(all),
 				),
 			},
 			// Idempotency: the same configuration plans to no change.
@@ -191,28 +185,4 @@ data "betterado_git_repository_refs" "capped" {
   depends_on    = [betterado_git_repository_branch.test]
 }
 `, SharedFixtureProjectName, repoName, branchName, top)
-}
-
-// gitRepositoryRefsEvidence captures one live response for the refs route.
-func gitRepositoryRefsEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[node]
-		if !ok {
-			return fmt.Errorf("%s not found in state", node)
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return err
-		}
-		refs, err := clients.GitReposClient.GetRefs(context.Background(), git.GetRefsArgs{
-			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
-			Project:      converter.String(rs.Primary.Attributes["project_id"]),
-		})
-		if err != nil {
-			return fmt.Errorf("reading refs for evidence: %w", err)
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository_refs",
-			fmt.Sprintf("%s/%s/_apis/git/repositories/%s/refs", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.Attributes["project_id"], rs.Primary.Attributes["repository_id"]), refs)
-		return nil
-	}
 }

@@ -3,34 +3,13 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-// captureSubscriptionsEvidence stores the service's own listing as live evidence.
-func captureSubscriptionsEvidence() resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // evidence is best effort
-		}
-		publisher := "tfs"
-		listed, err := clients.ServiceHooksClient.ListSubscriptions(context.Background(), servicehooks.ListSubscriptionsArgs{PublisherId: &publisher})
-		if err == nil && listed != nil {
-			apiURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/hooks/subscriptions?publisherId=tfs&api-version=7.1"
-			_ = testutils.CaptureLiveEvidence("acceptance-data-servicehook-subscriptions", apiURL, listed)
-		}
-		return nil
-	}
-}
 
 // TestAccServicehookSubscriptionsDataSource_basic lists the subscriptions two
 // Slack subscriptions made, narrowing the listing by publisher, event type,
@@ -129,7 +108,6 @@ data "betterado_servicehook_subscriptions" "none" {
 					resource.TestCheckResourceAttr(byEvent, "subscriptions.0.event_type", "workitem.created"),
 					resource.TestCheckResourceAttr(none, "subscriptions.#", "0"),
 					checkServicehookConsumerActionOnService(resA, "slack", "postMessageToChannel", "git.push", servicehooks.SubscriptionStatusValues.Enabled, map[string]string{"url": urlA}),
-					captureSubscriptionsEvidence(),
 				),
 			},
 			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},

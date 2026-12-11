@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -274,9 +273,6 @@ func tgpCheckLive(tfNode string, want map[string]string, remember *tgpIdentity) 
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), securityhelper.SecurityNamespaceIDValues.MetaTask, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-task-group-permissions", url, ace)
 		return nil
 	}
 }

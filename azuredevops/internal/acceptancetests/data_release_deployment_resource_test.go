@@ -102,8 +102,6 @@ func checkDataReleaseDeploymentResourceMatchesAPI(tfDataNode string, resourceID 
 		if got := rs.Primary.Attributes["json_content"]; got != compact.String() {
 			return fmt.Errorf("json_content = %q, the API says %q", got, compact.String())
 		}
-		url := fmt.Sprintf("%s/%s/_apis/DeploymentTracking/deploymentresources/%d?api-version=7.1-preview.1", releaseTrackingAccVsrmURL(), projectID, resourceID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-deployment-resource", url, string(body))
 		return nil
 	}
 }

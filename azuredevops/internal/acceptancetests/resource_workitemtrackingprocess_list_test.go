@@ -32,7 +32,6 @@ func TestAccWorkitemtrackingprocessList_Basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "url"),
-					captureListEvidence(tfNode),
 				),
 			},
 			{
@@ -141,41 +140,6 @@ resource "betterado_workitemtrackingprocess_list" "test" {
   items = ["1", "2", "3"]
 }
 `, name)
-}
-
-// captureListEvidence reads back the list via the Azure DevOps API and calls
-// testutils.CaptureLiveEvidence to satisfy AC4.
-func captureListEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-
-		listID, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort: client build failure does not fail the test
-		}
-
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetList(context.Background(), workitemtrackingprocess.GetListArgs{
-			ListId: &listID,
-		})
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		url := fmt.Sprintf("%s/_apis/work/processes/lists/%s?api-version=7.1",
-			orgURL, listID.String())
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-list", url, apiResponse)
-		return nil
-	}
 }
 
 // checkListDestroyed verifies that all lists referenced in the state are destroyed.

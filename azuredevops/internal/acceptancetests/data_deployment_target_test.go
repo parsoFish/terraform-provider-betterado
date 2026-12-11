@@ -3,15 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -63,7 +60,6 @@ func TestAccDeploymentTargetDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(byID, "properties.%"),
 					resource.TestCheckResourceAttrPair(byName, "target_id", byID, "target_id"),
 					resource.TestCheckResourceAttrPair(byName, "agent.id", byID, "agent.id"),
-					captureDeploymentTargetDataEvidence(groupID, targetID),
 				),
 			},
 			{
@@ -73,27 +69,6 @@ func TestAccDeploymentTargetDataSource_basic(t *testing.T) {
 			},
 		},
 	})
-}
-
-// captureDeploymentTargetDataEvidence records the API response the data source reads.
-func captureDeploymentTargetDataEvidence(groupID, targetID int) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return fmt.Errorf("building direct client: %v", err)
-		}
-		project := SharedFixtureProjectName
-		machine, err := clients.TaskAgentClient.GetDeploymentTarget(context.Background(), taskagent.GetDeploymentTargetArgs{
-			Project: &project, DeploymentGroupId: &groupID, TargetId: &targetID,
-		})
-		if err != nil {
-			return fmt.Errorf("reading deployment target %d: %v", targetID, err)
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-deployment-target",
-			fmt.Sprintf("%s/%s/_apis/distributedtask/deploymentgroups/%d/targets/%d?api-version=7.1-preview.1",
-				os.Getenv("AZDO_ORG_SERVICE_URL"), project, groupID, targetID), machine)
-		return nil
-	}
 }
 
 func hclDeploymentTargetDataSource(groupID, targetID int) string {

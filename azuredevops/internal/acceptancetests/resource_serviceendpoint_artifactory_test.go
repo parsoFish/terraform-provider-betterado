@@ -382,7 +382,6 @@ func TestAccServiceEndpointArtifactory_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "url", "https://first.artifactory.example.com"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
-					captureSvcEpEvidence("acceptance-resource-artifactory", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

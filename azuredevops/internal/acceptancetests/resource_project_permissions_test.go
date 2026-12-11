@@ -56,7 +56,6 @@ func TestAccProjectPermissions_SetPermissions(t *testing.T) {
 					projectPermissionsAccCheckLive(tf, map[string]string{
 						"DELETE": "deny", "EDIT_BUILD_STATUS": "notset", "WORK_ITEM_MOVE": "allow", "DELETE_TEST_RESULTS": "deny",
 					}),
-					projectPermissionsAccCaptureEvidence(tf),
 				),
 			},
 			{

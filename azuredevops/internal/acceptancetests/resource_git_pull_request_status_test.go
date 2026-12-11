@@ -43,7 +43,6 @@ func TestAccGitPullRequestStatus_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(gitPRStatusNode, "created_by.display_name"),
 					resource.TestCheckResourceAttrSet(gitPRStatusNode, "creation_date"),
 					resource.TestCheckResourceAttrSet(gitPRStatusNode, "updated_date"),
-					captureGitPRStatusEvidence(),
 					checkGitPRStatusLive(func(status *git.GitPullRequestStatus) error {
 						if *status.State != git.GitStatusStateValues.Pending || *status.Description != "building" ||
 							*status.TargetUrl != "https://example.test/builds/1" || *status.Context.Name != "ci-build" || *status.Context.Genre != "test-suite" {
@@ -277,20 +276,6 @@ func checkGitPRStatusOnlyOne() resource.TestCheckFunc {
 		if statuses == nil || len(*statuses) != 1 {
 			return fmt.Errorf("the service lists %v statuses after the update, want exactly 1", statuses)
 		}
-		return nil
-	}
-}
-
-// captureGitPRStatusEvidence records the statuses of the pull request.
-func captureGitPRStatusEvidence() resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		statuses, attrs, err := gitPRStatusLiveStatuses(s)
-		if err != nil {
-			return fmt.Errorf("reading the statuses: %w", err)
-		}
-		url := gitPRStatusFixtureEvidenceURL(attrs["project_id"], attrs["repository_id"],
-			"pullRequests/"+attrs["pull_request_id"]+"/statuses?api-version=7.1")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git_pull_request_status", url, statuses)
 		return nil
 	}
 }

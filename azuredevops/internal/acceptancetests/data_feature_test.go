@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -209,7 +207,7 @@ func featureDefinitionAPIClient(serviceHost string) (featuremanagementapi.Client
 }
 
 // checkFeatureDefinitionMatchesAPI compares the data source with a direct GET of the
-// definition and captures that response as live evidence.
+// definition.
 func checkFeatureDefinitionMatchesAPI(tfNode, featureID, serviceHost string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -230,10 +228,6 @@ func checkFeatureDefinitionMatchesAPI(tfNode, featureID, serviceHost string) res
 		if err != nil {
 			return fmt.Errorf("GetFeature(%s): %w", featureID, err)
 		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feature",
-			fmt.Sprintf("%s/_apis/FeatureManagement/Features/%s?api-version=7.1-preview.1", orgURL, featureID), feature)
 
 		if want := featureDefinitionDeref(feature.Name); attrs["name"] != want {
 			return fmt.Errorf("name: state %q, API %q", attrs["name"], want)

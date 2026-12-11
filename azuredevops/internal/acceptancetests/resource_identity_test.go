@@ -77,8 +77,6 @@ func checkIdentityResourceLive(wantName, wantProp string) resource.TestCheckFunc
 		if got := identityResourceLiveProperty(rec, identityResourceTestProp); got != wantProp {
 			return fmt.Errorf("property %s is %q, expected %q", identityResourceTestProp, got, wantProp)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-identity",
-			fmt.Sprintf("%s/_apis/identities/%s?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), rec.Id), rec)
 		return nil
 	}
 }

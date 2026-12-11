@@ -123,8 +123,6 @@ func checkSecurityNamespaceMatchesAPI(tfNode string) resource.TestCheckFunc {
 		if found == nil {
 			return fmt.Errorf("namespace %s not returned by the service", attrs["id"])
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-security-namespace",
-			fmt.Sprintf("%s/_apis/securitynamespaces/%s?api-version=7.1", orgURL, attrs["id"]), found)
 
 		str := func(p *string) string {
 			if p == nil {

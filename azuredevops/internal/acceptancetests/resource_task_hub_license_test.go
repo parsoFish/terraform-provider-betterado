@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -81,7 +80,6 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "purchased_license_count", fmt.Sprint(base+2)),
 					checkTaskHubLicenseMatchesTheService(tfNode, hub),
-					captureTaskHubLicenseResourceEvidence(hub),
 				),
 			},
 			{
@@ -111,22 +109,6 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 			})
 		},
 	})
-}
-
-func captureTaskHubLicenseResourceEvidence(hub string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("building the client: %w", err)
-		}
-		details, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(context.Background(), hub)
-		if err != nil {
-			return fmt.Errorf("reading the licence of hub %s: %w", hub, err)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-task-hub-license", fmt.Sprintf("%s/_apis/distributedtask/hublicense/%s?api-version=7.1-preview.3", orgURL, hub), details)
-		return nil
-	}
 }
 
 func checkTaskHubLicenseMatchesTheService(tfNode, hub string) resource.TestCheckFunc {
@@ -159,8 +141,6 @@ func checkTaskHubLicenseMatchesTheService(tfNode, hub string) resource.TestCheck
 				return fmt.Errorf("%s is %s, the service reports %d", attribute, got, *want)
 			}
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-task-hub-license", fmt.Sprintf("%s/_apis/distributedtask/hublicense/%s?api-version=7.1-preview.3", orgURL, hub), details)
 		return nil
 	}
 }

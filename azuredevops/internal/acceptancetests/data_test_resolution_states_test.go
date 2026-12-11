@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -61,8 +59,6 @@ func testResolutionStatesMatchLive(tfNode string) resource.TestCheckFunc {
 		if len(live) == 0 {
 			return fmt.Errorf("testResolutionStatesMatchLive: the service lists no resolution states for project %s", projectID)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/TCMServiceMigration/testresolutionstate?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-resolution-states", url, live)
 
 		if got := res.Primary.Attributes["resolution_states.#"]; got != strconv.Itoa(len(live)) {
 			return fmt.Errorf("data source lists %s resolution states, the service %d", got, len(live))

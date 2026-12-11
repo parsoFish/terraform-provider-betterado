@@ -82,8 +82,6 @@ func checkTfvcBranchLive(node, branchPath string) resource.TestCheckFunc {
 		if branch == nil || branch.Path == nil || *branch.Path != branchPath {
 			return fmt.Errorf("the service does not serve branch %s", branchPath)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/tfvc/branches?path=%s&includeParent=true&api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, branchPath)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-tfvc-branch", url, branch)
 		return nil
 	}
 }

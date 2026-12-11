@@ -64,8 +64,7 @@ func TestAccDataRelease_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseMatchesAPI compares the data source with the release as the API returns it, and
-// captures the API response as live evidence.
+// checkDataReleaseMatchesAPI compares the data source with the release as the API returns it.
 func checkDataReleaseMatchesAPI(tfDataNode string, fixture releaseInstanceAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[tfDataNode]
@@ -92,8 +91,6 @@ func checkDataReleaseMatchesAPI(tfDataNode string, fixture releaseInstanceAccFix
 				return fmt.Errorf("%s = %q, the API says %q", attr, got, want)
 			}
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d?api-version=7.1", releaseInstanceAccVsrmURL(), fixture.ProjectID, fixture.ReleaseID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release", url, rel)
 		return nil
 	}
 }

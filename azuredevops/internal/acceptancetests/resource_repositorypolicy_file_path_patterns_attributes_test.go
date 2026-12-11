@@ -56,8 +56,8 @@ func checkRepoPolicyFilePathPatternsDestroyed(s *terraform.State) error {
 
 // checkRepoPolicyFilePathPatternsAgainstAPI reads the configuration back from the
 // API and compares the filename patterns, the enterprise flag and the revision with what
-// the state holds. With captureEvidence it also records the live response once.
-func checkRepoPolicyFilePathPatternsAgainstAPI(tfNode string, wantPatterns []string, wantEnterprise, captureEvidence bool) resource.TestCheckFunc {
+// the state holds.
+func checkRepoPolicyFilePathPatternsAgainstAPI(tfNode string, wantPatterns []string, wantEnterprise bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -78,10 +78,6 @@ func checkRepoPolicyFilePathPatternsAgainstAPI(tfNode string, wantPatterns []str
 		})
 		if err != nil {
 			return err
-		}
-		if captureEvidence {
-			url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, policyID)
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-repository_policy_file_path_pattern", url, cfg)
 		}
 		settings, ok := cfg.Settings.(map[string]interface{})
 		if !ok {
@@ -149,7 +145,7 @@ func TestAccRepositoryPolicyFilePathPatterns_attributes(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "revision", "1"),
 					resource.TestCheckResourceAttrSet(node, "created_by"),
 					resource.TestCheckResourceAttrSet(node, "created_date"),
-					checkRepoPolicyFilePathPatternsAgainstAPI(node, []string{"*.exe"}, true, true),
+					checkRepoPolicyFilePathPatternsAgainstAPI(node, []string{"*.exe"}, true),
 				),
 			},
 			{
@@ -164,7 +160,7 @@ func TestAccRepositoryPolicyFilePathPatterns_attributes(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "revision", "2"),
 					resource.TestCheckResourceAttrSet(node, "created_by"),
 					resource.TestCheckResourceAttrSet(node, "created_date"),
-					checkRepoPolicyFilePathPatternsAgainstAPI(node, []string{"*.exe", "/secrets/*"}, true, false),
+					checkRepoPolicyFilePathPatternsAgainstAPI(node, []string{"*.exe", "/secrets/*"}, true),
 				),
 			},
 			{
@@ -178,7 +174,7 @@ func TestAccRepositoryPolicyFilePathPatterns_attributes(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "false"),
 					resource.TestCheckResourceAttr(node, "revision", "3"),
-					checkRepoPolicyFilePathPatternsAgainstAPI(node, []string{"*.exe", "/secrets/*"}, false, false),
+					checkRepoPolicyFilePathPatternsAgainstAPI(node, []string{"*.exe", "/secrets/*"}, false),
 				),
 			},
 			{

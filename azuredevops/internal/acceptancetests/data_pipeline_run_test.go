@@ -23,8 +23,6 @@ import (
 // AC1: data source reads state, result, created_date; ExpectNonEmptyPlan:false;
 //
 //	destroy step leaves the run record in ADO (runs are immutable — no CheckDestroy).
-//
-// AC2: CaptureLiveEvidence captures the GET _apis/pipelines/{id}/runs/{runId} response.
 func TestAccDataPipelineRun(t *testing.T) {
 	name := testutils.GenerateResourceName()
 
@@ -82,7 +80,6 @@ func TestAccDataPipelineRun(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
 					resource.TestCheckResourceAttrSet(tfDataNode, "state"),
 					resource.TestCheckResourceAttrSet(tfDataNode, "created_date"),
-					capturePipelineRunEvidence(tfDataNode, &pipelineIDStr, &runIDStr),
 				),
 			},
 			// Step 3: idempotency — ExpectNonEmptyPlan:false (AC1).
@@ -249,54 +246,6 @@ func triggerAndWaitForRun(name string, pipelineIDStr, runIDStr, configFilePath *
 		f.Close()
 		*configFilePath = f.Name()
 
-		return nil
-	}
-}
-
-// capturePipelineRunEvidence performs a live API GET of the completed run and
-// persists the response as forge demo live-evidence (AC2).
-func capturePipelineRunEvidence(tfNode string, pipelineIDStr, runIDStr *string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-
-		pid := ""
-		rid := ""
-		if pipelineIDStr != nil {
-			pid = *pipelineIDStr
-		}
-		if runIDStr != nil {
-			rid = *runIDStr
-		}
-		if pid == "" || rid == "" {
-			return nil // best-effort
-		}
-
-		var pipelineID, runID int
-		fmt.Sscanf(pid, "%d", &pipelineID) //nolint:errcheck
-		fmt.Sscanf(rid, "%d", &runID)      //nolint:errcheck
-
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-
-		r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{
-			Project:    &projectID,
-			PipelineId: &pipelineID,
-			RunId:      &runID,
-		})
-		if err != nil || r == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/%d/runs/%d?api-version=7.1-preview.1",
-			orgURL, projectID, pipelineID, runID)
-		_ = testutils.CaptureLiveEvidence("pipeline-run-datasource-read", url, r)
 		return nil
 	}
 }

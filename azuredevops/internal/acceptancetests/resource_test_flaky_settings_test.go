@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -125,9 +123,6 @@ func testFlakySettingsAccCheckLive(tfNode string, summary, manual bool) resource
 		if got.ManualMarkUnmarkFlaky == nil || *got.ManualMarkUnmarkFlaky != manual {
 			return fmt.Errorf("the service holds manual_mark_unmark_flaky %v, want %v", got.ManualMarkUnmarkFlaky, manual)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/testresults/settings?api-version=7.1-preview.3", strings.Replace(orgURL, "://dev.azure.com", "://vstmr.dev.azure.com", 1), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-test-flaky-settings", url, got)
 		return nil
 	}
 }

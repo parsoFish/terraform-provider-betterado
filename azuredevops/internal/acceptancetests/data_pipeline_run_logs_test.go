@@ -5,16 +5,12 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
-
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
 const pipelineRunLogsNode = "data.betterado_pipeline_run_logs.test"
@@ -73,9 +69,6 @@ data "betterado_pipeline_run_logs" "test" {
 				if !sawLines {
 					return fmt.Errorf("none of the %d logs of a completed run has a line", len(logs))
 				}
-				orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-				url := fmt.Sprintf("%s/%s/_apis/pipelines/%d/runs/%d/logs?api-version=7.1-preview.1", orgURL, fixture.projectID, fixture.pipelineID, fixture.runID)
-				_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline_run_logs", url, collection)
 				return nil
 			}
 		})

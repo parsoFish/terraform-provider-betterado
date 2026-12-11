@@ -3,14 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -44,7 +42,6 @@ func TestAccDataTestCaseSuites_noSuites(t *testing.T) {
 						return resource.TestCheckResourceAttr(ds, "test_case_id", strconv.Itoa(caseID))(s)
 					},
 					resource.TestCheckResourceAttr(ds, "suites.#", "0"),
-					dataTestCaseSuitesCaptureEvidence(&caseID),
 				),
 			},
 			{Config: hclDataTestCaseSuitesNone(), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -142,21 +139,4 @@ data "betterado_test_case_suites" "test" {
 `, dataTestCaseSuitesInSuiteV)
 	}
 	return cfg
-}
-
-// dataTestCaseSuitesCaptureEvidence records the live reverse-lookup GET.
-func dataTestCaseSuitesCaptureEvidence(caseID *int) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("building the direct client: %w", err)
-		}
-		suites, err := clients.TestPlanClient.GetSuitesByTestCaseId(context.Background(), testplan.GetSuitesByTestCaseIdArgs{TestCaseId: caseID})
-		if err != nil {
-			return fmt.Errorf("looking up the suites of test case %d: %w", *caseID, err)
-		}
-		url := fmt.Sprintf("%s/_apis/testplan/Suites?testCaseId=%d&api-version=7.1", dataTest08OrgURL(), *caseID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-case-suites", url, suites)
-		return nil
-	}
 }

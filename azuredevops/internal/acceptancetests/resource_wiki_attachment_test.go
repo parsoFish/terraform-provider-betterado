@@ -77,24 +77,6 @@ func checkWikiAttachmentStored(wikiNode, attNode string, want []byte) resource.T
 		if !bytes.Equal(got, want) {
 			return fmt.Errorf("stored attachment is %q, want %q", got, want)
 		}
-
-		// Capture the live GET once per resource type (best-effort).
-		attRes := s.RootModule().Resources[attNode]
-		wikiRes := s.RootModule().Resources[wikiNode]
-		repoID := wikiRes.Primary.Attributes["repository_id"]
-		item, itemErr := clients.GitReposClient.GetItem(context.Background(), git.GetItemArgs{
-			RepositoryId: converter.String(repoID),
-			Path:         converter.String(attRes.Primary.Attributes["path"]),
-			VersionDescriptor: &git.GitVersionDescriptor{
-				Version:     converter.String(attRes.Primary.Attributes["version"]),
-				VersionType: &git.GitVersionTypeValues.Branch,
-			},
-		})
-		if itemErr == nil {
-			url := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/items?path=%s&api-version=7.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attRes.Primary.Attributes["project_id"], repoID, attRes.Primary.Attributes["path"])
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-wiki-attachment", url, item)
-		}
 		return nil
 	}
 }

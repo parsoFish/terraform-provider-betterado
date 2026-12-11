@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -182,9 +181,6 @@ func checkGroupDataMatchesAPI(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-group",
-			fmt.Sprintf("%s/_apis/graph/groups/%s?api-version=7.1-preview.1", orgURL, descriptor), grp)
 
 		str := func(p *string) string {
 			if p == nil {

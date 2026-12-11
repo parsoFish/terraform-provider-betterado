@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -26,11 +25,6 @@ func dataTest08SkipWithoutTestPlansWrite(t *testing.T) {
 	if os.Getenv(dataTest08TestPlansWriteEnv) == "" {
 		t.Skipf("Skip test due to %s not set (creating a test plan needs a Basic + Test Plans licence)", dataTest08TestPlansWriteEnv)
 	}
-}
-
-// dataTest08OrgURL returns the organisation URL without a trailing slash.
-func dataTest08OrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 }
 
 // dataTest08ResourceInt reads the numeric id of a resource node from the state.

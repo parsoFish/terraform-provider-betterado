@@ -14,9 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/elastic"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // taskagent23ElasticPoolIDEnv names an existing elastic pool whose nodes the opt-in test lists.
@@ -40,10 +38,6 @@ func TestAccElasticNodes_dataSource(t *testing.T) {
 					resource.TestCheckResourceAttrPair(dsNode, "pool_id", "betterado_agent_pool.test", "id"),
 					resource.TestCheckResourceAttrPair(dsNode, "id", "betterado_agent_pool.test", "id"),
 					resource.TestCheckResourceAttr(dsNode, "nodes.#", "0"),
-					taskagent23CaptureEvidence("acceptance-data-elastic-nodes", "_apis/distributedtask/elasticpools/{poolId}/nodes?api-version=7.1-preview.1",
-						func(c *client.AggregatedClient) (interface{}, error) {
-							return c.ElasticClient.GetElasticNodes(context.Background(), elastic.GetElasticNodesArgs{PoolId: converter.Int(1)})
-						}),
 				),
 			},
 			{

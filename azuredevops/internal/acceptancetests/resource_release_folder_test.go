@@ -3,16 +3,11 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"net/url"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -33,10 +28,6 @@ func TestAccReleaseFolder_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "created_by"),
 					resource.TestMatchResourceAttr(tfNode, "created_on", releaseFolderTimestampPattern),
-					// Capture a real API GET of the live resource as forge demo
-					// evidence (before destroy) — proves the demo shows the actual
-					// release folder, not a test-name table.
-					captureReleaseFolderEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency — no perpetual diff
@@ -90,36 +81,4 @@ func checkReleaseFolderDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureReleaseFolderEvidence performs a real live API GET of the created release
-// folder and persists the response as forge demo live-evidence (before the resource
-// is destroyed). Best-effort: a capture failure never fails the test — the
-// read-back assertions above are the authoritative live proof; this only feeds the demo.
-func captureReleaseFolderEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		path := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil // best-effort; do not fail the test on evidence capture
-		}
-		folders, err := clients.ReleaseClient.GetFolders(context.Background(),
-			releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
-		if err != nil || folders == nil || len(*folders) == 0 {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		// vsrm host for the Release API
-		vsrmHost := strings.Replace(orgURL, "dev.azure.com", "vsrm.dev.azure.com", 1)
-		encodedPath := url.PathEscape(path)
-		apiURL := fmt.Sprintf("%s/%s/_apis/release/folders%s?api-version=7.1",
-			vsrmHost, projectID, encodedPath)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-release_folder-project", apiURL, (*folders)[0])
-		return nil
-	}
 }

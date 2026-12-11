@@ -83,7 +83,6 @@ func TestAccUserEntitlement_Create(t *testing.T) {
 					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "group_assignments.#"),
 					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "project_entitlements.#"),
 					checkUserEntitlementMatchesAPI(userEntitlementTfNode),
-					captureUserEntitlementEvidence(userEntitlementTfNode),
 				),
 			},
 			// Idempotency: re-plan must show no diff.
@@ -636,37 +635,6 @@ func checkUserEntitlementDestroyed(s *terraform.State) error {
 	}
 
 	return nil
-}
-
-// captureUserEntitlementEvidence performs a real live API GET of the created user entitlement
-// and persists the response as forge demo live-evidence (before the resource is destroyed).
-// Best-effort: a capture failure never fails the test.
-func captureUserEntitlementEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-		userEntitlement, err := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
-			memberentitlementmanagement.GetUserEntitlementArgs{
-				UserId: &id,
-			})
-		if err != nil || userEntitlement == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/memberentitlementmanagement/userentitlements/%s?api-version=7.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-user-entitlement", url, userEntitlement)
-		return nil
-	}
 }
 
 func hclUserEntitlementResource(principalName string) string {

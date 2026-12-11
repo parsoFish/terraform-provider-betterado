@@ -16,11 +16,10 @@ import (
 // checkDashboardGroupDataMatchesService compares what the data source reports with the service.
 func checkDashboardGroupDataMatchesService(dataNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		group, url, err := dashboardGroupAccRead(s, dataNode)
+		group, err := dashboardGroupAccRead(s, dataNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-dashboard_group", url, group) //nolint:errcheck
 		res := s.RootModule().Resources[dataNode]
 		if group.TeamDashboardPermission == nil ||
 			res.Primary.Attributes["team_dashboard_permission"] != string(*group.TeamDashboardPermission) {

@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -114,10 +113,6 @@ func releaseDefinitionPermissionsLive(s *terraform.State, tfNode string) (*secur
 	if info == nil || len(info.Principals) == 0 {
 		return &securityhelper.PrincipalACEInfo{Explicit: map[securityhelper.ActionName]securityhelper.PermissionType{}}, nil
 	}
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-release_definition_permissions",
-		fmt.Sprintf("%s/_apis/accesscontrollists/c788c23e-1b46-4162-8f5e-d7585343b5de?token=%s&descriptors=%s&includeExtendedInfo=true",
-			strings.Replace(strings.TrimRight(clients.OrganizationURL, "/"), "https://dev.azure.com", "https://vsrm.dev.azure.com", 1), token, principal),
-		info)
 	return &info.Principals[0], nil
 }
 

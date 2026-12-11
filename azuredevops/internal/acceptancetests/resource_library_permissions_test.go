@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -296,21 +294,9 @@ func checkLibraryPermissionsLive(tfNode string, want map[string]string) resource
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			captureLibraryPermissionsEvidence(token, details)
 			return nil
 		})
 	}
-}
-
-var libraryPermissionsEvidenceOnce sync.Once
-
-// captureLibraryPermissionsEvidence persists the real ACL GET as live evidence, once.
-func captureLibraryPermissionsEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	libraryPermissionsEvidenceOnce.Do(func() {
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), libraryPermissionsAccNamespace, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-library-permissions", url, details)
-	})
 }
 
 // checkLibraryPermissionsCleared is the CheckDestroy of the tests above: the resource

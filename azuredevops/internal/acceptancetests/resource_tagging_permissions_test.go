@@ -49,7 +49,6 @@ func TestAccTaggingPermissions_SetPermissions(t *testing.T) {
 					checkTaggingPermissionsLive(taggingPermissionsNode, map[string]string{
 						"Enumerate": "deny", "Create": "notset", "Update": "deny", "Delete": "deny",
 					}, true),
-					captureTaggingPermissionsEvidence(taggingPermissionsNode, "acceptance-resource-tagging_permissions"),
 				),
 			},
 			// Idempotency: the mixed case must not diff.

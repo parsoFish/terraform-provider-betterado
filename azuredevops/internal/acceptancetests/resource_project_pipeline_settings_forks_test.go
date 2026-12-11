@@ -80,7 +80,7 @@ func hclProjectPipelineSettingsForks(projectID string, attrs []projectPipelineSe
 
 // projectPipelineSettingsForksChecks asserts every value in state and as the service
 // serves it (settings propagate after a write, hence EventuallyGone).
-func projectPipelineSettingsForksChecks(attrs []projectPipelineSettingsForksAttr, tfNode, projectID string, values map[string]bool, evidence bool) resource.TestCheckFunc {
+func projectPipelineSettingsForksChecks(attrs []projectPipelineSettingsForksAttr, tfNode, projectID string, values map[string]bool) resource.TestCheckFunc {
 	funcs := make([]resource.TestCheckFunc, 0, len(values)+1)
 	for _, attr := range attrs {
 		if v, ok := values[attr.attribute]; ok {
@@ -98,10 +98,6 @@ func projectPipelineSettingsForksChecks(attrs []projectPipelineSettingsForksAttr
 				if ok && got[attr.apiKey] != want {
 					return fmt.Errorf("the service reports %s = %v, want %t", attr.apiKey, got[attr.apiKey], want)
 				}
-			}
-			if evidence {
-				apiURL := fmt.Sprintf("%s/%s/_apis/build/generalsettings?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID)
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-project_pipeline_settings-forks", apiURL, got)
 			}
 			return nil
 		})
@@ -168,7 +164,7 @@ func projectPipelineSettingsForksRun(t *testing.T, attrs []projectPipelineSettin
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectPipelineSettingsForks(projectID, attrs, first),
-				Check:  projectPipelineSettingsForksChecks(attrs, tfNode, projectID, first, true),
+				Check:  projectPipelineSettingsForksChecks(attrs, tfNode, projectID, first),
 			},
 			{
 				Config:             hclProjectPipelineSettingsForks(projectID, attrs, first),
@@ -177,7 +173,7 @@ func projectPipelineSettingsForksRun(t *testing.T, attrs []projectPipelineSettin
 			},
 			{
 				Config: hclProjectPipelineSettingsForks(projectID, attrs, second),
-				Check:  projectPipelineSettingsForksChecks(attrs, tfNode, projectID, second, false),
+				Check:  projectPipelineSettingsForksChecks(attrs, tfNode, projectID, second),
 			},
 			{
 				ResourceName:      tfNode,

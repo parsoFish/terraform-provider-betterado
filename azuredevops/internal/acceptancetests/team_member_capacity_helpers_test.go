@@ -153,25 +153,6 @@ func teamMemberCapacityAccLiveDaysOff(node string, want ...string) resource.Test
 	}
 }
 
-func teamMemberCapacityAccEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		got, err := teamMemberCapacityAccLive(s, node)
-		if err != nil || got == nil {
-			return nil //nolint:nilerr // best-effort demo evidence never fails a test
-		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/teamsettings/iterations/%s/capacities/%s?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"],
-			res.Primary.Attributes["iteration_id"], res.Primary.Attributes["team_member_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team-member-capacity", url, got)
-		return nil
-	}
-}
-
 // teamMemberCapacityAccCheckDestroyed asserts a destroyed capacity is reset: the
 // API has no delete, so the service answers "no capacity set" or a capacity with
 // no activities and no days off.

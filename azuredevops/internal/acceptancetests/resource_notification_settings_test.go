@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -44,9 +43,6 @@ func notificationSettingsAccPreference(want string) resource.TestCheckFunc {
 			if got := string(*settings.DefaultGroupDeliveryPreference); got != want {
 				return fmt.Errorf("API defaultGroupDeliveryPreference = %q, want %q", got, want)
 			}
-			orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-notification-settings",
-				orgURL+"/_apis/notification/settings?api-version=7.1-preview.1", settings)
 			return nil
 		})
 	}

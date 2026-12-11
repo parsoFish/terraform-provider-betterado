@@ -45,8 +45,6 @@ func checkBuildSourceProvidersLive(node string) resource.TestCheckFunc {
 		if list == nil || len(*list) == 0 {
 			return fmt.Errorf("the API lists no source provider")
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-source-providers",
-			fmt.Sprintf("sourceProviders for project %s", res.Primary.Attributes["project_id"]), list)
 
 		if got, want := res.Primary.Attributes["providers.#"], fmt.Sprint(len(*list)); got != want {
 			return fmt.Errorf("providers.# = %s, the API lists %s", got, want)

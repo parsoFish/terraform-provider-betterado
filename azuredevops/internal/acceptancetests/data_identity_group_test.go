@@ -3,20 +3,13 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccIdentityGroupDataSource looks a built-in group up by a name that
@@ -49,7 +42,6 @@ func TestAccIdentityGroupDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "member_of.#", "0"),
 					resource.TestCheckResourceAttr(tfNode, "members.#", "0"),
 					resource.TestCheckResourceAttr(tfNode, "member_ids.#", "0"),
-					identityGroupAccEvidence(tfNode),
 				),
 			},
 			{
@@ -161,32 +153,4 @@ data "betterado_identity_group" "valid_users" {
 }
 `, SharedFixtureProjectName, groupName)
 	return strings.ReplaceAll(config, "  # extra", extra)
-}
-
-// identityGroupAccEvidence persists a live GET of the group as forge demo
-// live-evidence. Best-effort: a failure never fails the test.
-func identityGroupAccEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok || res.Primary.ID == "" {
-			return nil
-		}
-		clients, err := client.GetAzdoClient(
-			context.Background(),
-			azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
-			os.Getenv("AZDO_ORG_SERVICE_URL"),
-		)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture: client failure never fails the test
-		}
-		got, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{
-			IdentityId: converter.String(res.Primary.ID),
-		})
-		if err != nil || got == nil {
-			return nil //nolint:nilerr // best-effort evidence capture: API failure never fails the test
-		}
-		url := fmt.Sprintf("%s/_apis/identities/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-identity-group", url, got)
-		return nil
-	}
 }

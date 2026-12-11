@@ -191,11 +191,6 @@ func build03AccAttr(s *terraform.State, node, attr string) (string, error) {
 	return res.Primary.Attributes[attr], nil
 }
 
-// build03AccOrgURL is the organisation URL without a trailing slash, for evidence URLs.
-func build03AccOrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-}
-
 // build03AccPublishYAML is a pipeline that publishes one artifact (named build03AccArtifactName). It
 // needs no sources, so it skips the checkout (`checkout: none`): the standing project's build identity
 // cannot read repositories (TF401019) and a checkout would fail the run. The artifact is a file the job

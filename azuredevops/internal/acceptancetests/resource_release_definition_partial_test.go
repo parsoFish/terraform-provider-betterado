@@ -2,12 +2,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
-
-	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
 // ─── AC1/WI-6: array-syntax fixture ──────────────────────────────────────────
@@ -195,75 +189,4 @@ resource "betterado_release_definition" "test" {
   }]
 }
 `, name, fixture.ProjectID, fixture.BuildDefinitionID)
-}
-
-// ─── AC2/WI-6: partial-stages evidence capture ───────────────────────────────
-
-// capturePartialStagesEvidence writes live-evidence for AC2/WI-6 (partial-stages
-// idempotency). Best-effort — never fails the test.
-func capturePartialStagesEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		def, err := getReleaseDefinitionFromResource(res)
-		if err != nil || def == nil || def.Id == nil {
-			return nil //nolint:nilerr
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrmURL := strings.Replace(orgURL, "https://dev.azure.com", "https://vsrm.dev.azure.com", 1)
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions/%d?api-version=7.1", vsrmURL, projectID, *def.Id)
-		_ = testutils.CaptureLiveEvidence("release-def-partial-stages", url, def)
-		return nil
-	}
-}
-
-// ─── AC3/WI-6: partial-variables evidence capture ────────────────────────────
-
-// capturePartialVariablesEvidence writes live-evidence for AC3/WI-6 (partial-
-// variables idempotency). Best-effort — never fails the test.
-func capturePartialVariablesEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		def, err := getReleaseDefinitionFromResource(res)
-		if err != nil || def == nil || def.Id == nil {
-			return nil //nolint:nilerr
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrmURL := strings.Replace(orgURL, "https://dev.azure.com", "https://vsrm.dev.azure.com", 1)
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions/%d?api-version=7.1", vsrmURL, projectID, *def.Id)
-		_ = testutils.CaptureLiveEvidence("release-def-partial-variables", url, def)
-		return nil
-	}
-}
-
-// ─── AC4/WI-6: artifact-filter evidence capture ──────────────────────────────
-
-// captureArtifactFilterEvidence writes live-evidence for AC4/WI-6, capturing the
-// live API response that proves ADO-added definition_reference keys
-// (artifactSourceDefinitionUrl, defaultVersionType, etc.) are not present in the
-// Terraform state after read-back. Best-effort — never fails the test.
-func captureArtifactFilterEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		def, err := getReleaseDefinitionFromResource(res)
-		if err != nil || def == nil || def.Id == nil {
-			return nil //nolint:nilerr
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrmURL := strings.Replace(orgURL, "https://dev.azure.com", "https://vsrm.dev.azure.com", 1)
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions/%d?api-version=7.1", vsrmURL, projectID, *def.Id)
-		_ = testutils.CaptureLiveEvidence("release-def-artifact-filter", url, def)
-		return nil
-	}
 }

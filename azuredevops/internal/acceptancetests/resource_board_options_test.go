@@ -70,7 +70,6 @@ func TestAccBoardOptions_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tf, "team_id", "data.betterado_team.default", "id"),
 					resource.TestCheckResourceAttr(tf, "board", "Stories"),
 					resource.TestCheckResourceAttrSet(tf, "id"),
-					boardOptionsAccCheckBoard(tf),
 				),
 			},
 			{
@@ -80,7 +79,6 @@ func TestAccBoardOptions_basic(t *testing.T) {
 			},
 			{
 				Config: boardOptionsAccConfig(updated),
-				Check:  boardOptionsAccCheckBoard(tf),
 			},
 			{
 				ResourceName:            tf,
@@ -90,32 +88,6 @@ func TestAccBoardOptions_basic(t *testing.T) {
 			},
 		},
 	})
-}
-
-// boardOptionsAccCheckBoard reads the board the resource addresses, the nearest thing to a
-// read-back the API offers.
-func boardOptionsAccCheckBoard(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		attrs, err := boardListsAccAttrs(s, tfNode)
-		if err != nil {
-			return err
-		}
-		clients, err := boardListsAccClient()
-		if err != nil {
-			return err
-		}
-		board, err := clients.WorkClient.GetBoard(context.Background(), adowork.GetBoardArgs{
-			Project: converter.String(attrs["project_id"]),
-			Team:    converter.String(attrs["team_id"]),
-			Id:      converter.String(attrs["board"]),
-		})
-		if err != nil {
-			return fmt.Errorf("reading the board: %w", err)
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-board-options",
-			boardListsAccURL(attrs["project_id"]+"/"+attrs["team_id"]+"/_apis/work/boards/"+attrs["board"]+"?api-version=7.1-preview.1"), board)
-		return nil
-	}
 }
 
 // boardOptionsAccCheckBoardRemains asserts that destroying the resource left the board in place:

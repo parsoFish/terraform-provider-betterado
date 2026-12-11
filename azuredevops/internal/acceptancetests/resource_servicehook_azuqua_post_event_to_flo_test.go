@@ -49,7 +49,6 @@ func TestAccServicehookAzuquaPostEventToFlo_basic(t *testing.T) {
 		consumer:     "azuqua",
 		action:       "postEventToFlo",
 		eventType:    "workitem.created",
-		evidence:     "acceptance-resource-servicehook-azuqua-post-event-to-flo",
 		configA:      azuquaPostEventToFloConfig(projectID, "flo-"+name, "token-a-"+name, "first "+name, ""),
 		configB:      azuquaPostEventToFloConfig(projectID, "flo2-"+name, "token-b-"+name, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

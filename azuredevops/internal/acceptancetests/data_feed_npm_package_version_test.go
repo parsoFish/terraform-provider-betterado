@@ -5,12 +5,10 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
 )
@@ -48,7 +46,6 @@ func TestAccFeedNpmPackageVersionDataSource_readsAPublishedVersion(t *testing.T)
 					resource.TestCheckNoResourceAttr(node, "unpublished_date"),
 					resource.TestCheckNoResourceAttr(node, "permanently_deleted_date"),
 					resource.TestCheckResourceAttr(node, "source_chain.#", "0"),
-					captureFeedNpmPackageVersionEvidence(ref, pkgName, version),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -80,30 +77,6 @@ func feedNpmPackageVersionPublish(t *testing.T, ref *feedPackagesFeedRef, name, 
 		return getErr
 	}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// captureFeedNpmPackageVersionEvidence does a real GET of the version and
-// persists the response as live evidence. Best-effort: it never fails the test.
-func captureFeedNpmPackageVersionEvidence(ref *feedPackagesFeedRef, name, version string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		feedID, projectID := ref.get()
-		pkg, err := clients.FeedPackagesClient.GetNpmPackageVersion(context.Background(), feedpackages.NpmVersionArgs{
-			Project: projectID, FeedID: feedID, PackageName: name, Version: version,
-		})
-		if err != nil {
-			return nil
-		}
-		scope, unscoped, _ := feedpackages.SplitNpmScope(name)
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		pkgsURL := strings.Replace(orgURL, "https://dev.azure.com/", "https://pkgs.dev.azure.com/", 1)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-npm-package-version",
-			fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/npm/@%s/%s/versions/%s?api-version=7.1-preview.1", pkgsURL, projectID, feedID, scope, unscoped, version), pkg)
-		return nil
 	}
 }
 

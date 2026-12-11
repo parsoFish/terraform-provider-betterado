@@ -5,13 +5,10 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -55,7 +52,6 @@ func TestAccDataTestRunAttachments_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(ds, "attachments.0.comment", "run attachment comment"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.created_date"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.url"),
-					captureTestRunAttachmentsEvidence(ds),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -71,29 +67,4 @@ data "betterado_test_run_attachments" "test" {
   run_id     = %q
 }
 `, strconv.Itoa(runID))
-}
-
-func captureTestRunAttachmentsEvidence(dsNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[dsNode]
-		if !ok {
-			return fmt.Errorf("captureTestRunAttachmentsEvidence: %s not found in state", dsNode)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		runID, err := strconv.Atoi(res.Primary.Attributes["run_id"])
-		if err != nil {
-			return fmt.Errorf("captureTestRunAttachmentsEvidence: parse run_id: %w", err)
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("captureTestRunAttachmentsEvidence: get direct client: %w", err)
-		}
-		list, err := clients.TestClient.GetTestRunAttachments(context.Background(), test.GetTestRunAttachmentsArgs{Project: &projectID, RunId: &runID})
-		if err != nil {
-			return fmt.Errorf("captureTestRunAttachmentsEvidence: GetTestRunAttachments: %w", err)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/test/Runs/%d/attachments?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, runID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-run-attachments", url, list)
-		return nil
-	}
 }

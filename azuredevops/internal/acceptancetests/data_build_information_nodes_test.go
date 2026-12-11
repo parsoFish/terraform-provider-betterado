@@ -67,8 +67,6 @@ func checkBuildInformationNodesMatchAPI(tfNode string, buildID int) resource.Tes
 		if err != nil {
 			return fmt.Errorf("reading the information nodes of build %d: %w", buildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-information-nodes",
-			fmt.Sprintf("%s/%s/_apis/build/Builds/%d/Details?api-version=7.1", build05AccOrgURL(), SharedFixtureProjectName, buildID), want)
 		if want == nil {
 			return fmt.Errorf("the API returned no nodes value for build %d", buildID)
 		}

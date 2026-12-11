@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -312,21 +310,9 @@ func checkVariableGroupPermissionsLive(tfNode string, want map[string]string) re
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			captureVariableGroupPermissionsEvidence(token, details)
 			return nil
 		})
 	}
-}
-
-var variableGroupPermissionsEvidenceOnce sync.Once
-
-// captureVariableGroupPermissionsEvidence persists the real ACL GET as live evidence, once.
-func captureVariableGroupPermissionsEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	variableGroupPermissionsEvidenceOnce.Do(func() {
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), variableGroupPermissionsAccNamespace, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-variable-group-permissions", url, details)
-	})
 }
 
 // checkVariableGroupPermissionsCleared is the CheckDestroy of the tests above: the resource

@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -91,9 +89,6 @@ func checkGitPullRequestReviewersAgainstTheService() resource.TestCheckFunc {
 		if reviewers == nil || len(*reviewers) != 1 || (*reviewers)[0].Id == nil || *(*reviewers)[0].Id != attrs["reviewers.0.id"] {
 			return fmt.Errorf("the service lists reviewers %v, the data source %s", reviewers, attrs["reviewers.0.id"])
 		}
-		url := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/pullRequests/%s/reviewers?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], attrs["repository_id"], attrs["pull_request_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_pull_request_reviewers", url, reviewers)
 		return nil
 	}
 }

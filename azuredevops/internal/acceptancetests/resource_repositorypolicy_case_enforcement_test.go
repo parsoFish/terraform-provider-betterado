@@ -39,7 +39,6 @@ func testAccRepoPolicyEnforceConsistentCaseBasic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(caseEnforceTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(caseEnforceTfNode, "enforce_consistent_case", "true"),
-					captureRepoPolicyCaseEnforcementEvidence(caseEnforceTfNode),
 				),
 			}, {
 				ResourceName:      caseEnforceTfNode,
@@ -256,7 +255,6 @@ func TestAccRepositoryPolicyCaseEnforcement_attributes(t *testing.T) {
 						"copilotReviewEffortLevel":        float64(1),
 						"gvfsOnly":                        nil,
 					}, false),
-					captureRepoPolicyCaseEnforcementEvidence(node),
 				),
 			},
 			{

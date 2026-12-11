@@ -83,8 +83,6 @@ func checkBuildOptionDefinitionsMatchAPI(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("reading the build option definitions: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-option-definitions",
-			build05AccOrgURL()+"/"+SharedFixtureProjectName+"/_apis/build/options?api-version=7.1", want)
 		if want == nil || len(*want) == 0 {
 			return fmt.Errorf("the API lists no build options")
 		}

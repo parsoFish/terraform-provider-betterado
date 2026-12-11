@@ -127,9 +127,6 @@ func secretsScanningAccCheckAgainstAPI(node, typeID string, enabled, blocking, e
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%s?api-version=7.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), res.Primary.Attributes["project_id"], res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-repository_policy_secrets_scanning", url, cfg)
 
 		if cfg.Type == nil || cfg.Type.Id == nil || cfg.Type.Id.String() != typeID {
 			return fmt.Errorf("policy type is %v, want %s", cfg.Type, typeID)

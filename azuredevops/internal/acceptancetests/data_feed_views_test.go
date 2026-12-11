@@ -84,32 +84,9 @@ data "betterado_feed_views" "by_name" {
 						}
 						return nil
 					},
-					feedViewsDataSourceEvidence("betterado_feed.test"),
 				),
 			},
 			{Config: cfg, PlanOnly: true, ExpectNonEmptyPlan: false},
 		},
 	})
-}
-
-// feedViewsDataSourceEvidence records the service's own answer for the feed's views.
-func feedViewsDataSourceEvidence(feedNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[feedNode]
-		if !ok {
-			return nil
-		}
-		feedID, projectID := res.Primary.ID, res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-		views, err := clients.FeedClient.GetFeedViews(context.Background(), feedapi.GetFeedViewsArgs{FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID)})
-		if err != nil || views == nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-views",
-			feedListSupportFeedsURL(projectID)+"/"+feedID+"/views?api-version=7.1", views)
-		return nil
-	}
 }

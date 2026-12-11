@@ -3,17 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccGitRepositoryItems_dataSource lists the folders and files of a repository
@@ -51,7 +46,6 @@ func TestAccGitRepositoryItems_dataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(batch, "items.#", "2"),
 					gitListingCheckElement(batch, "items", "path", "/README.md", map[string]string{"git_object_type": "blob"}),
 					gitListingCheckElement(batch, "items", "path", "/docs/guide.md", map[string]string{"git_object_type": "blob"}),
-					gitRepositoryItemsEvidence(root),
 				),
 			},
 			// Idempotency: the same configuration plans to no change.
@@ -162,29 +156,4 @@ data "betterado_git_repository_items" "batch" {
   depends_on      = [betterado_git_repository_file.guide]
 }
 `, SharedFixtureProjectName, repoName, docsLevel)
-}
-
-// gitRepositoryItemsEvidence captures one live response for the items route.
-func gitRepositoryItemsEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[node]
-		if !ok {
-			return fmt.Errorf("%s not found in state", node)
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return err
-		}
-		items, err := clients.GitReposClient.GetItems(context.Background(), git.GetItemsArgs{
-			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
-			Project:      converter.String(rs.Primary.Attributes["project_id"]),
-			ScopePath:    converter.String("/"),
-		})
-		if err != nil {
-			return fmt.Errorf("reading items for evidence: %w", err)
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository_items",
-			fmt.Sprintf("%s/%s/_apis/git/repositories/%s/items?scopePath=/&recursionLevel=oneLevel", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.Attributes["project_id"], rs.Primary.Attributes["repository_id"]), items)
-		return nil
-	}
 }

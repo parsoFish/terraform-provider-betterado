@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -155,8 +153,7 @@ func checkDashboardsAccListed(listNode, dashboardNode, wantName, wantDescription
 }
 
 // checkDashboardsAccMatchesAPI asserts that the ids and names in the list are
-// exactly the ones the API returns for the same project (and team), in order,
-// and captures the response as evidence.
+// exactly the ones the API returns for the same project (and team), in order.
 func checkDashboardsAccMatchesAPI(listNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		list, ok := s.RootModule().Resources[listNode]
@@ -210,9 +207,6 @@ func checkDashboardsAccMatchesAPI(listNode string) resource.TestCheckFunc {
 			}
 		}
 
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/dashboard/dashboards?api-version=7.1-preview.3", orgURL, project)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-dashboards", url, got)
 		return nil
 	}
 }

@@ -5,19 +5,17 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // checkGitRepoFileComputed asserts every computed attribute of the file resource
-// against the service, and records the item the service returned as live evidence.
+// against the service.
 func checkGitRepoFileComputed(node, file string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
@@ -40,9 +38,6 @@ func checkGitRepoFileComputed(node, file string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git-repository-file",
-			fmt.Sprintf("%s/_apis/git/repositories/%s/items?path=%s&includeContentMetadata=true&latestProcessedChange=true", orgURL, repoID, file), item)
 
 		want := gitRepoFileItemWant(item)
 		for k, v := range want {

@@ -328,7 +328,7 @@ func (r *ProjectFeaturesResource) readFeaturesIntoModel(ctx context.Context, mod
 }
 
 // GetProjectFeatureStatesForEvidence is an exported helper for acceptance tests
-// that need to capture live API evidence of project feature states.
+// that need to read the live API state of project features.
 // Returns the raw feature-state map from ADO (keyed by feature short-name,
 // e.g. "testplans", "boards").
 func GetProjectFeatureStatesForEvidence(ctx context.Context, clients *client.AggregatedClient, projectID string) (map[ProjectFeatureType]featuremanagement.ContributedFeatureEnabledValue, error) {

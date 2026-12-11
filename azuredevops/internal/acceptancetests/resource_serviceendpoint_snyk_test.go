@@ -16,7 +16,6 @@ import (
 // operator confirms the extension is installed.
 const (
 	svcEpSnykExtensionEnv        = "AZDO_TEST_SNYK_EXTENSION"
-	svcEpSnykEvidenceLabel       = "acceptance-resource-serviceendpoint-snyk"
 	svcEpSnykEndpointType        = "SnykAuth"
 	svcEpSnykDefaultDescription  = "Managed by Terraform"
 	svcEpSnykFirstServerURL      = "https://snyk.io/"
@@ -51,7 +50,6 @@ func TestAccServiceEndpointSnyk_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "description", svcEpSnykDefaultDescription),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "Token"),
 					checkSvcEpSnykSonarCloudReadBack(tfSvcEpNode, svcEpSnykEndpointType, svcEpSnykFirstServerURL, serviceEndpointName, svcEpSnykDefaultDescription),
-					captureSvcEpEvidence(svcEpSnykEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{

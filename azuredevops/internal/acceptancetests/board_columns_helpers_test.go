@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -184,24 +183,6 @@ func derefAccString(s *string) string {
 		return ""
 	}
 	return *s
-}
-
-func boardColumnsAccEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		cols, err := boardColumnsAccLive(s, node)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort demo evidence never fails a test
-		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/boards/%s/columns?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"], res.Primary.Attributes["board"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-board-columns", url, cols)
-		return nil
-	}
 }
 
 // boardColumnsAccImportID builds "<project_id>/<team_id>/<board>".

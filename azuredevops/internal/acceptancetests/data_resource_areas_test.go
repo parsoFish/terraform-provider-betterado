@@ -43,7 +43,6 @@ func dataResourceAreasCheckAgainstHost(dsNode, host string) resource.TestCheckFu
 		if areas == nil || len(*areas) == 0 {
 			return fmt.Errorf("the %s host lists no resource areas to compare with", host)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-resource-areas", os.Getenv("AZDO_ORG_SERVICE_URL")+"/_apis/resourceAreas?api-version=7.1-preview.1", areas)
 
 		want := append([]location.ResourceAreaInfo(nil), (*areas)...)
 		sort.SliceStable(want, func(i, j int) bool {

@@ -8,7 +8,6 @@ import (
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -88,9 +87,6 @@ func checkAgentCloudLive(tfNode string, assert func(*taskagent.TaskAgentCloud) e
 				err = assert(cloud)
 			}
 			if err == nil {
-				orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-				url := fmt.Sprintf("%s/_apis/distributedtask/agentclouds/%d?api-version=7.1-preview.1", orgURL, *cloud.AgentCloudId)
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-agent-cloud", url, cloud)
 				return nil
 			}
 			if !time.Now().Before(deadline) {

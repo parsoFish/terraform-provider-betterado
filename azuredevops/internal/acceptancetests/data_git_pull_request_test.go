@@ -3,13 +3,9 @@
 package acceptancetests
 
 import (
-	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -60,7 +56,6 @@ func TestAccGitPullRequest_DataSource(t *testing.T) {
 					resource.TestCheckResourceAttrPair(byIDNode, "project_id", gitPullRequestNode, "project_id"),
 					resource.TestCheckResourceAttr(byIDNode, "title", "Data source"),
 					resource.TestCheckResourceAttr(byIDNode, "properties.betterado.read", "me"),
-					captureGitPullRequestDataSourceEvidence(byRepoNode),
 				),
 			},
 			{
@@ -70,24 +65,6 @@ func TestAccGitPullRequest_DataSource(t *testing.T) {
 			},
 		},
 	})
-}
-
-func captureGitPullRequestDataSourceEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		pr, err := gitPullRequestLive(s)
-		if err != nil {
-			return err
-		}
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return fmt.Errorf("%s not found in the state", node)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/pullRequests/%s?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["repository_id"], res.Primary.Attributes["pull_request_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_pull_request", url, pr)
-		return nil
-	}
 }
 
 func hclGitPullRequestDataSource(repoName string) string {

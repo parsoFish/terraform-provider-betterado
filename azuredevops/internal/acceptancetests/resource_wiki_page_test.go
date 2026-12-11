@@ -5,59 +5,16 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
-	azwiki "github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-// captureWikiPageEvidence performs a real live API GET of the wiki page and
-// persists the response as forge demo live-evidence. Best-effort: failure
-// never fails the test.
-func captureWikiPageEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		pageID := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-		wikiID := res.Primary.Attributes["wiki_id"]
-
-		clients, err := getWikiPageDirectClient()
-		if err != nil {
-			return nil
-		}
-
-		id, err := strconv.Atoi(pageID)
-		if err != nil {
-			return nil
-		}
-		pageResp, err := clients.WikiClient.GetPageById(context.Background(), azwiki.GetPageByIdArgs{
-			Project:        converter.String(projectID),
-			WikiIdentifier: converter.String(wikiID),
-			Id:             &id,
-			IncludeContent: converter.Bool(true),
-		})
-		if err != nil || pageResp == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/wiki/wikis/%s/pages/%s?includeContent=true&api-version=7.1",
-			orgURL, projectID, wikiID, pageID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-wiki-page", url, pageResp)
-		return nil
-	}
-}
 
 // wikiPageImportID builds "<project_id>/<wiki_id>/<page_id>" from the state.
 func wikiPageImportID(tfNode string) resource.ImportStateIdFunc {
@@ -184,7 +141,6 @@ func TestAccWikiPageResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "is_non_conformant", "false"),
 					resource.TestCheckResourceAttrSet(tf, "remote_url"),
 					checkWikiPageContentInAPI(tf, "/page-path", "master", "content"),
-					captureWikiPageEvidence(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

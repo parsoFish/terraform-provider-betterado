@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -39,8 +38,6 @@ func dataExtensionStatesCheckAgainstAPI(dsNode string, args extensionmgmtreads.G
 		if states == nil || len(*states) == 0 {
 			return fmt.Errorf("the organisation lists no extension states to compare with")
 		}
-		url := fmt.Sprintf("%s/_apis/extensionmanagement/extensionstates?api-version=7.1-preview.2", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-data-extension-states", url, states)
 
 		got, err := strconv.Atoi(res.Primary.Attributes["states.#"])
 		if err != nil {

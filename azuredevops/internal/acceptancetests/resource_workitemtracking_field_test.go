@@ -25,35 +25,6 @@ func getFieldDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
-// captureFieldEvidence performs a live API GET of the created field and persists
-// the response as forge demo live-evidence. Best-effort: failure never fails the test.
-func captureFieldEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		referenceName := res.Primary.ID
-		clients, clientErr := getFieldDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort: evidence capture never fails the test
-		}
-		field, fieldErr := clients.WorkItemTrackingClient.GetWorkItemField(context.Background(), workitemtracking.GetWorkItemFieldArgs{
-			FieldNameOrRefName: &referenceName,
-		})
-		if fieldErr != nil || field == nil {
-			return nil //nolint:nilerr // best-effort: evidence capture never fails the test
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		url := fmt.Sprintf("%s/_apis/wit/fields/%s?api-version=7.1", orgURL, referenceName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtracking-field", url, field)
-		return nil
-	}
-}
-
 func TestAccWorkItemTrackingField_Basic(t *testing.T) {
 	fieldName := generateFieldName()
 	tfNode := "betterado_workitemtracking_field.test"
@@ -83,8 +54,6 @@ func TestAccWorkItemTrackingField_Basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "is_queryable"),
 					resource.TestCheckResourceAttrSet(tfNode, "is_identity"),
 					resource.TestCheckResourceAttrSet(tfNode, "is_picklist"),
-					// Live evidence capture
-					captureFieldEvidence(tfNode),
 				),
 			},
 			{

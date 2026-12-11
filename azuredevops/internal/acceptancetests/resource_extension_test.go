@@ -19,67 +19,12 @@ import (
 )
 
 // getDirectExtensionClient builds an AggregatedClient directly from AZDO env vars.
-// Used by CheckDestroy and evidence helpers: the provider the test harness
+// Used by CheckDestroy and read-back helpers: the provider the test harness
 // starts runs in another process.
 func getDirectExtensionClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
-
-// captureExtensionEvidence fetches the live extension GET URL and writes forge live evidence.
-// Best-effort: it never fails the test.
-func captureExtensionEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		_ = tryCaptureLiveExtensionEvidence(tfNode, s) //nolint:errcheck
-		return nil
-	}
-}
-
-// tryCaptureLiveExtensionEvidence performs the actual evidence capture and returns
-// an error on failure (caller ignores it).
-func tryCaptureLiveExtensionEvidence(tfNode string, s *terraform.State) error {
-	res, ok := s.RootModule().Resources[tfNode]
-	if !ok {
-		return fmt.Errorf("resource %s not found in state", tfNode)
-	}
-
-	publisherID := res.Primary.Attributes["publisher_id"]
-	extensionID := res.Primary.Attributes["extension_id"]
-
-	orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-	// Extension Management GET URL per WI-2 spec.
-	getURL := fmt.Sprintf(
-		"https://extmgmt.dev.azure.com/%s/_apis/extensionmanagement/installedextensionsbyname/%s/%s?api-version=7.1",
-		extractExtensionOrgName(orgURL),
-		publisherID,
-		extensionID,
-	)
-
-	clients, err := getDirectExtensionClient()
-	if err != nil {
-		return err
-	}
-
-	resp, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(), extensionmanagement.GetInstalledExtensionByNameArgs{
-		PublisherName: &publisherID,
-		ExtensionName: &extensionID,
-	})
-	if err != nil {
-		return err
-	}
-
-	return testutils.CaptureLiveEvidence("acceptance-resource-extension", getURL, resp)
-}
-
-// extractExtensionOrgName returns the last path segment from an ADO org URL like
-// https://dev.azure.com/myorg → "myorg".
-func extractExtensionOrgName(orgURL string) string {
-	parts := strings.Split(strings.TrimRight(orgURL, "/"), "/")
-	if len(parts) == 0 {
-		return orgURL
-	}
-	return parts[len(parts)-1]
 }
 
 const (
@@ -119,7 +64,6 @@ func TestAccExtension_basic(t *testing.T) {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					resource.TestCheckResourceAttr(extensionTestNode, "id", extensionTestPublisher+"/"+extensionTestName),
 					resource.TestCheckResourceAttr(extensionTestNode, "extension_id", extensionTestName),
 					resource.TestCheckResourceAttr(extensionTestNode, "publisher_id", extensionTestPublisher),
@@ -147,7 +91,6 @@ func TestAccExtension_complete(t *testing.T) {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					resource.TestCheckResourceAttr(extensionTestNode, "disabled", "false"),
 					resource.TestCheckResourceAttrSet(extensionTestNode, "publisher_name"),
 					resource.TestCheckResourceAttrSet(extensionTestNode, "extension_name"),
@@ -173,7 +116,6 @@ func TestAccExtension_update(t *testing.T) {
 				Config: hclExtensionBasic(extensionTestPublisher, extensionTestName),
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					resource.TestCheckResourceAttr(extensionTestNode, "disabled", "false"),
 					checkExtensionAttributesSet(extensionTestNode),
 				),
@@ -260,7 +202,6 @@ func TestAccExtension_version(t *testing.T) {
 			Config: hclExtensionBasic(extensionTestPublisher, extensionTestName),
 			Check: resource.ComposeTestCheckFunc(
 				checkExtensionExist(extensionTestName),
-				captureExtensionEvidence(extensionTestNode),
 				checkExtensionAttributesSet(extensionTestNode),
 				func(s *terraform.State) error {
 					installedVersion = s.RootModule().Resources[extensionTestNode].Primary.Attributes["version"]
@@ -336,7 +277,6 @@ func TestAccExtension_uninstallReason(t *testing.T) {
 				Config: first,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason", firstReason),
 					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason_code", "other"),
 				),
@@ -398,7 +338,6 @@ func TestAccExtension_requireImportError(t *testing.T) {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					checkExtensionAttributesSet(extensionTestNode),
 				),
 			},

@@ -30,7 +30,7 @@ func azureRMLifecycleSteps(configFirst, configSecond string, checksFirst, checks
 	return []resource.TestStep{
 		{
 			Config: configFirst,
-			Check:  resource.ComposeTestCheckFunc(append(checksFirst, captureServiceEndpointAzureRMEvidence(azureRMTestNode))...),
+			Check:  resource.ComposeTestCheckFunc(checksFirst...),
 		},
 		{
 			// idempotency: re-plan must produce no diff

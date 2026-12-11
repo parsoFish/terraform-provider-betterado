@@ -9,8 +9,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const advancedSecurityRepositoryDataEvidenceLabel = "acceptance-data-advanced-security-repository-enablement"
-
 // TestAccDataAdvancedSecurityRepositoryEnablement_read reads the Advanced
 // Security status of a repository the test creates (read-only) and compares it
 // with what the API returns.
@@ -38,7 +36,7 @@ data "betterado_advanced_security_repository_enablement" "test" {
 					resource.TestCheckResourceAttr(node, "secret_protection_enabled", "false"),
 					resource.TestCheckResourceAttr(node, "code_security_enabled", "false"),
 					resource.TestCheckResourceAttrSet(node, "is_bundled_sku"),
-					checkAdvancedSecurityRepositoryMatchesTheAPI(node, advancedSecurityRepositoryDataEvidenceLabel),
+					checkAdvancedSecurityRepositoryMatchesTheAPI(node),
 				),
 			},
 			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},

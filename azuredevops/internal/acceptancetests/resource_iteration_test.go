@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -49,7 +48,7 @@ func iterationResourceLive(s *terraform.State, tfNode string) (*workitemtracking
 // state's name, GUID and integer id.
 func checkIterationLive(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		node, projectID, err := iterationResourceLive(s, tfNode)
+		node, _, err := iterationResourceLive(s, tfNode)
 		if err != nil {
 			return err
 		}
@@ -71,9 +70,6 @@ func checkIterationLive(tfNode string) resource.TestCheckFunc {
 				return fmt.Errorf("%s: %w", stateKey, err)
 			}
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/wit/classificationnodes/iterations/%s?api-version=7.1", orgURL, projectID, strings.Trim(attrs["full_path"], "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-iteration", url, node)
 		return nil
 	}
 }

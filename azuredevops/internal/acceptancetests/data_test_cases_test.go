@@ -3,14 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -60,7 +58,6 @@ func TestAccDataTestCases_inSuite(t *testing.T) {
 					resource.TestCheckResourceAttr(ds, "test_cases.0.work_item_name", name+"-case"),
 					resource.TestCheckResourceAttrSet(ds, "test_cases.0.order"),
 					resource.TestCheckResourceAttrSet(ds, "test_cases.0.point_assignments.#"),
-					dataTestCasesCaptureEvidence(&projectID, &planID, &suiteID),
 				),
 			},
 		},
@@ -96,21 +93,4 @@ data "betterado_test_cases" "test" {
 `
 	}
 	return cfg
-}
-
-// dataTestCasesCaptureEvidence records the live list GET while the suite still exists.
-func dataTestCasesCaptureEvidence(projectID *string, planID, suiteID *int) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("building the direct client: %w", err)
-		}
-		cases, err := clients.TestPlanClient.GetTestCaseList(context.Background(), testplan.GetTestCaseListArgs{Project: projectID, PlanId: planID, SuiteId: suiteID})
-		if err != nil {
-			return fmt.Errorf("listing the test cases of suite %d: %w", *suiteID, err)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Plans/%d/Suites/%d/TestCase?api-version=7.1", dataTest08OrgURL(), *projectID, *planID, *suiteID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-cases", url, cases)
-		return nil
-	}
 }

@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -91,9 +90,6 @@ func secNsTokenACLExists(namespace string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-security-namespace-token",
-			fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1", orgURL, nsID, token), acls)
 		return nil
 	}
 }

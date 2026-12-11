@@ -4,8 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -18,7 +16,7 @@ import (
 // implementation of betterado_release_definition_permissions via the mux provider path:
 //
 //  1. apply — sets all 13 writable ReleaseManagement ACL bits via the framework resource
-//  2. read-back checkpoint — asserts each permission value + captures live evidence
+//  2. read-back checkpoint — asserts each permission value
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
 //  4. destroy — cleans up cleanly
 //
@@ -76,7 +74,6 @@ func TestAccReleaseDefinitionPermissionsFramework(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.AdministerReleasePermissions", "deny"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageDeployments", "allow"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleaseEnvironment", "deny"),
-					captureReleaseDefinitionPermissionsFrameworkEvidence(tfNodeRoot),
 				),
 			},
 			{
@@ -150,32 +147,6 @@ resource "betterado_release_definition_permissions" "fw_permissions" {
   }
 }
 `, fixture.ProjectID, releaseName, rootPermissions)
-}
-
-// captureReleaseDefinitionPermissionsFrameworkEvidence writes
-// .forge/live-evidence/acceptance-resource.json with a real vsrm.dev.azure.com
-// ACL REST GET URL. Best-effort: a failure never fails the test.
-func captureReleaseDefinitionPermissionsFrameworkEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		releaseDefinitionID := res.Primary.Attributes["release_definition_id"]
-		if projectID == "" || releaseDefinitionID == "" {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrmURL := strings.Replace(orgURL, "https://dev.azure.com", "https://vsrm.dev.azure.com", 1)
-		url := fmt.Sprintf(
-			"%s/_apis/accesscontrollists/c788c23e-1b46-4162-8f5e-d7585343b5de?token=%s%%2F%s&api-version=7.1",
-			vsrmURL,
-			projectID, releaseDefinitionID,
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource", url, nil)
-		return nil
-	}
 }
 
 // checkReleaseDefinitionFrameworkPermissionsDestroyed verifies that the release

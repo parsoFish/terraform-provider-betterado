@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -138,14 +137,6 @@ func checkFeedGlobalPermissionLive(tf string, want feedapi.GlobalRole) resource.
 			return nil
 		}); err != nil {
 			return err
-		}
-		clients, err := getDirectClient()
-		if err == nil {
-			perms, gerr := clients.FeedClient.GetGlobalPermissions(context.Background(), feedapi.GetGlobalPermissionsArgs{IncludeIds: converter.Bool(true)})
-			if gerr == nil {
-				url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/packaging/globalpermissions?includeIds=true&api-version=7.1-preview.1"
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_feed_global_permission", url, perms)
-			}
 		}
 		return nil
 	}

@@ -3,18 +3,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccDataTestRuns_basic lists the runs of the shared project and checks a
@@ -42,7 +36,6 @@ func TestAccDataTestRuns_basic(t *testing.T) {
 						"state":        "InProgress",
 						"is_automated": "true",
 					}),
-					captureTestRunsEvidence(ds),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -68,25 +61,4 @@ data "betterado_test_runs" "test" {
   %s
 }
 `, extra)
-}
-
-func captureTestRunsEvidence(dsNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[dsNode]
-		if !ok {
-			return fmt.Errorf("captureTestRunsEvidence: %s not found in state", dsNode)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("captureTestRunsEvidence: get direct client: %w", err)
-		}
-		runs, err := clients.TestClient.GetTestRuns(context.Background(), test.GetTestRunsArgs{Project: &projectID, Top: converter.Int(5)})
-		if err != nil {
-			return fmt.Errorf("captureTestRunsEvidence: GetTestRuns: %w", err)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/test/runs?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-runs", url, runs)
-		return nil
-	}
 }

@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"math/big"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -92,7 +91,6 @@ func TestAccAgent_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "created_on"),
 					resource.TestCheckResourceAttrSet(tfNode, "properties.%"),
 					checkPoolAgentAPI(tfNode, "3.225.0", false, 2, map[string]string{"team": "blue"}),
-					capturePoolAgentEvidence(tfNode),
 				),
 			},
 			// Idempotency: no perpetual diff
@@ -285,28 +283,4 @@ func checkPoolAgentDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// capturePoolAgentEvidence performs a real live API GET of the created agent
-// and persists the response as live evidence. Best-effort.
-func capturePoolAgentEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		poolID, agentID, err := poolAgentIDsFromState(s, tfNode)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		include := true
-		agent, err := clients.TaskAgentClient.GetAgent(context.Background(), taskagent.GetAgentArgs{PoolId: &poolID, AgentId: &agentID, IncludeCapabilities: &include})
-		if err != nil || agent == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/distributedtask/pools/%d/agents/%d?includeCapabilities=true&api-version=7.1", orgURL, poolID, agentID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-agent", url, agent)
-		return nil
-	}
 }

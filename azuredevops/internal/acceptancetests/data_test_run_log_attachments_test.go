@@ -5,13 +5,10 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testresults"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -51,7 +48,6 @@ func TestAccDataTestRunLogAttachments_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(ds, "attachments.0.file_name", fileName),
 					resource.TestCheckResourceAttr(ds, "attachments.0.size", strconv.Itoa(len(content))),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.created_date"),
-					captureTestRunLogAttachmentsEvidence(ds),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -67,29 +63,4 @@ data "betterado_test_run_log_attachments" "test" {
   run_id     = %q
 }
 `, strconv.Itoa(runID))
-}
-
-func captureTestRunLogAttachmentsEvidence(dsNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[dsNode]
-		if !ok {
-			return fmt.Errorf("captureTestRunLogAttachmentsEvidence: %s not found in state", dsNode)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		runID, err := strconv.Atoi(res.Primary.Attributes["run_id"])
-		if err != nil {
-			return fmt.Errorf("captureTestRunLogAttachmentsEvidence: parse run_id: %w", err)
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("captureTestRunLogAttachmentsEvidence: get direct client: %w", err)
-		}
-		list, err := clients.TestResultsClient.GetTestRunLogStoreAttachments(context.Background(), testresults.GetTestRunLogStoreAttachmentsArgs{Project: &projectID, RunId: &runID})
-		if err != nil {
-			return fmt.Errorf("captureTestRunLogAttachmentsEvidence: GetTestRunLogStoreAttachments: %w", err)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/testresults/runs/%d/attachments?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, runID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-run-log-attachments", url, list)
-		return nil
-	}
 }

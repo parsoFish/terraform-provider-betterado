@@ -123,8 +123,6 @@ func checkGitBranchesAgainstTheService() resource.TestCheckFunc {
 				return fmt.Errorf("branch %d is %s at %s, the service lists %s at %s", i, attrs[prefix+"name"], attrs[prefix+"commit_id"], *branch.Name, *branch.Commit.CommitId)
 			}
 		}
-		url := gitPRStatusFixtureEvidenceURL(attrs["project_id"], attrs["repository_id"], "stats/branches?api-version=7.1")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository_branches", url, branches)
 		return nil
 	}
 }

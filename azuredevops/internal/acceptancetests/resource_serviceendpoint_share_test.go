@@ -17,8 +17,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-const svcEpShareEvidenceLabel = "acceptance-resource-serviceendpoint-share"
-
 var regexpSvcEpShareOwnProject = regexp.MustCompile(`(?s)Invalid shared project`)
 
 // svcEpShareTargetProjectEnv names the environment variable that holds the name
@@ -73,7 +71,6 @@ func TestAccServiceEndpointShare_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "description", "Managed by Terraform"),
 					resource.TestCheckResourceAttrSet(node, "id"),
 					checkSvcEpSharedInto(endpointNode, targetNode, endpointName, true),
-					captureSvcEpEvidence(svcEpShareEvidenceLabel, endpointNode),
 				),
 			},
 			{

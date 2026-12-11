@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -86,9 +84,6 @@ func checkAgentPoolMaintenanceDefinitionsMatchTheService(tfNode string) resource
 				return fmt.Errorf("definitions.%d.id does not match the service", i)
 			}
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-agent-pool-maintenance-definitions",
-			fmt.Sprintf("%s/_apis/distributedtask/pools/%d/maintenancedefinitions?api-version=7.1-preview.1", orgURL, poolID), defs)
 		return nil
 	}
 }

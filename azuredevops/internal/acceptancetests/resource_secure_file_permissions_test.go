@@ -343,9 +343,6 @@ func sfpCheckLive(tfNode, projectID, fileID string, want map[string]string, reme
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=Library/%s/SecureFile/%s&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), securityhelper.SecurityNamespaceIDValues.Library, projectID, fileID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-secure-file-permissions", url, ace)
 		return nil
 	}
 }

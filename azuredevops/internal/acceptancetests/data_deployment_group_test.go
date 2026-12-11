@@ -4,13 +4,10 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"regexp"
-	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -43,7 +40,6 @@ func TestAccDeploymentGroupDataSource_byName(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "pool_type", "deployment"),
 					resource.TestCheckResourceAttr(tfNode, "machine_tags.#", "0"),
 					checkDeploymentGroupDataSourceMatchesResource(tfNode, resNode),
-					captureDeploymentGroupDataSourceEvidence(tfNode),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -145,34 +141,6 @@ func checkDeploymentGroupDataSourceMatchesResource(dataNode, resNode string) res
 		checks = append(checks, resource.TestCheckResourceAttrPair(dataNode, attribute, resNode, attribute))
 	}
 	return resource.ComposeTestCheckFunc(checks...)
-}
-
-// captureDeploymentGroupDataSourceEvidence records the live API response for the data source.
-// Best-effort: a capture failure never fails the test.
-func captureDeploymentGroupDataSourceEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		dgID, parseErr := strconv.Atoi(res.Primary.ID)
-		if parseErr != nil {
-			return nil //nolint:nilerr // best-effort: parse failure must not fail the test
-		}
-		clients, clientErr := testutils.GetDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort: client failure must not fail the test
-		}
-		dg, readErr := readDeploymentGroup(clients, projectID, dgID)
-		if readErr != nil || dg == nil {
-			return nil //nolint:nilerr // best-effort: API failure must not fail the test
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/deploymentgroups/%d?$expand=tags&api-version=7.1-preview.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, dgID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-deployment-group", url, dg)
-		return nil
-	}
 }
 
 // hclDeploymentGroupDataSource creates a deployment group in the standing fixture project and

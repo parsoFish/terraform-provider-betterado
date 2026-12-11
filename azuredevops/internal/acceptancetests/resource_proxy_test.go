@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -72,8 +71,6 @@ func checkProxyLive(tfNode, friendlyName, description, site string) resource.Tes
 			return fmt.Errorf("live proxy = (%q, %q, %q), want (%q, %q, %q)",
 				str(got.FriendlyName), str(got.Description), str(got.Site), friendlyName, description, site)
 		}
-		apiURL := fmt.Sprintf("%s/_apis/proxies?proxyUrl=%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), url)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-proxy", apiURL, got)
 		return nil
 	}
 }

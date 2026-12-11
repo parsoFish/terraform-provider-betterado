@@ -33,7 +33,6 @@ data "betterado_client_config" "test" {}
 					// The record holds the organization the provider is configured for.
 					organizationAccountCheckHasCollection(tfNode, configNode),
 					organizationAccountCheckSame(tfNode, "collections.0.id", configNode, "id"),
-					organizationAccountCaptureEvidence("data-organization", tfNode),
 				),
 			},
 		},

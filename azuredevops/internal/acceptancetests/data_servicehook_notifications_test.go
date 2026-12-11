@@ -43,7 +43,7 @@ data "betterado_servicehook_notifications" "queued" {
 		Steps: []resource.TestStep{
 			{
 				Config: config,
-				Check:  checkNotificationDelivered("acceptance-data-servicehook-notifications"),
+				Check:  checkNotificationDelivered(),
 			},
 			{
 				Config: withData,

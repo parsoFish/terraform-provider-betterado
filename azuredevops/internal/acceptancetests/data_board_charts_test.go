@@ -107,8 +107,6 @@ func boardChartsAccCheckMatchesService(tfNode string) resource.TestCheckFunc {
 		if live == nil || len(*live) == 0 {
 			return fmt.Errorf("the service returned no charts")
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-board-charts",
-			boardListsAccURL(attrs["project_id"]+"/"+attrs["team_id"]+"/_apis/work/boards/"+attrs["board"]+"/charts?api-version=7.1-preview.1"), live)
 		if got := attrs["charts.#"]; got != strconv.Itoa(len(*live)) {
 			return fmt.Errorf("state lists %s charts, the service returns %d", got, len(*live))
 		}

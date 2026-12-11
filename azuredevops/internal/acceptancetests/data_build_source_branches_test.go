@@ -44,8 +44,6 @@ func checkBuildSourceBranchesLive() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("listing the branches: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-source-branches",
-			fmt.Sprintf("sourceProviders/TfsGit/branches?repository=%s", repoID), got)
 		if got == nil || len(*got) != 2 {
 			return fmt.Errorf("the API lists %v branches, want 2 (the default branch and the test's)", got)
 		}

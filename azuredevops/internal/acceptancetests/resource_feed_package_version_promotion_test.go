@@ -40,10 +40,10 @@ func feedPromotionDirectClient() (*client.AggregatedClient, error) {
 
 // feedPromotionViewsOf lists the names of the views the package version is a
 // member of, as the feed API reports them, and the raw package list.
-func feedPromotionViewsOf(projectID, feedID string, spec feedPromotionPackageSpec) ([]string, *[]feedapi.Package, error) {
+func feedPromotionViewsOf(projectID, feedID string, spec feedPromotionPackageSpec) ([]string, error) {
 	c, err := feedPromotionDirectClient()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	includeAll := true
 	var project *string
@@ -54,7 +54,7 @@ func feedPromotionViewsOf(projectID, feedID string, spec feedPromotionPackageSpe
 		FeedId: &feedID, Project: project, ProtocolType: &spec.protocol, PackageNameQuery: &spec.name, IncludeAllVersions: &includeAll,
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var names []string
 	if pkgs != nil {
@@ -73,7 +73,7 @@ func feedPromotionViewsOf(projectID, feedID string, spec feedPromotionPackageSpe
 			}
 		}
 	}
-	return names, pkgs, nil
+	return names, nil
 }
 
 func feedPromotionContains(names []string, want string) bool {
@@ -89,7 +89,7 @@ func feedPromotionContains(names []string, want string) bool {
 func feedPromotionWaitForPackage(projectID, feedID string, spec feedPromotionPackageSpec) error {
 	deadline := time.Now().Add(feedPromotionPollWait)
 	for {
-		names, _, err := feedPromotionViewsOf(projectID, feedID, spec)
+		names, err := feedPromotionViewsOf(projectID, feedID, spec)
 		if err == nil && len(names) > 0 {
 			return nil
 		}
@@ -117,28 +117,19 @@ func feedPromotionPushCheck(spec feedPromotionPackageSpec) resource.TestCheckFun
 
 // feedPromotionMembershipCheck asserts by API read-back that the version is (or
 // is not) a member of view.
-func feedPromotionMembershipCheck(spec feedPromotionPackageSpec, view string, wantMember bool, evidence bool) resource.TestCheckFunc {
+func feedPromotionMembershipCheck(spec feedPromotionPackageSpec, view string, wantMember bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[feedPromotionFeedNode]
 		if !ok {
 			return fmt.Errorf("%s not in state", feedPromotionFeedNode)
 		}
 		feedID, projectID := rs.Primary.ID, rs.Primary.Attributes["project_id"]
-		names, pkgs, err := feedPromotionViewsOf(projectID, feedID, spec)
+		names, err := feedPromotionViewsOf(projectID, feedID, spec)
 		if err != nil {
 			return err
 		}
 		if got := feedPromotionContains(names, view); got != wantMember {
 			return fmt.Errorf("%s %s %s: member of view %s = %v, want %v (views: %v)", spec.protocol, spec.name, spec.version, view, got, wantMember, names)
-		}
-		if evidence {
-			orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-			scope := ""
-			if projectID != "" {
-				scope = "/" + projectID
-			}
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-feed_package_version_promotion",
-				fmt.Sprintf("%s%s/_apis/packaging/feeds/%s/packages?protocolType=%s&includeAllVersions=true&api-version=7.1", orgURL, scope, feedID, spec.protocol), pkgs)
 		}
 		return nil
 	}
@@ -258,7 +249,7 @@ func runFeedPromotionAcceptance(t *testing.T, c feedPromotionCase) {
 					resource.TestCheckResourceAttr(feedPromotionNode, "view", feedPromotionFirstView),
 					resource.TestCheckResourceAttrSet(feedPromotionNode, "view_id"),
 					resource.TestCheckResourceAttrSet(feedPromotionNode, "id"),
-					feedPromotionMembershipCheck(spec, feedPromotionFirstView, true, true),
+					feedPromotionMembershipCheck(spec, feedPromotionFirstView, true),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -274,8 +265,8 @@ func runFeedPromotionAcceptance(t *testing.T, c feedPromotionCase) {
 				Config: hclFeedPromotion(feedName, c, feedPromotionSecondView),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(feedPromotionNode, "view", feedPromotionSecondView),
-					feedPromotionMembershipCheck(spec, feedPromotionSecondView, true, false),
-					feedPromotionMembershipCheck(spec, feedPromotionFirstView, true, false),
+					feedPromotionMembershipCheck(spec, feedPromotionSecondView, true),
+					feedPromotionMembershipCheck(spec, feedPromotionFirstView, true),
 				),
 			},
 			{
@@ -368,7 +359,7 @@ resource "betterado_feed_package_version_promotion" "test" {
 
 	memberCheck := func(want bool) resource.TestCheckFunc {
 		return func(*terraform.State) error {
-			names, _, err := feedPromotionViewsOf(projectID, feedID, spec)
+			names, err := feedPromotionViewsOf(projectID, feedID, spec)
 			if err != nil {
 				return err
 			}

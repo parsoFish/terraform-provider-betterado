@@ -3,20 +3,13 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 func TestAccWorkitemtrackingprocessSystemControls_DataSource_Get(t *testing.T) {
@@ -45,7 +38,6 @@ func TestAccWorkitemtrackingprocessSystemControls_DataSource_Get(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "controls.0.contribution.#", "0"),
 					// A work item type whose system controls were never edited lists none.
 					resource.TestCheckResourceAttr(emptyNode, "controls.#", "0"),
-					captureSystemControlsDataSourceEvidence(tfNode),
 				),
 			},
 			{
@@ -120,31 +112,4 @@ data "betterado_workitemtrackingprocess_system_controls" "untouched" {
   work_item_type_id = betterado_workitemtrackingprocess_workitemtype.untouched.reference_name
 }
 `, processName, agileSystemProcessTypeId, workItemTypeName, untouchedTypeName, visible, extra)
-}
-
-// captureSystemControlsDataSourceEvidence records the edited system controls the API returns.
-func captureSystemControlsDataSourceEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", tfNode)
-		}
-		processID := res.Primary.Attributes["process_id"]
-		witRefName := res.Primary.Attributes["work_item_type_id"]
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
-		if err != nil {
-			return err
-		}
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetSystemControls(context.Background(), workitemtrackingprocess.GetSystemControlsArgs{
-			ProcessId:  converter.UUID(processID),
-			WitRefName: converter.String(witRefName),
-		})
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/layout/systemcontrols?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"), processID, witRefName)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-system-controls", url, apiResponse)
-		return nil
-	}
 }

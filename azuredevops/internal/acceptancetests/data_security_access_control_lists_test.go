@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -64,7 +62,6 @@ func TestAccDataSecurityAccessControlLists_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNoExt, "include_extended_info", "false"),
 					resource.TestCheckResourceAttr(tfNoExt, "access_control_lists.0.aces.0.allow", "1"),
 					resource.TestCheckNoResourceAttr(tfNoExt, "access_control_lists.0.aces.0.effective_allow"),
-					captureSecurityACLState(tfACL, &aclNamespace, &aclToken, &aceDescriptor),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -185,44 +182,6 @@ data "betterado_security_access_control_lists" "tree" {
   depends_on   = [betterado_security_permissions.test]
 }
 `, SharedFixtureProjectName, groupName, read, write, del)
-}
-
-// captureSecurityACLState records the namespace, token and legacy descriptor
-// the data source returned (for CheckDestroy) and captures live evidence of
-// the real ACL query. Best-effort for the evidence: it never fails the test.
-func captureSecurityACLState(tfNode string, namespaceID, token, descriptor *string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("not found: %s", tfNode)
-		}
-		*namespaceID = rs.Primary.Attributes["namespace_id"]
-		*token = rs.Primary.Attributes["token"]
-		*descriptor = rs.Primary.Attributes["access_control_lists.0.aces.0.descriptor"]
-
-		nsUUID, err := uuid.Parse(*namespaceID)
-		if err != nil {
-			return fmt.Errorf("namespace_id %q: %w", *namespaceID, err)
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		includeExtended := true
-		acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
-			SecurityNamespaceId: &nsUUID,
-			Token:               token,
-			Descriptors:         descriptor,
-			IncludeExtendedInfo: &includeExtended,
-		})
-		if err != nil || acls == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&descriptors=%s&includeExtendedInfo=true&api-version=7.1", orgURL, nsUUID, *token, *descriptor)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-security-access-control-lists", url, acls)
-		return nil
-	}
 }
 
 // checkSecurityACLTreeHasToken asserts the recursive listing contains the ACL

@@ -58,7 +58,6 @@ func TestAccFeatureFlag_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(featureFlagTFNode, "change_reason_code", "acc-on"),
 					resource.TestCheckResourceAttrSet(featureFlagTFNode, "overridden"),
 					checkFeatureFlagIDAndReadBack(featureFlagTFNode, "enabled"),
-					captureFeatureFlagEvidence(featureFlagTFNode),
 				),
 			},
 			{
@@ -114,7 +113,6 @@ func TestAccFeatureFlag_organizationScope(t *testing.T) {
 					resource.TestCheckNoResourceAttr(featureFlagTFNode, "scope_value"),
 					resource.TestCheckResourceAttr(featureFlagTFNode, "id", featureFlagOrgTestFeatureID),
 					checkFeatureFlagOrganizationReadBack(featureFlagTFNode, "enabled"),
-					captureFeatureFlagOrganizationEvidence(),
 				),
 			},
 			{
@@ -460,64 +458,4 @@ func featureFlagExpectState(id, want string, state *featuremanagementapi.Contrib
 		return fmt.Errorf("feature flag %q is %q after destroy, it was %q before the resource adopted it", id, got, want)
 	}
 	return nil
-}
-
-// captureFeatureFlagEvidence performs a live API GET of the feature state and
-// writes the evidence file. Best-effort: a capture failure never fails the test.
-func captureFeatureFlagEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		attrs := res.Primary.Attributes
-
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
-			FeatureId:  converter.String(attrs["feature_id"]),
-			UserScope:  converter.String("host"),
-			ScopeName:  converter.String(attrs["scope_name"]),
-			ScopeValue: converter.String(attrs["scope_value"]),
-		})
-		if err != nil || state == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf(
-			"%s/_apis/FeatureManagement/FeatureStates/host/%s/%s/%s?api-version=7.1-preview.1",
-			orgURL, attrs["scope_name"], attrs["scope_value"], attrs["feature_id"],
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feature-flag", url, state)
-		return nil
-	}
-}
-
-// captureFeatureFlagOrganizationEvidence records the organization-scope GET.
-func captureFeatureFlagOrganizationEvidence() resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[featureFlagTFNode]
-		if !ok {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-		featureID := res.Primary.Attributes["feature_id"]
-		state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
-			FeatureId: converter.String(featureID),
-			UserScope: converter.String("host"),
-		})
-		if err != nil || state == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/FeatureManagement/FeatureStates/host/%s?api-version=7.1-preview.1", orgURL, featureID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feature-flag-organization", url, state)
-		return nil
-	}
 }

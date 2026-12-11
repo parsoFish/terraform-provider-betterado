@@ -6,18 +6,15 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-	sdkroles "github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 )
 
 // TestAccSecurityRoleAssignmentFramework exercises the terraform-plugin-framework
@@ -31,8 +28,6 @@ import (
 //  4. update — the role changes in place.
 //  5. import — `<scope>/<resource_id>/<identity_id>` round-trips.
 //  6. destroy — cleans up cleanly.
-//
-// Live evidence is captured via CaptureLiveEvidence.
 func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live fixture")
@@ -100,7 +95,6 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeAssignment, "identity_display_name"),
 					resource.TestCheckResourceAttrSet(tfNodeAssignment, "identity_unique_name"),
 					resource.TestCheckResourceAttr(tfNodeAssignment, "access", "assigned"),
-					captureSecurityRoleAssignmentEvidence(tfNodeAssignment),
 				),
 			},
 			{
@@ -172,37 +166,4 @@ resource "betterado_securityrole_assignment" "fw_sra" {
   role_name   = %[4]q
 }
 `, scope, resourceID, identityID, roleName)
-}
-
-// captureSecurityRoleAssignmentEvidence writes live-evidence for the forge demo
-// pipeline from the live assignment list of the resource's scope. Best-effort:
-// a failure never fails the test.
-func captureSecurityRoleAssignmentEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		scope := res.Primary.Attributes["scope"]
-		resourceID := res.Primary.Attributes["resource_id"]
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-
-		// The REST GET behind the read-back (also the evidence URL).
-		url := fmt.Sprintf("%s/_apis/securityroles/scopes/%s/roleassignments/resources/%s?api-version=7.1-preview.1",
-			orgURL, scope, resourceID)
-
-		clients, err := sraDirectClient()
-		if err != nil {
-			return nil
-		}
-		assignments, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(context.Background(), &sdkroles.ListSecurityRoleAssignmentsArgs{
-			Scope:      &scope,
-			ResourceId: &resourceID,
-		})
-		if err != nil || assignments == nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-securityrole_assignment", url, *assignments)
-		return nil
-	}
 }

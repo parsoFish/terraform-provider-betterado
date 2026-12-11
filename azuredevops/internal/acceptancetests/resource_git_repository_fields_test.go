@@ -87,8 +87,6 @@ func checkGitRepoComputedFields(node string) resource.TestCheckFunc {
 				return fmt.Errorf("valid_remote_urls.%d = %q, the service says %q", i, got, u)
 			}
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git_repository-computed",
-			fmt.Sprintf("%s/_apis/git/repositories/%s?includeParent=true", os.Getenv("AZDO_ORG_SERVICE_URL"), repo.Id), repo)
 		return nil
 	}
 }

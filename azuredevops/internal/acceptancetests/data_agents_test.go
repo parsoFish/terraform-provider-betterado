@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -140,7 +138,7 @@ data "betterado_agents" "pool" {
 }
 
 // agentsCheckHostedPoolAgainstAPI compares the data source with a direct GET of
-// the pool's agents and captures that response as live evidence.
+// the pool's agents.
 func agentsCheckHostedPoolAgainstAPI(allNode, namedNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[allNode]
@@ -187,9 +185,6 @@ func agentsCheckHostedPoolAgainstAPI(allNode, namedNode string) resource.TestChe
 			return fmt.Errorf("%s not found in state", namedNode)
 		}
 
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/distributedtask/pools/%d/agents?api-version=7.1", orgURL, poolID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-agents", url, agents)
 		return nil
 	}
 }

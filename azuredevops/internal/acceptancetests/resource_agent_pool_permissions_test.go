@@ -39,7 +39,7 @@ func TestAccAgentPoolPermissions_poolScope(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "permissions.View", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.Listen", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.Manage", "deny"),
-					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, "acceptance-resource-agent-pool-permissions", initial),
+					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, initial),
 				),
 			},
 			{
@@ -58,7 +58,7 @@ func TestAccAgentPoolPermissions_poolScope(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "permissions.View", "deny"),
 					resource.TestCheckResourceAttr(tf, "permissions.Listen", "notset"),
 					resource.TestCheckResourceAttr(tf, "permissions.Use", "allow"),
-					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, "acceptance-resource-agent-pool-permissions", updated),
+					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, updated),
 				),
 			},
 			{
@@ -77,7 +77,6 @@ func TestAccAgentPoolPermissions_replace(t *testing.T) {
 	groupName := testutils.GenerateResourceName()
 	tf := "betterado_agent_pool_permissions.test"
 	legacy := ""
-	const evidence = "acceptance-resource-agent-pool-permissions"
 	replaced := hclAgentPoolPermissionsPoolExtra(poolName, groupName, "replace = true", map[string]string{"View": "allow"})
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -90,20 +89,20 @@ func TestAccAgentPoolPermissions_replace(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					sp20AccRememberLegacyDescriptor("betterado_group.principal", &legacy),
 					resource.TestCheckResourceAttr(tf, "replace", "false"),
-					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, evidence, map[string]string{"View": "allow", "Listen": "deny"}),
+					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, map[string]string{"View": "allow", "Listen": "deny"}),
 				),
 			},
 			{
 				// Merge: Listen is no longer named and is left as it is.
 				Config: hclAgentPoolPermissionsPoolExtra(poolName, groupName, "replace = false", map[string]string{"View": "allow"}),
-				Check:  sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, evidence, map[string]string{"View": "allow", "Listen": "deny"}),
+				Check:  sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, map[string]string{"View": "allow", "Listen": "deny"}),
 			},
 			{
 				// Replace: whatever the configuration does not name is cleared from the entry.
 				Config: replaced,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tf, "replace", "true"),
-					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, evidence, map[string]string{"View": "allow", "Listen": "notset"}),
+					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, map[string]string{"View": "allow", "Listen": "notset"}),
 				),
 			},
 			{
@@ -139,7 +138,7 @@ func TestAccAgentPoolPermissions_queueScope(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "permissions.View", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.Use", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.Manage", "deny"),
-					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, "acceptance-resource-agent-pool-permissions-queue", perms),
+					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, perms),
 				),
 			},
 			{

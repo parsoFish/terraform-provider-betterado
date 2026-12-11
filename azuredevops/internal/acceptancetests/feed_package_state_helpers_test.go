@@ -274,8 +274,3 @@ func feedPackageStateWaitVisible(feedID, projectID string, spec feedPackageState
 }
 
 func feedPackageStateBoolPtr(b bool) *bool { return &b }
-
-// feedPackageStateOrgURL is the organisation URL without a trailing slash.
-func feedPackageStateOrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-}

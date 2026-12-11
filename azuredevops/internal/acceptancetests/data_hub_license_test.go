@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentusage"
 )
 
@@ -57,11 +56,6 @@ data "betterado_hub_license" "release" {
 					resource.TestCheckResourceAttr(dsRelease, "id", "Release"),
 					resource.TestCheckResourceAttrSet(dsRelease, "total_license_count"),
 					taskagent23HubLicenseMatchesApi(dsBuild, "Build"),
-					taskagent23CaptureEvidence("acceptance-data-hub-license", "_apis/distributedtask/hublicense/Build?api-version=7.1-preview.3",
-						func(c *client.AggregatedClient) (interface{}, error) {
-							hub := "Build"
-							return c.TaskAgentUsageClient.GetHubLicense(context.Background(), taskagentusage.GetHubLicenseArgs{HubName: &hub})
-						}),
 				),
 			},
 			{

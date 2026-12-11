@@ -199,25 +199,6 @@ func teamIterationCapacityAccLiveTotals(node string, perDay float64, daysOff int
 	}
 }
 
-func teamIterationCapacityAccEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		got, err := teamIterationCapacityAccLive(s, node)
-		if err != nil || got == nil {
-			return nil //nolint:nilerr // best-effort demo evidence never fails a test
-		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/teamsettings/iterations/%s/capacities?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"],
-			res.Primary.Attributes["iteration_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team-iteration-capacity", url, got)
-		return nil
-	}
-}
-
 // teamIterationCapacityAccCheckDestroyed asserts a destroyed capacity is reset: the
 // API has no delete, so no member holds a named activity or a day off after it
 // (the team is deleted with the test as well, and then the lookup answers not found).

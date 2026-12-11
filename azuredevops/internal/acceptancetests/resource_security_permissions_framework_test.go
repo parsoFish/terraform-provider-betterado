@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -252,7 +250,7 @@ func securityPermissionsFrameworkACL(s *terraform.State, node string, identityDe
 }
 
 // checkSecurityPermissionsFrameworkMatchesAPI asserts the computed attributes
-// against the REST read and captures the response as live evidence.
+// against the REST read.
 func checkSecurityPermissionsFrameworkMatchesAPI(node string, identityDescriptor *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		_, acl, token, err := securityPermissionsFrameworkACL(s, node, identityDescriptor)
@@ -269,9 +267,6 @@ func checkSecurityPermissionsFrameworkMatchesAPI(node string, identityDescriptor
 		if got, want := rs.Primary.Attributes["inherit_permissions"], strconv.FormatBool(*acl.InheritPermissions); got != want {
 			return fmt.Errorf("inherit_permissions is %s, the service says %s", got, want)
 		}
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), rs.Primary.Attributes["namespace_id"], token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-security-permissions", url, acl)
 		return nil
 	}
 }

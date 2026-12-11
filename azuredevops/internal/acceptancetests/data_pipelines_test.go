@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -36,7 +34,6 @@ func TestAccDataPipelines_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
 					resource.TestCheckResourceAttrPair(tfDataNode, "id", tfResNode, "project_id"),
 					checkDataPipelinesListsPipeline(tfDataNode, tfResNode, name, `\tf-acc-list`),
-					captureDataPipelinesEvidence(tfDataNode),
 				),
 			},
 			{
@@ -88,29 +85,6 @@ func checkDataPipelinesListsPipeline(tfDataNode, tfResNode, name, folder string)
 			"folder":   folder,
 			"revision": res.Primary.Attributes["revision"],
 		})(s)
-	}
-}
-
-// captureDataPipelinesEvidence reads the list through the API and persists it as live evidence.
-func captureDataPipelinesEvidence(tfDataNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfDataNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", tfDataNode)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("captureDataPipelinesEvidence: build client: %v", err)
-		}
-		list, err := clients.PipelinesClient.ListPipelines(context.Background(), adoPipelines.ListPipelinesArgs{Project: &projectID})
-		if err != nil {
-			return fmt.Errorf("captureDataPipelinesEvidence: ListPipelines: %v", err)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/pipelines?api-version=7.1-preview.1", orgURL, projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-pipelines", url, list)
-		return nil
 	}
 }
 

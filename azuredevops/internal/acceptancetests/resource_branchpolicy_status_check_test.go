@@ -6,7 +6,6 @@ import (
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -60,8 +59,7 @@ func statusCheckCheckDestroy(s *terraform.State) error {
 	return nil
 }
 
-// statusCheckCheckAgainstAPI asserts the state's envelope attributes equal what the API serves and
-// records the response as live evidence.
+// statusCheckCheckAgainstAPI asserts the state's envelope attributes equal what the API serves.
 func statusCheckCheckAgainstAPI(tfNode string, wantEnterprise bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -88,9 +86,6 @@ func statusCheckCheckAgainstAPI(tfNode string, wantEnterprise bool) resource.Tes
 		if pc.IsEnterpriseManaged != nil && *pc.IsEnterpriseManaged != wantEnterprise {
 			return fmt.Errorf("is_enterprise_managed: API %t, want %t", *pc.IsEnterpriseManaged, wantEnterprise)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%s?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-branch-policy-status-check", url, pc)
 		return nil
 	}
 }

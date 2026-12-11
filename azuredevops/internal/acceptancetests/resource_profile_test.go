@@ -200,7 +200,6 @@ func TestAccProfile(t *testing.T) {
 					resource.TestCheckResourceAttrSet(profileAccResourceAddr, "revision"),
 					resource.TestCheckResourceAttrSet(profileAccResourceAddr, "email_address"),
 					profileAccCheckSettings(first),
-					captureProfileEvidence(),
 				),
 			},
 			{

@@ -119,17 +119,17 @@ func sp20AccTokenOfID(id string) (token, principal string, err error) {
 
 // sp20AccCheckServerPermissions reads the ACE of the typed permission resource
 // at tfNode from the live API and asserts each wanted action is allow, deny or
-// notset there, and records the response as live evidence.
-func sp20AccCheckServerPermissions(tfNode, namespace, evidenceLabel string, want map[string]string) resource.TestCheckFunc {
+// notset there.
+func sp20AccCheckServerPermissions(tfNode, namespace string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		// Reads are served by replicas that do not all see a write at once: look again for a while.
 		return testutils.EventuallyGone(func() error {
-			return sp20AccServerPermissionsOnce(s, tfNode, namespace, evidenceLabel, want)
+			return sp20AccServerPermissionsOnce(s, tfNode, namespace, want)
 		})
 	}
 }
 
-func sp20AccServerPermissionsOnce(s *terraform.State, tfNode, namespace, evidenceLabel string, want map[string]string) error {
+func sp20AccServerPermissionsOnce(s *terraform.State, tfNode, namespace string, want map[string]string) error {
 	{
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -186,8 +186,6 @@ func sp20AccServerPermissionsOnce(s *terraform.State, tfNode, namespace, evidenc
 				return fmt.Errorf("live ACE of %s on token %q: %s is %s, want %s", principal, token, action, got, wanted)
 			}
 		}
-		_ = testutils.CaptureLiveEvidence(evidenceLabel,
-			fmt.Sprintf("_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true", namespace, token), acl)
 		return nil
 	}
 }

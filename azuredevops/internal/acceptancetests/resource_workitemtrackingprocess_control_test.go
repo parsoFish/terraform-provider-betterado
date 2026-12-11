@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -23,40 +22,6 @@ func getControlDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
-
-// captureControlEvidence performs a real live API GET of the created control
-// and persists the response as forge demo live-evidence (before resource destroy).
-// Best-effort: a capture failure never fails the test.
-func captureControlEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		processId := res.Primary.Attributes["process_id"]
-		witRefName := res.Primary.Attributes["work_item_type_reference_name"]
-
-		clients, err := getControlDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout
-		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(),
-			workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-				ProcessId:  converter.UUID(processId),
-				WitRefName: &witRefName,
-				Expand:     &expand,
-			})
-		if err != nil || workItemType == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		url := fmt.Sprintf("%s/_apis/work/processdefinitions/%s/workItemTypes/%s/layout?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), processId, witRefName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-control", url, workItemType.Layout)
-		return nil
-	}
 }
 
 func TestAccWorkitemtrackingprocessControl_Basic(t *testing.T) {
@@ -83,7 +48,6 @@ func TestAccWorkitemtrackingprocessControl_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "inherited", "false"),
 					resource.TestCheckResourceAttr(tfNode, "overridden", "false"),
 					resource.TestCheckResourceAttr(tfNode, "control_type", "FieldControl"),
-					captureControlEvidence(tfNode),
 				),
 			},
 			{

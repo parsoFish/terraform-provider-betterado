@@ -157,8 +157,6 @@ func checkBuildDefinitionsMatchAPI(tfNode, namePattern string) resource.TestChec
 		if err != nil {
 			return fmt.Errorf("listing the definitions %s: %w", namePattern, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-definitions",
-			build05AccOrgURL()+"/"+SharedFixtureProjectName+"/_apis/build/definitions?name="+namePattern+"&api-version=7.1", got.Value)
 		if len(got.Value) == 0 {
 			return fmt.Errorf("the API lists no definition for %s", namePattern)
 		}

@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"sort"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -81,9 +79,6 @@ func checkFeaturesListMatchesAPI(target string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-features",
-			fmt.Sprintf("%s/_apis/FeatureManagement/Features?api-version=7.1-preview.1", orgURL), api)
 
 		sort.SliceStable(api, func(i, j int) bool { return *api[i].Id < *api[j].Id })
 		if got := attrs["features.#"]; got != strconv.Itoa(len(api)) {

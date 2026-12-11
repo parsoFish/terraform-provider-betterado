@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -289,8 +288,6 @@ func inheritedStateMatchesAPI(tfNode string) resource.TestCheckFunc {
 				return fmt.Errorf("%s = %q in state, the service reports %q", attribute, got, expected)
 			}
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/states/%s?api-version=7.1", strings.TrimRight(orgURL, "/"), processID, witRefName, stateID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-inherited-state", url, api)
 		return nil
 	}
 }

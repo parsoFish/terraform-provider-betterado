@@ -41,7 +41,6 @@ data "betterado_extension_policy" "test" {}
 						if err != nil {
 							return err
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-data-extension-policy", extensionMgmtURL("Policies/me"), policy)
 						return resource.ComposeTestCheckFunc(
 							resource.TestCheckResourceAttr(ds, "id", *policy.UserID),
 							resource.TestCheckResourceAttr(ds, "install_permission", *policy.Permissions.Install),

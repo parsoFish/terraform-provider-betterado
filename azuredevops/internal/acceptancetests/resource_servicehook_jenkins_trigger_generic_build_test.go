@@ -54,7 +54,6 @@ func TestAccServicehookJenkinsTriggerGenericBuild_basic(t *testing.T) {
 		consumer:     "jenkins",
 		action:       "triggerGenericBuild",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-jenkins-trigger-generic-build",
 		configA:      jenkinsTriggerGenericBuildConfig(projectID, urlA, "ci-a", "pw-a", "build-"+name, "token-a", true, "branch:main", ""),
 		configB:      jenkinsTriggerGenericBuildConfig(projectID, urlB, "ci-b", "pw-b", "build-"+name+"-b", "token-b", false, "branch:release\nenv:prod", "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

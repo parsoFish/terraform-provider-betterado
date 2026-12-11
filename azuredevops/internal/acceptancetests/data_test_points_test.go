@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -92,8 +91,6 @@ func testPointsMatchLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("testPointsMatchLive: listing the points: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Plans/%d/Suites/%d/TestPoint?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, planID, suiteID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-points", url, live)
 
 		if len(live.Value) == 0 {
 			return fmt.Errorf("the suite has no test points on the service")

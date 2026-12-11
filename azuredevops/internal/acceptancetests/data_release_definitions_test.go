@@ -4,8 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -78,26 +76,6 @@ func releaseDefinitionsCheckDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// releaseDefinitionsCaptureEvidence records the live list response the data source was built from.
-func releaseDefinitionsCaptureEvidence(resourceNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[resourceNode]
-		if !ok {
-			return fmt.Errorf("resource %s not found in state", resourceNode)
-		}
-		def, err := getReleaseDefinitionFromResource(res)
-		if err != nil {
-			return fmt.Errorf("reading release definition %s back: %w", res.Primary.ID, err)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrmURL := strings.Replace(orgURL, "https://dev.azure.com", "https://vsrm.dev.azure.com", 1)
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions?api-version=7.1&searchText=%s&$expand=environments,artifacts,triggers,variables,tags,lastRelease",
-			vsrmURL, res.Primary.Attributes["project_id"], res.Primary.Attributes["name"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-definitions", url, def)
-		return nil
-	}
-}
-
 // TestAccDataReleaseDefinitionsList_attributes reads one definition back through the list
 // and asserts every per-item attribute against what the resource wrote, then proves an
 // update shows through the list.
@@ -146,7 +124,6 @@ func TestAccDataReleaseDefinitionsList_attributes(t *testing.T) {
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.SIGNING_KEY.is_secret", "true"),
 					resource.TestCheckNoResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.SIGNING_KEY.value"),
 					resource.TestCheckNoResourceAttr(releaseDefinitionsListNode, "next_continuation_token"),
-					releaseDefinitionsCaptureEvidence("betterado_release_definition.test"),
 				),
 			},
 			// Idempotency: a re-plan produces no diff.

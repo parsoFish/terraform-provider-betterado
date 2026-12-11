@@ -138,8 +138,6 @@ func TestAccCollectionAvatar_basic(t *testing.T) {
 						if got := rs.Primary.Attributes["size_bytes"]; got != strconv.Itoa(len(served.Data)) {
 							return fmt.Errorf("size_bytes = %s, the served avatar has %d bytes", got, len(served.Data))
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-resource-collection-avatar", "GET _apis/Organization/Collections/{collectionId}/Avatar",
-							map[string]interface{}{"content_type": served.ContentType, "size_bytes": len(served.Data)})
 						return nil
 					},
 				),

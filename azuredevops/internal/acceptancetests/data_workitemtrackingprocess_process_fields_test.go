@@ -3,9 +3,7 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -13,10 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 )
 
 func TestAccWorkitemtrackingprocessProcessFields_DataSource_List(t *testing.T) {
@@ -43,7 +38,6 @@ func TestAccWorkitemtrackingprocessProcessFields_DataSource_List(t *testing.T) {
 						"name":        "Assigned To",
 						"is_identity": "true",
 					}),
-					captureProcessFieldsEvidence(),
 				),
 			},
 			{
@@ -101,24 +95,5 @@ func processFieldsCheckEntry(tfNode, referenceName string, want map[string]strin
 			return nil
 		}
 		return fmt.Errorf("field %s not listed in %s", referenceName, tfNode)
-	}
-}
-
-// captureProcessFieldsEvidence records the catalogue the API returns for the process.
-func captureProcessFieldsEvidence() resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
-		if err != nil {
-			return err
-		}
-		processID := uuid.MustParse(agileSystemProcessTypeId)
-		apiResponse, err := agg.WitProcessFieldClient.ListProcessFields(context.Background(), &witprocessfield.ListProcessFieldsArgs{ProcessId: &processID})
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/fields?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"), processID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-process-fields", url, apiResponse)
-		return nil
 	}
 }

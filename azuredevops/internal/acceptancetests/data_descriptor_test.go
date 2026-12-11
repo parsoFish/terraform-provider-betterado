@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -139,8 +138,6 @@ func checkDescriptorReadBack(tfNode string) resource.TestCheckFunc {
 		if got == nil || got.Value == nil || *got.Value != res.Primary.Attributes["descriptor"] {
 			return fmt.Errorf("descriptor in state %q does not match the service", res.Primary.Attributes["descriptor"])
 		}
-		url := fmt.Sprintf("%s/_apis/graph/descriptors/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), key)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-descriptor", url, got)
 		return nil
 	}
 }

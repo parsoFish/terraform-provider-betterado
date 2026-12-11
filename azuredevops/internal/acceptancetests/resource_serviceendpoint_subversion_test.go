@@ -11,8 +11,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const svcEpSubversionEvidenceLabel = "acceptance-resource-serviceendpoint-subversion"
-
 // TestAccServiceEndpointSubversion_complete covers the betterado_serviceendpoint_subversion
 // resource end to end in the shared fixture project: every optional attribute
 // at a non-default value, idempotency, an update of each of them, idempotency,
@@ -58,7 +56,6 @@ func TestAccServiceEndpointSubversion_complete(t *testing.T) {
 						}
 						return nil
 					}),
-					captureSvcEpEvidence(svcEpSubversionEvidenceLabel, node),
 				),
 			},
 			{

@@ -3,16 +3,11 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witcoloricon"
 )
 
 func TestAccWorkitemTypeColorsIconsDataSource_Read(t *testing.T) {
@@ -58,7 +53,6 @@ data "betterado_workitem_type_colors_icons" "test" {
 						}
 						return nil
 					}),
-					captureWorkitemTypeColorsIconsEvidence(tfNode),
 				),
 			},
 			{
@@ -85,27 +79,4 @@ data "betterado_workitem_type_colors_icons" "test" {
 			},
 		},
 	})
-}
-
-// captureWorkitemTypeColorsIconsEvidence records what the lookup returns. The
-// lookup is a POST of the project name list (a read; GET answers 405).
-func captureWorkitemTypeColorsIconsEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", tfNode)
-		}
-		agg, err := witTypeAccClient()
-		if err != nil {
-			return err
-		}
-		project := res.Primary.Attributes["project_name"]
-		apiResponse, err := agg.WitColorIconClient.GetWorkItemTypeColorAndIcons(context.Background(), &witcoloricon.ProjectArgs{ProjectName: &project})
-		if err != nil {
-			return err
-		}
-		url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/wit/workItemTypeColorAndIcon?api-version=7.1-preview.1"
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-type-colors-icons", url, apiResponse)
-		return nil
-	}
 }

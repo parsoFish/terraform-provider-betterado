@@ -178,10 +178,6 @@ func TestAccReleaseDefinition_blockSyntax(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "stages.0.name", "Production"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.0.name", "Agent job"),
-					// Capture live demo evidence (a real REST GET) while the resource
-					// is live, before destroy — forge demo render back-fills it into
-					// demo.json. Best-effort; never fails the test.
-					captureReleaseEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency — re-plan must produce no diff.

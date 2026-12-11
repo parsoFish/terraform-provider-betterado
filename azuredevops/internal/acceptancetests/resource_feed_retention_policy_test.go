@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -117,7 +115,7 @@ func TestAccFeedRetentionPolicy_projectScoped(t *testing.T) {
 }
 
 // checkFeedRetentionPolicyLive reads the policy from the API and asserts it
-// carries the wanted values, then captures the response as live evidence.
+// carries the wanted values.
 func checkFeedRetentionPolicyLive(tfNode string, wantCount, wantDays int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -146,12 +144,6 @@ func checkFeedRetentionPolicyLive(tfNode string, wantCount, wantDays int) resour
 				feedID, *policy.CountLimit, *policy.DaysToKeepRecentlyDownloadedPackages, wantCount, wantDays)
 		}
 
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/packaging/feeds/%s/retentionpolicies?api-version=7.1-preview.1", orgURL, feedID)
-		if projectID != "" {
-			url = fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/retentionpolicies?api-version=7.1-preview.1", orgURL, projectID, feedID)
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-retention-policy", url, policy)
 		return nil
 	}
 }

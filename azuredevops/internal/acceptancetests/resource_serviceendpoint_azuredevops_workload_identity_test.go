@@ -63,7 +63,6 @@ func TestAccServiceEndpointAzureDevOpsWorkloadIdentity_importAndDataSource(t *te
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "WorkloadIdentityFederation"),
 					resource.TestCheckResourceAttrSet(node, "workload_identity_federation_issuer"),
 					resource.TestCheckResourceAttrSet(node, "workload_identity_federation_subject"),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-azuredevops-workload-identity", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

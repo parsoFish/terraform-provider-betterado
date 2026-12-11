@@ -4,18 +4,12 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccIdentityDataSources_Framework is the top-level test that groups the three
@@ -48,7 +42,6 @@ func TestAccIdentityGroupDataSource_Framework_Read(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
 					resource.TestCheckResourceAttrSet(tfNode, "subject_descriptor"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
-					captureIdentityGroupEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -82,7 +75,6 @@ func TestAccIdentityGroupsDataSource_Framework_Read(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "groups.#"),
 					checkIdentityGroupsDerivedID(tfNode, &firstID),
 					identityGroupsCheckGroup(tfNode, identityGroupsBuiltInGroup("Build Administrators"), identityGroupsBuiltInChecks),
-					captureIdentityGroupsEvidence(tfNode),
 				),
 			},
 			// Refresh: the id is derived from project_id, so a second read gives the same one.
@@ -173,69 +165,6 @@ func identityGroupsBuiltInChecks(attrs map[string]string, prefix string) error {
 		}
 	}
 	return nil
-}
-
-// captureIdentityGroupsEvidence records the identities GET the data source reads, for the
-// first group of the data source. Best-effort: a failure never fails the test.
-func captureIdentityGroupsEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		identityID := rs.Primary.Attributes["groups.0.id"]
-		clients, err := identityGetDirectClient()
-		if identityID == "" || err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		identityObj, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{
-			IdentityId: converter.String(identityID),
-		})
-		if err != nil || identityObj == nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		url := fmt.Sprintf("%s/_apis/identities?identityIds=%s&api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), identityID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-identity-groups", url, identityObj)
-		return nil
-	}
-}
-
-// captureIdentityGroupEvidence performs a live ADO API GET of the identity group and
-// persists the response as forge demo live-evidence. Best-effort: failures are ignored
-// so they never cause a test assertion failure.
-func captureIdentityGroupEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		identityID := res.Primary.ID
-		if identityID == "" {
-			return nil
-		}
-		clients, err := identityGetDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture: client failure never fails the test
-		}
-		identityObj, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{
-			IdentityId: converter.String(identityID),
-		})
-		if err != nil || identityObj == nil {
-			return nil //nolint:nilerr // best-effort evidence capture: API failure never fails the test
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		url := fmt.Sprintf("%s/_apis/identities?identityIds=%s&api-version=7.1", orgURL, identityID)
-		_ = testutils.CaptureLiveEvidence("identity-group-acceptance", url, identityObj)
-		return nil
-	}
-}
-
-// identityGetDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used by evidence helpers: the provider the test harness starts runs in another process.
-func identityGetDirectClient() (*client.AggregatedClient, error) {
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // hclIdentityGroupFrameworkRead looks up "Build Administrators" in the shared project.

@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -46,7 +44,6 @@ func TestAccNotificationSubscriber_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "preferred_email_address", email1),
 					resource.TestCheckResourceAttrSet(tfNode, "flags"),
 					resource.TestMatchResourceAttr(tfNode, "flags", regexpNotificationSubscriberTeamFlag),
-					checkNotificationSubscriberOnService(tfNode, "noDelivery", email1),
 				),
 			},
 			{
@@ -62,7 +59,6 @@ func TestAccNotificationSubscriber_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "delivery_preference", "preferredEmailAddress"),
 					resource.TestCheckResourceAttr(tfNode, "preferred_email_address", email2),
-					checkNotificationSubscriberOnService(tfNode, "preferredEmailAddress", email2),
 				),
 			},
 			{
@@ -143,19 +139,6 @@ func notificationSubscriberAccEventuallyServes(s *terraform.State, tfNode, prefe
 		return checkNotificationSubscriberValues(sub, preference, email)
 	})
 	return last, err
-}
-
-func checkNotificationSubscriberOnService(tfNode, preference, email string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		sub, err := notificationSubscriberAccEventuallyServes(s, tfNode, preference, email)
-		if err != nil {
-			return err
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/notification/subscribers/%s?api-version=7.1-preview.1", orgURL, s.RootModule().Resources[tfNode].Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_notification_subscriber", url, sub)
-		return nil
-	}
 }
 
 // checkNotificationSubscriberTeamSettings reads the settings of the team behind

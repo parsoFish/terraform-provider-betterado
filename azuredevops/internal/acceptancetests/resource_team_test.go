@@ -142,9 +142,6 @@ func checkTeamLive(tfNode, wantName, wantDescription string) resource.TestCheckF
 		if team.Identity == nil || team.Identity.Descriptor == nil || rs.Primary.Attributes["identity_descriptor"] != *team.Identity.Descriptor {
 			return fmt.Errorf("identity_descriptor = %q, live identity = %v", rs.Primary.Attributes["identity_descriptor"], team.Identity)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/teams/%s?$expandIdentity=true&api-version=7.1", orgURL, projectID, rs.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team", apiURL, team)
 		return nil
 	}
 }

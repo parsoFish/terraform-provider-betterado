@@ -8,7 +8,6 @@ import (
 	"os"
 	"sort"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -78,8 +77,6 @@ func checkNotificationSubscriptionTemplatesMatchAPI(dsNode string) resource.Test
 		if templates == nil || len(*templates) == 0 {
 			return fmt.Errorf("the service returned no subscription templates")
 		}
-		url := fmt.Sprintf("%s/_apis/notification/SubscriptionTemplates?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-data-notification-subscription-templates", url, templates)
 
 		want := append([]notificationapi.NotificationSubscriptionTemplate{}, (*templates)...)
 		sort.SliceStable(want, func(i, j int) bool {

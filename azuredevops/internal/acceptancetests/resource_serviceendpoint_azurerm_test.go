@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -21,7 +20,7 @@ import (
 // betterado_serviceendpoint_azurerm resource end-to-end:
 //
 //  1. apply step 1 — creates an AzureRM service endpoint in the pre-existing shared project
-//  2. read-back — asserts attributes + captures live evidence
+//  2. read-back — asserts attributes
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
 //  4. apply step 2 — updates the endpoint name
 //  5. destroy — endpoint is removed cleanly
@@ -64,7 +63,6 @@ func TestAccServiceEndpointAzureRm_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckNoResourceAttr(tfSvcEpNode, "spn_object_id"),
 					resource.TestCheckNoResourceAttr(tfSvcEpNode, "az_spn_role_assignment_id"),
 					resource.TestCheckNoResourceAttr(tfSvcEpNode, "az_spn_role_permissions"),
-					captureServiceEndpointAzureRMEvidence(tfSvcEpNode),
 				),
 			},
 			{
@@ -169,39 +167,5 @@ func azureRMImportStateID(tfNode string) resource.ImportStateIdFunc {
 			return "", fmt.Errorf("%s not found in state", tfNode)
 		}
 		return strings.Join([]string{res.Primary.Attributes["project_id"], res.Primary.ID}, "/"), nil
-	}
-}
-
-// captureServiceEndpointAzureRMEvidence performs a real live API GET of the
-// created service endpoint and persists the response as forge demo live-evidence
-// (before destroy). Label "acceptance-resource-azurerm" matches the forge
-// unifier checkpoint. Best-effort: a capture failure never fails the test.
-func captureServiceEndpointAzureRMEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
-			serviceendpoint.GetServiceEndpointDetailsArgs{
-				EndpointId: &id,
-				Project:    &projectID,
-			})
-		if err != nil || ep == nil {
-			return nil
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		endpointURL := fmt.Sprintf("%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-azurerm", endpointURL, ep)
-		return nil
 	}
 }

@@ -134,8 +134,6 @@ func checkBuildDefinitionTemplateLive(tfNode, name, description, debug string) r
 		if err != nil {
 			return fmt.Errorf("reading template %s: %w", id, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-definition-template",
-			fmt.Sprintf("%s/%s/_apis/build/definitions/templates/%s?api-version=7.1-preview.3", build03AccOrgURL(), SharedFixtureProjectName, id), got)
 		if got.Name == nil || *got.Name != name {
 			return fmt.Errorf("template name is %v, want %s", got.Name, name)
 		}

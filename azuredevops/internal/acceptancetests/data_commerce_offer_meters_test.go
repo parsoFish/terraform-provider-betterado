@@ -44,9 +44,6 @@ data "betterado_commerce_offer_meters" "test" {
 						if err != nil {
 							return fmt.Errorf("reading meter %s from the API: %w", name, err)
 						}
-						if i == 0 {
-							_ = testutils.CaptureLiveEvidence("acceptance-data-commerce-offer-meters", memberEntitlement05VsspsURL("commerce/meters/"+name), want)
-						}
 						prefix := fmt.Sprintf("meters.%d.", i)
 						checks = append(
 							checks,

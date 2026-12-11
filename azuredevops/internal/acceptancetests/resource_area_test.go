@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -48,7 +47,7 @@ func areaResourceLive(s *terraform.State, tfNode string) (*workitemtracking.Work
 // state's name, GUID and integer id.
 func checkAreaLive(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		node, projectID, err := areaResourceLive(s, tfNode)
+		node, _, err := areaResourceLive(s, tfNode)
 		if err != nil {
 			return err
 		}
@@ -65,9 +64,6 @@ func checkAreaLive(tfNode string) resource.TestCheckFunc {
 		if node.StructureType == nil || *node.StructureType != workitemtracking.TreeNodeStructureTypeValues.Area {
 			return fmt.Errorf("live structure type %v, want area", node.StructureType)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/wit/classificationnodes/areas/%s?api-version=7.1", orgURL, projectID, strings.Trim(attrs["full_path"], "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-area", url, node)
 		return nil
 	}
 }

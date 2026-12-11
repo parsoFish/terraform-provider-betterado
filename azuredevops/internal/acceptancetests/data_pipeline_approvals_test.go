@@ -101,7 +101,6 @@ func TestAccDataPipelineApprovals(t *testing.T) {
 					pipelineApprovalsAccCheckDecided(runs),
 					pipelineApprovalsAccCheckDeferred(runs),
 					pipelineApprovalsAccCheckReassigned(runs),
-					pipelineApprovalsAccCaptureEvidence(runs),
 				),
 			},
 			// Idempotency: the same configuration plans to nothing.
@@ -582,24 +581,6 @@ func pipelineApprovalsAccCheckDeferred(r *pipelineApprovalsAccRuns) resource.Tes
 			resource.TestCheckResourceAttr(n, "approvals.0.status", "deferred"),
 			resource.TestCheckResourceAttr(n, "approvals.0.steps.0.deferred_to", r.deferredTo.Format(time.RFC3339Nano)),
 		)(s)
-	}
-}
-
-func pipelineApprovalsAccCaptureEvidence(r *pipelineApprovalsAccRuns) resource.TestCheckFunc {
-	return func(*terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return err
-		}
-		expand := adoApproval.ApprovalDetailsExpandParameterValues.Steps
-		found, err := clients.PipelinesApprovalClient.QueryApprovals(context.Background(), adoApproval.QueryApprovalsArgs{Project: &r.projectID, Expand: &expand})
-		if err != nil {
-			return fmt.Errorf("reading approvals for the evidence: %w", err)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/approvals?$expand=steps&api-version=7.2-preview.2",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), r.projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline-approvals", url, found)
-		return nil
 	}
 }
 

@@ -35,10 +35,6 @@ data "betterado_project" "fixture" {
 `, SharedFixtureProjectName)
 }
 
-func build04AccOrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-}
-
 // build04AccClient builds the direct API client, failing the test when it cannot.
 func build04AccClient(t *testing.T) *client.AggregatedClient {
 	t.Helper()

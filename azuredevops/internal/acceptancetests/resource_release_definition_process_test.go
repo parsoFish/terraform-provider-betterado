@@ -217,7 +217,6 @@ func TestAccReleaseDefinition_processParameters(t *testing.T) {
 					resource.TestCheckResourceAttr(releaseDefinitionExtNode, source+"0.target", "region"),
 					resource.TestCheckResourceAttr(releaseDefinitionExtNode, source+"1.target", "mode"),
 					releaseDefinitionProcessCheckLive("Deployment region", true, 2, 2, 2, "POST"),
-					captureReleaseEvidence(releaseDefinitionExtNode),
 				),
 			},
 			{Config: config("Production", 1, first), PlanOnly: true, ExpectNonEmptyPlan: false},

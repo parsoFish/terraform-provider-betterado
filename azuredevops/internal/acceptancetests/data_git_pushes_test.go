@@ -99,8 +99,6 @@ func checkGitPushesAgainstTheService() resource.TestCheckFunc {
 		if got := feature.Primary.Attributes["pushes.#"]; got != "2" {
 			return fmt.Errorf("the pushes of the feature branch are %s", got)
 		}
-		url := gitPRStatusFixtureEvidenceURL(attrs["project_id"], attrs["repository_id"], "pushes?searchCriteria.includeRefUpdates=true&api-version=7.1")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_pushes", url, pushes)
 		return nil
 	}
 }

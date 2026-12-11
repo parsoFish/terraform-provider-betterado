@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -51,7 +49,6 @@ func TestAccReleaseDefinitionEnvironmentTemplate_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(releaseEnvTemplateNode, "environment.retention_policy.0.days_to_keep", "30"),
 					resource.TestCheckResourceAttr(releaseEnvTemplateNode, "environment.deploy_phase.0.name", "Agent job"),
 					rememberReleaseEnvTemplateID(releaseEnvTemplateNode, &firstID),
-					captureReleaseEnvTemplateEvidence(releaseEnvTemplateNode),
 					checkReleaseEnvTemplateLive(name, "created by the acceptance test", "Custom", releaseEnvTemplateNoTask, 30),
 				),
 			},
@@ -192,23 +189,6 @@ func checkReleaseEnvTemplateLive(name, description, category, iconTaskID string,
 		if tpl.Environment.RetentionPolicy == nil || tpl.Environment.RetentionPolicy.DaysToKeep == nil || *tpl.Environment.RetentionPolicy.DaysToKeep != daysToKeep {
 			return fmt.Errorf("live template retention policy = %+v, want %d days", tpl.Environment.RetentionPolicy, daysToKeep)
 		}
-		return nil
-	}
-}
-
-// captureReleaseEnvTemplateEvidence stores a real GET of the template as live
-// evidence. Best-effort: a capture failure never fails the test.
-func captureReleaseEnvTemplateEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		tpl, err := releaseEnvTemplateLive(s, tfNode)
-		if err != nil || tpl == nil {
-			return nil
-		}
-		res := s.RootModule().Resources[tfNode]
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrm := strings.Replace(orgURL, "dev.azure.com", "vsrm.dev.azure.com", 1)
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions/environmenttemplates?templateId=%s&api-version=7.1", vsrm, res.Primary.Attributes["project_id"], res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-release_definition_environment_template", url, tpl)
 		return nil
 	}
 }

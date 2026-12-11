@@ -93,48 +93,6 @@ func policyTypeAccCheckNoEntry(node, listAttr, keyAttr, value string) resource.T
 	}
 }
 
-func policyTypeAccCaptureTypes(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := policyTypeAccClient()
-		if err != nil {
-			return nil // evidence is best-effort
-		}
-		got, err := clients.PolicyClient.GetPolicyTypes(context.Background(), policy.GetPolicyTypesArgs{Project: &projectID})
-		if err != nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/types?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-policy_types", url, got)
-		return nil
-	}
-}
-
-func policyTypeAccCaptureConfigurations(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := policyTypeAccClient()
-		if err != nil {
-			return nil // evidence is best-effort
-		}
-		got, err := clients.PolicyClient.GetPolicyConfigurations(context.Background(), policy.GetPolicyConfigurationsArgs{Project: &projectID})
-		if err != nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-policy_configurations", url, got)
-		return nil
-	}
-}
-
 func TestAccPolicyTypesDataSource_basic(t *testing.T) {
 	const tfNode = "data.betterado_policy_types.test"
 	config := policyTypeAccProject + `
@@ -155,7 +113,6 @@ data "betterado_policy_types" "test" {
 					policyTypeAccCheckEntry(tfNode, "policy_types", "id", policyTypeAccMinReviewersID, map[string]string{
 						"display_name": policyTypeAccMinReviewersName,
 					}),
-					policyTypeAccCaptureTypes(tfNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -310,7 +267,6 @@ func TestAccPolicyConfigurationsDataSource_basic(t *testing.T) {
 						}
 						return nil
 					},
-					policyTypeAccCaptureConfigurations(tfNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

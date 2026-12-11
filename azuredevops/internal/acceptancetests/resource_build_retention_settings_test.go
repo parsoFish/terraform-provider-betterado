@@ -151,8 +151,6 @@ func checkBuildRetentionSettingsLive(step int, prior *build.ProjectRetentionSett
 		if err != nil {
 			return fmt.Errorf("reading the retention settings: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-retention-settings",
-			fmt.Sprintf("%s/%s/_apis/build/retention?api-version=7.1-preview.1", build03AccOrgURL(), SharedFixtureProjectName), got)
 		for name, pair := range map[string][2]*build.RetentionSetting{
 			"purge_runs":                       {got.PurgeRuns, prior.PurgeRuns},
 			"purge_artifacts":                  {got.PurgeArtifacts, prior.PurgeArtifacts},

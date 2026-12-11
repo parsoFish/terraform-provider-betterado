@@ -95,7 +95,6 @@ func TestAccTaskGroup_draft(t *testing.T) {
 					resource.TestCheckResourceAttr(draft, "description", "a draft"),
 					checkTaskGroupExtraReadOnlyAttributes(draft),
 					checkTaskGroupExtraReadOnlyAttributes("betterado_task_group.first"),
-					captureTaskGroupEvidence(draft),
 				),
 			},
 			{
@@ -267,7 +266,6 @@ func TestAccTaskGroup_publishPreview(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "preview", "true"),
 					checkTaskGroupAPIPreview(node, true),
 					checkTaskGroupExtraReadOnlyAttributes(node),
-					captureTaskGroupEvidence(node),
 				),
 			},
 			{

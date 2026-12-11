@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 	"time"
 
@@ -46,61 +45,12 @@ func preCheckDashboard(t *testing.T) {
 }
 
 // getDirectDashboardClient builds an AggregatedClient directly from AZDO env vars.
-// Used by CheckDestroy and evidence helpers: the provider the test harness
+// Used by CheckDestroy and read-back helpers: the provider the test harness
 // starts runs in another process.
 func getDirectDashboardClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
-
-// captureDashboardEvidence fetches the live dashboard GET URL and writes forge live evidence.
-// Best-effort: never fails the test — errors are silently swallowed.
-func captureDashboardEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		_ = tryCaptureDashboardEvidence(tfNode, s) //nolint:errcheck
-		return nil
-	}
-}
-
-// tryCaptureDashboardEvidence performs the actual evidence capture and returns
-// an error on failure (caller ignores it).
-func tryCaptureDashboardEvidence(tfNode string, s *terraform.State) error {
-	res, ok := s.RootModule().Resources[tfNode]
-	if !ok {
-		return fmt.Errorf("resource %s not found in state", tfNode)
-	}
-
-	projectID := res.Primary.Attributes["project_id"]
-	dashboardID := res.Primary.ID
-
-	orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-	getURL := fmt.Sprintf("%s/%s/_apis/dashboard/dashboards/%s?api-version=7.1", orgURL, projectID, dashboardID)
-
-	clients, err := getDirectDashboardClient()
-	if err != nil {
-		return err
-	}
-
-	id, err := uuid.Parse(dashboardID)
-	if err != nil {
-		return err
-	}
-
-	args := dashboard.GetDashboardArgs{
-		Project:     converter.String(projectID),
-		DashboardId: &id,
-	}
-	if teamID, ok := res.Primary.Attributes["team_id"]; ok && teamID != "" {
-		args.Team = converter.String(teamID)
-	}
-
-	resp, err := clients.DashboardClient.GetDashboard(context.Background(), args)
-	if err != nil {
-		return err
-	}
-
-	return testutils.CaptureLiveEvidence("acceptance-resource-dashboard", getURL, resp)
 }
 
 func TestAccDashboard_project_basic(t *testing.T) {
@@ -127,8 +77,6 @@ func TestAccDashboard_project_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "widget_ids.#", "0"),
 					// A dashboard without global parameters reads back null.
 					resource.TestCheckNoResourceAttr(tfNode, "global_parameters_config"),
-					// Capture live evidence before destroy.
-					captureDashboardEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan produces no diff.

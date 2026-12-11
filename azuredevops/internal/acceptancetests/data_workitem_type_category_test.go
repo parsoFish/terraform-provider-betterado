@@ -3,13 +3,9 @@
 package acceptancetests
 
 import (
-	"context"
-	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -35,7 +31,6 @@ data "betterado_workitem_type_category" "test" {
 					resource.TestCheckResourceAttr(tfNode, "default_work_item_type", "Bug"),
 					resource.TestCheckResourceAttr(tfNode, "work_item_types.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "work_item_types.0", "Bug"),
-					captureWorkitemTypeCategoryEvidence(tfNode),
 				),
 			},
 			{
@@ -63,27 +58,4 @@ data "betterado_workitem_type_category" "test" {
 			},
 		},
 	})
-}
-
-// captureWorkitemTypeCategoryEvidence records what the service returns for
-// the category.
-func captureWorkitemTypeCategoryEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", tfNode)
-		}
-		agg, err := witTypeAccClient()
-		if err != nil {
-			return err
-		}
-		project := res.Primary.Attributes["project_id"]
-		category := res.Primary.Attributes["reference_name"]
-		apiResponse, err := agg.WorkItemTrackingClient.GetWorkItemTypeCategory(context.Background(), workitemtracking.GetWorkItemTypeCategoryArgs{Project: &project, Category: &category})
-		if err != nil {
-			return err
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-type-category", witTypeAccAPIURL("wit/workitemtypecategories/"+category+"?api-version=7.1-preview.2"), apiResponse)
-		return nil
-	}
 }

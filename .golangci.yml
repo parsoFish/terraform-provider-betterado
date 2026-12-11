@@ -29,7 +29,6 @@ linters:
       check-blank: true
       exclude-functions:
         - io.Close
-        - github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils.CaptureLiveEvidence
     misspell:
       ignore-rules:
         - hdinsight
