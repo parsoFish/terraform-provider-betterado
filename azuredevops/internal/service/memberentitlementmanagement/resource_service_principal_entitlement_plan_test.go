@@ -230,7 +230,7 @@ func (p *speTestPlanProvider) DataSources(_ context.Context) []func() datasource
 func speTestPlanCase(t *testing.T, service *speTestFakeService, steps []tftest.TestStep) {
 	t.Helper()
 	if _, err := exec.LookPath("terraform"); err != nil && os.Getenv("TF_ACC_TERRAFORM_PATH") == "" {
-		t.Skip("terraform binary not found")
+		t.Fatal("terraform binary not found on PATH and TF_ACC_TERRAFORM_PATH is not set: these tests run it")
 	}
 	speTestFastPolling(t)
 	tftest.UnitTest(t, tftest.TestCase{
