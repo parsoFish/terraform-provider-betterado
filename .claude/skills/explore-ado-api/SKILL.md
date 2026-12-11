@@ -27,8 +27,8 @@ The credentials are an organisation URL and a personal access token in the envir
 them missing, say so and stop: do not look for them, and never read or source `secrets.env` (rule 11).
 
 - Release host (`vsrm`): `scripts/ado-api.sh GET "release/definitions" --project betterado-standing-demo`
-  (api-version 7.1 added when absent; `--raw` for unformatted JSON). Its POST, PUT, PATCH and DELETE
-  and its `create-definition` and `delete-definition` shortcuts write: use none of them.
+  (api-version 7.1 added when absent; `--raw` for unformatted JSON). The script accepts GET only and
+  needs `AZDO_ORG_SERVICE_URL` in the form `https://dev.azure.com/<org>`; it refuses any other form.
 - Any other host: curl with the token on a descriptor, never on the command line:
 
 ```bash
