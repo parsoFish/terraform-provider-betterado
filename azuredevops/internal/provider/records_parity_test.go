@@ -53,7 +53,7 @@ var (
 		"out of scope":                   "out of scope",
 		"blocked":                        "blocked",
 		recordsRemovedStatus:             "removed",
-		"ruled out of scope by the operator (2026-12-04)": "ruled out",
+		"ruled out of scope":             "ruled out",
 	}
 )
 

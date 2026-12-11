@@ -8,7 +8,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 | implemented, not live-verified | 81 |
 | blocked | 1 |
 | removed before 3.0.0 | 1 |
-| out of scope | 50 |
+| ruled out of scope | 50 |
 
 "Implemented, not live-verified" means the code and offline unit tests exist and the acceptance test skips because this organisation lacks its prerequisite; the prerequisite is named in the detail column. "Removed before 3.0.0" means the type was built and then taken out before the release; the detail column says why and what covers the item now, if anything. `gap-registry.md` lists the removed types.
 

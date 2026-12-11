@@ -8,7 +8,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 | implemented, not live-verified | 18 |
 | not a gap | 1 |
 | blocked | 1 |
-| out of scope | 25 |
+| ruled out of scope | 25 |
 
 "Implemented, not live-verified" means the code and offline unit tests exist and the acceptance test skips because this organisation lacks its prerequisite; the prerequisite is named in the detail column.
 
