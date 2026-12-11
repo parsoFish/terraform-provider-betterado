@@ -4,12 +4,10 @@
 # signature over that checksum file (the registry verifies the signature against
 # the GPG public key registered under the parsoFish namespace).
 #
-# Driven by `.github/workflows/release.yml` on a `v*` tag push.
+# Driven by scripts/release.sh (CI: .github/workflows/release.yml on a merge to main;
+# `make release-check` runs the same config as a snapshot). The tree is vendored and
+# `make deps-check` proves it tidy, so there is no `go mod tidy` hook.
 version: 2
-
-before:
-  hooks:
-    - go mod tidy
 
 builds:
   - env:
@@ -67,6 +65,8 @@ release:
   # If a release contains only the provider archives + checksums + sig, the
   # registry can ingest it. Draft/prerelease left to the tag convention.
   draft: false
+  # A re-run after a failed upload completes the release instead of failing on what is there.
+  replace_existing_artifacts: true
   extra_files:
     - glob: 'terraform-registry-manifest.json'
       name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'

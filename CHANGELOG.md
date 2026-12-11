@@ -1,13 +1,15 @@
 # Changelog
 
-All notable changes to the `betterado` provider are documented here. This
-changelog starts at the first public release of the fork. The inherited history
-from the upstream `microsoft/azuredevops` provider is preserved in
-[`CHANGELOG-upstream.md`](./CHANGELOG-upstream.md).
+All notable changes to the `betterado` provider are documented here.
 
-## [Unreleased]
+The release process reads this file. The first `## [` heading is the version a merge to
+`main` publishes: `## [X.Y.Z]` publishes `vX.Y.Z` (unless that release already exists),
+`## [Unreleased]` publishes nothing. A version heading carries no date: the date of a release
+is the date of its tag, shown on the
+[releases page](https://github.com/parsoFish/terraform-provider-betterado/releases). Headings
+of versions published before this rule keep the date they were written with.
 
-## [3.0.0] - 2026-12-11
+## [3.0.0]
 
 The API parity release, and the completed package: nothing in it is promised for a later version. Every area of the Azure DevOps API was compared with the provider from source, and each item found was implemented, shown not to be a gap, ruled out of scope or recorded as blocked. The provider goes from 141 resources and 60 data sources in 2.0.2 to 296 resources and 520 data sources. Every served type has a generated documentation page and an example that validates on its own. Coverage per area is in [`docs/gap-registry.md`](./docs/gap-registry.md); the item-level record of an area, with the test that covers each item, is `docs/<area>-parity.md`.
 
