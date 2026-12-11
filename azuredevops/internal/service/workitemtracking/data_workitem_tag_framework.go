@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -100,29 +101,33 @@ func (d *WorkItemTagDataSource) Read(ctx context.Context, req datasource.ReadReq
 	}
 	project := model.ProjectID.ValueString()
 
-	tags, err := witTagList(ctx, d.client.WorkItemTrackingClient, project)
-	if err != nil {
-		resp.Diagnostics.AddError("Error reading work item tag", fmt.Sprintf("listing tags of project %s: %v", project, err))
-		return
-	}
-
-	var tag *workitemtracking.WorkItemTagDefinition
+	// One tag is read directly: the route takes an id or a name, and unlike the
+	// project listing (served by replicas that lag a write and answer
+	// inconsistently) a direct read finds a tag that was just created.
+	var ref, notFound string
 	if !model.ID.IsNull() && !model.ID.IsUnknown() {
 		id, parseErr := uuid.Parse(model.ID.ValueString())
 		if parseErr != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("id"), "Invalid tag ID", parseErr.Error())
 			return
 		}
-		if tag = witTagFindByID(tags, id); tag == nil {
-			resp.Diagnostics.AddError("Work item tag not found", fmt.Sprintf("project %s has no tag with id %s", project, id))
-			return
-		}
+		ref, notFound = id.String(), fmt.Sprintf("project %s has no tag with id %s", project, id)
 	} else {
 		name := model.Name.ValueString()
-		if tag = witTagFind(tags, name); tag == nil {
-			resp.Diagnostics.AddError("Work item tag not found", fmt.Sprintf("project %s has no tag named %q", project, name))
+		ref, notFound = name, fmt.Sprintf("project %s has no tag named %q", project, name)
+	}
+
+	tag, err := d.client.WorkItemTrackingClient.GetTag(ctx, workitemtracking.GetTagArgs{
+		Project:     &project,
+		TagIdOrName: &ref,
+	})
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.Diagnostics.AddError("Work item tag not found", notFound)
 			return
 		}
+		resp.Diagnostics.AddError("Error reading work item tag", fmt.Sprintf("GetTag(%s) in project %s: %v", ref, project, err))
+		return
 	}
 
 	f, err := witTagFlatten(tag)
