@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
@@ -221,6 +222,7 @@ func kindEndpoint(spec endpointSpec) *serviceendpoint.ServiceEndpoint {
 	return &serviceendpoint.ServiceEndpoint{
 		Id: &importTestEndpointID, Name: converter.String("ep-name"), Type: converter.String(spec.EndpointType),
 		Description:   converter.String("ep description"),
+		Url:           converter.String("https://ep.example.com"),
 		Authorization: &serviceendpoint.EndpointAuthorization{Scheme: converter.String(kindScheme(spec))},
 	}
 }
@@ -232,6 +234,16 @@ func kindScheme(spec endpointSpec) string {
 		return serviceEndpointWorkloadIdentityScheme
 	}
 	return "Token"
+}
+
+// assertURLWhereTheKindHasOne checks the url a read copies into the attribute the kind keeps it in, if it has one.
+func assertURLWhereTheKindHasOne(t *testing.T, spec endpointSpec, state tfsdk.State) {
+	t.Helper()
+	var url types.String
+	if state.GetAttribute(context.Background(), path.Root(spec.urlAttr()), &url).HasError() {
+		return
+	}
+	assert.Equal(t, "https://ep.example.com", url.ValueString(), spec.urlAttr())
 }
 
 func importID() string { return importTestProjectID.String() + "/" + importTestEndpointID.String() }
@@ -259,6 +271,7 @@ func TestEveryKind_ImportThenReadFillsTheSharedAttributes(t *testing.T) {
 			} {
 				assert.Equal(t, want, stringAttr(t, read.State, attr).ValueString(), attr)
 			}
+			assertURLWhereTheKindHasOne(t, spec, read.State)
 			var auth types.Map
 			require.False(t, read.State.GetAttribute(context.Background(), path.Root(attrEndpointAuth), &auth).HasError())
 			assert.Equal(t, kindScheme(spec), auth.Elements()["scheme"].(types.String).ValueString())
@@ -281,6 +294,18 @@ func TestEveryKind_ImportResolvesAProjectName(t *testing.T) {
 			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
 			assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, attrEndpointProj).ValueString())
 			assert.Equal(t, importTestEndpointID.String(), stringAttr(t, imp.State, attrEndpointID).ValueString())
+		})
+	}
+}
+
+func TestEveryKind_ImportReportsAFailedProjectLookup(t *testing.T) {
+	for name, spec := range allKindSpecs() {
+		t.Run(name, func(t *testing.T) {
+			_, co, agg := newImportMocks(t)
+			co.EXPECT().GetProject(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
+			imp := runImport(t, endpointResourceWithClient(spec, agg), "missing/"+importTestEndpointID.String())
+			require.True(t, imp.Diagnostics.HasError())
+			assert.Contains(t, imp.Diagnostics.Errors()[0].Detail(), "boom")
 		})
 	}
 }
@@ -359,6 +384,9 @@ func TestEveryKindDataSource_ReadsByIDAndByName(t *testing.T) {
 			assert.Equal(t, importTestEndpointID.String(), stringAttr(t, resp.State, "service_endpoint_id").ValueString())
 			assert.Equal(t, "ep-name", stringAttr(t, resp.State, "service_endpoint_name").ValueString())
 			assert.Equal(t, "ep description", stringAttr(t, resp.State, "description").ValueString())
+			if !spec.DataOwnURL {
+				assertURLWhereTheKindHasOne(t, spec, resp.State)
+			}
 			var auth types.Map
 			require.False(t, resp.State.GetAttribute(context.Background(), path.Root("authorization"), &auth).HasError())
 			assert.Equal(t, kindScheme(spec), auth.Elements()["scheme"].(types.String).ValueString())
@@ -393,6 +421,25 @@ func TestEveryKindDataSource_ReportsWhatWentWrong(t *testing.T) {
 		setup func(se *azdosdkmocks.MockServiceendpointClient, spec endpointSpec)
 		want  string
 	}{
+		"invalid id": {
+			cfg:   map[string]string{"project_id": "p", "service_endpoint_id": "not-a-uuid"},
+			setup: func(*azdosdkmocks.MockServiceendpointClient, endpointSpec) {},
+			want:  "invalid service endpoint ID",
+		},
+		"empty body by id": {
+			cfg: byID,
+			setup: func(se *azdosdkmocks.MockServiceendpointClient, _ endpointSpec) {
+				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, nil)
+			},
+			want: "was not found",
+		},
+		"api error by id": {
+			cfg: byID,
+			setup: func(se *azdosdkmocks.MockServiceendpointClient, _ endpointSpec) {
+				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
+			},
+			want: "kaboom",
+		},
 		"404 by id": {
 			cfg: byID,
 			setup: func(se *azdosdkmocks.MockServiceendpointClient, _ endpointSpec) {
@@ -434,5 +481,21 @@ func TestEveryKindDataSource_ReportsWhatWentWrong(t *testing.T) {
 				assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
 			})
 		}
+	}
+}
+
+// Nothing else in this package builds these two data sources through their constructors.
+func TestKindDataSourceConstructors_BuildTheKindsDataSource(t *testing.T) {
+	for typeName, build := range map[string]func() datasource.DataSource{
+		"artifactory":             NewServiceEndpointArtifactoryDataSource,
+		"visualstudiomarketplace": NewServiceEndpointVisualStudioMarketplaceDataSource,
+	} {
+		t.Run(typeName, func(t *testing.T) {
+			ds := build()
+			require.IsType(t, &endpointDataSource{}, ds)
+			var meta datasource.MetadataResponse
+			ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
+			assert.Equal(t, "betterado_serviceendpoint_"+typeName, meta.TypeName)
+		})
 	}
 }

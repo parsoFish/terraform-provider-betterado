@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -154,13 +153,6 @@ func se24Cases() []se24Case {
 
 func se24ImportID() string {
 	return importTestProjectID.String() + "/" + importTestEndpointID.String()
-}
-
-func TestSE24Resource_ImplementsImportState(t *testing.T) {
-	for _, tc := range se24Cases() {
-		_, ok := tc.newResource().(resource.ResourceWithImportState)
-		assert.True(t, ok, tc.name)
-	}
 }
 
 func TestSE24Resource_ImportThenRead(t *testing.T) {
@@ -320,55 +312,6 @@ func TestSE24Resource_ReadHandlesNotFoundAndErrors(t *testing.T) {
 	}
 }
 
-func TestSE24DataSource_Schema(t *testing.T) {
-	for _, tc := range se24Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			sResp, _ := dataSourceSchemaAndType(t, tc.newDS())
-			attrs := sResp.Schema.Attributes
-			assert.True(t, attrs["project_id"].IsRequired())
-			for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-				assert.True(t, attrs[n].IsOptional(), n)
-				assert.True(t, attrs[n].IsComputed(), n)
-			}
-			for _, n := range tc.computedOnly {
-				a, ok := attrs[n]
-				require.True(t, ok, n)
-				assert.True(t, a.IsComputed(), n)
-				assert.False(t, a.IsOptional(), n)
-			}
-			for _, n := range tc.secrets {
-				_, exposed := attrs[n]
-				assert.False(t, exposed, "the API never returns %s, so the data source must not expose it", n)
-			}
-
-			var meta datasource.MetadataResponse
-			tc.newDS().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+tc.name, meta.TypeName)
-		})
-	}
-}
-
-func TestSE24DataSource_ExactlyOneOfIDAndName(t *testing.T) {
-	for _, tc := range se24Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			ds := tc.newDS()
-			invalid := func(values map[string]string) bool {
-				failed := false
-				for _, v := range ds.(datasource.DataSourceWithConfigValidators).ConfigValidators(context.Background()) {
-					resp := &datasource.ValidateConfigResponse{}
-					v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, values)}, resp)
-					failed = failed || resp.Diagnostics.HasError()
-				}
-				return failed
-			}
-			assert.False(t, invalid(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}))
-			assert.False(t, invalid(map[string]string{"project_id": "p", "service_endpoint_name": "n"}))
-			assert.True(t, invalid(map[string]string{"project_id": "p"}))
-			assert.True(t, invalid(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "n"}))
-		})
-	}
-}
-
 func TestSE24DataSource_ReadByID(t *testing.T) {
 	for _, tc := range se24Cases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -410,79 +353,6 @@ func TestSE24DataSource_ReadByName(t *testing.T) {
 			for attr, want := range tc.wantDS {
 				assert.Equal(t, want, stringAttr(t, resp.State, attr).ValueString(), attr)
 			}
-		})
-	}
-}
-
-func TestSE24DataSource_Errors(t *testing.T) {
-	for _, tc := range se24Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-			byName := map[string]string{"project_id": "p", "service_endpoint_name": "n"}
-			wrongType := tc.endpoint()
-			wrongType.Type = converter.String("someothertype")
-
-			cases := map[string]struct {
-				cfg   map[string]string
-				setup func(se *azdosdkmocks.MockServiceendpointClient)
-				want  string
-			}{
-				"404 by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-					},
-					want: "no service endpoint with ID",
-				},
-				"api error by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-					},
-					want: "kaboom",
-				},
-				"wrong type by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-					},
-					want: "someothertype",
-				},
-				"no match by name": {
-					cfg: byName,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-					},
-					want: "found in project",
-				},
-				"api error by name": {
-					cfg: byName,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-					},
-					want: "kaboom",
-				},
-			}
-			for name, c := range cases {
-				t.Run(name, func(t *testing.T) {
-					se, _, agg := newImportMocks(t)
-					c.setup(se)
-					ds := tc.newDS()
-					tc.setDSClient(ds, agg)
-					resp := readDS(t, ds, c.cfg)
-					require.True(t, resp.Diagnostics.HasError())
-					assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
-				})
-			}
-		})
-	}
-}
-
-func TestSE24DataSource_ReadWithoutClient(t *testing.T) {
-	for _, tc := range se24Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := readDS(t, tc.newDS(), map[string]string{"project_id": "p", "service_endpoint_name": "n"})
-			assert.True(t, resp.Diagnostics.HasError())
 		})
 	}
 }

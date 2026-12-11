@@ -261,27 +261,6 @@ func TestServiceEndpointServiceFabric_ReadKeepsSecretsAndDetectsDrift(t *testing
 	assert.Equal(t, "secret-pw", model.Certificate[0].ClientCertificatePassword.ValueString())
 }
 
-func TestServiceEndpointServiceFabric_ReadRemovesDeletedEndpoint(t *testing.T) {
-	for name, tc := range map[string]struct {
-		ep  *serviceendpoint.ServiceEndpoint
-		err error
-	}{
-		"404":        {err: azuredevops.WrappedError{StatusCode: converter.Int(404)}},
-		"empty body": {},
-	} {
-		t.Run(name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ep, tc.err)
-			r := NewServiceEndpointServiceFabricResource()
-			r.(*endpointResource).client = agg
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			read := runReadFrom(t, r, imp.State)
-			require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-			assert.True(t, read.State.Raw.IsNull())
-		})
-	}
-}
-
 func TestServiceEndpointServiceFabric_ReadReturnsOtherErrors(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).

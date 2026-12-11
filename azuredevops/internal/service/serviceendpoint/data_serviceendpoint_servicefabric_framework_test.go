@@ -4,13 +4,11 @@ package serviceendpoint
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -101,37 +99,4 @@ func TestServiceEndpointServiceFabricDataSource_ReadByNameNoneScheme(t *testing.
 	var unsecured types.Bool
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("unsecured"), &unsecured).HasError())
 	assert.True(t, unsecured.ValueBool())
-}
-
-func TestServiceEndpointServiceFabricDataSource_Errors(t *testing.T) {
-	byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-	wrongType := seServiceFabricEndpoint("None", nil)
-	wrongType.Type = converter.String("generic")
-
-	cases := map[string]struct {
-		ret  *serviceendpoint.ServiceEndpoint
-		err  error
-		want string
-	}{
-		"404":        {err: azuredevops.WrappedError{StatusCode: converter.Int(404)}, want: "no service endpoint with ID"},
-		"empty body": {want: "was not found"},
-		"api error":  {err: errors.New("kaboom"), want: "kaboom"},
-		"wrong type": {ret: wrongType, want: "generic"},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ret, tc.err)
-			ds := NewServiceEndpointServiceFabricDataSource()
-			ds.(*endpointDataSource).client = agg
-			resp := readDS(t, ds, byID)
-			require.True(t, resp.Diagnostics.HasError())
-			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), tc.want)
-		})
-	}
-
-	t.Run("without client", func(t *testing.T) {
-		resp := readDS(t, NewServiceEndpointServiceFabricDataSource(), byID)
-		assert.True(t, resp.Diagnostics.HasError())
-	})
 }

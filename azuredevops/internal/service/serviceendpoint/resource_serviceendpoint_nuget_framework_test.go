@@ -15,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -118,27 +117,6 @@ func TestServiceEndpointNuGet_ImportRejectsBadInput(t *testing.T) {
 	r := nuGetTestResource(agg)
 	for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
 		assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
-	}
-}
-
-func TestServiceEndpointNuGet_ReadRemovesDeletedEndpoint(t *testing.T) {
-	for name, tc := range map[string]struct {
-		ep  *serviceendpoint.ServiceEndpoint
-		err error
-	}{
-		"404":        {err: azuredevops.WrappedError{StatusCode: converter.Int(404)}},
-		"empty body": {},
-	} {
-		t.Run(name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ep, tc.err)
-			r := nuGetTestResource(agg)
-			imp := runImport(t, r, nuGetImportID())
-			require.False(t, imp.Diagnostics.HasError())
-			read := runReadFrom(t, r, imp.State)
-			require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-			assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-		})
 	}
 }
 
@@ -401,61 +379,6 @@ func TestServiceEndpointNuGetDataSource_ReadByName(t *testing.T) {
 	assert.Equal(t, importTestEndpointID.String(), stringAttr(t, resp.State, "service_endpoint_id").ValueString())
 	assert.Equal(t, "https://nuget.example.com/v3/index.json", stringAttr(t, resp.State, "feed_url").ValueString())
 	assert.Equal(t, "", stringAttr(t, resp.State, "username").ValueString())
-}
-
-func TestServiceEndpointNuGetDataSource_Errors(t *testing.T) {
-	byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-	wrongType := nuGetTestEndpoint("None", map[string]string{})
-	wrongType.Type = converter.String("someothertype")
-
-	cases := map[string]struct {
-		cfg   map[string]string
-		setup func(se *azdosdkmocks.MockServiceendpointClient)
-		want  string
-	}{
-		"invalid id": {
-			cfg:   map[string]string{"project_id": "p", "service_endpoint_id": "nope"},
-			setup: func(*azdosdkmocks.MockServiceendpointClient) {},
-			want:  "invalid service endpoint ID",
-		},
-		"404 by id": {
-			cfg: byID,
-			setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-			},
-			want: "no service endpoint with ID",
-		},
-		"api error by id": {
-			cfg: byID,
-			setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-			},
-			want: "kaboom",
-		},
-		"wrong type by id": {
-			cfg: byID,
-			setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-			},
-			want: "someothertype",
-		},
-		"no match by name": {
-			cfg: map[string]string{"project_id": "p", "service_endpoint_name": "n"},
-			setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-				se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-			},
-			want: "found in project",
-		},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			c.setup(se)
-			resp := readDS(t, endpointDataSourceWithClient(serviceEndpointNuGetSpec(), agg), c.cfg)
-			require.True(t, resp.Diagnostics.HasError())
-			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
-		})
-	}
 }
 
 func TestServiceEndpointNuGetDataSource_UnconfiguredProvider(t *testing.T) {

@@ -4,7 +4,6 @@ package serviceendpoint
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -13,8 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -139,17 +136,6 @@ func newSeOpenshiftRunPipelineClients(t *testing.T) *seOpenshiftRunPipelineClien
 	return &seOpenshiftRunPipelineClients{se: se, core: co, agg: agg}
 }
 
-func seOpenshiftRunPipelineProject() *core.TeamProject {
-	return &core.TeamProject{Id: &importTestProjectID}
-}
-
-func TestSeOpenshiftRunPipeline_ImplementsImportState(t *testing.T) {
-	for _, tc := range seOpenshiftRunPipelineCases() {
-		_, ok := tc.newResource().(resource.ResourceWithImportState)
-		assert.True(t, ok, tc.name)
-	}
-}
-
 func TestSeOpenshiftRunPipeline_ImportThenRead(t *testing.T) {
 	for _, tc := range seOpenshiftRunPipelineCases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -269,126 +255,6 @@ func TestSeOpenshiftRunPipeline_ReadKeepsBlockSecrets(t *testing.T) {
 	})
 }
 
-func TestSeOpenshiftRunPipeline_ImportResolvesProjectName(t *testing.T) {
-	for _, tc := range seOpenshiftRunPipelineCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			c := newSeOpenshiftRunPipelineClients(t)
-			c.core.EXPECT().GetProject(gomock.Any(), gomock.Any()).Return(seOpenshiftRunPipelineProject(), nil)
-			r := tc.newResource()
-			tc.setClient(r, c)
-			imp := runImport(t, r, "my project/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
-			assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, "project_id").ValueString())
-			assert.Equal(t, importTestEndpointID.String(), stringAttr(t, imp.State, "id").ValueString())
-		})
-	}
-}
-
-func TestSeOpenshiftRunPipeline_ImportRejectsBadInput(t *testing.T) {
-	for _, tc := range seOpenshiftRunPipelineCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			c := newSeOpenshiftRunPipelineClients(t) // any API call fails the test
-			r := tc.newResource()
-			tc.setClient(r, c)
-			for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
-				assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
-			}
-		})
-	}
-}
-
-func TestSeOpenshiftRunPipeline_ReadRemovesDeletedEndpoint(t *testing.T) {
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	for _, tc := range seOpenshiftRunPipelineCases() {
-		for name, result := range map[string]struct {
-			ep  *serviceendpoint.ServiceEndpoint
-			err error
-		}{
-			"404":        {err: notFound},
-			"empty body": {ep: nil},
-		} {
-			t.Run(tc.name+"/"+name, func(t *testing.T) {
-				c := newSeOpenshiftRunPipelineClients(t)
-				c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
-				r := tc.newResource()
-				tc.setClient(r, c)
-				imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-				require.False(t, imp.Diagnostics.HasError())
-
-				read := runReadFrom(t, r, imp.State)
-				require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-				assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-			})
-		}
-	}
-}
-
-func TestSeOpenshiftRunPipeline_ReadReturnsOtherErrors(t *testing.T) {
-	for _, tc := range seOpenshiftRunPipelineCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			c := newSeOpenshiftRunPipelineClients(t)
-			c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
-				Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
-			r := tc.newResource()
-			tc.setClient(r, c)
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError())
-
-			read := runReadFrom(t, r, imp.State)
-			assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
-			assert.False(t, read.State.Raw.IsNull())
-		})
-	}
-}
-
-func TestSeOpenshiftRunPipelineDataSource_Schema(t *testing.T) {
-	for _, tc := range seOpenshiftRunPipelineCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			sResp, _ := dataSourceSchemaAndType(t, tc.newDS())
-			attrs := sResp.Schema.Attributes
-			assert.True(t, attrs["project_id"].IsRequired())
-			for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-				assert.True(t, attrs[n].IsOptional(), n)
-				assert.True(t, attrs[n].IsComputed(), n)
-			}
-			for _, n := range tc.computedOnly {
-				a, ok := attrs[n]
-				require.True(t, ok, n)
-				assert.True(t, a.IsComputed(), n)
-				assert.False(t, a.IsOptional(), n)
-			}
-			for _, secret := range []string{"password", "token", "personal_access_token", "kube_config"} {
-				_, has := attrs[secret]
-				assert.False(t, has, "the API never returns %s, so the data source must not expose it", secret)
-			}
-			var meta datasource.MetadataResponse
-			tc.newDS().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+tc.name, meta.TypeName)
-		})
-	}
-}
-
-func TestSeOpenshiftRunPipelineDataSource_ExactlyOneOfIDAndName(t *testing.T) {
-	for _, tc := range seOpenshiftRunPipelineCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			ds := tc.newDS()
-			validate := func(values map[string]string) bool {
-				failed := false
-				for _, v := range ds.(datasource.DataSourceWithConfigValidators).ConfigValidators(context.Background()) {
-					resp := &datasource.ValidateConfigResponse{}
-					v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, values)}, resp)
-					failed = failed || resp.Diagnostics.HasError()
-				}
-				return failed
-			}
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}))
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_name": "n"}))
-			assert.True(t, validate(map[string]string{"project_id": "p"}))
-			assert.True(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "n"}))
-		})
-	}
-}
-
 func TestSeOpenshiftRunPipelineDataSource_ReadByID(t *testing.T) {
 	for _, tc := range seOpenshiftRunPipelineCases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -430,55 +296,6 @@ func TestSeOpenshiftRunPipelineDataSource_ReadByName(t *testing.T) {
 			for attr, want := range tc.wantDataSource {
 				assert.Equal(t, want, stringAttr(t, resp.State, attr).ValueString(), attr)
 			}
-		})
-	}
-}
-
-func TestSeOpenshiftRunPipelineDataSource_Errors(t *testing.T) {
-	for _, tc := range seOpenshiftRunPipelineCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			wrongType := tc.endpoint()
-			wrongType.Type = converter.String("someothertype")
-			byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-
-			cases := map[string]struct {
-				cfg   map[string]string
-				setup func(c *seOpenshiftRunPipelineClients)
-				want  string
-			}{
-				"404 by id": {cfg: byID, want: "no service endpoint with ID", setup: func(c *seOpenshiftRunPipelineClients) {
-					c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-				}},
-				"api error by id": {cfg: byID, want: "kaboom", setup: func(c *seOpenshiftRunPipelineClients) {
-					c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-				}},
-				"wrong type by id": {cfg: byID, want: "someothertype", setup: func(c *seOpenshiftRunPipelineClients) {
-					c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-				}},
-				"no match by name": {cfg: map[string]string{"project_id": "p", "service_endpoint_name": "n"}, want: "found in project", setup: func(c *seOpenshiftRunPipelineClients) {
-					c.se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-				}},
-			}
-			for name, cs := range cases {
-				t.Run(name, func(t *testing.T) {
-					c := newSeOpenshiftRunPipelineClients(t)
-					cs.setup(c)
-					ds := tc.newDS()
-					tc.setDSClient(ds, c)
-					resp := readDS(t, ds, cs.cfg)
-					require.True(t, resp.Diagnostics.HasError())
-					assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), cs.want)
-				})
-			}
-		})
-	}
-}
-
-func TestSeOpenshiftRunPipelineDataSource_ReadWithoutClient(t *testing.T) {
-	for _, tc := range seOpenshiftRunPipelineCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := readDS(t, tc.newDS(), map[string]string{"project_id": "p", "service_endpoint_name": "n"})
-			assert.True(t, resp.Diagnostics.HasError())
 		})
 	}
 }

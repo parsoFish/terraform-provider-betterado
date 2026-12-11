@@ -430,42 +430,6 @@ func TestServiceEndpointGitHubEnterpriseDataSource_ReadByIDAndByName(t *testing.
 	})
 }
 
-func TestServiceEndpointGitHubEnterpriseDataSource_Errors(t *testing.T) {
-	wrongType := seGHEEndpoint("Token", map[string]string{}, map[string]string{})
-	wrongType.Type = converter.String("github")
-	byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-	byName := map[string]string{"project_id": "p", "service_endpoint_name": "n"}
-
-	cases := map[string]struct {
-		cfg   map[string]string
-		setup func(se seGHEServiceEndpointMock)
-		want  string
-	}{
-		"404 by id": {byID, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-		}, "no service endpoint with ID"},
-		"api error by id": {byID, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-		}, "kaboom"},
-		"wrong type": {byID, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-		}, `"github"`},
-		"no match by name": {byName, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-		}, "found in project"},
-		"api error by name": {byName, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-		}, "kaboom"},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			resp := seGHEDataSourceRead(t, tc.cfg, tc.setup)
-			require.True(t, resp.Diagnostics.HasError())
-			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), tc.want)
-		})
-	}
-}
-
 func TestServiceEndpointGitHubEnterpriseDataSource_ExactlyOneOfIDAndName(t *testing.T) {
 	ds := NewServiceEndpointGitHubEnterpriseDataSource()
 	validate := func(values map[string]string) bool {
