@@ -48,7 +48,7 @@ get_org() {
 # Release API uses vsrm.dev.azure.com, not dev.azure.com
 get_base_url() {
     local org
-    org=$(get_org)
+    org=$(get_org) || exit 1
     local project="${1:-${AZDO_TEST_PROJECT:-}}"
 
     if [[ -z "$project" ]]; then
@@ -98,7 +98,7 @@ api_call() {
     done
 
     local base_url
-    base_url=$(get_base_url "$project")
+    base_url=$(get_base_url "$project") || exit 1
 
     # Add api-version if not already in path
     local url="${base_url}/${path}"
