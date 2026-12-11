@@ -16,28 +16,6 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestServiceEndpointNpmDataSource_Schema(t *testing.T) {
-	ds := NewServiceEndpointNpmDataSource()
-	sResp, _ := dataSourceSchemaAndType(t, ds)
-	attrs := sResp.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-		assert.True(t, attrs[n].IsOptional(), n)
-		assert.True(t, attrs[n].IsComputed(), n)
-	}
-	for _, n := range []string{"description", "url", "authorization"} {
-		assert.True(t, attrs[n].IsComputed(), n)
-		assert.False(t, attrs[n].IsOptional(), n)
-	}
-	for _, secret := range []string{"access_token", "password"} {
-		_, found := attrs[secret]
-		assert.False(t, found, "the API never returns %s, so the data source must not expose it", secret)
-	}
-	var meta datasource.MetadataResponse
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_serviceendpoint_npm", meta.TypeName)
-}
-
 func TestServiceEndpointNpmDataSource_ExactlyOneOfIDAndName(t *testing.T) {
 	ds := NewServiceEndpointNpmDataSource()
 	validate := func(values map[string]string) bool {

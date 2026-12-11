@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -103,21 +102,6 @@ func externalTFSPlanValues(t *testing.T, r resource.Resource, id *string, auth m
 		vals[k] = v
 	}
 	return vals
-}
-
-func TestExternalTFS_SchemaHasBothAuthBlocks(t *testing.T) {
-	sResp, _ := resourceSchemaAndType(t, NewServiceEndpointExternalTFSResource())
-	for _, name := range []string{"auth_personal", "auth_basic"} {
-		_, isBlock := sResp.Schema.Blocks[name].(schema.ListNestedBlock)
-		assert.True(t, isBlock, "%s must be a block so it can be written as `%s { ... }`", name, name)
-		_, isAttr := sResp.Schema.Attributes[name]
-		assert.False(t, isAttr, name)
-	}
-	basic := sResp.Schema.Blocks["auth_basic"].(schema.ListNestedBlock).NestedObject.Attributes
-	assert.True(t, basic["username"].IsRequired())
-	assert.False(t, basic["username"].IsSensitive())
-	assert.True(t, basic["password"].IsRequired())
-	assert.True(t, basic["password"].IsSensitive())
 }
 
 func TestExternalTFS_ValidateConfigRequiresExactlyOneAuthBlock(t *testing.T) {

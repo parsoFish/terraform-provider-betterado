@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
@@ -103,4 +105,37 @@ func attrValueOf(t *testing.T, typ attr.Type, field reflect.Value) attr.Value {
 		elems = append(elems, types.ObjectValueMust(elem.AttrTypes, attrs))
 	}
 	return types.ListValueMust(elem, elems)
+}
+
+func dataSourceSchemaAndType(t *testing.T, ds datasource.DataSource) (datasource.SchemaResponse, tftypes.Type) {
+	t.Helper()
+	ctx := context.Background()
+	sResp := datasource.SchemaResponse{}
+	ds.Schema(ctx, datasource.SchemaRequest{}, &sResp)
+	require.False(t, sResp.Diagnostics.HasError(), "schema: %v", sResp.Diagnostics)
+	return sResp, sResp.Schema.Type().TerraformType(ctx)
+}
+
+// dataSourceConfig builds a config with the given string values and every other attribute null.
+func dataSourceConfig(t *testing.T, ds datasource.DataSource, values map[string]string) tfsdk.Config {
+	t.Helper()
+	sResp, typ := dataSourceSchemaAndType(t, ds)
+	obj, ok := typ.(tftypes.Object)
+	require.True(t, ok)
+	vals := make(map[string]tftypes.Value, len(obj.AttributeTypes))
+	for name, at := range obj.AttributeTypes {
+		vals[name] = tftypes.NewValue(at, nil)
+	}
+	for k, v := range values {
+		vals[k] = tftypes.NewValue(tftypes.String, v)
+	}
+	return tfsdk.Config{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, vals)}
+}
+
+func readDS(t *testing.T, ds datasource.DataSource, cfg map[string]string) *datasource.ReadResponse {
+	t.Helper()
+	sResp, typ := dataSourceSchemaAndType(t, ds)
+	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	ds.Read(context.Background(), datasource.ReadRequest{Config: dataSourceConfig(t, ds, cfg)}, resp)
+	return resp
 }

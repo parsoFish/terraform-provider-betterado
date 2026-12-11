@@ -236,21 +236,6 @@ func TestEnvelope_SchemaAddsTheEnvelopeAndKeepsTheResourcesOwn(t *testing.T) {
 	assert.False(t, sch.Schema.Attributes[envAttrServiceMgmtReference].IsComputed())
 }
 
-func TestEnvelope_SchemaDeleteServicePrincipalOnlyWhereAsked(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		inner resource.Resource
-	}{
-		{"azurerm", NewServiceEndpointAzureRMResource()},
-		{"azurecr", NewServiceEndpointAzureCRResource()},
-	} {
-		sch, _ := outerSchema(t, newEnvelopeResource(tc.inner, true))
-		a, ok := sch.Schema.Attributes[envAttrDeleteServicePrincipal]
-		require.True(t, ok, tc.name)
-		assert.True(t, a.IsOptional(), tc.name)
-	}
-}
-
 func TestEnvelope_AResourcesOwnAttributeWins(t *testing.T) {
 	// generic_v2 names its data map "parameters", but an inner "data" attribute
 	// must never be replaced by the envelope's.

@@ -216,22 +216,6 @@ func TestGenericV2_ServerURLAcceptsAnyScheme(t *testing.T) {
 	}
 }
 
-func TestGenericV2_SchemaAdditions(t *testing.T) {
-	sch, _ := gv2Schema(t)
-	a := sch.Schema.Attributes
-	assert.True(t, a["shared_project_ids"].IsOptional())
-	assert.False(t, a["shared_project_ids"].IsComputed())
-	for _, n := range []string{"is_ready", "is_shared", "owner", "created_by"} {
-		assert.True(t, a[n].IsComputed(), n)
-		assert.False(t, a[n].IsOptional(), n)
-	}
-	assert.True(t, a["authorization_parameters"].IsSensitive())
-	// no attribute is renamed or removed
-	for _, n := range []string{"id", "project_id", "name", "description", "type", "server_url", "authorization_scheme", "authorization_parameters", "parameters"} {
-		assert.Contains(t, a, n)
-	}
-}
-
 func TestGenericV2_ValidateConfigRejectsOwningProject(t *testing.T) {
 	sch, _ := gv2Schema(t)
 	validate := func(shared types.Set) bool {

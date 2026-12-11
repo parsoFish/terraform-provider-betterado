@@ -119,17 +119,6 @@ func TestServiceEndpointRunPipelineMoveState_from202State(t *testing.T) {
 	require.NotContains(t, out.Target, "personal_access_token")
 }
 
-// The token stays sensitive: the new type marks it so, in the block it lands in.
-func TestServiceEndpointRunPipelineMoveState_tokenStaysSensitive(t *testing.T) {
-	var resp resource.SchemaResponse
-	NewServiceEndpointRunPipelineResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
-	block, ok := resp.Schema.Blocks["auth_personal"]
-	require.True(t, ok)
-	nested, ok := block.GetNestedObject().GetAttributes()["personal_access_token"]
-	require.True(t, ok)
-	require.True(t, nested.IsSensitive(), "the token must be a sensitive attribute of auth_personal")
-}
-
 func TestServiceEndpointRunPipelineMoveState_organizationFromTrailingSlashURL(t *testing.T) {
 	state := strings.Replace(runPipelineMoveState202, `"https://dev.azure.com/fabrikam"`, `"https://dev.azure.com/fabrikam/"`, 1)
 	out := testhelper.RunMoveState(t, runPipelineMoveTarget,

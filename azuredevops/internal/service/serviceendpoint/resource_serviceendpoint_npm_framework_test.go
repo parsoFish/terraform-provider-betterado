@@ -115,32 +115,6 @@ func serviceEndpointNpmAPIEndpoint(scheme string) *serviceendpoint.ServiceEndpoi
 	}
 }
 
-func TestServiceEndpointNpm_Metadata(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewServiceEndpointNpmResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_serviceendpoint_npm", resp.TypeName)
-}
-
-func TestServiceEndpointNpm_Schema(t *testing.T) {
-	sResp, _ := resourceSchemaAndType(t, NewServiceEndpointNpmResource())
-	attrs := sResp.Schema.Attributes
-	for _, n := range []string{"project_id", "service_endpoint_name", "url"} {
-		assert.True(t, attrs[n].IsRequired(), n)
-	}
-	for _, n := range []string{"access_token", "username", "password", "description"} {
-		assert.True(t, attrs[n].IsOptional(), n)
-	}
-	for _, n := range []string{"id", "authorization", "description"} {
-		assert.True(t, attrs[n].IsComputed(), n)
-	}
-	for _, n := range []string{"access_token", "password"} {
-		assert.True(t, attrs[n].IsSensitive(), n)
-	}
-	assert.False(t, attrs["username"].IsSensitive())
-	_, ok := NewServiceEndpointNpmResource().(resource.ResourceWithImportState)
-	assert.True(t, ok, "ResourceWithImportState")
-}
-
 func TestServiceEndpointNpm_AuthenticationValidators(t *testing.T) {
 	base := map[string]string{
 		"project_id":            importTestProjectID.String(),

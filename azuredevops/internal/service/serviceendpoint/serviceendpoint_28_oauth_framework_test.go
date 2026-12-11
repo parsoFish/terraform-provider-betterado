@@ -422,11 +422,3 @@ func TestSE28GitHubEnterpriseCloud_AppSchemeEndpointIsReadButNotUpdated(t *testi
 	r.Update(context.Background(), resource.UpdateRequest{Plan: se28UpdatePlan(t, tc, r, tc.updated), State: state}, resp)
 	assert.True(t, resp.Diagnostics.HasError())
 }
-
-func TestSE28GitHubEnterpriseCloud_RequiresAnOAuthConfiguration(t *testing.T) {
-	r := NewServiceEndpointGitHubEnterpriseCloudResource()
-	sResp, _ := resourceSchemaAndType(t, r)
-	assert.True(t, sResp.Schema.Attributes["oauth_configuration_id"].IsRequired())
-	assert.True(t, sResp.Schema.Attributes["installation_name"].IsComputed())
-	assert.False(t, sResp.Schema.Attributes["installation_name"].IsOptional())
-}

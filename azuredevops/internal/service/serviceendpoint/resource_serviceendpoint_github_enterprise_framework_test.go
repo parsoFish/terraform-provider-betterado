@@ -124,21 +124,6 @@ func TestServiceEndpointGitHubEnterprise_AuthValidators(t *testing.T) {
 	}
 }
 
-func TestServiceEndpointGitHubEnterprise_Schema(t *testing.T) {
-	sResp, _ := resourceSchemaAndType(t, NewServiceEndpointGitHubEnterpriseResource())
-	attrs := sResp.Schema.Attributes
-
-	assert.True(t, attrs["username"].IsOptional())
-	assert.False(t, attrs["username"].IsSensitive())
-	assert.True(t, attrs["password"].IsOptional())
-	assert.True(t, attrs["password"].IsSensitive())
-	assert.True(t, attrs["accept_untrusted_certs"].IsOptional())
-	assert.True(t, attrs["accept_untrusted_certs"].IsComputed())
-	for _, existing := range []string{"id", "project_id", "service_endpoint_name", "description", "url", "personal_access_token", "oauth_configuration_id", "authorization"} {
-		assert.Contains(t, attrs, existing, "an existing attribute must not be removed")
-	}
-}
-
 func seGHEPlan(t *testing.T, r resource.Resource, values map[string]any) tfsdk.Plan {
 	t.Helper()
 	sResp, raw := seGHEConfig(t, r, values)

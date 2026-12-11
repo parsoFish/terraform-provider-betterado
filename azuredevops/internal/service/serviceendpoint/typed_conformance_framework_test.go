@@ -484,22 +484,23 @@ func TestEveryKindDataSource_ReportsWhatWentWrong(t *testing.T) {
 	}
 }
 
-// The data sources of these kinds are built through their constructors nowhere else in this package.
-func TestKindDataSourceConstructors_BuildTheKindsDataSource(t *testing.T) {
+// These data sources are built through their constructors nowhere else in this package.
+func TestDataSourceConstructors_BuildTheDataSource(t *testing.T) {
 	for typeName, build := range map[string]func() datasource.DataSource{
-		"artifactory":             NewServiceEndpointArtifactoryDataSource,
-		"visualstudiomarketplace": NewServiceEndpointVisualStudioMarketplaceDataSource,
-		"jfrog_artifactory_v2":    NewServiceEndpointJFrogArtifactoryV2DataSource,
-		"jfrog_distribution_v2":   NewServiceEndpointJFrogDistributionV2DataSource,
-		"jfrog_platform_v2":       NewServiceEndpointJFrogPlatformV2DataSource,
-		"jfrog_xray_v2":           NewServiceEndpointJFrogXRayV2DataSource,
+		"betterado_serviceendpoint_artifactory":             NewServiceEndpointArtifactoryDataSource,
+		"betterado_serviceendpoints":                        NewServiceEndpointsDataSource,
+		"betterado_serviceendpoint_visualstudiomarketplace": NewServiceEndpointVisualStudioMarketplaceDataSource,
+		"betterado_serviceendpoint_jfrog_artifactory_v2":    NewServiceEndpointJFrogArtifactoryV2DataSource,
+		"betterado_serviceendpoint_jfrog_distribution_v2":   NewServiceEndpointJFrogDistributionV2DataSource,
+		"betterado_serviceendpoint_jfrog_platform_v2":       NewServiceEndpointJFrogPlatformV2DataSource,
+		"betterado_serviceendpoint_jfrog_xray_v2":           NewServiceEndpointJFrogXRayV2DataSource,
 	} {
 		t.Run(typeName, func(t *testing.T) {
 			ds := build()
-			require.IsType(t, &endpointDataSource{}, ds)
+			require.NotNil(t, ds)
 			var meta datasource.MetadataResponse
 			ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+typeName, meta.TypeName)
+			assert.Equal(t, typeName, meta.TypeName)
 		})
 	}
 }

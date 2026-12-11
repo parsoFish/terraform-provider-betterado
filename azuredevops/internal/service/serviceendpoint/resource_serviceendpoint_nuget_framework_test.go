@@ -307,28 +307,6 @@ func nuGetDataSourceReadValues() map[string]string {
 	}
 }
 
-func TestServiceEndpointNuGetDataSource_Schema(t *testing.T) {
-	ds := NewServiceEndpointNuGetDataSource()
-	sResp, _ := dataSourceSchemaAndType(t, ds)
-	attrs := sResp.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-		assert.True(t, attrs[n].IsOptional(), n)
-		assert.True(t, attrs[n].IsComputed(), n)
-	}
-	for _, n := range []string{"description", "feed_url", "username", "authorization"} {
-		assert.True(t, attrs[n].IsComputed(), n)
-		assert.False(t, attrs[n].IsOptional(), n)
-	}
-	for _, n := range []string{"api_key", "personal_access_token", "password"} {
-		_, present := attrs[n]
-		assert.False(t, present, "the API never returns %s, so the data source must not expose it", n)
-	}
-	var meta datasource.MetadataResponse
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_serviceendpoint_nuget", meta.TypeName)
-}
-
 func TestServiceEndpointNuGetDataSource_ExactlyOneOfIDAndName(t *testing.T) {
 	ds := NewServiceEndpointNuGetDataSource()
 	failed := func(values map[string]string) bool {

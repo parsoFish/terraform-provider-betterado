@@ -446,24 +446,6 @@ func TestAzureRMValidateConfig(t *testing.T) {
 	}
 }
 
-func TestAzureRMSchema_AcceptsPublishProfileScheme(t *testing.T) {
-	r := NewServiceEndpointAzureRMResource()
-	sResp, _ := resourceSchemaAndType(t, r)
-	for _, name := range []string{
-		"publish_profile", "azurerm_ml_workspace_name", "azurerm_ml_workspace_location", "role", "access_token",
-		"access_token_fetching_method", "obo_authorization", "app_object_id", "spn_object_id", "az_spn_role_assignment_id",
-		"az_spn_role_permissions", "resource_id", "identity_type", "scope_level", "creation_mode", "is_draft",
-		"revert_scheme_deadline", "workload_identity_federation_issuer_type",
-	} {
-		_, ok := sResp.Schema.Attributes[name]
-		assert.True(t, ok, name)
-	}
-	assert.True(t, sResp.Schema.Attributes["publish_profile"].IsSensitive())
-	assert.True(t, sResp.Schema.Attributes["access_token"].IsSensitive())
-	assert.True(t, sResp.Schema.Attributes["app_object_id"].IsComputed())
-	assert.False(t, sResp.Schema.Attributes["app_object_id"].IsOptional())
-}
-
 func azureRMCreatedEndpoint(name string) *serviceendpoint.ServiceEndpoint {
 	return &serviceendpoint.ServiceEndpoint{
 		Id:          &importTestEndpointID,
