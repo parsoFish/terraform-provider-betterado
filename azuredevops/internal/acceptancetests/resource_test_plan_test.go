@@ -128,6 +128,7 @@ func TestAccTestConfiguration_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", name),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					checkTestConfigurationReadsBack(tfNode),
 				),
 			},
 			{Config: hclTestConfigurationBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -453,6 +454,38 @@ func checkTestPlanReadsBack(tfNode string) resource.TestCheckFunc {
 		}
 		if plan == nil {
 			return fmt.Errorf("checkTestPlanReadsBack: GetTestPlanById(%d) returned nil", planID)
+		}
+		return nil
+	}
+}
+
+// checkTestConfigurationReadsBack reads the created test configuration straight from the API and fails
+// when the state, the configuration id or the API read is bad, or the service returns no configuration.
+func checkTestConfigurationReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("checkTestConfigurationReadsBack: resource %s not found in state", tfNode)
+		}
+		cfgIDStr := res.Primary.ID
+		cfgID, err := strconv.Atoi(cfgIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestConfigurationReadsBack: parse cfg ID %q: %w", cfgIDStr, err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestConfigurationReadsBack: get direct client: %w", err)
+		}
+		cfg, err := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
+			Project:             &projectID,
+			TestConfigurationId: &cfgID,
+		})
+		if err != nil {
+			return fmt.Errorf("checkTestConfigurationReadsBack: GetTestConfigurationById(%d): %w", cfgID, err)
+		}
+		if cfg == nil {
+			return fmt.Errorf("checkTestConfigurationReadsBack: GetTestConfigurationById(%d) returned nil", cfgID)
 		}
 		return nil
 	}

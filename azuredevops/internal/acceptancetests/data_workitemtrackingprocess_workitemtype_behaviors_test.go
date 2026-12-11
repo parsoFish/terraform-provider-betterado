@@ -43,6 +43,7 @@ data "betterado_workitemtrackingprocess_workitemtype_behaviors" "test" {
 					resource.TestCheckResourceAttr(tfNode, "behaviors.0.is_legacy_default", "true"),
 					resource.TestCheckResourceAttrSet(tfNode, "behaviors.0.behavior_url"),
 					resource.TestCheckResourceAttrSet(tfNode, "behaviors.0.url"),
+					checkWorkItemTypeBehaviorsReadBack(tfNode),
 				),
 			},
 			{
@@ -164,6 +165,17 @@ func checkWorkItemTypeBehaviorsMatchAPI(tfNode string) resource.TestCheckFunc {
 			if got := attrs[fmt.Sprintf("behaviors.%d.behavior_id", i)]; got != *b.Behavior.Id {
 				return fmt.Errorf("%s behaviors.%d.behavior_id = %q, the API returns %q", tfNode, i, got, *b.Behavior.Id)
 			}
+		}
+		return nil
+	}
+}
+
+// checkWorkItemTypeBehaviorsReadBack reads the behaviors of the work item type straight from the API
+// and fails when the data source is not in the state, the client cannot be built or the read fails.
+func checkWorkItemTypeBehaviorsReadBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if _, _, err := getWorkItemTypeBehaviorsFromAPI(tfNode, s); err != nil {
+			return err
 		}
 		return nil
 	}

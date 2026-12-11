@@ -3,12 +3,18 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 func TestAccWorkitemtrackingprocessRules_DataSource_Get(t *testing.T) {
@@ -36,6 +42,7 @@ func TestAccWorkitemtrackingprocessRules_DataSource_Get(t *testing.T) {
 					checkNestedListHasAtLeast(systemNode, "rules", 1),
 					checkNestedListAnyHas(systemNode, "rules", "customization_type", "system"),
 					checkNestedListEntry(systemNode, "rules", "conditions.0.condition_type", "whenNotChanged", map[string]string{"is_enabled": "true"}),
+					checkRulesDataSourceReadBack(tfNode),
 				),
 			},
 			{
@@ -102,5 +109,31 @@ func checkRulesContainCustom(tfNode, ruleNode string) resource.TestCheckFunc {
 			"actions.0.target_field":      "System.State",
 			"actions.0.value":             "Closed",
 		})(s)
+	}
+}
+
+// checkRulesDataSourceReadBack reads the rules of the work item type straight from the API and
+// fails when the data source is not in the state, the client cannot be built or the read fails.
+func checkRulesDataSourceReadBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		processID := res.Primary.Attributes["process_id"]
+		witRefName := res.Primary.Attributes["work_item_type_id"]
+		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		if err != nil {
+			return err
+		}
+		_, err = agg.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRules(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeRulesArgs{
+			ProcessId:  converter.UUID(processID),
+			WitRefName: converter.String(witRefName),
+		})
+		if err != nil {
+			return err
+		}
+		return nil
 	}
 }

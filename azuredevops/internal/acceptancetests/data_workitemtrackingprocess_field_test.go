@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -66,6 +67,7 @@ func TestAccWorkitemtrackingprocessField_DataSource_SystemField(t *testing.T) {
 					resource.TestCheckResourceAttr(dataNode, "required", "true"),
 					resource.TestCheckResourceAttr(dataNode, "customization", "system"),
 					resource.TestCheckResourceAttrSet(dataNode, "allowed_values.#"),
+					checkDataSourceSystemFieldReadBack(),
 				),
 			},
 		},
@@ -124,4 +126,21 @@ data "betterado_workitemtrackingprocess_field" "title" {
   field_id          = "%s"
 }
 `, agileSystemProcessTypeId, fieldID)
+}
+
+// checkDataSourceSystemFieldReadBack reads the system field of the system work item type straight
+// from the API and fails when the read fails.
+func checkDataSourceSystemFieldReadBack() resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		res := &terraform.ResourceState{Primary: &terraform.InstanceState{Attributes: map[string]string{
+			"process_id":        agileSystemProcessTypeId,
+			"work_item_type_id": "Microsoft.VSTS.WorkItemTypes.Bug",
+			"field_id":          "System.Title",
+		}}}
+		_, _, err := workitemtrackingprocessFieldGet(res)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
 }

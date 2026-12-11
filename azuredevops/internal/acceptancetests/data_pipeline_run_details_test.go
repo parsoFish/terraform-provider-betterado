@@ -69,6 +69,7 @@ func TestAccDataPipelineRunDetails(t *testing.T) {
 			{
 				ConfigFile: configFile,
 				Check: resource.ComposeTestCheckFunc(
+					checkPipelineRunDetailsReadBack(node, &pipelineIDStr, &runIDStr),
 					resource.TestCheckResourceAttrSet(node, "id"),
 					resource.TestCheckResourceAttr(node, "state", "completed"),
 					resource.TestCheckResourceAttr(node, "pipeline_name", name),
@@ -327,6 +328,36 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 			return fmt.Errorf("write config file: %v", err)
 		}
 		*configFilePath = f.Name()
+		return nil
+	}
+}
+
+// checkPipelineRunDetailsReadBack reads the run straight from the API and fails when the data source
+// is not in the state, the pipeline or run id does not parse, the client cannot be built or the
+// read fails.
+func checkPipelineRunDetailsReadBack(tfNode string, pipelineIDStr, runIDStr *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		pipelineID, err := strconv.Atoi(*pipelineIDStr)
+		if err != nil {
+			return err
+		}
+		runID, err := strconv.Atoi(*runIDStr)
+		if err != nil {
+			return err
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return err
+		}
+		_, err = clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{Project: &projectID, PipelineId: &pipelineID, RunId: &runID})
+		if err != nil {
+			return fmt.Errorf("read run from the API: %v", err)
+		}
 		return nil
 	}
 }
