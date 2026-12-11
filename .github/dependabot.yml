@@ -1,0 +1,22 @@
+# Routine upkeep on a schedule. `vendor: true` makes Dependabot run `go mod vendor` as well, so
+# its pull requests pass `make deps-check` with no commit from a person.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    vendor: true
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      go-modules:
+        update-types:
+          - minor
+          - patch
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
