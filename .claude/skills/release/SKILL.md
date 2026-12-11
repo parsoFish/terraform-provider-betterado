@@ -59,5 +59,8 @@ No further commit or merge is needed.
 
 - A failed run: the maintainer re-runs it (Actions, "Re-run", or `verify` alone). `publish` is idempotent; an
   existing tag at the same commit is reused, an existing release ends it. Never add a commit to re-run, never
-  move or delete a tag. A tag at another commit fails naming both: release the next version from `main`.
+  move or delete a tag by hand. A failure that needs a code fix is cured by merging the fix: with no published
+  release the tag is unconsumed, so the fix's run moves it to the fix's commit. A run older than the tag refuses.
+- A cancelled release run (a newer merge replaced it while it waited) goes unnoticed: after a merge meant to
+  publish, check that the release exists, and re-run the cancelled run if not.
 - A published version that is wrong: a pull request naming the next patch version.

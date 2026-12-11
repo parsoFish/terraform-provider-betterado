@@ -40,11 +40,18 @@ install snippet (`README.md`, `templates/index.md.tmpl`, `examples/provider/prov
 
 ## When a run fails
 
-Re-run it from the Actions page (or `gh run rerun`). `publish` is idempotent: an existing tag at the same
-commit is reused, and an existing GitHub release ends it. Never add a commit to re-run, and never move or
-delete a tag. If the tag exists at a different commit, the run fails naming both: do not force anything,
-release the next version from `main`. If `verify` times out, re-run only that job and check the
-registry's webhook for the repository.
+Re-run it from the Actions page (or `gh run rerun`). `publish` is idempotent: an existing GitHub release
+ends it, a tag at the same commit is reused, so a re-run never needs a commit. If the failure was in the
+repository (a broken `.goreleaser.yml`, say), merge the fix: while the version has no published release its
+tag has not been consumed, so the run of the fix moves the tag from the earlier merge to the fix's commit
+and publishes from there. Never delete or move a tag by hand. A run of an older commit than the tag
+refuses ("not an ancestor of HEAD"): re-run the newer run. If `verify` times out, re-run only that job and
+check the registry's webhook for the repository.
+
+A cancelled run is not a failed one, and nothing goes red: GitHub keeps one waiting run per concurrency
+group, so when merges land while a release run is busy, a newer waiting run cancels an older waiting one,
+and a merge that named a version can lose its run. After a merge that should have published, check that the
+release exists; if its run shows as cancelled, re-run that run (it checks out its own merge commit).
 
 ## A published version cannot be changed
 

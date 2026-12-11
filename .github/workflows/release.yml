@@ -18,6 +18,8 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # GitHub keeps one waiting run per group: a newer waiting run cancels an older waiting one. A
+    # cancelled release run is re-run from the Actions page (docs/RELEASING.md, "When a run fails").
     concurrency:
       group: release
       cancel-in-progress: false

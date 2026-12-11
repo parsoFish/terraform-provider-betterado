@@ -347,3 +347,47 @@ func TestReleasePublishWithoutAnAnswerFromGitHubDoesNotGuess(t *testing.T) {
 		t.Fatalf("want a refusal to guess, got exit %d: %q", code, stderr)
 	}
 }
+
+// TestReleaseTagActionCuresAFailedRunWithANewCommit: a tag left by a run that died is moved to the
+// commit that fixes it; a tag at a commit that is not an ancestor (an older run re-run) is refused.
+func TestReleaseTagActionCuresAFailedRunWithANewCommit(t *testing.T) {
+	repo := t.TempDir()
+	env := []string{"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid"}
+	setup := `set -e; cd "$REPO"; git init -q .
+git commit -q --allow-empty -m a; git tag a
+git commit -q --allow-empty -m b; git tag b
+git commit -q --allow-empty -m c; git tag c
+git tag v1.0.0 b
+git checkout -q -b side a; git commit -q --allow-empty -m side; git tag side`
+	if _, stderr, code := relRun(t, append(env, "REPO="+repo), setup); code != 0 {
+		t.Fatalf("scratch repository: exit %d: %s", code, stderr)
+	}
+	call := func(tag, head string) (string, string, int) {
+		return relRun(t, append(env, "REPO="+repo, "RELEASE_REPO="+relRepo),
+			fmt.Sprintf(`source ./release.sh && ROOT="$REPO" && tag_action %s "$(git -C "$REPO" rev-parse %s)"`, tag, head))
+	}
+	cases := []struct {
+		name, tag, head, want string
+		fail                  bool
+	}{
+		{"no tag yet", "v2.0.0", "c", "create", false},
+		{"the tag is at head", "v1.0.0", "b", "keep", false},
+		{"the tag is at an ancestor of head", "v1.0.0", "c", "move", false},
+		{"the tag is ahead of this checkout", "v1.0.0", "a", "", true},
+		{"the tag is on another line of history", "v1.0.0", "side", "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			stdout, stderr, code := call(c.tag, c.head)
+			if c.fail {
+				if code == 0 || !strings.Contains(stderr, "not an ancestor") {
+					t.Fatalf("want a refusal, got exit %d: %q %q", code, stdout, stderr)
+				}
+				return
+			}
+			if code != 0 || strings.TrimSpace(stdout) != c.want {
+				t.Fatalf("want %q, got exit %d: %q %q", c.want, code, stdout, stderr)
+			}
+		})
+	}
+}

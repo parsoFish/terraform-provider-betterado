@@ -254,8 +254,24 @@ cmd_check() {
   echo "$verdict"
 }
 
+# tag_action <tag> <head>: what publish does about the tag. 'create' when there is none, 'keep' when
+# it is at head, 'move' when it is at an ancestor of head (a failed earlier run left it there). A tag
+# anywhere else is an error: this checkout is older than the tag, so re-run the newer run instead.
+tag_action() {
+  local tag="$1" head="$2" tagged
+  if ! tagged="$(git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag^{commit}")"; then
+    echo create
+  elif [[ $tagged == "$head" ]]; then
+    echo keep
+  elif git -C "$ROOT" merge-base --is-ancestor "$tagged" "$head"; then
+    echo move
+  else
+    die "tag $tag points at $tagged, which is not an ancestor of HEAD ($head): re-run the run of the newer commit"
+  fi
+}
+
 cmd_publish() {
-  local ref version tag state head tagged
+  local ref version tag state head
   ref="${GITHUB_REF:-$(git -C "$ROOT" symbolic-ref -q HEAD || true)}"
   if [[ $ref != refs/heads/main ]]; then
     [[ -n ${RELEASE_DRY_RUN:-} ]] || die "publish runs on main only (this is '${ref:-a detached head}'); RELEASE_DRY_RUN=1 rehearses it anywhere"
@@ -291,13 +307,20 @@ cmd_publish() {
   notes_for "$version" >"$NOTES_FILE"
   say "release notes for $version: $(char_len "$(cat "$NOTES_FILE")") characters"
   head="$(git -C "$ROOT" rev-parse HEAD)"
-  if tagged="$(git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag^{commit}")"; then
-    [[ $tagged == "$head" ]] || die "tag $tag points at $tagged but HEAD is $head"
-    say "tag $tag already points at HEAD ($head): continuing"
-  else
-    (cd "$ROOT" && run git tag "$tag" "$head")
-    (cd "$ROOT" && run git push origin "refs/tags/$tag")
-  fi
+  case "$(tag_action "$tag" "$head")" in
+    create)
+      (cd "$ROOT" && run git tag "$tag" "$head")
+      (cd "$ROOT" && run git push origin "refs/tags/$tag")
+      ;;
+    keep) say "tag $tag already points at HEAD ($head): continuing" ;;
+    move)
+      # no release was published (that case returned above), so nobody has consumed the tag: a failed
+      # earlier run is cured by the commit that fixes it, not by deleting the tag by hand
+      say "tag $tag points at an earlier commit and has no published release: moving it to HEAD ($head)"
+      (cd "$ROOT" && run git tag -f "$tag" "$head")
+      (cd "$ROOT" && run git push --force origin "refs/tags/$tag")
+      ;;
+  esac
   (cd "$ROOT" && run goreleaser release --clean --release-notes "$NOTES_FILE")
   if [[ -z ${RELEASE_DRY_RUN:-} ]]; then
     set_output published true
