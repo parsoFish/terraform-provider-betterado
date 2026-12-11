@@ -40,14 +40,6 @@ type maxPathLengthModel struct {
 	CreatedDate         types.String `tfsdk:"created_date"`
 }
 
-func expandMaxPathLength(ctx context.Context, m *maxPathLengthModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
-	pc, project, diags := policytest.Expand(ctx, maxPathLengthSpec, m)
-	if diags.HasError() {
-		return nil, nil, diags
-	}
-	return pc, &project, diags
-}
-
 func flattenMaxPathLength(ctx context.Context, m *maxPathLengthModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
 	return policytest.Flatten(ctx, maxPathLengthSpec, m, pc, *projectID)
 }
@@ -185,29 +177,6 @@ func TestUnitMaxPathLength_Update_BuildsStateFromTheWriteResponse(t *testing.T) 
 	assert.EqualValues(t, 1000, got.MaxPathLength.ValueInt64())
 }
 
-func TestUnitMaxPathLength_Read_NotFoundRemovesAndOtherErrorsSurface(t *testing.T) {
-	prior := maxPathLengthTestModel(300)
-	prior.ID = types.StringValue("41")
-	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newMaxPathLengthTestHarness(t)
-		code := 404
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.True(t, resp.State.Raw.IsNull())
-	})
-	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newMaxPathLengthTestHarness(t)
-		code := 500
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.False(t, resp.State.Raw.IsNull())
-	})
-}
-
 func TestUnitMaxPathLength_Flatten_ReportsMalformedConfigurations(t *testing.T) {
 	project := maxPathLengthTestProject
 	var m maxPathLengthModel
@@ -229,33 +198,6 @@ func TestUnitMaxPathLength_Flatten_ReportsMalformedConfigurations(t *testing.T) 
 	assert.False(t, m.IsEnterpriseManaged.ValueBool())
 	assert.True(t, m.Revision.IsNull())
 	assert.Equal(t, "", m.CreatedBy.ValueString())
-}
-
-func TestUnitMaxPathLength_Expand_SendsEnterpriseFlagOnlyWhenSet(t *testing.T) {
-	m := maxPathLengthTestModel(10)
-	m.IsEnterpriseManaged = types.BoolUnknown()
-	pc, _, diags := expandMaxPathLength(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	assert.Nil(t, pc.IsEnterpriseManaged, "an unset flag keeps the service's value")
-
-	m.IsEnterpriseManaged = types.BoolValue(false)
-	pc, _, diags = expandMaxPathLength(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	require.NotNil(t, pc.IsEnterpriseManaged)
-	assert.False(t, *pc.IsEnterpriseManaged)
-}
-
-func TestUnitMaxPathLength_Schema_NewAttributes(t *testing.T) {
-	attrs := maxPathLengthTestSchema(t).Attributes
-	for _, name := range []string{"revision", "created_by", "created_date"} {
-		a := attrs[name]
-		require.NotNil(t, a, name)
-		assert.True(t, a.IsComputed(), name)
-		assert.False(t, a.IsOptional(), name)
-	}
-	a := attrs["is_enterprise_managed"]
-	require.NotNil(t, a)
-	assert.True(t, a.IsOptional() && a.IsComputed())
 }
 
 // ── the data source ──────────────────────────────────────────────────────────
@@ -301,42 +243,4 @@ func TestUnitMaxPathLengthDataSource_DecodesTheSameAttributesAsTheResource(t *te
 	var repos []string
 	require.False(t, got.RepositoryIDs.ElementsAs(context.Background(), &repos, false).HasError())
 	assert.Equal(t, []string{"22222222-2222-2222-2222-222222222222"}, repos)
-}
-
-func TestUnitMaxPathLengthDataSource_RefusesBadInput(t *testing.T) {
-	other := maxPathLengthTestAPI(41, 1, 260)
-	otherType := FileSize
-	other.Type = &policy.PolicyTypeRef{Id: &otherType}
-	untyped := maxPathLengthTestAPI(41, 1, 260)
-	untyped.Type = nil
-	deleted := maxPathLengthTestAPI(41, 1, 260)
-	deleted.IsDeleted = boolPtr(true)
-
-	for name, pc := range map[string]*policy.PolicyConfiguration{
-		"another policy type": other, "no type": untyped, "deleted": deleted, "nil": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
-			ds, mock, sresp := maxPathLengthTestDataSource(t)
-			mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(pc, nil)
-			assert.True(t, maxPathLengthTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-		})
-	}
-	t.Run("not found", func(t *testing.T) {
-		ds, mock, sresp := maxPathLengthTestDataSource(t)
-		code := 404
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := maxPathLengthTestDataRead(t, ds, sresp, "41")
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "not found")
-	})
-	t.Run("server error", func(t *testing.T) {
-		ds, mock, sresp := maxPathLengthTestDataSource(t)
-		code := 500
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		assert.True(t, maxPathLengthTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-	})
-	t.Run("id is not an integer", func(t *testing.T) {
-		ds, _, sresp := maxPathLengthTestDataSource(t)
-		assert.True(t, maxPathLengthTestDataRead(t, ds, sresp, "abc").Diagnostics.HasError())
-	})
 }

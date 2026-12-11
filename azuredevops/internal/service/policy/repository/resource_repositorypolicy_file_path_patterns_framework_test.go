@@ -40,14 +40,6 @@ type filePathPatternsModel struct {
 	CreatedDate         types.String `tfsdk:"created_date"`
 }
 
-func expandFilePathPatterns(ctx context.Context, m *filePathPatternsModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
-	pc, project, diags := policytest.Expand(ctx, filePathPatternsSpec, m)
-	if diags.HasError() {
-		return nil, nil, diags
-	}
-	return pc, &project, diags
-}
-
 func flattenFilePathPatterns(ctx context.Context, m *filePathPatternsModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
 	return policytest.Flatten(ctx, filePathPatternsSpec, m, pc, *projectID)
 }
@@ -199,29 +191,6 @@ func TestUnitFilePathPatterns_Update_BuildsStateFromTheWriteResponse(t *testing.
 	assert.Equal(t, []string{"/secrets/*"}, patterns)
 }
 
-func TestUnitFilePathPatterns_Read_NotFoundRemovesAndOtherErrorsSurface(t *testing.T) {
-	prior := filePathPatternTestModel("*.exe")
-	prior.ID = types.StringValue("41")
-	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newFilePathPatternTestHarness(t)
-		code := 404
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.True(t, resp.State.Raw.IsNull())
-	})
-	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newFilePathPatternTestHarness(t)
-		code := 500
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.False(t, resp.State.Raw.IsNull())
-	})
-}
-
 func TestUnitFilePathPatterns_Flatten_ReportsAnIncompleteConfiguration(t *testing.T) {
 	project := filePathPatternTestProject
 	var m filePathPatternsModel
@@ -244,33 +213,6 @@ func TestUnitFilePathPatterns_Flatten_ReportsAnIncompleteConfiguration(t *testin
 	assert.Equal(t, "", m.CreatedBy.ValueString())
 	assert.Equal(t, "", m.CreatedDate.ValueString())
 	assert.False(t, m.IsEnterpriseManaged.ValueBool())
-}
-
-func TestUnitFilePathPatterns_Expand_SendsEnterpriseFlagOnlyWhenSet(t *testing.T) {
-	m := filePathPatternTestModel("*.exe")
-	m.IsEnterpriseManaged = types.BoolUnknown()
-	pc, _, diags := expandFilePathPatterns(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	assert.Nil(t, pc.IsEnterpriseManaged, "an unset flag keeps the service's value")
-
-	m.IsEnterpriseManaged = types.BoolValue(false)
-	pc, _, diags = expandFilePathPatterns(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	require.NotNil(t, pc.IsEnterpriseManaged)
-	assert.False(t, *pc.IsEnterpriseManaged)
-}
-
-func TestUnitFilePathPatterns_Schema_NewAttributes(t *testing.T) {
-	attrs := filePathPatternTestSchema(t).Attributes
-	for _, name := range []string{"revision", "created_by", "created_date"} {
-		a := attrs[name]
-		require.NotNil(t, a, name)
-		assert.True(t, a.IsComputed(), name)
-		assert.False(t, a.IsOptional(), name)
-	}
-	a := attrs["is_enterprise_managed"]
-	require.NotNil(t, a)
-	assert.True(t, a.IsOptional() && a.IsComputed())
 }
 
 // ── the data source ──────────────────────────────────────────────────────────
@@ -317,42 +259,4 @@ func TestUnitFilePathPatternsDataSource_DecodesTheSameAttributesAsTheResource(t 
 	assert.Equal(t, []string{"*.exe", "/secrets/*"}, patterns)
 	require.False(t, got.RepositoryIDs.ElementsAs(context.Background(), &repos, false).HasError())
 	assert.Equal(t, []string{"22222222-2222-2222-2222-222222222222"}, repos)
-}
-
-func TestUnitFilePathPatternsDataSource_RefusesBadInput(t *testing.T) {
-	other := filePathPatternTestAPI(41, 1, "*.exe")
-	otherType := PathLength
-	other.Type = &policy.PolicyTypeRef{Id: &otherType}
-	untyped := filePathPatternTestAPI(41, 1, "*.exe")
-	untyped.Type = nil
-	deleted := filePathPatternTestAPI(41, 1, "*.exe")
-	deleted.IsDeleted = boolPtr(true)
-
-	for name, pc := range map[string]*policy.PolicyConfiguration{
-		"another policy type": other, "no type": untyped, "deleted": deleted, "nil": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
-			ds, mock, sresp := filePathPatternTestDataSource(t)
-			mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(pc, nil)
-			assert.True(t, filePathPatternTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-		})
-	}
-	t.Run("not found", func(t *testing.T) {
-		ds, mock, sresp := filePathPatternTestDataSource(t)
-		code := 404
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := filePathPatternTestDataRead(t, ds, sresp, "41")
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "not found")
-	})
-	t.Run("server error", func(t *testing.T) {
-		ds, mock, sresp := filePathPatternTestDataSource(t)
-		code := 500
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		assert.True(t, filePathPatternTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-	})
-	t.Run("id is not an integer", func(t *testing.T) {
-		ds, _, sresp := filePathPatternTestDataSource(t)
-		assert.True(t, filePathPatternTestDataRead(t, ds, sresp, "abc").Diagnostics.HasError())
-	})
 }

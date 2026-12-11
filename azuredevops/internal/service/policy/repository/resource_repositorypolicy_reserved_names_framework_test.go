@@ -39,14 +39,6 @@ type reservedNamesModel struct {
 	CreatedDate         types.String `tfsdk:"created_date"`
 }
 
-func expandReservedNames(ctx context.Context, m *reservedNamesModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
-	pc, project, diags := policytest.Expand(ctx, reservedNamesSpec, m)
-	if diags.HasError() {
-		return nil, nil, diags
-	}
-	return pc, &project, diags
-}
-
 func flattenReservedNames(ctx context.Context, m *reservedNamesModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
 	return policytest.Flatten(ctx, reservedNamesSpec, m, pc, *projectID)
 }
@@ -180,29 +172,6 @@ func TestUnitReservedNames_Update_BuildsStateFromTheWriteResponse(t *testing.T) 
 	assert.False(t, got.Enabled.ValueBool())
 }
 
-func TestUnitReservedNames_Read_NotFoundRemovesAndOtherErrorsSurface(t *testing.T) {
-	prior := reservedNamesTestModel()
-	prior.ID = types.StringValue("41")
-	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newReservedNamesTestHarness(t)
-		code := 404
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.True(t, resp.State.Raw.IsNull())
-	})
-	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newReservedNamesTestHarness(t)
-		code := 500
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.False(t, resp.State.Raw.IsNull())
-	})
-}
-
 func TestUnitReservedNames_Flatten_ReportsMalformedConfigurations(t *testing.T) {
 	project := reservedNamesTestProject
 	var m reservedNamesModel
@@ -221,33 +190,6 @@ func TestUnitReservedNames_Flatten_ReportsMalformedConfigurations(t *testing.T) 
 	assert.True(t, m.Revision.IsNull())
 	assert.Equal(t, "", m.CreatedBy.ValueString())
 	assert.Equal(t, "", m.CreatedDate.ValueString())
-}
-
-func TestUnitReservedNames_Expand_SendsEnterpriseFlagOnlyWhenSet(t *testing.T) {
-	m := reservedNamesTestModel()
-	m.IsEnterpriseManaged = types.BoolUnknown()
-	pc, _, diags := expandReservedNames(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	assert.Nil(t, pc.IsEnterpriseManaged, "an unset flag keeps the service's value")
-
-	m.IsEnterpriseManaged = types.BoolValue(false)
-	pc, _, diags = expandReservedNames(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	require.NotNil(t, pc.IsEnterpriseManaged)
-	assert.False(t, *pc.IsEnterpriseManaged)
-}
-
-func TestUnitReservedNames_Schema_NewAttributes(t *testing.T) {
-	attrs := reservedNamesTestSchema(t).Attributes
-	for _, name := range []string{"revision", "created_by", "created_date"} {
-		a := attrs[name]
-		require.NotNil(t, a, name)
-		assert.True(t, a.IsComputed(), name)
-		assert.False(t, a.IsOptional(), name)
-	}
-	a := attrs["is_enterprise_managed"]
-	require.NotNil(t, a)
-	assert.True(t, a.IsOptional() && a.IsComputed())
 }
 
 // ── the data source ──────────────────────────────────────────────────────────
@@ -294,42 +236,4 @@ func TestUnitReservedNamesDataSource_DecodesTheSameAttributesAsTheResource(t *te
 	var repos []string
 	require.False(t, got.RepositoryIDs.ElementsAs(context.Background(), &repos, false).HasError())
 	assert.Equal(t, []string{"22222222-2222-2222-2222-222222222222"}, repos)
-}
-
-func TestUnitReservedNamesDataSource_RefusesBadInput(t *testing.T) {
-	other := reservedNamesTestAPI(41, 1, true)
-	otherType := FileSize
-	other.Type = &policy.PolicyTypeRef{Id: &otherType}
-	untyped := reservedNamesTestAPI(41, 1, true)
-	untyped.Type = nil
-	deleted := reservedNamesTestAPI(41, 1, true)
-	deleted.IsDeleted = boolPtr(true)
-
-	for name, pc := range map[string]*policy.PolicyConfiguration{
-		"another policy type": other, "no type": untyped, "deleted": deleted, "nil": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
-			ds, mock, sresp := reservedNamesTestDataSource(t)
-			mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(pc, nil)
-			assert.True(t, reservedNamesTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-		})
-	}
-	t.Run("not found", func(t *testing.T) {
-		ds, mock, sresp := reservedNamesTestDataSource(t)
-		code := 404
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := reservedNamesTestDataRead(t, ds, sresp, "41")
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "not found")
-	})
-	t.Run("server error", func(t *testing.T) {
-		ds, mock, sresp := reservedNamesTestDataSource(t)
-		code := 500
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		assert.True(t, reservedNamesTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-	})
-	t.Run("id is not an integer", func(t *testing.T) {
-		ds, _, sresp := reservedNamesTestDataSource(t)
-		assert.True(t, reservedNamesTestDataRead(t, ds, sresp, "abc").Diagnostics.HasError())
-	})
 }

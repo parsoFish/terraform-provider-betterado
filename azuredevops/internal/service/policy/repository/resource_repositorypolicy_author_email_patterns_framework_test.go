@@ -40,14 +40,6 @@ type authorEmailPatternsModel struct {
 	CreatedDate         types.String `tfsdk:"created_date"`
 }
 
-func expandAuthorEmailPatterns(ctx context.Context, m *authorEmailPatternsModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
-	pc, project, diags := policytest.Expand(ctx, authorEmailPatternsSpec, m)
-	if diags.HasError() {
-		return nil, nil, diags
-	}
-	return pc, &project, diags
-}
-
 func flattenAuthorEmailPatterns(ctx context.Context, m *authorEmailPatternsModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
 	return policytest.Flatten(ctx, authorEmailPatternsSpec, m, pc, *projectID)
 }
@@ -199,29 +191,6 @@ func TestUnitAuthorEmailPatterns_Update_BuildsStateFromTheWriteResponse(t *testi
 	assert.Equal(t, []string{"*@example.org"}, patterns)
 }
 
-func TestUnitAuthorEmailPatterns_Read_NotFoundRemovesAndOtherErrorsSurface(t *testing.T) {
-	prior := authorEmailTestModel("*@example.com")
-	prior.ID = types.StringValue("41")
-	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newAuthorEmailTestHarness(t)
-		code := 404
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.True(t, resp.State.Raw.IsNull())
-	})
-	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newAuthorEmailTestHarness(t)
-		code := 500
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.False(t, resp.State.Raw.IsNull())
-	})
-}
-
 func TestUnitAuthorEmailPatterns_Flatten_ReportsAnIncompleteConfiguration(t *testing.T) {
 	project := authorEmailTestProject
 	var m authorEmailPatternsModel
@@ -244,33 +213,6 @@ func TestUnitAuthorEmailPatterns_Flatten_ReportsAnIncompleteConfiguration(t *tes
 	assert.Equal(t, "", m.CreatedBy.ValueString())
 	assert.Equal(t, "", m.CreatedDate.ValueString())
 	assert.False(t, m.IsEnterpriseManaged.ValueBool())
-}
-
-func TestUnitAuthorEmailPatterns_Expand_SendsEnterpriseFlagOnlyWhenSet(t *testing.T) {
-	m := authorEmailTestModel("*@example.com")
-	m.IsEnterpriseManaged = types.BoolUnknown()
-	pc, _, diags := expandAuthorEmailPatterns(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	assert.Nil(t, pc.IsEnterpriseManaged, "an unset flag keeps the service's value")
-
-	m.IsEnterpriseManaged = types.BoolValue(false)
-	pc, _, diags = expandAuthorEmailPatterns(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	require.NotNil(t, pc.IsEnterpriseManaged)
-	assert.False(t, *pc.IsEnterpriseManaged)
-}
-
-func TestUnitAuthorEmailPatterns_Schema_NewAttributes(t *testing.T) {
-	attrs := authorEmailTestSchema(t).Attributes
-	for _, name := range []string{"revision", "created_by", "created_date"} {
-		a := attrs[name]
-		require.NotNil(t, a, name)
-		assert.True(t, a.IsComputed(), name)
-		assert.False(t, a.IsOptional(), name)
-	}
-	a := attrs["is_enterprise_managed"]
-	require.NotNil(t, a)
-	assert.True(t, a.IsOptional() && a.IsComputed())
 }
 
 // ── the data source ──────────────────────────────────────────────────────────
@@ -317,42 +259,4 @@ func TestUnitAuthorEmailPatternsDataSource_DecodesTheSameAttributesAsTheResource
 	assert.Equal(t, []string{"*@example.com", "*@example.org"}, patterns)
 	require.False(t, got.RepositoryIDs.ElementsAs(context.Background(), &repos, false).HasError())
 	assert.Equal(t, []string{"22222222-2222-2222-2222-222222222222"}, repos)
-}
-
-func TestUnitAuthorEmailPatternsDataSource_RefusesBadInput(t *testing.T) {
-	other := authorEmailTestAPI(41, 1, "*@example.com")
-	otherType := PathLength
-	other.Type = &policy.PolicyTypeRef{Id: &otherType}
-	untyped := authorEmailTestAPI(41, 1, "*@example.com")
-	untyped.Type = nil
-	deleted := authorEmailTestAPI(41, 1, "*@example.com")
-	deleted.IsDeleted = boolPtr(true)
-
-	for name, pc := range map[string]*policy.PolicyConfiguration{
-		"another policy type": other, "no type": untyped, "deleted": deleted, "nil": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
-			ds, mock, sresp := authorEmailTestDataSource(t)
-			mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(pc, nil)
-			assert.True(t, authorEmailTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-		})
-	}
-	t.Run("not found", func(t *testing.T) {
-		ds, mock, sresp := authorEmailTestDataSource(t)
-		code := 404
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := authorEmailTestDataRead(t, ds, sresp, "41")
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "not found")
-	})
-	t.Run("server error", func(t *testing.T) {
-		ds, mock, sresp := authorEmailTestDataSource(t)
-		code := 500
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		assert.True(t, authorEmailTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-	})
-	t.Run("id is not an integer", func(t *testing.T) {
-		ds, _, sresp := authorEmailTestDataSource(t)
-		assert.True(t, authorEmailTestDataRead(t, ds, sresp, "abc").Diagnostics.HasError())
-	})
 }

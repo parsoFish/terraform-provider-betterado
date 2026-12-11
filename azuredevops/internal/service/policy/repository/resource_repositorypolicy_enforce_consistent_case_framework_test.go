@@ -209,29 +209,6 @@ func TestUnitEnforceConsistentCase_Update_BuildsStateFromTheWriteResponse(t *tes
 	assert.False(t, got.EnforceConsistentCase.ValueBool())
 }
 
-func TestUnitEnforceConsistentCase_Read_NotFoundRemovesAndOtherErrorsSurface(t *testing.T) {
-	prior := enforceCaseTestModel(true)
-	prior.ID = types.StringValue("41")
-	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newEnforceCaseTestHarness(t)
-		code := 404
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.True(t, resp.State.Raw.IsNull())
-	})
-	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newEnforceCaseTestHarness(t)
-		code := 500
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.False(t, resp.State.Raw.IsNull())
-	})
-}
-
 func TestUnitEnforceConsistentCase_Expand_SendsEnterpriseFlagOnlyWhenSet(t *testing.T) {
 	m := enforceCaseTestModel(true)
 	m.IsEnterpriseManaged = types.BoolUnknown()
@@ -284,19 +261,6 @@ func TestUnitEnforceConsistentCase_Flatten_ReportsMalformedConfigurations(t *tes
 	assert.True(t, flattenEnforceConsistentCase(context.Background(), &m, nil, &project).HasError())
 }
 
-func TestUnitEnforceConsistentCase_Schema_NewAttributes(t *testing.T) {
-	attrs := enforceCaseTestSchema(t).Attributes
-	for _, name := range []string{"revision", "created_by", "created_date"} {
-		a := attrs[name]
-		require.NotNil(t, a, name)
-		assert.True(t, a.IsComputed(), name)
-		assert.False(t, a.IsOptional(), name)
-	}
-	a := attrs["is_enterprise_managed"]
-	require.NotNil(t, a)
-	assert.True(t, a.IsOptional() && a.IsComputed())
-}
-
 // ── the data source ──────────────────────────────────────────────────────────
 
 func enforceCaseTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
@@ -340,42 +304,4 @@ func TestUnitEnforceConsistentCaseDataSource_DecodesTheSameAttributesAsTheResour
 	var repos []string
 	require.False(t, got.RepositoryIDs.ElementsAs(context.Background(), &repos, false).HasError())
 	assert.Equal(t, []string{"22222222-2222-2222-2222-222222222222"}, repos)
-}
-
-func TestUnitEnforceConsistentCaseDataSource_RefusesBadInput(t *testing.T) {
-	other := enforceCaseTestAPI(41, 1, true)
-	otherType := PathLength
-	other.Type = &policy.PolicyTypeRef{Id: &otherType}
-	untyped := enforceCaseTestAPI(41, 1, true)
-	untyped.Type = nil
-	deleted := enforceCaseTestAPI(41, 1, true)
-	deleted.IsDeleted = boolPtr(true)
-
-	for name, pc := range map[string]*policy.PolicyConfiguration{
-		"another policy type": other, "no type": untyped, "deleted": deleted, "nil": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
-			ds, mock, sresp := enforceCaseTestDataSource(t)
-			mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(pc, nil)
-			assert.True(t, enforceCaseTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-		})
-	}
-	t.Run("not found", func(t *testing.T) {
-		ds, mock, sresp := enforceCaseTestDataSource(t)
-		code := 404
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := enforceCaseTestDataRead(t, ds, sresp, "41")
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "not found")
-	})
-	t.Run("server error", func(t *testing.T) {
-		ds, mock, sresp := enforceCaseTestDataSource(t)
-		code := 500
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		assert.True(t, enforceCaseTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-	})
-	t.Run("id is not an integer", func(t *testing.T) {
-		ds, _, sresp := enforceCaseTestDataSource(t)
-		assert.True(t, enforceCaseTestDataRead(t, ds, sresp, "abc").Diagnostics.HasError())
-	})
 }

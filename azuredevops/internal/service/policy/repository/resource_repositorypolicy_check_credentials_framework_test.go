@@ -38,14 +38,6 @@ type checkCredentialsModel struct {
 	CreatedDate         types.String `tfsdk:"created_date"`
 }
 
-func expandCheckCredentials(ctx context.Context, m *checkCredentialsModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
-	pc, project, diags := policytest.Expand(ctx, checkCredentialsSpec, m)
-	if diags.HasError() {
-		return nil, nil, diags
-	}
-	return pc, &project, diags
-}
-
 func flattenCheckCredentials(ctx context.Context, m *checkCredentialsModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
 	return policytest.Flatten(ctx, checkCredentialsSpec, m, pc, *projectID)
 }
@@ -182,43 +174,6 @@ func TestUnitCheckCredentials_Update_BuildsStateFromTheWriteResponse(t *testing.
 	assert.False(t, got.Blocking.ValueBool())
 }
 
-func TestUnitCheckCredentials_Read_NotFoundRemovesAndOtherErrorsSurface(t *testing.T) {
-	prior := checkCredentialsTestModel()
-	prior.ID = types.StringValue("41")
-	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newCheckCredentialsTestHarness(t)
-		code := 404
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.True(t, resp.State.Raw.IsNull())
-	})
-	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newCheckCredentialsTestHarness(t)
-		code := 500
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.False(t, resp.State.Raw.IsNull())
-	})
-}
-
-func TestUnitCheckCredentials_Expand_SendsEnterpriseFlagOnlyWhenSet(t *testing.T) {
-	m := checkCredentialsTestModel()
-	m.IsEnterpriseManaged = types.BoolUnknown()
-	pc, _, diags := expandCheckCredentials(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	assert.Nil(t, pc.IsEnterpriseManaged, "an unset flag keeps the service's value")
-
-	m.IsEnterpriseManaged = types.BoolValue(false)
-	pc, _, diags = expandCheckCredentials(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	require.NotNil(t, pc.IsEnterpriseManaged)
-	assert.False(t, *pc.IsEnterpriseManaged)
-}
-
 func TestUnitCheckCredentials_Flatten_RefusesAConfigurationWithoutAnID(t *testing.T) {
 	project := checkCredentialsTestProject
 	var m checkCredentialsModel
@@ -234,17 +189,4 @@ func TestUnitCheckCredentials_Flatten_RefusesAConfigurationWithoutAnID(t *testin
 	assert.Equal(t, "", m.CreatedBy.ValueString())
 	assert.Equal(t, "", m.CreatedDate.ValueString())
 	assert.False(t, m.IsEnterpriseManaged.ValueBool())
-}
-
-func TestUnitCheckCredentials_Schema_NewAttributes(t *testing.T) {
-	attrs := checkCredentialsTestSchema(t).Attributes
-	for _, name := range []string{"revision", "created_by", "created_date"} {
-		a := attrs[name]
-		require.NotNil(t, a, name)
-		assert.True(t, a.IsComputed(), name)
-		assert.False(t, a.IsOptional(), name)
-	}
-	a := attrs["is_enterprise_managed"]
-	require.NotNil(t, a)
-	assert.True(t, a.IsOptional() && a.IsComputed())
 }

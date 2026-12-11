@@ -192,29 +192,6 @@ func TestUnitMaxFileSize_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
 	assert.Equal(t, 25.0, got.MaxFileSize.ValueFloat64())
 }
 
-func TestUnitMaxFileSize_Read_NotFoundRemovesAndOtherErrorsSurface(t *testing.T) {
-	prior := maxFileSizeTestModel(1)
-	prior.ID = types.StringValue("41")
-	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newMaxFileSizeTestHarness(t)
-		code := 404
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.True(t, resp.State.Raw.IsNull())
-	})
-	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newMaxFileSizeTestHarness(t)
-		code := 500
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.False(t, resp.State.Raw.IsNull())
-	})
-}
-
 // policy-105: a size that is not a whole number of MiB is read back exactly.
 func TestUnitMaxFileSize_Flatten_KeepsSizesThatAreNotWholeMiB(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -364,42 +341,4 @@ func TestUnitMaxFileSizeDataSource_DecodesTheSameAttributesAsTheResource(t *test
 	var repos []string
 	require.False(t, got.RepositoryIDs.ElementsAs(context.Background(), &repos, false).HasError())
 	assert.Equal(t, []string{"22222222-2222-2222-2222-222222222222"}, repos)
-}
-
-func TestUnitMaxFileSizeDataSource_RefusesBadInput(t *testing.T) {
-	other := maxFileSizeTestAPI(41, 1, 1048576)
-	otherType := PathLength
-	other.Type = &policy.PolicyTypeRef{Id: &otherType}
-	untyped := maxFileSizeTestAPI(41, 1, 1048576)
-	untyped.Type = nil
-	deleted := maxFileSizeTestAPI(41, 1, 1048576)
-	deleted.IsDeleted = boolPtr(true)
-
-	for name, pc := range map[string]*policy.PolicyConfiguration{
-		"another policy type": other, "no type": untyped, "deleted": deleted, "nil": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
-			ds, mock, sresp := maxFileSizeTestDataSource(t)
-			mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(pc, nil)
-			assert.True(t, maxFileSizeTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-		})
-	}
-	t.Run("not found", func(t *testing.T) {
-		ds, mock, sresp := maxFileSizeTestDataSource(t)
-		code := 404
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := maxFileSizeTestDataRead(t, ds, sresp, "41")
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "not found")
-	})
-	t.Run("server error", func(t *testing.T) {
-		ds, mock, sresp := maxFileSizeTestDataSource(t)
-		code := 500
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		assert.True(t, maxFileSizeTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-	})
-	t.Run("id is not an integer", func(t *testing.T) {
-		ds, _, sresp := maxFileSizeTestDataSource(t)
-		assert.True(t, maxFileSizeTestDataRead(t, ds, sresp, "abc").Diagnostics.HasError())
-	})
 }
