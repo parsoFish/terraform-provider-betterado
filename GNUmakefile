@@ -60,26 +60,14 @@ lint: $(STAMP_golangci-lint) ## golangci-lint over every package
 	golangci-lint run ./...
 
 deps-check: ## go mod tidy and go mod vendor change nothing
-	@echo "==> go mod tidy"
-	@go mod tidy
-	@git diff --exit-code -- go.mod go.sum || \
-		(echo; echo "go.mod/go.sum differ after 'go mod tidy': commit the result."; exit 1)
-	@echo "==> go mod vendor"
-	@go mod vendor
-	@git diff --compact-summary --exit-code -- vendor || \
-		(echo; echo "vendor/ differs after 'go mod vendor': commit the result."; exit 1)
-	@test -z "$$(git ls-files --others --exclude-standard -- vendor)" || \
-		(git ls-files --others --exclude-standard -- vendor; echo; echo "'go mod vendor' adds these files: commit them."; exit 1)
+	./scripts/regen-check.sh deps-check go.mod go.sum vendor -- sh -c 'go mod tidy && go mod vendor'
 
 docs: $(STAMP_tfplugindocs) ## Regenerate docs/ from the schema, examples/ and templates/ (guides come from templates/guides/)
 	@./scripts/check-terraform.sh
 	tfplugindocs generate --provider-name betterado
 
-docs-check: docs ## docs/ is what 'make docs' generates
-	@git diff --exit-code -- docs || \
-		(echo; echo "docs/ differs from the generated pages: run 'make docs' and commit the result."; exit 1)
-	@test -z "$$(git ls-files --others --exclude-standard -- docs)" || \
-		(git ls-files --others --exclude-standard -- docs; echo; echo "'make docs' creates these files: commit them."; exit 1)
+docs-check: $(STAMP_tfplugindocs) ## 'make docs' changes nothing under docs/
+	./scripts/regen-check.sh docs-check docs -- $(MAKE) --no-print-directory docs
 
 examples-check: ## Every examples/ folder validates on its own (offline)
 	@./scripts/check-terraform.sh
