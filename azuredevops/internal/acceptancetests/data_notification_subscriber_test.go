@@ -33,6 +33,14 @@ func TestAccNotificationSubscriber_dataSource(t *testing.T) {
 					resource.TestMatchResourceAttr(dataNode, "flags", regexpNotificationSubscriberTeamFlag),
 				),
 			},
+			// The data source is read in the same apply that writes the settings,
+			// and the service can still serve the old ones then. This step waits
+			// until the service serves the new settings; the next one reads the
+			// data source again and asserts on it.
+			{
+				Config: hclNotificationSubscriberDataAfterResource(name, email),
+				Check:  checkNotificationSubscriberOnService("betterado_notification_subscriber.test", "preferredEmailAddress", email),
+			},
 			{
 				Config: hclNotificationSubscriberDataAfterResource(name, email),
 				Check: resource.ComposeTestCheckFunc(
