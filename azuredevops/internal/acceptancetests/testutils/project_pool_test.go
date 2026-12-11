@@ -215,3 +215,17 @@ func TestDefaultPoolOptions_everyBoundIsSet(t *testing.T) {
 		t.Error("Intn is not set")
 	}
 }
+
+func TestSkipIfProjectPoolCannotServe(t *testing.T) {
+	t.Setenv(ProjectPoolEnvVar, "1")
+	sub := &testing.T{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		SkipIfProjectPoolCannotServe(sub, "a Tfvc project")
+	}()
+	<-done
+	if !sub.Skipped() {
+		t.Fatal("the test is not skipped with the pool on")
+	}
+}

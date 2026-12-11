@@ -139,6 +139,17 @@ func SkipIfProjectPoolEnabled(t *testing.T) {
 	}
 }
 
+// SkipIfProjectPoolCannotServe skips a test whose project is one the pool cannot lease
+// (version control other than Git, a template other than Agile, a name that is not a
+// generated one) when the pool is enabled. need says what the test needs, so the skip
+// says why. Such a test runs with the pool off, in an organisation that is not the live one.
+func SkipIfProjectPoolCannotServe(t *testing.T, need string) {
+	t.Helper()
+	if ProjectPoolEnabled() {
+		t.Skipf("the project pool only leases Git/Agile standing projects and creates none; this test needs %s", need)
+	}
+}
+
 // isPoolFixtureName reports whether a project name is a generated fixture name.
 func isPoolFixtureName(name string) bool {
 	return poolFixtureNameRE.MatchString(name)
