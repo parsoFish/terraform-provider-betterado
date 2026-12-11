@@ -72,6 +72,21 @@ func TestAccThing_basic(t *testing.T) {
   `resource_user_entitlement_test.go`.
 - An organisation-wide setting is changed only if the test records the prior value and puts it back; the
   destroy check reads the prior value back through the API (see `board_chart_helpers_test.go`).
+- Further variables gate or steer a live test, each named in the test that reads it. A gated test skips, naming
+  the variable, while it is unset.
+
+| Variable | What it enables | Cost or change |
+|---|---|---|
+| `AZDO_TEST_ORG_WRITE_<WHAT>` (`COLLECTION`, `ORG_LOGO`, `PROFILE`, `PROFILE_AVATAR`) | The organisation-settings and profile write tests. | Writes to the organisation or the token owner's profile; each test records the prior value and puts it back. |
+| `AZDO_TEST_AZURECR_TENANT_ID`, `AZDO_TEST_AZURECR_SERVICE_PRINCIPAL_ID`, `AZDO_TEST_AZURECR_SERVICE_PRINCIPAL_KEY` | `TestAccServiceEndpointAzureCR_manualServicePrincipal`: a service principal connection the service checks against Entra. | Needs a real service principal; creates and removes one connection. |
+| `AZDO_TEST_AZURECR_SERVICE_PRINCIPAL_KEY_2`, `AZDO_TEST_AZURECR_SERVICE_PRINCIPAL_CERTIFICATE` | Optional steps of that test: rotating the key and switching to a certificate. | As above. |
+| `AZDO_TEST_WORKLOAD_IDENTITY_OBJECT_ID`, `AZDO_TEST_WORKLOAD_IDENTITY_CLIENT_ID`, `AZDO_TEST_WORKLOAD_IDENTITY_TENANT_ID` | `TestAccServiceEndpointAzureDevOpsWorkloadIdentity_importAndDataSource`. | Needs a workload identity in a Microsoft Entra tenant; creates and removes one connection. |
+| `AZDO_TEST_GITHUB_REPO`, `AZDO_GITHUB_SERVICE_CONNECTION_PAT` | `TestAccPipeline_gitHub`: a YAML pipeline on a GitHub repository. | Needs a repository and a token; creates and removes a GitHub connection and a pipeline. |
+| `AZDO_TEST_GITHUB_YAML_PATH` | Optional: the YAML file in that repository (default `azure-pipelines.yml`). | None. |
+| `AZDO_TEST_GROUP_ENTITLEMENT_ID` | Optional: the group entitlement `TestAccGroupEntitlementMembersDataSource_basic` reads. Without it the test uses the first one the organisation has and skips when there is none. | None; the test creates no group entitlement because that adds a licence rule. |
+| `AZDO_TEST_FEATURE_FLAG_NAME` | Optional: the feature flag the feature availability tests use (default `Packaging.Feed.NewArtifactsWeb`). | The tests write only the state the flag already evaluates to and put it back to undefined. |
+| `AZDO_TEST_SERVICEBUS_CONNECTION_STRING`, `AZDO_TEST_SERVICEBUS_NOTIFICATION_HUB` | Optional: a real Service Bus namespace and notification hub for the service hook consumer action tests, which otherwise use a placeholder connection string. | The subscription can deliver to that namespace. |
+| `AZDO_TEST_AGENT_CLOUD_TYPE` | Optional: the agent cloud type `TestAccAgentCloud_basic` creates (default `betterado-acceptance-cloud`). | None. |
 
 ## Run it: only through `make testacc`
 
