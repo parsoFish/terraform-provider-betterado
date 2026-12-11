@@ -38,7 +38,7 @@ func (r *releaseDefinitionFrameworkResource) Configure(_ context.Context, req re
 
 func (r *releaseDefinitionFrameworkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
-		resp.Diagnostics.AddError("Client not configured", "betterado_release_definition Create: provider client not yet wired (see WI-5)")
+		resp.Diagnostics.AddError("Client not configured", "betterado_release_definition Create: provider client not yet wired")
 		return
 	}
 
@@ -107,7 +107,7 @@ func (r *releaseDefinitionFrameworkResource) Create(ctx context.Context, req res
 
 func (r *releaseDefinitionFrameworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
-		resp.Diagnostics.AddError("Client not configured", "betterado_release_definition Read: provider client not yet wired (see WI-5)")
+		resp.Diagnostics.AddError("Client not configured", "betterado_release_definition Read: provider client not yet wired")
 		return
 	}
 
@@ -149,7 +149,7 @@ func (r *releaseDefinitionFrameworkResource) Read(ctx context.Context, req resou
 
 func (r *releaseDefinitionFrameworkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
-		resp.Diagnostics.AddError("Client not configured", "betterado_release_definition Update: provider client not yet wired (see WI-5)")
+		resp.Diagnostics.AddError("Client not configured", "betterado_release_definition Update: provider client not yet wired")
 		return
 	}
 
@@ -210,7 +210,7 @@ func (r *releaseDefinitionFrameworkResource) Update(ctx context.Context, req res
 
 func (r *releaseDefinitionFrameworkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
-		resp.Diagnostics.AddError("Client not configured", "betterado_release_definition Delete: provider client not yet wired (see WI-5)")
+		resp.Diagnostics.AddError("Client not configured", "betterado_release_definition Delete: provider client not yet wired")
 		return
 	}
 
