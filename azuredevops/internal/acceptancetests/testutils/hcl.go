@@ -118,4 +118,3 @@ resource "betterado_build_folder" "test_folder" {
 }
 `, projectResource, escapedBuildPath, description)
 }
-
