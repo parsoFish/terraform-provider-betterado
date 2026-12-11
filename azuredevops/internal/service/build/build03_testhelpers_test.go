@@ -42,7 +42,6 @@ func build03Err(status int, typeKey, message string) error {
 
 func build03NotFound() error { return build03Err(http.StatusNotFound, "NotFound", "not found") }
 
-// build03ResourceSchema returns the schema of a resource.
 func build03ResourceSchema(t *testing.T, r resource.Resource) rschema.Schema {
 	t.Helper()
 	var resp resource.SchemaResponse
@@ -51,7 +50,6 @@ func build03ResourceSchema(t *testing.T, r resource.Resource) rschema.Schema {
 	return resp.Schema
 }
 
-// build03DataSourceSchema returns the schema of a data source.
 func build03DataSourceSchema(t *testing.T, d datasource.DataSource) dsschema.Schema {
 	t.Helper()
 	var resp datasource.SchemaResponse

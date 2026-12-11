@@ -30,7 +30,6 @@ type TeamBacklogsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamBacklogsDataSource returns a new datasource.DataSource.
 func NewTeamBacklogsDataSource() datasource.DataSource {
 	return &TeamBacklogsDataSource{}
 }

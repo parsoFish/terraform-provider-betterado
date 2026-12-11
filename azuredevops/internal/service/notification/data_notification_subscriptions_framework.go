@@ -50,7 +50,6 @@ func (d *notificationSubscriptionsDataSource) Metadata(_ context.Context, req da
 	resp.TypeName = req.ProviderTypeName + "_notification_subscriptions"
 }
 
-// Schema defines the data source schema.
 func (d *notificationSubscriptionsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = notificationSubscriptionsSchema()
 }

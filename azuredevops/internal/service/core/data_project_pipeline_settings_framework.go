@@ -27,7 +27,6 @@ type ProjectPipelineSettingsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectPipelineSettingsDataSource returns a new datasource.DataSource.
 func NewProjectPipelineSettingsDataSource() datasource.DataSource {
 	return &ProjectPipelineSettingsDataSource{}
 }

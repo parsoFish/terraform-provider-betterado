@@ -31,7 +31,6 @@ type BoardRowSuggestedValuesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewBoardRowSuggestedValuesDataSource returns a new datasource.DataSource.
 func NewBoardRowSuggestedValuesDataSource() datasource.DataSource {
 	return &BoardRowSuggestedValuesDataSource{}
 }

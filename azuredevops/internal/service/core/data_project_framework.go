@@ -56,13 +56,9 @@ type projectDataModel struct {
 	DefaultTeamImageURL types.String `tfsdk:"default_team_image_url"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *ProjectDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_project"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *ProjectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -138,8 +134,6 @@ func (d *ProjectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *ProjectDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -154,8 +148,6 @@ func (d *ProjectDataSource) Configure(_ context.Context, req datasource.Configur
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *ProjectDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model projectDataModel

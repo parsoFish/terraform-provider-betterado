@@ -56,7 +56,6 @@ func NewClient(_ context.Context, connection *azuredevops.Connection) Client {
 	return &ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 }
 
-// ListContainers implements Client.
 func (c *ClientImpl) ListContainers(ctx context.Context, args ListContainersArgs) ([]Container, error) {
 	query := url.Values{}
 	if args.Scope != "" {
@@ -77,7 +76,6 @@ func (c *ClientImpl) ListContainers(ctx context.Context, args ListContainersArgs
 	return containers, nil
 }
 
-// ListItems implements Client.
 func (c *ClientImpl) ListItems(ctx context.Context, args ListItemsArgs) ([]Item, error) {
 	query := url.Values{}
 	if args.Scope != "" {

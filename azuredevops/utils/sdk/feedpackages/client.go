@@ -84,7 +84,6 @@ func NewClient(connection *azuredevops.Connection) *ClientImpl {
 	return &ClientImpl{connection: connection}
 }
 
-// GetFeedIds implements Client.
 func (c *ClientImpl) GetFeedIds(ctx context.Context, project string) ([]feed.FeedIdsResult, error) {
 	cl, err := c.feedHTTP(ctx)
 	if err != nil {
@@ -109,7 +108,6 @@ func (c *ClientImpl) GetFeedIds(ctx context.Context, project string) ([]feed.Fee
 	return result, nil
 }
 
-// GetNpmPackageVersion implements Client.
 func (c *ClientImpl) GetNpmPackageVersion(ctx context.Context, args NpmVersionArgs) (*npm.Package, error) {
 	cl, err := c.npmClient(ctx)
 	if err != nil {
@@ -131,7 +129,6 @@ func (c *ClientImpl) GetNpmPackageVersion(ctx context.Context, args NpmVersionAr
 	return pkg, err
 }
 
-// GetNugetPackageVersion implements Client.
 func (c *ClientImpl) GetNugetPackageVersion(ctx context.Context, args nuget.GetPackageVersionArgs) (*nuget.Package, error) {
 	cl, err := c.nugetClient(ctx)
 	if err != nil {
@@ -141,7 +138,6 @@ func (c *ClientImpl) GetNugetPackageVersion(ctx context.Context, args nuget.GetP
 	return pkg, err
 }
 
-// GetMavenPackageVersion implements Client.
 func (c *ClientImpl) GetMavenPackageVersion(ctx context.Context, args maven.GetPackageVersionArgs) (*maven.Package, error) {
 	cl, err := c.mavenClient(ctx)
 	if err != nil {

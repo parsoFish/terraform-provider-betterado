@@ -511,7 +511,6 @@ func (r *GroupResource) readGroupIntoModel(ctx context.Context, descriptor strin
 		return groupResourceModel{}, diags
 	}
 
-	// Read members.
 	members, err := groupReadMembers(ctx, descriptor, r.client)
 	if err != nil {
 		diags.AddError("Failed to read group members", err.Error())

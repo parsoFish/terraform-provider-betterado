@@ -25,12 +25,9 @@ type workItemTypeDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTypeDataSource returns a new datasource.DataSource.
 func NewWorkItemTypeDataSource() datasource.DataSource {
 	return &workItemTypeDataSource{}
 }
-
-// ── Model ─────────────────────────────────────────────────────────────────────
 
 type workItemTypeDataSourceModel struct {
 	ID                          types.String `tfsdk:"id"`
@@ -49,13 +46,9 @@ type workItemTypeDataSourceModel struct {
 	Layout                      types.Object `tfsdk:"layout"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *workItemTypeDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_workitemtype"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *workItemTypeDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -113,8 +106,6 @@ func (d *workItemTypeDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *workItemTypeDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -129,8 +120,6 @@ func (d *workItemTypeDataSource) Configure(_ context.Context, req datasource.Con
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *workItemTypeDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

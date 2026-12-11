@@ -131,8 +131,6 @@ func (v stateCategoryValidator) ValidateString(_ context.Context, req validator.
 	}
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type stateResource struct {
 	client *client.AggregatedClient
 }
@@ -141,8 +139,6 @@ type stateResource struct {
 func NewStateResource() resource.Resource {
 	return &stateResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type stateResourceModel struct {
 	ID            types.String `tfsdk:"id"`
@@ -159,13 +155,9 @@ type stateResourceModel struct {
 	Hidden            types.Bool   `tfsdk:"hidden"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *stateResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_state"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *stateResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -247,8 +239,6 @@ func (r *stateResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *stateResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -260,8 +250,6 @@ func (r *stateResource) Configure(_ context.Context, req resource.ConfigureReque
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 func (r *stateResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -311,8 +299,6 @@ func (r *stateResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *stateResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_state Read: provider client not configured")
@@ -354,8 +340,6 @@ func (r *stateResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	r.flattenState(&model, state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ─────────────────────────────────────────────────────────────────────
 
 func (r *stateResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -405,8 +389,6 @@ func (r *stateResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *stateResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_state Delete: provider client not configured")
@@ -436,8 +418,6 @@ func (r *stateResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting state: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports an existing state by "process_id/work_item_type_id/state_id".
 func (r *stateResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

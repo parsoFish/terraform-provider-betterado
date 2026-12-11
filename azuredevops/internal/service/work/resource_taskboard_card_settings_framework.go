@@ -40,7 +40,6 @@ type TaskboardCardSettingsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTaskboardCardSettingsResource returns a new resource.Resource.
 func NewTaskboardCardSettingsResource() resource.Resource {
 	return &TaskboardCardSettingsResource{}
 }

@@ -84,15 +84,12 @@ func (u UnavailableClient) err() error {
 	return errors.New("OAuth host authorizations are not available")
 }
 
-// HostID implements Client.
 func (u UnavailableClient) HostID(context.Context) (uuid.UUID, error) { return uuid.Nil, u.err() }
 
-// ListHostAuthorizations implements Client.
 func (u UnavailableClient) ListHostAuthorizations(context.Context, uuid.UUID) ([]delegatedauthorization.HostAuthorization, error) {
 	return nil, u.err()
 }
 
-// HostID implements Client.
 func (c *ClientImpl) HostID(ctx context.Context) (uuid.UUID, error) {
 	raw, err := send(ctx, c.Organization, http.MethodGet, c.OrganizationURL+connectionDataPath, connectionDataAPIVersion)
 	if err != nil {
@@ -110,7 +107,6 @@ func (c *ClientImpl) HostID(ctx context.Context) (uuid.UUID, error) {
 	return *data.InstanceID, nil
 }
 
-// ListHostAuthorizations implements Client.
 func (c *ClientImpl) ListHostAuthorizations(ctx context.Context, hostID uuid.UUID) ([]delegatedauthorization.HostAuthorization, error) {
 	if hostID == uuid.Nil {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "hostID"}

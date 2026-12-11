@@ -361,8 +361,6 @@ func (r *TestPointTesterResource) testPointTesterRelease(ctx context.Context, mo
 	return "", nil
 }
 
-// ── ImportState ───────────────────────────────────────────────────────────────
-
 // ImportState supports import by "<project_id>/<plan_id>/<suite_id>/<point_id>".
 func (r *TestPointTesterResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.Split(req.ID, "/")

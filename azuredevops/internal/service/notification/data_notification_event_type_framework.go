@@ -33,7 +33,6 @@ func (d *notificationEventTypeDataSource) Metadata(_ context.Context, req dataso
 	resp.TypeName = req.ProviderTypeName + "_notification_event_type"
 }
 
-// Schema defines the data source schema.
 func (d *notificationEventTypeDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read the metadata of one Azure DevOps notification event type: its category, publisher, roles, supported scopes and the fields, operators and values available to subscription filters.",

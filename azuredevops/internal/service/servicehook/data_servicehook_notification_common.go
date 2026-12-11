@@ -74,7 +74,6 @@ func notificationComputedString(description string) schema.StringAttribute {
 	return schema.StringAttribute{Computed: true, Description: description}
 }
 
-// notificationDetailsAttributes is the schema of the details of a notification.
 func notificationDetailsAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"consumer_id":            notificationComputedString("The consumer the notification was sent to."),

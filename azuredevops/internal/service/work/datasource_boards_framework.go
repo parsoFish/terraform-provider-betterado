@@ -27,7 +27,6 @@ type BoardsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewBoardsDataSource returns a new datasource.DataSource.
 func NewBoardsDataSource() datasource.DataSource {
 	return &BoardsDataSource{}
 }

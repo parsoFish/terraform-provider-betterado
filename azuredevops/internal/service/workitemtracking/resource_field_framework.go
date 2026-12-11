@@ -53,13 +53,9 @@ func NewFieldResource() resource.Resource {
 	return &FieldResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *FieldResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_workitemtracking_field"
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *FieldResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -107,8 +103,6 @@ func fieldProjectArg(project types.String) *string {
 	}
 	return converter.String(project.ValueString())
 }
-
-// ── Create ────────────────────────────────────────────────────────────────────
 
 func (r *FieldResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan fieldModel
@@ -246,8 +240,6 @@ func fieldBoolOrFalse(v types.Bool) bool {
 	return !v.IsNull() && !v.IsUnknown() && v.ValueBool()
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *FieldResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state fieldModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -271,8 +263,6 @@ func (r *FieldResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *FieldResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan fieldModel
@@ -324,8 +314,6 @@ func (r *FieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state fieldModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -358,8 +346,6 @@ func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 func fieldDeleteRetryable(err error) bool {
 	return utils.ResponseWasTypeKey(err, "UnexpectedException") || utils.ResponseContainsStatusMessage(err, "VS402806", "VS402805")
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState accepts `<reference_name>` or `<project_id>/<reference_name>`. A reference
 // name cannot contain a slash, so the two forms never collide.

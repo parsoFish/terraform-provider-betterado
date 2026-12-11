@@ -31,7 +31,6 @@ type ProcessConfigurationDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProcessConfigurationDataSource returns a new datasource.DataSource.
 func NewProcessConfigurationDataSource() datasource.DataSource {
 	return &ProcessConfigurationDataSource{}
 }

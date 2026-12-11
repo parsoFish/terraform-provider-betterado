@@ -148,13 +148,9 @@ func NewTaskGroupResource() resource.Resource {
 	return &TaskGroupResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TaskGroupResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_task_group"
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TaskGroupResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {

@@ -97,8 +97,6 @@ func (m useStateForUnknownModifier) PlanModifyString(_ context.Context, req plan
 	resp.PlanValue = req.StateValue
 }
 
-// ── Resource struct ───────────────────────────────────────────────────────────
-
 // PipelineResource is the terraform-plugin-framework implementation of betterado_pipeline.
 type PipelineResource struct {
 	client *client.AggregatedClient
@@ -109,13 +107,9 @@ func NewPipelineResource() resource.Resource {
 	return &PipelineResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *PipelineResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_pipeline"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -205,8 +199,6 @@ func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *PipelineResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -362,8 +354,6 @@ func (r *PipelineResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports `terraform import betterado_pipeline.x "<project_id>/<pipeline_id>"`.
 // Only the identifying attributes are set here; the Read that follows populates the rest.

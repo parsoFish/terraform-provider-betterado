@@ -130,8 +130,6 @@ func bdFwSchedulesBlock() schema.Block {
 	}
 }
 
-// ── Expand ───────────────────────────────────────────────────────────────────
-
 // expandBdFwScheduleTrigger builds the single schedule trigger holding every schedules block.
 // It returns nil when there is no schedule.
 func expandBdFwScheduleTrigger(ctx context.Context, list types.List) (map[string]interface{}, error) {

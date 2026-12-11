@@ -132,13 +132,9 @@ type notificationSubscriptionModel struct {
 	UserSettings                    types.Object `tfsdk:"user_settings"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *notificationSubscriptionResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_notification_subscription"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -266,8 +262,6 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 		resp.Schema.Attributes[name] = attribute
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *notificationSubscriptionResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -687,7 +681,6 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 	notifSubFlattenCriteria(sub.Filter, model)
 	notifSubFlattenFilterDetails(sub.Filter, model)
 
-	// Subscriber
 	if sub.Subscriber != nil && sub.Subscriber.Id != nil {
 		model.SubscriberID = types.StringValue(*sub.Subscriber.Id)
 	}
@@ -695,7 +688,6 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 	// Scope → project_id
 	notifSubFlattenProjectID(sub.Scope, model)
 
-	// Status
 	if sub.Status != nil {
 		model.Status = types.StringValue(string(*sub.Status))
 	} else if model.Status.IsUnknown() {

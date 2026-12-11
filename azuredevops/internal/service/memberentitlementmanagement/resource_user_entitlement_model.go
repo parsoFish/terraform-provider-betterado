@@ -174,8 +174,6 @@ func userEntitlementLicenseTypeEquivalent(prior, api string) bool {
 
 func userEntitlementIdentity(s string) string { return s }
 
-// ── Flatten ───────────────────────────────────────────────────────────────────
-
 // flattenUserEntitlementFramework writes the API object into model. The
 // model's current values act as the prior: configured spellings are kept where
 // they mean what the API says, and project_entitlements is limited to the

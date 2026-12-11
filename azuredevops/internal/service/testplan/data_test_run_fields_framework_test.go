@@ -166,7 +166,6 @@ func TestUnitTestRun_FlattenEveryField(t *testing.T) {
 	assert.Equal(t, types.StringValue("Stage 1"), rel["environment_name"])
 	assert.Equal(t, types.Int64Value(6), rel["definition_id"])
 
-	// pipeline reference.
 	pr := testRunFieldsObject(t, model.PipelineReference)
 	assert.Equal(t, types.Int64Value(129), pr["pipeline_id"])
 	assert.Equal(t, types.StringValue("s"), pr["stage_reference"].(types.Object).Attributes()["stage_name"])

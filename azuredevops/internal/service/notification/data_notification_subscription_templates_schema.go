@@ -15,7 +15,6 @@ func notificationSubscriptionTemplatesComputedStrings(desc string) schema.ListAt
 	return schema.ListAttribute{Computed: true, ElementType: types.StringType, Description: desc}
 }
 
-// notificationSubscriptionTemplatesAttributes returns the attribute set of the data source.
 func notificationSubscriptionTemplatesAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"id": notificationSubscriptionTemplatesComputedString("A fixed identifier for the data source; the service has one set of templates per organisation."),

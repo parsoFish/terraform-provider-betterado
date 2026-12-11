@@ -28,8 +28,6 @@ func NewSecurityNamespacesDataSource() datasource.DataSource {
 	return &securityNamespacesDataSource{}
 }
 
-// ── Model ─────────────────────────────────────────────────────────────────────
-
 type securityNamespacesModel struct {
 	LocalOnly  types.Bool `tfsdk:"local_only"`
 	Namespaces types.List `tfsdk:"namespaces"`
@@ -165,8 +163,6 @@ func (d *securityNamespacesDataSource) Schema(_ context.Context, _ datasource.Sc
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *securityNamespacesDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -181,8 +177,6 @@ func (d *securityNamespacesDataSource) Configure(_ context.Context, req datasour
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *securityNamespacesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

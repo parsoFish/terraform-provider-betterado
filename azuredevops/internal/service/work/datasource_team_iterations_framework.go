@@ -32,7 +32,6 @@ type TeamIterationsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamIterationsDataSource returns a new datasource.DataSource.
 func NewTeamIterationsDataSource() datasource.DataSource {
 	return &TeamIterationsDataSource{}
 }

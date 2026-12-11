@@ -117,7 +117,6 @@ func consumerComputedInt(description string) schema.Int64Attribute {
 	return schema.Int64Attribute{Computed: true, Description: description}
 }
 
-// inputDescriptorsAttribute is the schema of a list of input descriptors.
 func inputDescriptorsAttribute(description string) schema.ListNestedAttribute {
 	return schema.ListNestedAttribute{
 		Computed:    true,
@@ -194,7 +193,6 @@ func consumerActionAttributes() map[string]schema.Attribute {
 	}
 }
 
-// consumerActionsAttribute is the schema of a list of actions.
 func consumerActionsAttribute(description string) schema.ListNestedAttribute {
 	attrs := consumerActionAttributes()
 	attrs["id"] = consumerComputedString("The action id, as it is set in `consumer_action_id` of a subscription.")

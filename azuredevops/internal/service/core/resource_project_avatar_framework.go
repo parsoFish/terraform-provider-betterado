@@ -33,7 +33,6 @@ type ProjectAvatarResource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectAvatarResource returns a new resource.Resource.
 func NewProjectAvatarResource() resource.Resource {
 	return &ProjectAvatarResource{}
 }

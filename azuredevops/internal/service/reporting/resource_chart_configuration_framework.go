@@ -41,7 +41,6 @@ type ChartConfigurationResource struct {
 	client *client.AggregatedClient
 }
 
-// NewChartConfigurationResource returns the chart configuration resource.
 func NewChartConfigurationResource() resource.Resource { return &ChartConfigurationResource{} }
 
 type chartConfigurationModel struct {

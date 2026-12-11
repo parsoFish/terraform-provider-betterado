@@ -44,8 +44,6 @@ func groupEntitlementProjectAttrTypes() map[string]attr.Type {
 	}
 }
 
-// ── Expand ────────────────────────────────────────────────────────────────────
-
 // expandGroupEntitlementFramework builds the request body of an add (create) call.
 func expandGroupEntitlementFramework(ctx context.Context, model *groupEntitlementModel, accountLicenseType, licensingSource string) (*memberentitlementmanagement.GroupEntitlement, error) {
 	alt, err := converter.AccountLicenseType(accountLicenseType)

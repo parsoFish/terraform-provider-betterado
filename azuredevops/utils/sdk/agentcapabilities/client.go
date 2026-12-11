@@ -40,7 +40,6 @@ func NewClient(_ context.Context, connection *azuredevops.Connection) Client {
 	return &ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 }
 
-// UpdateUserCapabilities implements Client.
 func (c *ClientImpl) UpdateUserCapabilities(ctx context.Context, poolID, agentID int, capabilities map[string]string) (*taskagent.TaskAgent, error) {
 	if capabilities == nil {
 		capabilities = map[string]string{}

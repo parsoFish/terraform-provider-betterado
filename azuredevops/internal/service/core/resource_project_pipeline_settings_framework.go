@@ -37,18 +37,13 @@ type ProjectPipelineSettingsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectPipelineSettingsResource returns a new resource.Resource.
 func NewProjectPipelineSettingsResource() resource.Resource {
 	return &ProjectPipelineSettingsResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *ProjectPipelineSettingsResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_project_pipeline_settings"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ProjectPipelineSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -78,8 +73,6 @@ func (r *ProjectPipelineSettingsResource) Schema(_ context.Context, _ resource.S
 		resp.Schema.Attributes[name] = attr
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *ProjectPipelineSettingsResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -270,8 +263,6 @@ func (r *ProjectPipelineSettingsResource) restoreSettings(ctx context.Context, p
 	}
 	return diags
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *ProjectPipelineSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	model := projectPipelineSettingsModel{

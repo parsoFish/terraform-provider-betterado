@@ -69,13 +69,9 @@ var projectRefAttrTypes = map[string]attr.Type{
 	"revision":               types.Int64Type,
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *ProjectsDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_projects"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *ProjectsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -131,8 +127,6 @@ func (d *ProjectsDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *ProjectsDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -147,8 +141,6 @@ func (d *ProjectsDataSource) Configure(_ context.Context, req datasource.Configu
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *ProjectsDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model projectsDataModel

@@ -46,8 +46,6 @@ func NewFeedPermissionResource() resource.Resource {
 	return &feedPermissionFrameworkResource{}
 }
 
-// ── Model ─────────────────────────────────────────────────────────────────────
-
 type feedPermissionModel struct {
 	ID                 types.String `tfsdk:"id"`
 	FeedID             types.String `tfsdk:"feed_id"`
@@ -142,8 +140,6 @@ func (r *feedPermissionFrameworkResource) Schema(_ context.Context, _ resource.S
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (r *feedPermissionFrameworkResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -158,8 +154,6 @@ func (r *feedPermissionFrameworkResource) Configure(_ context.Context, req resou
 	}
 	r.client = c
 }
-
-// ── Create ────────────────────────────────────────────────────────────────────
 
 func (r *feedPermissionFrameworkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -179,7 +173,6 @@ func (r *feedPermissionFrameworkResource) Create(ctx context.Context, req resour
 	projectID := model.ProjectID.ValueString()
 	displayName := model.DisplayName.ValueString()
 
-	// Resolve the identity.
 	identityResp, err := r.resolveIdentity(ctx, identityDescriptor)
 	if err != nil {
 		resp.Diagnostics.AddError("Identity resolution error",
@@ -235,8 +228,6 @@ func (r *feedPermissionFrameworkResource) Create(ctx context.Context, req resour
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *feedPermissionFrameworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_feed_permission Read: provider client not configured")
@@ -290,8 +281,6 @@ func (r *feedPermissionFrameworkResource) Read(ctx context.Context, req resource
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *feedPermissionFrameworkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -367,8 +356,6 @@ func (r *feedPermissionFrameworkResource) Update(ctx context.Context, req resour
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *feedPermissionFrameworkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_feed_permission Delete: provider client not configured")
@@ -408,8 +395,6 @@ func (r *feedPermissionFrameworkResource) Delete(ctx context.Context, req resour
 			fmt.Sprintf("deleting feed permission for feed %s / identity %s: %s", feedID, identityDescriptor, err))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *feedPermissionFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import format: "<feedId>/<identityDescriptor>" or "<projectId>/<feedId>/<identityDescriptor>"

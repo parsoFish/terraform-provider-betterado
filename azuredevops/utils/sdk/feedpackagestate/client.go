@@ -63,7 +63,6 @@ func NewClientWith(npmC npm.Client, nugetC nuget.Client) *ClientImpl {
 	return &ClientImpl{npmC: npmC, nugetC: nugetC}
 }
 
-// SetNpmDeprecation implements Client.
 func (c *ClientImpl) SetNpmDeprecation(ctx context.Context, ref VersionRef, message string) error {
 	if err := ref.validate(); err != nil {
 		return err
@@ -88,7 +87,6 @@ func (c *ClientImpl) SetNpmDeprecation(ctx context.Context, ref VersionRef, mess
 	return ignoreEmptyResponse(err)
 }
 
-// GetNpmDeprecation implements Client.
 func (c *ClientImpl) GetNpmDeprecation(ctx context.Context, ref VersionRef) (string, error) {
 	if err := ref.validate(); err != nil {
 		return "", err
@@ -118,7 +116,6 @@ func (c *ClientImpl) GetNpmDeprecation(ctx context.Context, ref VersionRef) (str
 	return *pkg.DeprecateMessage, nil
 }
 
-// SetNuGetListed implements Client.
 func (c *ClientImpl) SetNuGetListed(ctx context.Context, ref VersionRef, listed bool) error {
 	if err := ref.validate(); err != nil {
 		return err
@@ -133,7 +130,6 @@ func (c *ClientImpl) SetNuGetListed(ctx context.Context, ref VersionRef, listed 
 	})
 }
 
-// GetNuGetListed implements Client.
 func (c *ClientImpl) GetNuGetListed(ctx context.Context, ref VersionRef) (*bool, error) {
 	if err := ref.validate(); err != nil {
 		return nil, err

@@ -27,7 +27,6 @@ type IterationCapacitiesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewIterationCapacitiesDataSource returns a new datasource.DataSource.
 func NewIterationCapacitiesDataSource() datasource.DataSource {
 	return &IterationCapacitiesDataSource{}
 }

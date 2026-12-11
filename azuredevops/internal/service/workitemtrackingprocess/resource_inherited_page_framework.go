@@ -84,8 +84,6 @@ func (inheritedPageRequiresReplaceString) PlanModifyString(_ context.Context, re
 	resp.RequiresReplace = true
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type inheritedPageResource struct {
 	client *client.AggregatedClient
 }
@@ -94,8 +92,6 @@ type inheritedPageResource struct {
 func NewInheritedPageResource() resource.Resource {
 	return &inheritedPageResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type inheritedPageResourceModel struct {
 	ID             types.String `tfsdk:"id"`
@@ -112,13 +108,9 @@ type inheritedPageResourceModel struct {
 	Sections       types.List   `tfsdk:"sections"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *inheritedPageResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_inherited_page"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *inheritedPageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -198,8 +190,6 @@ func (r *inheritedPageResource) Schema(_ context.Context, _ resource.SchemaReque
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *inheritedPageResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -211,8 +201,6 @@ func (r *inheritedPageResource) Configure(_ context.Context, req resource.Config
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 // Create sets the label on an existing inherited page and records it in state.
 func (r *inheritedPageResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -261,8 +249,6 @@ func (r *inheritedPageResource) Create(ctx context.Context, req resource.CreateR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *inheritedPageResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_page Read: provider client not configured")
@@ -291,8 +277,6 @@ func (r *inheritedPageResource) Read(ctx context.Context, req resource.ReadReque
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ─────────────────────────────────────────────────────────────────────
-
 func (r *inheritedPageResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_page Update: provider client not configured")
@@ -318,8 +302,6 @@ func (r *inheritedPageResource) Update(ctx context.Context, req resource.UpdateR
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
-
-// ── Delete ─────────────────────────────────────────────────────────────────────
 
 // Delete reverts the inherited page customisation back to default by calling
 // RemovePage. The page still exists in ADO; only the custom label is removed.
@@ -351,8 +333,6 @@ func (r *inheritedPageResource) Delete(ctx context.Context, req resource.DeleteR
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("reverting inherited page: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports by "process_id/work_item_type_id/page_id".
 func (r *inheritedPageResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

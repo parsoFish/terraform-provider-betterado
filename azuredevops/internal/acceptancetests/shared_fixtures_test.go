@@ -70,7 +70,6 @@ func TestSharedReleaseFixture(t *testing.T) {
 	if !containsInt(def.VariableGroups, result.VariableGroupID) {
 		t.Errorf("definition variable_groups %v does not link the fixture group #%d", deref(def.VariableGroups), result.VariableGroupID)
 	}
-	// Artifact.
 	if def.Artifacts == nil || len(*def.Artifacts) == 0 {
 		t.Error("definition has no artifacts")
 	}

@@ -85,8 +85,6 @@ func (s fieldStaticBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolRe
 	resp.PlanValue = types.BoolValue(s.value)
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type fieldResource struct {
 	client *client.AggregatedClient
 }
@@ -95,8 +93,6 @@ type fieldResource struct {
 func NewFieldResource() resource.Resource {
 	return &fieldResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type fieldResourceModel struct {
 	ID             types.String `tfsdk:"id"`
@@ -115,13 +111,9 @@ type fieldResourceModel struct {
 	URL            types.String `tfsdk:"url"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *fieldResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_field"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *fieldResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -225,8 +217,6 @@ func (r *fieldResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *fieldResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -238,8 +228,6 @@ func (r *fieldResource) Configure(_ context.Context, req resource.ConfigureReque
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 func (r *fieldResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -317,8 +305,6 @@ func (r *fieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *fieldResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_field Read: provider client not configured")
@@ -362,8 +348,6 @@ func (r *fieldResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	r.flattenField(&model, field)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ─────────────────────────────────────────────────────────────────────
 
 func (r *fieldResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -432,8 +416,6 @@ func (r *fieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *fieldResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_field Delete: provider client not configured")
@@ -467,8 +449,6 @@ func (r *fieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("removing field %s: %s", fieldRefName, err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports an existing field by "process_id/work_item_type_id/field_id".
 func (r *fieldResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

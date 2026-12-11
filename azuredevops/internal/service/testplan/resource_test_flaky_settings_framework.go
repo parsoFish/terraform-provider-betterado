@@ -41,7 +41,6 @@ type TestFlakySettingsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTestFlakySettingsResource returns a new resource.Resource.
 func NewTestFlakySettingsResource() resource.Resource {
 	return &TestFlakySettingsResource{}
 }

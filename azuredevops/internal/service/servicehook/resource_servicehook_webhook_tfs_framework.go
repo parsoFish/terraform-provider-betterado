@@ -32,8 +32,6 @@ func NewServicehookWebhookTfsResource() resource.Resource {
 	return &servicehookWebhookTfsResource{}
 }
 
-// ── Models ─────────────────────────────────────────────────────────────────────
-
 // buildCompletedModel holds the optional build_completed event block.
 type buildCompletedModel struct {
 	DefinitionName types.String `tfsdk:"definition_name"`
@@ -229,8 +227,6 @@ func (r *servicehookWebhookTfsResource) Configure(_ context.Context, req resourc
 	r.client = c
 }
 
-// ── Create ────────────────────────────────────────────────────────────────────
-
 func (r *servicehookWebhookTfsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_servicehook_webhook_tfs Create: provider client not configured")
@@ -266,8 +262,6 @@ func (r *servicehookWebhookTfsResource) Create(ctx context.Context, req resource
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (r *servicehookWebhookTfsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
@@ -314,8 +308,6 @@ func (r *servicehookWebhookTfsResource) Read(ctx context.Context, req resource.R
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *servicehookWebhookTfsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -387,8 +379,6 @@ func (r *servicehookWebhookTfsResource) Update(ctx context.Context, req resource
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *servicehookWebhookTfsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_servicehook_webhook_tfs Delete: provider client not configured")
@@ -412,8 +402,6 @@ func (r *servicehookWebhookTfsResource) Delete(ctx context.Context, req resource
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting servicehook webhook tfs subscription: %s", err))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *servicehookWebhookTfsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), req.ID); !parsed {

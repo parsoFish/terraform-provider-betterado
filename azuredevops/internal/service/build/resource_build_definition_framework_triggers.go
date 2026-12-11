@@ -86,8 +86,6 @@ var (
 	}}
 )
 
-// ── Expand ───────────────────────────────────────────────────────────────────
-
 // expandBdFwTriggers builds the API trigger list from every trigger block in the model.
 func expandBdFwTriggers(ctx context.Context, model buildDefinitionModel) ([]interface{}, error) {
 	var all []interface{}

@@ -199,11 +199,9 @@ func TestEncodeDecodeUtf16HexString_RoundTrip(t *testing.T) {
 
 	for _, original := range testStrings {
 		t.Run(fmt.Sprintf("RoundTrip_%s", original), func(t *testing.T) {
-			// Encode
 			encoded, err := EncodeUtf16HexString(original)
 			assert.Nil(t, err, "Encoding should not error")
 
-			// Decode
 			decoded, err := DecodeUtf16HexString(encoded)
 			assert.Nil(t, err, "Decoding should not error")
 

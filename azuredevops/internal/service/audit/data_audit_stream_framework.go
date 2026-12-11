@@ -25,7 +25,6 @@ type AuditStreamDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewAuditStreamDataSource returns a new datasource.DataSource.
 func NewAuditStreamDataSource() datasource.DataSource {
 	return &AuditStreamDataSource{}
 }

@@ -123,7 +123,6 @@ func orgExtrasReadDataSource[M any](t *testing.T, ds datasource.DataSource, cfg 
 	return resp, got
 }
 
-// orgExtrasResourceSchema returns the schema of a resource.
 func orgExtrasResourceSchema(t *testing.T, r resource.Resource) rschema.Schema {
 	t.Helper()
 	resp := resource.SchemaResponse{}

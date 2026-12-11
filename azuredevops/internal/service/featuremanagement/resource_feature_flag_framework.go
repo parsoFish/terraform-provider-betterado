@@ -62,13 +62,9 @@ type featureFlagModel struct {
 	Reason           types.String `tfsdk:"reason"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *FeatureFlagResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_feature_flag"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *FeatureFlagResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -161,8 +157,6 @@ func (r *FeatureFlagResource) ImportState(ctx context.Context, req resource.Impo
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("scope_value"), scope.Value)...)
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *FeatureFlagResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {

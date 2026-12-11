@@ -48,8 +48,6 @@ func NewBuildDefinitionResource() resource.Resource {
 	return &BuildDefinitionResource{}
 }
 
-// ── Models ───────────────────────────────────────────────────────────────────
-
 type buildDefinitionRepositoryModel struct {
 	YmlPath             types.String `tfsdk:"yml_path"`
 	RepoID              types.String `tfsdk:"repo_id"`
@@ -179,8 +177,6 @@ type buildDefinitionGatedTriggerModel struct {
 	PathFilter               types.List `tfsdk:"path_filter"`
 }
 
-// ── Metadata ─────────────────────────────────────────────────────────────────
-
 func (r *BuildDefinitionResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_build_definition"
 }
@@ -201,8 +197,6 @@ func (r *BuildDefinitionResource) Configure(_ context.Context, req resource.Conf
 	}
 	r.client = c
 }
-
-// ── ValidateConfig ────────────────────────────────────────────────────────────
 
 // ValidateConfig enforces cross-attribute constraints that cannot be expressed
 // as individual attribute validators (ConflictsWith-equivalent).
@@ -246,8 +240,6 @@ func (r *BuildDefinitionResource) ValidateConfig(ctx context.Context, req resour
 		)
 	}
 }
-
-// ── Create ───────────────────────────────────────────────────────────────────
 
 func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -355,8 +347,6 @@ func (r *BuildDefinitionResource) applyBdFwTags(ctx context.Context, projectID s
 	return nil
 }
 
-// ── Read ─────────────────────────────────────────────────────────────────────
-
 func (r *BuildDefinitionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_definition Read: provider client not configured")
@@ -378,8 +368,6 @@ func (r *BuildDefinitionResource) Read(ctx context.Context, req resource.ReadReq
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ───────────────────────────────────────────────────────────────────
 
 func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -439,8 +427,6 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ───────────────────────────────────────────────────────────────────
-
 func (r *BuildDefinitionResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_definition Delete: provider client not configured")
@@ -468,8 +454,6 @@ func (r *BuildDefinitionResource) Delete(ctx context.Context, req resource.Delet
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting build definition (id: %s): %s", defIDStr, apiErr))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports `terraform import betterado_build_definition.x "<project_id>/<definition_id>"`.
 // Only the identifying attributes are set here; the Read that follows populates the rest.

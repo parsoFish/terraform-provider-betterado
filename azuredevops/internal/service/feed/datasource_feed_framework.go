@@ -35,8 +35,6 @@ func NewFeedDataSource() datasource.DataSource {
 	return &feedDataSource{}
 }
 
-// ── Model ─────────────────────────────────────────────────────────────────────
-
 type feedDataSourceModel struct {
 	ID                         types.String `tfsdk:"id"`
 	Name                       types.String `tfsdk:"name"`
@@ -166,8 +164,6 @@ func (d *feedDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 	}
 }
 
-// ── ConfigValidators ──────────────────────────────────────────────────────────
-
 // ConfigValidators implements datasource.DataSourceWithConfigValidators.
 // It enforces that 'name' and 'feed_id' are mutually exclusive at plan time
 // using datasourcevalidator.Conflicting from terraform-plugin-framework-validators,
@@ -180,8 +176,6 @@ func (d *feedDataSource) ConfigValidators(_ context.Context) []datasource.Config
 		),
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (d *feedDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -197,8 +191,6 @@ func (d *feedDataSource) Configure(_ context.Context, req datasource.ConfigureRe
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *feedDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var state feedDataSourceModel

@@ -28,7 +28,6 @@ type WorkItemTemplatesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTemplatesDataSource returns the work item templates data source.
 func NewWorkItemTemplatesDataSource() datasource.DataSource {
 	return &WorkItemTemplatesDataSource{}
 }

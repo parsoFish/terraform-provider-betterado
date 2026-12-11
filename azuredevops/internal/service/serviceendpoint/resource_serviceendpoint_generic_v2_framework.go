@@ -108,8 +108,6 @@ func (d seGenericV2StringDefault) DefaultString(_ context.Context, _ defaults.St
 	resp.PlanValue = types.StringValue(d.value)
 }
 
-// ── Resource struct ───────────────────────────────────────────────────────────
-
 // ServiceEndpointGenericV2Resource is the terraform-plugin-framework implementation
 // of betterado_serviceendpoint_generic_v2.
 type ServiceEndpointGenericV2Resource struct {
@@ -119,18 +117,13 @@ type ServiceEndpointGenericV2Resource struct {
 	sharingTimeout, sharingInterval time.Duration
 }
 
-// NewServiceEndpointGenericV2Resource returns a new resource.Resource.
 func NewServiceEndpointGenericV2Resource() resource.Resource {
 	return &ServiceEndpointGenericV2Resource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *ServiceEndpointGenericV2Resource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_serviceendpoint_generic_v2"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -255,8 +248,6 @@ func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.
 
 var seGenericV2ServerURLPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]*:\S`)
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (r *ServiceEndpointGenericV2Resource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -291,8 +282,6 @@ type serviceEndpointGenericV2Model struct {
 	CreatedBy           types.Object `tfsdk:"created_by"`
 }
 
-// ── ValidateConfig ────────────────────────────────────────────────────────────
-
 // ValidateConfig rejects the endpoint's own project in shared_project_ids: the
 // owning project is implicit, and listing it would never converge.
 func (r *ServiceEndpointGenericV2Resource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
@@ -313,8 +302,6 @@ func (r *ServiceEndpointGenericV2Resource) ValidateConfig(ctx context.Context, r
 		}
 	}
 }
-
-// ── Create ────────────────────────────────────────────────────────────────────
 
 func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -374,8 +361,6 @@ func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resou
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *ServiceEndpointGenericV2Resource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
@@ -412,8 +397,6 @@ func (r *ServiceEndpointGenericV2Resource) Read(ctx context.Context, req resourc
 	resp.Diagnostics.Append(seGenericV2ApplyReadBack(ctx, ep, &state)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *ServiceEndpointGenericV2Resource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -507,8 +490,6 @@ func (r *ServiceEndpointGenericV2Resource) Update(ctx context.Context, req resou
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *ServiceEndpointGenericV2Resource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
@@ -546,8 +527,6 @@ func (r *ServiceEndpointGenericV2Resource) Delete(ctx context.Context, req resou
 		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may
 // be given by name). Read fills in every other attribute; secrets are never returned by the

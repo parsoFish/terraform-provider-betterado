@@ -25,7 +25,6 @@ type TeamIterationDaysOffDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamIterationDaysOffDataSource returns a new datasource.DataSource.
 func NewTeamIterationDaysOffDataSource() datasource.DataSource {
 	return &TeamIterationDaysOffDataSource{}
 }

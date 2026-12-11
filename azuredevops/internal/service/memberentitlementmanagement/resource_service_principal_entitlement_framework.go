@@ -78,19 +78,13 @@ func NewServicePrincipalEntitlementResource() resource.Resource {
 	return &ServicePrincipalEntitlementResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *ServicePrincipalEntitlementResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_service_principal_entitlement"
 }
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
 func (r *ServicePrincipalEntitlementResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = servicePrincipalEntitlementResourceSchema()
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *ServicePrincipalEntitlementResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -297,8 +291,6 @@ func (r *ServicePrincipalEntitlementResource) Delete(ctx context.Context, req re
 		return
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *ServicePrincipalEntitlementResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if r.client == nil {

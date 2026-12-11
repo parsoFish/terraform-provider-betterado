@@ -347,7 +347,6 @@ func (r *VariableGroupResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	// Update allow_access
 	allowAccess := plan.AllowAccess.ValueBool()
 	vgIDStr := strconv.Itoa(*created.Id)
 	resourceRefType := "variablegroup"
@@ -507,7 +506,6 @@ func (r *VariableGroupResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	// Update allow_access
 	allowAccess := plan.AllowAccess.ValueBool()
 	vgIDStr := strconv.Itoa(*updated.Id)
 	resourceRefType := "variablegroup"

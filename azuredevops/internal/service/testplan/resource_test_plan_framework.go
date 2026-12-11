@@ -91,13 +91,9 @@ func NewTestPlanResource() resource.Resource {
 	return &TestPlanResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TestPlanResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_test_plan"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TestPlanResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -249,8 +245,6 @@ var testPlanNonBlankPattern = regexp.MustCompile(`\S`)
 // testPlanProjectUUIDPattern matches the project UUID of an import ID.
 var testPlanProjectUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// ── ValidateConfig ────────────────────────────────────────────────────────────
-
 // ValidateConfig rejects an end_date earlier than start_date when both are
 // literal timestamps in configuration.
 func (r *TestPlanResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
@@ -270,8 +264,6 @@ func (r *TestPlanResource) ValidateConfig(ctx context.Context, req resource.Vali
 			fmt.Sprintf("end_date %s is before start_date %s.", end.ValueString(), start.ValueString()))
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TestPlanResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -455,8 +447,6 @@ func (r *TestPlanResource) Delete(ctx context.Context, req resource.DeleteReques
 		resp.Diagnostics.AddError("Error deleting test plan", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState adopts an existing plan by "<project_id>/<plan_id>".
 func (r *TestPlanResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

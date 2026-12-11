@@ -10,12 +10,10 @@ func notificationEventTypeScopesAttribute(desc string) schema.ListAttribute {
 	return schema.ListAttribute{Computed: true, ElementType: types.StringType, Description: desc}
 }
 
-// notificationEventTypeComputedString is a computed string attribute.
 func notificationEventTypeComputedString(desc string) schema.StringAttribute {
 	return schema.StringAttribute{Computed: true, Description: desc}
 }
 
-// notificationEventTypeAttributes returns the attribute set of the data source.
 func notificationEventTypeAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"event_type": schema.StringAttribute{

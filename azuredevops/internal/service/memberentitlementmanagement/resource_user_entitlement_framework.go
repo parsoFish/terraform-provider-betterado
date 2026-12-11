@@ -33,19 +33,13 @@ func NewUserEntitlementResource() resource.Resource {
 	return &UserEntitlementResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *UserEntitlementResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_user_entitlement"
 }
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
 func (r *UserEntitlementResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = userEntitlementResourceSchema()
 }
-
-// ── ConfigValidators ──────────────────────────────────────────────────────────
 
 // ConfigValidators returns validators that enforce the
 // mutual-exclusivity provider 2.0.2 enforced constraints on principal_name / origin_id / origin.
@@ -111,8 +105,6 @@ func (v *ueIdentityValidator) ValidateResource(ctx context.Context, req resource
 		)
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *UserEntitlementResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {

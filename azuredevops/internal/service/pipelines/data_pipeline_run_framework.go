@@ -18,8 +18,6 @@ import (
 
 var _ datasource.DataSource = (*PipelineRunDataSource)(nil)
 
-// ── Data source struct ────────────────────────────────────────────────────────
-
 // PipelineRunDataSource is the terraform-plugin-framework data source for betterado_pipeline_run.
 type PipelineRunDataSource struct {
 	client *client.AggregatedClient
@@ -60,13 +58,9 @@ type pipelineRunDataModel struct {
 	YamlDetails           types.Object `tfsdk:"yaml_details"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *PipelineRunDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_pipeline_run"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *PipelineRunDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -115,8 +109,6 @@ func (d *PipelineRunDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *PipelineRunDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -131,8 +123,6 @@ func (d *PipelineRunDataSource) Configure(_ context.Context, req datasource.Conf
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *PipelineRunDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

@@ -46,8 +46,6 @@ func NewSecurityPermissionsResource() resource.Resource {
 	return &securityPermissionsFrameworkResource{}
 }
 
-// ── Model ─────────────────────────────────────────────────────────────────────
-
 type securityPermissionsModel struct {
 	ID                   types.String   `tfsdk:"id"`
 	NamespaceID          types.String   `tfsdk:"namespace_id"`
@@ -174,8 +172,6 @@ func (r *securityPermissionsFrameworkResource) convergeSettings(timeout time.Dur
 	return cfg
 }
 
-// ── Create ────────────────────────────────────────────────────────────────────
-
 func (r *securityPermissionsFrameworkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_security_permissions Create: provider client not configured")
@@ -203,8 +199,6 @@ func (r *securityPermissionsFrameworkResource) Create(ctx context.Context, req r
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (r *securityPermissionsFrameworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
@@ -288,8 +282,6 @@ func (r *securityPermissionsFrameworkResource) Read(ctx context.Context, req res
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ────────────────────────────────────────────────────────────────────
-
 func (r *securityPermissionsFrameworkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_security_permissions Update: provider client not configured")
@@ -324,8 +316,6 @@ func (r *securityPermissionsFrameworkResource) Update(ctx context.Context, req r
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Delete ────────────────────────────────────────────────────────────────────
 
 func (r *securityPermissionsFrameworkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
@@ -414,8 +404,6 @@ func (r *securityPermissionsFrameworkResource) Delete(ctx context.Context, req r
 
 	log.Printf("[INFO] betterado_security_permissions Delete: successfully removed managed permissions for principal %s", principal)
 }
-
-// ── Import ────────────────────────────────────────────────────────────────────
 
 func (r *securityPermissionsFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	namespaceID, token, principal, err := parseSecurityPermissionsImportID(req.ID)

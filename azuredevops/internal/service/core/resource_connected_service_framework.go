@@ -42,7 +42,6 @@ type ConnectedServiceResource struct {
 	client *client.AggregatedClient
 }
 
-// NewConnectedServiceResource returns a new resource.Resource.
 func NewConnectedServiceResource() resource.Resource {
 	return &ConnectedServiceResource{}
 }

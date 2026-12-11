@@ -27,7 +27,6 @@ type BoardCardRulesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewBoardCardRulesDataSource returns a new datasource.DataSource.
 func NewBoardCardRulesDataSource() datasource.DataSource {
 	return &BoardCardRulesDataSource{}
 }

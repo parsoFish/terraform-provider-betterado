@@ -34,8 +34,6 @@ func NewSecurityNamespaceDataSource() datasource.DataSource {
 	return &securityNamespaceDataSource{}
 }
 
-// ── Model ─────────────────────────────────────────────────────────────────────
-
 type securityNamespaceModel struct {
 	ID                 types.String `tfsdk:"id"`
 	Name               types.String `tfsdk:"name"`
@@ -163,8 +161,6 @@ func (d *securityNamespaceDataSource) ConfigValidators(context.Context) []dataso
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *securityNamespaceDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -179,8 +175,6 @@ func (d *securityNamespaceDataSource) Configure(_ context.Context, req datasourc
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *securityNamespaceDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

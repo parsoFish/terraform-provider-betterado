@@ -49,8 +49,6 @@ func (r *servicehookStorageQueuePipelinesResource) Configure(_ context.Context, 
 	r.client = c
 }
 
-// ── Create ───────────────────────────────────────────────────────────────────
-
 func (r *servicehookStorageQueuePipelinesResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_servicehook_storage_queue_pipelines Create: provider client not configured")
@@ -102,8 +100,6 @@ func (r *servicehookStorageQueuePipelinesResource) Create(ctx context.Context, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ─────────────────────────────────────────────────────────────────────
-
 func (r *servicehookStorageQueuePipelinesResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_servicehook_storage_queue_pipelines Read: provider client not configured")
@@ -138,8 +134,6 @@ func (r *servicehookStorageQueuePipelinesResource) Read(ctx context.Context, req
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ───────────────────────────────────────────────────────────────────
 
 func (r *servicehookStorageQueuePipelinesResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -183,8 +177,6 @@ func (r *servicehookStorageQueuePipelinesResource) Update(ctx context.Context, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Delete ───────────────────────────────────────────────────────────────────
-
 func (r *servicehookStorageQueuePipelinesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_servicehook_storage_queue_pipelines Delete: provider client not configured")
@@ -208,8 +200,6 @@ func (r *servicehookStorageQueuePipelinesResource) Delete(ctx context.Context, r
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting servicehook storage queue pipelines subscription: %s", err))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *servicehookStorageQueuePipelinesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), req.ID); !parsed {

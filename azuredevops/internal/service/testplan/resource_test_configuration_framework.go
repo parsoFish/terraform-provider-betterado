@@ -45,13 +45,9 @@ func NewTestConfigurationResource() resource.Resource {
 	return &TestConfigurationResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TestConfigurationResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_test_configuration"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TestConfigurationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -99,8 +95,6 @@ func (r *TestConfigurationResource) Schema(_ context.Context, _ resource.SchemaR
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TestConfigurationResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -377,8 +371,6 @@ func testConfigurationValuesToMap(cfg *testplan.TestConfiguration) map[string]st
 	}
 	return rawMap
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports import by "<project_id>/<configuration_id>".
 func (r *TestConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

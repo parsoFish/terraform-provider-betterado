@@ -29,7 +29,6 @@ type TeamDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamDataSource returns a new datasource.DataSource.
 func NewTeamDataSource() datasource.DataSource {
 	return &TeamDataSource{}
 }
@@ -50,13 +49,9 @@ type teamDataSourceModel struct {
 	IdentityDescriptor types.String `tfsdk:"identity_descriptor"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *TeamDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_team"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -123,8 +118,6 @@ func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *TeamDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -139,8 +132,6 @@ func (d *TeamDataSource) Configure(_ context.Context, req datasource.ConfigureRe
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model teamDataSourceModel
@@ -182,7 +173,6 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	model.TeamID = types.StringValue(team.Id.String())
 	model.Name, model.Description = listedTeamNameAndDescription(listed)
 
-	// Members.
 	members, err := getTeamMembers(ctx, d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team members", err.Error())
@@ -191,7 +181,6 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	membersVal, _ := types.SetValueFrom(ctx, types.StringType, members)
 	model.Members = membersVal
 
-	// Administrators.
 	admins, err := getTeamAdministrators(ctx, d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team administrators", err.Error())
@@ -200,7 +189,6 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, admins)
 	model.Administrators = adminsVal
 
-	// Descriptor.
 	descriptor, err := d.client.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{
 		StorageKey: team.Id,
 	})

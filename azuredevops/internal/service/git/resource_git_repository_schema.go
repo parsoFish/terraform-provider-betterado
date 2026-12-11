@@ -88,13 +88,9 @@ type gitRepositoryModel struct {
 	ParentRepository   types.Object `tfsdk:"parent_repository"`
 }
 
-// ---- Metadata ---------------------------------------------------------------
-
 func (r *gitRepositoryResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_repository"
 }
-
-// ---- Schema -----------------------------------------------------------------
 
 func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{

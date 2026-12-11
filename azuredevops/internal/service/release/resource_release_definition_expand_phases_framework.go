@@ -42,7 +42,6 @@ func expandDeployPhasesFramework(ctx context.Context, list types.List) ([]interf
 			phaseRaw["refName"] = p.RefName.ValueString()
 		}
 
-		// deployment_input
 		if !p.DeploymentInput.IsNull() && !p.DeploymentInput.IsUnknown() {
 			var diModels []deploymentInputModel
 			if d := p.DeploymentInput.ElementsAs(ctx, &diModels, false); d.HasError() {
@@ -57,7 +56,6 @@ func expandDeployPhasesFramework(ctx context.Context, list types.List) ([]interf
 			}
 		}
 
-		// workflow_task
 		if !p.WorkflowTask.IsNull() && !p.WorkflowTask.IsUnknown() {
 			var taskModels []workflowTaskModel
 			if d := p.WorkflowTask.ElementsAs(ctx, &taskModels, false); d.HasError() {
@@ -93,13 +91,11 @@ func expandDeploymentInputFramework(ctx context.Context, m deploymentInputModel,
 		di["queueId"] = queueID
 	}
 
-	// Agent specification
 	agentSpec := m.AgentSpecification.ValueString()
 	if agentSpec != "" {
 		di["agentSpecification"] = map[string]interface{}{"identifier": agentSpec}
 	}
 
-	// Override inputs
 	if !m.OverrideInputs.IsNull() && !m.OverrideInputs.IsUnknown() {
 		var oiMap map[string]string
 		if d := m.OverrideInputs.ElementsAs(ctx, &oiMap, false); !d.HasError() && len(oiMap) > 0 {
@@ -107,7 +103,6 @@ func expandDeploymentInputFramework(ctx context.Context, m deploymentInputModel,
 		}
 	}
 
-	// Demands
 	if !m.Demands.IsNull() && !m.Demands.IsUnknown() {
 		var demandStrs []string
 		if d := m.Demands.ElementsAs(ctx, &demandStrs, false); !d.HasError() && len(demandStrs) > 0 {
@@ -115,7 +110,6 @@ func expandDeploymentInputFramework(ctx context.Context, m deploymentInputModel,
 		}
 	}
 
-	// Parallel execution
 	if !m.ParallelExecution.IsNull() && !m.ParallelExecution.IsUnknown() {
 		var peModels []parallelExecutionModel
 		if d := m.ParallelExecution.ElementsAs(ctx, &peModels, false); !d.HasError() && len(peModels) > 0 {

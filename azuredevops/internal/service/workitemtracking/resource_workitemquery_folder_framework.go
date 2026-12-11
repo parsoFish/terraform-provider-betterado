@@ -96,13 +96,9 @@ func (m wiqfStringUseStateForUnknown) PlanModifyString(_ context.Context, req pl
 	resp.PlanValue = req.StateValue
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *WorkItemQueryFolderResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_workitemquery_folder"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *WorkItemQueryFolderResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -210,8 +206,6 @@ func (r *WorkItemQueryFolderResource) Schema(_ context.Context, _ resource.Schem
 	}
 }
 
-// ── ConfigValidators ──────────────────────────────────────────────────────────
-
 // ConfigValidators uses resourcevalidator.ExactlyOneOf from terraform-plugin-framework-validators
 // to enforce that exactly one of parent_id or area is set.
 func (r *WorkItemQueryFolderResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
@@ -222,8 +216,6 @@ func (r *WorkItemQueryFolderResource) ConfigValidators(_ context.Context) []reso
 		),
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *WorkItemQueryFolderResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {

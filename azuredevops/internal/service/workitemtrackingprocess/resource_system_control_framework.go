@@ -89,8 +89,6 @@ func (d systemControlStaticBoolDefault) DefaultBool(_ context.Context, _ default
 	resp.PlanValue = types.BoolValue(d.value)
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type systemControlResource struct {
 	client *client.AggregatedClient
 }
@@ -99,8 +97,6 @@ type systemControlResource struct {
 func NewSystemControlResource() resource.Resource {
 	return &systemControlResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type systemControlResourceModel struct {
 	ID             types.String `tfsdk:"id"`
@@ -116,13 +112,9 @@ type systemControlResourceModel struct {
 	IsContribution types.Bool   `tfsdk:"is_contribution"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *systemControlResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_system_control"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *systemControlResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -206,8 +198,6 @@ func (r *systemControlResource) Schema(_ context.Context, _ resource.SchemaReque
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *systemControlResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -219,8 +209,6 @@ func (r *systemControlResource) Configure(_ context.Context, req resource.Config
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 func (r *systemControlResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -263,8 +251,6 @@ func (r *systemControlResource) Create(ctx context.Context, req resource.CreateR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *systemControlResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_system_control Read: provider client not configured")
@@ -291,8 +277,6 @@ func (r *systemControlResource) Read(ctx context.Context, req resource.ReadReque
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ─────────────────────────────────────────────────────────────────────
 
 func (r *systemControlResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -334,8 +318,6 @@ func (r *systemControlResource) Update(ctx context.Context, req resource.UpdateR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *systemControlResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_system_control Delete: provider client not configured")
@@ -363,8 +345,6 @@ func (r *systemControlResource) Delete(ctx context.Context, req resource.DeleteR
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting system control customization: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 func (r *systemControlResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, "/", 3)

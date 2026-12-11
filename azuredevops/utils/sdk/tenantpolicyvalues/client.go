@@ -119,7 +119,6 @@ type wirePolicy struct {
 	Policy           *wirePolicy     `json:"policy"`
 }
 
-// GetPolicy implements Client.
 func (c *ClientImpl) GetPolicy(ctx context.Context, name string) (*Policy, error) {
 	fullURL, err := c.policyURL(name)
 	if err != nil {

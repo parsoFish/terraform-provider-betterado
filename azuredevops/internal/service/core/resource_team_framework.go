@@ -67,13 +67,9 @@ type teamModel struct {
 	IdentityDescriptor types.String `tfsdk:"identity_descriptor"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TeamResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_team"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -178,8 +174,6 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TeamResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -424,8 +418,6 @@ func (r *TeamResource) settleTeamDeleted(ctx context.Context, projectID, teamID 
 	return diags
 }
 
-// ── ImportState ───────────────────────────────────────────────────────────────
-
 // ImportState supports import by "projectID/teamID".
 func (r *TeamResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Accept "projectID/teamID" format.
@@ -479,7 +471,6 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	}
 	applyListedTeam(model, listed)
 
-	// Members.
 	members, err := getTeamMembers(ctx, r.client, team)
 	if err != nil {
 		return fmt.Errorf("reading team members: %w", err)
@@ -487,7 +478,6 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	membersVal, _ := types.SetValueFrom(ctx, types.StringType, members)
 	model.Members = membersVal
 
-	// Administrators.
 	admins, err := getTeamAdministrators(ctx, r.client, team)
 	if err != nil {
 		return fmt.Errorf("reading team administrators: %w", err)
@@ -495,7 +485,6 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, admins)
 	model.Administrators = adminsVal
 
-	// Descriptor.
 	descriptor, err := r.client.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{
 		StorageKey: team.Id,
 	})

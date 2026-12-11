@@ -47,8 +47,6 @@ func NewPipelineAuthorizationResource() resource.Resource {
 	return &PipelineAuthorizationResource{}
 }
 
-// ── Model ────────────────────────────────────────────────────────────────────
-
 type pipelineAuthorizationFrameworkModel struct {
 	ID                types.String `tfsdk:"id"`
 	ProjectID         types.String `tfsdk:"project_id"`
@@ -277,8 +275,6 @@ func (paRequiresReplaceInt64Impl) PlanModifyInt64(_ context.Context, req planmod
 	resp.RequiresReplace = true
 }
 
-// ── Configure ────────────────────────────────────────────────────────────────
-
 func (r *PipelineAuthorizationResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -457,8 +453,6 @@ func (r *PipelineAuthorizationResource) Delete(ctx context.Context, req resource
 		resp.Diagnostics.AddError("Error deleting pipeline authorization", fmt.Sprintf("deleting authorized resource: %+v", err))
 	}
 }
-
-// ── Import ───────────────────────────────────────────────────────────────────
 
 func (r *PipelineAuthorizationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	id, err := parsePipelineAuthorizationId(req.ID)

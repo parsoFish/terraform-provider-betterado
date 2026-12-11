@@ -46,7 +46,6 @@ type inheritedWorkItemTypeResource struct {
 	client *client.AggregatedClient
 }
 
-// NewInheritedWorkItemTypeResource returns the inherited work item type resource.
 func NewInheritedWorkItemTypeResource() resource.Resource {
 	return &inheritedWorkItemTypeResource{}
 }

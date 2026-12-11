@@ -202,8 +202,6 @@ func (r *gitPullRequestReviewerResource) flattenReviewer(
 	return flattenGitPullRequestReviewer(prev, &reported)
 }
 
-// ---------- Create -----------------------------------------------------------
-
 func (r *gitPullRequestReviewerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan gitPullRequestReviewerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -261,8 +259,6 @@ func (r *gitPullRequestReviewerResource) Create(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, &final)...)
 }
 
-// ---------- Read -------------------------------------------------------------
-
 func (r *gitPullRequestReviewerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state gitPullRequestReviewerModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -296,8 +292,6 @@ func (r *gitPullRequestReviewerResource) Read(ctx context.Context, req resource.
 	next.ID = types.StringValue(ref.String())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
-
-// ---------- Update -----------------------------------------------------------
 
 func (r *gitPullRequestReviewerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state gitPullRequestReviewerModel
@@ -345,8 +339,6 @@ func (r *gitPullRequestReviewerResource) Update(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
 
-// ---------- Delete -----------------------------------------------------------
-
 func (r *gitPullRequestReviewerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state gitPullRequestReviewerModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -368,8 +360,6 @@ func (r *gitPullRequestReviewerResource) Delete(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Error removing pull request reviewer", fmt.Sprintf("Removing reviewer %s: %v", ref, err))
 	}
 }
-
-// ---------- ImportState ------------------------------------------------------
 
 func (r *gitPullRequestReviewerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	ref, err := parseGitPullRequestReviewerImportID(req.ID)

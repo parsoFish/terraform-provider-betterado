@@ -37,7 +37,6 @@ type TeamAdministratorsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamAdministratorsResource returns a new resource.Resource.
 func NewTeamAdministratorsResource() resource.Resource {
 	return &TeamAdministratorsResource{}
 }
@@ -51,13 +50,9 @@ type teamAdministratorsModel struct {
 	Administrators types.Set    `tfsdk:"administrators"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TeamAdministratorsResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_team_administrators"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TeamAdministratorsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -114,8 +109,6 @@ func (r *TeamAdministratorsResource) Schema(_ context.Context, _ resource.Schema
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TeamAdministratorsResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {

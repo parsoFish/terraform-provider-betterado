@@ -70,7 +70,6 @@ func (r *VariableGroupResource) expandToParams(ctx context.Context, plan *variab
 		VariableGroupProjectReferences: mergeProjectReferences(existingRefs, projectUUID, name, description),
 	}
 
-	// Key vault
 	if !plan.KeyVault.IsNull() && !plan.KeyVault.IsUnknown() {
 		var kvElems []keyVaultModel
 		diags.Append(plan.KeyVault.ElementsAs(ctx, &kvElems, false)...)

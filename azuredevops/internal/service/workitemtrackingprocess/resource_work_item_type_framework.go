@@ -102,18 +102,13 @@ func (witRequiresReplace) PlanModifyString(_ context.Context, req planmodifier.S
 	resp.RequiresReplace = true
 }
 
-// ── Resource struct ───────────────────────────────────────────────────────────
-
 type workItemTypeResource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTypeResource returns a new resource.Resource.
 func NewWorkItemTypeResource() resource.Resource {
 	return &workItemTypeResource{}
 }
-
-// ── Model ─────────────────────────────────────────────────────────────────────
 
 type workItemTypeResourceModel struct {
 	ID                          types.String `tfsdk:"id"`
@@ -133,13 +128,9 @@ type workItemTypeResourceModel struct {
 	States                      types.List   `tfsdk:"states"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_workitemtype"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *workItemTypeResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -232,8 +223,6 @@ func (r *workItemTypeResource) Schema(_ context.Context, _ resource.SchemaReques
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -248,8 +237,6 @@ func (r *workItemTypeResource) Configure(_ context.Context, req resource.Configu
 	}
 	r.client = c
 }
-
-// ── Create ────────────────────────────────────────────────────────────────────
 
 func (r *workItemTypeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -304,8 +291,6 @@ func (r *workItemTypeResource) Create(ctx context.Context, req resource.CreateRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_workitemtype Read: provider client not configured")
@@ -332,8 +317,6 @@ func (r *workItemTypeResource) Read(ctx context.Context, req resource.ReadReques
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *workItemTypeResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -393,8 +376,6 @@ func (r *workItemTypeResource) Update(ctx context.Context, req resource.UpdateRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_workitemtype Delete: provider client not configured")
@@ -420,8 +401,6 @@ func (r *workItemTypeResource) Delete(ctx context.Context, req resource.DeleteRe
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting work item type: %s", err))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *workItemTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, "/", 2)

@@ -48,8 +48,6 @@ func NewWorkItemResource() resource.Resource {
 	return &WorkItemResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *WorkItemResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_workitem"
 }
@@ -116,13 +114,9 @@ func (r *WorkItemResource) ConfigValidators(_ context.Context) []resource.Config
 	}
 }
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
 func (r *WorkItemResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = workItemSchema()
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *WorkItemResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -156,8 +150,6 @@ func workItemGet(ctx context.Context, clients *client.AggregatedClient, project 
 		Expand:  converter.ToPtr(workitemtracking.WorkItemExpandValues.All),
 	})
 }
-
-// ── Create ────────────────────────────────────────────────────────────────────
 
 func (r *WorkItemResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan workItemModel
@@ -218,8 +210,6 @@ func (r *WorkItemResource) Create(ctx context.Context, req resource.CreateReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *WorkItemResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state workItemModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -247,8 +237,6 @@ func (r *WorkItemResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *WorkItemResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state workItemModel
@@ -328,8 +316,6 @@ func (r *WorkItemResource) Update(ctx context.Context, req resource.UpdateReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *WorkItemResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state workItemModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -368,8 +354,6 @@ func (r *WorkItemResource) Delete(ctx context.Context, req resource.DeleteReques
 		resp.Diagnostics.AddError("Error permanently deleting work item", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *WorkItemResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import ID format: <project_id>/<work_item_id>

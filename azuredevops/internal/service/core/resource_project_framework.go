@@ -111,13 +111,9 @@ type projectModel struct {
 	Timeouts types.Object `tfsdk:"timeouts"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *ProjectResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_project"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ProjectResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -226,8 +222,6 @@ func (r *ProjectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *ProjectResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -462,8 +456,6 @@ func (r *ProjectResource) Delete(ctx context.Context, req resource.DeleteRequest
 		return
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports import by UUID or by project name.
 func (r *ProjectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

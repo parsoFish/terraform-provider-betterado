@@ -65,13 +65,9 @@ func repositoryAttrTypes() map[string]attr.Type {
 	}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *gitRepositoriesDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_repositories"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *gitRepositoriesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -170,8 +166,6 @@ func (d *gitRepositoriesDataSource) Schema(_ context.Context, _ datasource.Schem
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *gitRepositoriesDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -186,8 +180,6 @@ func (d *gitRepositoriesDataSource) Configure(_ context.Context, req datasource.
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

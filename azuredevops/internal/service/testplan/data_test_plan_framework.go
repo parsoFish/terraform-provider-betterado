@@ -34,13 +34,9 @@ func NewTestPlanDataSource() datasource.DataSource {
 	return &TestPlanDataSource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *TestPlanDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_test_plan"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *TestPlanDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -133,8 +129,6 @@ func (d *TestPlanDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *TestPlanDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -178,8 +172,6 @@ type testPlanDataModel struct {
 	UpdatedBy                      types.String `tfsdk:"updated_by"`
 	UpdatedDate                    types.String `tfsdk:"updated_date"`
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *TestPlanDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model testPlanDataModel

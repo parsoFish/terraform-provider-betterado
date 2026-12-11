@@ -87,7 +87,6 @@ func notFoundErr() error {
 	return azuredevops.WrappedError{StatusCode: converter.Int(404), Message: converter.String("not found")}
 }
 
-// apiGroup is the group the API returns.
 func apiGroup(name, description string) *graph.GraphGroup {
 	return &graph.GraphGroup{
 		Descriptor:    converter.String(testGroupDescriptor),

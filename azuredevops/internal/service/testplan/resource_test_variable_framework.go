@@ -41,13 +41,9 @@ func NewTestVariableResource() resource.Resource {
 	return &TestVariableResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TestVariableResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_test_variable"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TestVariableResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -81,8 +77,6 @@ func (r *TestVariableResource) Schema(_ context.Context, _ resource.SchemaReques
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TestVariableResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -246,8 +240,6 @@ func (r *TestVariableResource) Delete(ctx context.Context, req resource.DeleteRe
 		resp.Diagnostics.AddError("Error deleting test variable", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports import by "<project_id>/<variable_id>".
 func (r *TestVariableResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

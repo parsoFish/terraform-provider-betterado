@@ -121,15 +121,12 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 	}
 
 	for _, env := range envs {
-		// conditions
 		conditions, d := flattenConditionsFramework(env.Conditions)
 		diags.Append(d...)
 
-		// environment_options
 		envOpts, d := flattenEnvironmentOptionsFramework(env.EnvironmentOptions)
 		diags.Append(d...)
 
-		// retention_policy
 		retPolicy, d := flattenRetentionPolicyFramework(env.RetentionPolicy)
 		diags.Append(d...)
 
@@ -147,7 +144,6 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 		postGates, d := flattenDeploymentGatesFramework(env.PostDeploymentGates)
 		diags.Append(d...)
 
-		// deploy phases
 		deployPhases, d := flattenDeployPhasesFramework(ctx, env.DeployPhases)
 		diags.Append(d...)
 
@@ -164,11 +160,9 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 		stageVarGroups, d := flattenVariableGroupsFramework(env.VariableGroups)
 		diags.Append(d...)
 
-		// Execution policy
 		execPolicy, d := flattenExecutionPolicyFramework(env.ExecutionPolicy)
 		diags.Append(d...)
 
-		// Environment triggers
 		envTriggers, d := flattenEnvironmentTriggersFramework(env.EnvironmentTriggers)
 		diags.Append(d...)
 
@@ -176,7 +170,6 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 		stageSchedules, d := flattenStageSchedulesFramework(env.Schedules)
 		diags.Append(d...)
 
-		// Process parameters
 		processParams, d := flattenProcessParametersFramework(env.ProcessParameters)
 		diags.Append(d...)
 
@@ -184,7 +177,6 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 		stageProps, d := flattenStagePropertiesFramework(env.Properties)
 		diags.Append(d...)
 
-		// Owner
 		ownerStr := ""
 		if env.Owner != nil && env.Owner.Id != nil {
 			ownerStr = *env.Owner.Id
@@ -195,7 +187,6 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 			badgeURL = types.StringValue(*env.BadgeUrl)
 		}
 
-		// Stage ID
 		stageID := int64(0)
 		if env.Id != nil {
 			stageID = int64(*env.Id)

@@ -86,8 +86,6 @@ var (
 	inheritedControlSettleInterval time.Duration // zero: the retry package's default
 )
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type inheritedControlResource struct {
 	client *client.AggregatedClient
 }
@@ -96,8 +94,6 @@ type inheritedControlResource struct {
 func NewInheritedControlResource() resource.Resource {
 	return &inheritedControlResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type inheritedControlResourceModel struct {
 	ID             types.String `tfsdk:"id"`
@@ -115,13 +111,9 @@ type inheritedControlResourceModel struct {
 	Contribution   types.List   `tfsdk:"contribution"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *inheritedControlResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_inherited_control"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *inheritedControlResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -237,8 +229,6 @@ func (r *inheritedControlResource) Schema(_ context.Context, _ resource.SchemaRe
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *inheritedControlResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -250,8 +240,6 @@ func (r *inheritedControlResource) Configure(_ context.Context, req resource.Con
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 func (r *inheritedControlResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -313,8 +301,6 @@ func (r *inheritedControlResource) Create(ctx context.Context, req resource.Crea
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *inheritedControlResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_control Read: provider client not configured")
@@ -342,8 +328,6 @@ func (r *inheritedControlResource) Read(ctx context.Context, req resource.ReadRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ─────────────────────────────────────────────────────────────────────
-
 func (r *inheritedControlResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_control Update: provider client not configured")
@@ -369,8 +353,6 @@ func (r *inheritedControlResource) Update(ctx context.Context, req resource.Upda
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
-
-// ── Delete ─────────────────────────────────────────────────────────────────────
 
 // Delete reverts the inherited control customisation by removing it from the group.
 func (r *inheritedControlResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -403,8 +385,6 @@ func (r *inheritedControlResource) Delete(ctx context.Context, req resource.Dele
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("reverting inherited control: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 func (r *inheritedControlResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, "/", 4)

@@ -41,7 +41,6 @@ type VariableGroupVariableResource struct {
 	client *client.AggregatedClient
 }
 
-// NewVariableGroupVariableResource returns a new resource.Resource.
 func NewVariableGroupVariableResource() resource.Resource {
 	return &VariableGroupVariableResource{}
 }

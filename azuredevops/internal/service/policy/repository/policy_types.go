@@ -43,7 +43,6 @@ var repositoryDataText = policybase.DataText{
 	CreatedDate:       "The time the current revision of the policy was created (RFC 3339, UTC).",
 }
 
-// requiredStringList is a required list of strings.
 func requiredStringList() schema.ListAttribute {
 	return schema.ListAttribute{ElementType: types.StringType, Required: true}
 }

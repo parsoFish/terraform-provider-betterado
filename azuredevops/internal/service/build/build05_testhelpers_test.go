@@ -56,7 +56,6 @@ func build05DataSourceRead(t *testing.T, d datasource.DataSource, cfg any) *data
 	return resp
 }
 
-// build05Schema returns the schema of a data source.
 func build05Schema(t *testing.T, d datasource.DataSource) dsschema.Schema {
 	t.Helper()
 	var resp datasource.SchemaResponse

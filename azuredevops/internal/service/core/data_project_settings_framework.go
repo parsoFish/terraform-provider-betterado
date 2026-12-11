@@ -26,7 +26,6 @@ type ProjectSettingsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectSettingsDataSource returns a new datasource.DataSource.
 func NewProjectSettingsDataSource() datasource.DataSource {
 	return &ProjectSettingsDataSource{}
 }

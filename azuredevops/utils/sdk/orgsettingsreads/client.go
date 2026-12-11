@@ -125,17 +125,14 @@ func (u UnavailableClient) fail() error {
 	return errors.New("organization settings reads are not available")
 }
 
-// ListAuditStreams implements Client.
 func (u UnavailableClient) ListAuditStreams(context.Context) ([]AuditStream, error) {
 	return nil, u.fail()
 }
 
-// ListOAuthAppRegistrations implements Client.
 func (u UnavailableClient) ListOAuthAppRegistrations(context.Context) ([]OAuthAppRegistration, error) {
 	return nil, u.fail()
 }
 
-// GetOrganizationPolicyInformation implements Client.
 func (u UnavailableClient) GetOrganizationPolicyInformation(context.Context, string) (*PolicyInformation, error) {
 	return nil, u.fail()
 }
@@ -207,7 +204,6 @@ func (s *scalar) UnmarshalJSON(data []byte) error {
 	return fmt.Errorf("expected a string, a number or a bool, got %s", string(data))
 }
 
-// ListAuditStreams implements Client.
 func (c *ClientImpl) ListAuditStreams(ctx context.Context) ([]AuditStream, error) {
 	raw, err := c.audit.get(ctx, auditStreamsPath, auditStreamsVersion)
 	if err != nil {
@@ -324,7 +320,6 @@ func (w wireRegistration) registration() OAuthAppRegistration {
 	}
 }
 
-// ListOAuthAppRegistrations implements Client.
 func (c *ClientImpl) ListOAuthAppRegistrations(ctx context.Context) ([]OAuthAppRegistration, error) {
 	raw, err := c.vssps.get(ctx, oauthRegistrationsPath, oauthRegistrationsVer)
 	if err != nil {

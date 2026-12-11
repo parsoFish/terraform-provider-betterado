@@ -113,8 +113,6 @@ func (d controlStaticBoolDefault) DefaultBool(_ context.Context, _ defaults.Bool
 	resp.PlanValue = types.BoolValue(d.value)
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type controlResource struct {
 	client *client.AggregatedClient
 }
@@ -123,8 +121,6 @@ type controlResource struct {
 func NewControlResource() resource.Resource {
 	return &controlResource{}
 }
-
-// ── Models ─────────────────────────────────────────────────────────────────────
 
 type controlContributionModel struct {
 	ContributionID        types.String `tfsdk:"contribution_id"`
@@ -163,13 +159,9 @@ var controlContributionAttrTypes = map[string]attr.Type{
 
 var controlContributionObjectType = types.ObjectType{AttrTypes: controlContributionAttrTypes}
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_control"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *controlResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -306,8 +298,6 @@ func (r *controlResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -319,8 +309,6 @@ func (r *controlResource) Configure(_ context.Context, req resource.ConfigureReq
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 func (r *controlResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -383,8 +371,6 @@ func (r *controlResource) Create(ctx context.Context, req resource.CreateRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_control Read: provider client not configured")
@@ -411,8 +397,6 @@ func (r *controlResource) Read(ctx context.Context, req resource.ReadRequest, re
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ─────────────────────────────────────────────────────────────────────
 
 func (r *controlResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -481,8 +465,6 @@ func (r *controlResource) Update(ctx context.Context, req resource.UpdateRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_control Delete: provider client not configured")
@@ -515,8 +497,6 @@ func (r *controlResource) Delete(ctx context.Context, req resource.DeleteRequest
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting control: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 func (r *controlResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, "/", 4)

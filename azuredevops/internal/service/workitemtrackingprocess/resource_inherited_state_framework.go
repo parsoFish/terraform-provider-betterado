@@ -90,8 +90,6 @@ func (inheritedStateRequiresReplaceString) PlanModifyString(_ context.Context, r
 	resp.RequiresReplace = true
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type inheritedStateResource struct {
 	client *client.AggregatedClient
 }
@@ -100,8 +98,6 @@ type inheritedStateResource struct {
 func NewInheritedStateResource() resource.Resource {
 	return &inheritedStateResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type inheritedStateResourceModel struct {
 	ID           types.String `tfsdk:"id"`
@@ -116,13 +112,9 @@ type inheritedStateResourceModel struct {
 	CustomizationType types.String `tfsdk:"customization_type"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *inheritedStateResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_inherited_state"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *inheritedStateResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -191,8 +183,6 @@ func (r *inheritedStateResource) Schema(_ context.Context, _ resource.SchemaRequ
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *inheritedStateResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -204,8 +194,6 @@ func (r *inheritedStateResource) Configure(_ context.Context, req resource.Confi
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 // Create for inherited_state means: find the state by name, then set its visibility.
 // Inherited states already exist — they cannot be created; they can only be toggled.
@@ -254,8 +242,6 @@ func (r *inheritedStateResource) Create(ctx context.Context, req resource.Create
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *inheritedStateResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_state Read: provider client not configured")
@@ -287,8 +273,6 @@ func (r *inheritedStateResource) Read(ctx context.Context, req resource.ReadRequ
 	r.flattenInheritedState(&model, state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ─────────────────────────────────────────────────────────────────────
 
 func (r *inheritedStateResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -325,8 +309,6 @@ func (r *inheritedStateResource) Update(ctx context.Context, req resource.Update
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 // Delete for inherited_state means: restore the state to its default visibility (visible).
 // The resource is "gone" from Terraform but the state itself persists in Azure DevOps.
 func (r *inheritedStateResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -361,8 +343,6 @@ func (r *inheritedStateResource) Delete(ctx context.Context, req resource.Delete
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting (unhiding) inherited state: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports by "process_id/work_item_type_id/state_name".
 func (r *inheritedStateResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

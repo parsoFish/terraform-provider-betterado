@@ -34,8 +34,6 @@ func NewSecurityNamespaceTokenDataSource() datasource.DataSource {
 	return &securityNamespaceTokenDataSource{}
 }
 
-// ── Model ─────────────────────────────────────────────────────────────────────
-
 type securityNamespaceTokenModel struct {
 	ID                   types.String `tfsdk:"id"`
 	NamespaceID          types.String `tfsdk:"namespace_id"`
@@ -105,8 +103,6 @@ func (d *securityNamespaceTokenDataSource) Schema(_ context.Context, _ datasourc
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *securityNamespaceTokenDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -121,8 +117,6 @@ func (d *securityNamespaceTokenDataSource) Configure(_ context.Context, req data
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *securityNamespaceTokenDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

@@ -56,7 +56,6 @@ func expandReleaseDefinitionFramework(ctx context.Context, model *releaseDefinit
 		def.VariableGroups = &groups
 	}
 
-	// Artifacts
 	if !model.Artifact.IsNull() && !model.Artifact.IsUnknown() {
 		artifacts, err := expandArtifactsFramework(ctx, model.Artifact)
 		if err != nil {
@@ -65,7 +64,6 @@ func expandReleaseDefinitionFramework(ctx context.Context, model *releaseDefinit
 		def.Artifacts = &artifacts
 	}
 
-	// Triggers
 	if !model.Triggers.IsNull() && !model.Triggers.IsUnknown() {
 		triggers, err := expandTriggersFramework(ctx, model.Triggers)
 		if err != nil {
@@ -107,7 +105,6 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 			env.Rank = &rank
 		}
 
-		// Conditions
 		if !s.Condition.IsNull() && !s.Condition.IsUnknown() {
 			conditions, err := expandConditionsFramework(ctx, s.Condition)
 			if err != nil {
@@ -116,7 +113,6 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 			env.Conditions = &conditions
 		}
 
-		// EnvironmentOptions
 		if !s.EnvironmentOptions.IsNull() && !s.EnvironmentOptions.IsUnknown() {
 			opts, err := expandEnvironmentOptionsFramework(ctx, s.EnvironmentOptions)
 			if err != nil {
@@ -125,7 +121,6 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 			env.EnvironmentOptions = opts
 		}
 
-		// RetentionPolicy
 		if !s.RetentionPolicy.IsNull() && !s.RetentionPolicy.IsUnknown() {
 			rp, err := expandRetentionPolicyFramework(ctx, s.RetentionPolicy)
 			if err != nil {
@@ -166,7 +161,6 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 			env.PostDeploymentGates = gates
 		}
 
-		// Deploy phases
 		if !s.DeployPhase.IsNull() && !s.DeployPhase.IsUnknown() {
 			phases, err := expandDeployPhasesFramework(ctx, s.DeployPhase)
 			if err != nil {
@@ -193,7 +187,6 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 			env.VariableGroups = &groups
 		}
 
-		// Execution policy
 		if !s.ExecutionPolicy.IsNull() && !s.ExecutionPolicy.IsUnknown() {
 			var epModels []executionPolicyModel
 			if d := s.ExecutionPolicy.ElementsAs(ctx, &epModels, false); !d.HasError() && len(epModels) > 0 {
@@ -207,7 +200,6 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 			}
 		}
 
-		// Environment triggers
 		if !s.EnvironmentTrigger.IsNull() && !s.EnvironmentTrigger.IsUnknown() {
 			var trigModels []environmentTriggerModel
 			if d := s.EnvironmentTrigger.ElementsAs(ctx, &trigModels, false); !d.HasError() && len(trigModels) > 0 {
@@ -266,7 +258,6 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 			}
 		}
 
-		// Process parameters
 		if !s.ProcessParameters.IsNull() && !s.ProcessParameters.IsUnknown() {
 			var ppModels []processParametersModel
 			if d := s.ProcessParameters.ElementsAs(ctx, &ppModels, false); !d.HasError() && len(ppModels) > 0 {
@@ -324,7 +315,6 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 			}
 		}
 
-		// Owner
 		if !s.Owner.IsNull() && !s.Owner.IsUnknown() && s.Owner.ValueString() != "" {
 			ownerID := s.Owner.ValueString()
 			env.Owner = &webapi.IdentityRef{Id: &ownerID}

@@ -27,7 +27,6 @@ type ProjectTagsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectTagsDataSource returns a new datasource.DataSource.
 func NewProjectTagsDataSource() datasource.DataSource {
 	return &ProjectTagsDataSource{}
 }

@@ -33,13 +33,9 @@ func NewTestRunDataSource() datasource.DataSource {
 	return &TestRunDataSource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *TestRunDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_test_run"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *TestRunDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -47,8 +43,6 @@ func (d *TestRunDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 		Attributes:  testRunDataSchemaAttributes(),
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (d *TestRunDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -116,8 +110,6 @@ type testRunDataModel struct {
 	UnanalyzedTests               types.Int64  `tfsdk:"unanalyzed_tests"`
 	WebAccessURL                  types.String `tfsdk:"web_access_url"`
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *TestRunDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model testRunDataModel

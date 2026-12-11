@@ -44,7 +44,6 @@ type ServiceEndpointShareResource struct {
 	interval time.Duration
 }
 
-// NewServiceEndpointShareResource returns a new resource.Resource.
 func NewServiceEndpointShareResource() resource.Resource {
 	return &ServiceEndpointShareResource{}
 }

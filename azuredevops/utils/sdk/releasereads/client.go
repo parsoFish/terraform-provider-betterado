@@ -66,7 +66,6 @@ func projectRoute(project *string) (map[string]string, error) {
 	return map[string]string{"project": *project}, nil
 }
 
-// GetArtifactTypes implements Client.
 func (c *ClientImpl) GetArtifactTypes(ctx context.Context, args GetArtifactTypesArgs) (*[]release.ArtifactTypeDefinition, error) {
 	routeValues, err := projectRoute(args.Project)
 	if err != nil {
@@ -81,7 +80,6 @@ func (c *ClientImpl) GetArtifactTypes(ctx context.Context, args GetArtifactTypes
 	return &out, err
 }
 
-// GetReleaseChanges implements Client.
 func (c *ClientImpl) GetReleaseChanges(ctx context.Context, args GetReleaseChangesArgs) (*[]release.Change, error) {
 	routeValues, err := projectRoute(args.Project)
 	if err != nil {
@@ -111,7 +109,6 @@ func (c *ClientImpl) GetReleaseChanges(ctx context.Context, args GetReleaseChang
 	return &out, err
 }
 
-// ListEnvironmentTemplates implements Client.
 func (c *ClientImpl) ListEnvironmentTemplates(ctx context.Context, args ListEnvironmentTemplatesArgs) (*[]release.ReleaseDefinitionEnvironmentTemplate, error) {
 	routeValues, err := projectRoute(args.Project)
 	if err != nil {
@@ -130,7 +127,6 @@ func (c *ClientImpl) ListEnvironmentTemplates(ctx context.Context, args ListEnvi
 	return &out, err
 }
 
-// GetDefinitionEnvironments implements Client.
 func (c *ClientImpl) GetDefinitionEnvironments(ctx context.Context, args GetDefinitionEnvironmentsArgs) (*[]release.DefinitionEnvironmentReference, error) {
 	routeValues, err := projectRoute(args.Project)
 	if err != nil {

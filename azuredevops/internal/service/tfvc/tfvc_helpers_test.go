@@ -70,7 +70,6 @@ func tfvcTestRead[M any](t *testing.T, ds datasource.DataSource, tfvcMock *azdos
 	return resp, got
 }
 
-// tfvcTestResourceSchema returns the schema of a resource.
 func tfvcTestResourceSchema(t *testing.T, r resource.Resource) tfsdk.State {
 	t.Helper()
 	var schemaResp resource.SchemaResponse

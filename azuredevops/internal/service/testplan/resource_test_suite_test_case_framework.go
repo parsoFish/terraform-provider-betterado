@@ -42,7 +42,6 @@ type TestSuiteTestCaseResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTestSuiteTestCaseResource returns a new resource.Resource.
 func NewTestSuiteTestCaseResource() resource.Resource {
 	return &TestSuiteTestCaseResource{}
 }

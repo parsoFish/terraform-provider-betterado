@@ -51,7 +51,6 @@ func flattenDeploymentGatesFramework(step *releaseapi.ReleaseDefinitionGatesStep
 	optList, d := types.ListValue(gatesOptElemType, optObjs)
 	diags.Append(d...)
 
-	// Gates
 	gateElemType := types.ObjectType{AttrTypes: gateAttrTypes}
 	var gateObjs []attr.Value
 	if step.Gates != nil {

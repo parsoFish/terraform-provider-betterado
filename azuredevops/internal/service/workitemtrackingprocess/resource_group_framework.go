@@ -110,8 +110,6 @@ func (d groupStaticBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolRe
 	resp.PlanValue = types.BoolValue(d.value)
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type groupResource struct {
 	client *client.AggregatedClient
 }
@@ -120,8 +118,6 @@ type groupResource struct {
 func NewGroupResource() resource.Resource {
 	return &groupResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 // groupControlModel represents a control nested inside a group.
 type groupControlModel struct {
@@ -194,13 +190,9 @@ var groupControlAttrTypes = map[string]attr.Type{
 
 var groupControlObjectType = types.ObjectType{AttrTypes: groupControlAttrTypes}
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *groupResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_group"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *groupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	contributionSchema := func(description string) schema.ListNestedAttribute {
@@ -384,8 +376,6 @@ func (r *groupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *groupResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -523,8 +513,6 @@ func groupReflectsWrite(want, got groupResourceModel, expectedControls int) bool
 // groupKnown reports whether a plan value carries a concrete value.
 func groupKnown(v attr.Value) bool { return !v.IsNull() && !v.IsUnknown() }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *groupResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_group Read: provider client not configured")
@@ -551,8 +539,6 @@ func (r *groupResource) Read(ctx context.Context, req resource.ReadRequest, resp
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ─────────────────────────────────────────────────────────────────────
 
 func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -629,8 +615,6 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 // groupDeleteRetryTimeout bounds the retry of a group delete the service refuses with TF401349.
 const groupDeleteRetryTimeout = 10 * time.Minute
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *groupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_group Delete: provider client not configured")
@@ -667,8 +651,6 @@ func (r *groupResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting group %q: %s", model.Label.ValueString(), err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports by "process_id/work_item_type_reference_name/page_id/section_id/group_id".
 func (r *groupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

@@ -34,8 +34,6 @@ func NewReleaseFolderResource() resource.Resource {
 	return &releaseFolderFrameworkResource{}
 }
 
-// ── Model ────────────────────────────────────────────────────────────────────
-
 type releaseFolderModel struct {
 	ID          types.String `tfsdk:"id"`
 	ProjectID   types.String `tfsdk:"project_id"`
@@ -137,8 +135,6 @@ func (r *releaseFolderFrameworkResource) Configure(_ context.Context, req resour
 	r.client = c
 }
 
-// ── Create ───────────────────────────────────────────────────────────────────
-
 func (r *releaseFolderFrameworkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_release_folder Create: provider client not configured")
@@ -183,8 +179,6 @@ func (r *releaseFolderFrameworkResource) Create(ctx context.Context, req resourc
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Read ─────────────────────────────────────────────────────────────────────
 
 func (r *releaseFolderFrameworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
@@ -237,8 +231,6 @@ func (r *releaseFolderFrameworkResource) Read(ctx context.Context, req resource.
 	// new folder has, so the first plan after an upgrade is empty.
 	resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State, "force_destroy")...)
 }
-
-// ── Update ───────────────────────────────────────────────────────────────────
 
 func (r *releaseFolderFrameworkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -294,8 +286,6 @@ func (r *releaseFolderFrameworkResource) Update(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Delete ───────────────────────────────────────────────────────────────────
-
 func (r *releaseFolderFrameworkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_release_folder Delete: provider client not configured")
@@ -338,8 +328,6 @@ func (r *releaseFolderFrameworkResource) Delete(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting release folder: %s", err))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *releaseFolderFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import format: "<project_id>/<path>"  e.g. "abc-123/\MyFolder"

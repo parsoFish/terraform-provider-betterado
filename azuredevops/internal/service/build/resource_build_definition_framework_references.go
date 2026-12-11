@@ -60,8 +60,6 @@ func bdFwReferenceAttributes() map[string]schema.Attribute {
 	}
 }
 
-// ── Expand ───────────────────────────────────────────────────────────────────
-
 // expandBdFwReferences sets the definition's variable groups. The definition is replaced as a
 // whole by a write, so an unset attribute is sent as an empty list: it removes what an earlier
 // revision held. Tags are not part of the write (see syncBdFwTags).
@@ -81,8 +79,6 @@ func expandBdFwReferences(ctx context.Context, model buildDefinitionModel, def *
 	def.VariableGroups = &groups
 	return nil
 }
-
-// ── Flatten ──────────────────────────────────────────────────────────────────
 
 // flattenBdFwReferences maps tags, variable groups, uri, type, web_url and yaml_errors.
 func flattenBdFwReferences(def *build.BuildDefinition, model *buildDefinitionModel) {

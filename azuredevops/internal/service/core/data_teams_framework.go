@@ -28,7 +28,6 @@ type TeamsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamsDataSource returns a new datasource.DataSource.
 func NewTeamsDataSource() datasource.DataSource {
 	return &TeamsDataSource{}
 }
@@ -72,13 +71,9 @@ type teamItemObject struct {
 	IdentityDescriptor types.String `tfsdk:"identity_descriptor"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *TeamsDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_teams"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *TeamsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -147,8 +142,6 @@ func (d *TeamsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *TeamsDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -163,8 +156,6 @@ func (d *TeamsDataSource) Configure(_ context.Context, req datasource.ConfigureR
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *TeamsDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model teamsDataSourceModel

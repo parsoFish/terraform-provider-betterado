@@ -54,8 +54,6 @@ var sqpEventBlockPaths = []string{
 	"check_updated_event",
 }
 
-// ── Model ────────────────────────────────────────────────────────────────────
-
 // stageStateChangedEventModel holds the optional stage-state-changed event block.
 type stageStateChangedEventModel struct {
 	PipelineID        types.String `tfsdk:"pipeline_id"`

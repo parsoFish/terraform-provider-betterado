@@ -37,8 +37,6 @@ func NewGitRepositoryResource() resource.Resource {
 	return &gitRepositoryResource{}
 }
 
-// ---- Configure --------------------------------------------------------------
-
 func (r *gitRepositoryResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -51,8 +49,6 @@ func (r *gitRepositoryResource) Configure(_ context.Context, req resource.Config
 	}
 	r.client = c
 }
-
-// ---- ImportState ------------------------------------------------------------
 
 func (r *gitRepositoryResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, "/", 2)
@@ -81,8 +77,6 @@ func (r *gitRepositoryResource) ImportState(ctx context.Context, req resource.Im
 	state.Initialization = types.ListValueMust(types.ObjectType{AttrTypes: initializationAttrTypes}, []attr.Value{})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ---- Create -----------------------------------------------------------------
 
 func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -196,8 +190,6 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ---- Read -------------------------------------------------------------------
-
 func (r *gitRepositoryResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured with Azure DevOps credentials.")
@@ -227,8 +219,6 @@ func (r *gitRepositoryResource) Read(ctx context.Context, req resource.ReadReque
 	newState.ID = types.StringValue(repo.Id.String())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
-
-// ---- Update -----------------------------------------------------------------
 
 func (r *gitRepositoryResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -317,8 +307,6 @@ func (r *gitRepositoryResource) Update(ctx context.Context, req resource.UpdateR
 	newState := flattenGitRepositoryFramework(repo, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 }
-
-// ---- Delete -----------------------------------------------------------------
 
 func (r *gitRepositoryResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {

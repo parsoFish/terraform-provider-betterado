@@ -54,7 +54,6 @@ func projectTimeoutsAttrTypes() map[string]attr.Type {
 	return attrTypes
 }
 
-// projectTimeoutsBlock is the schema of the timeouts block.
 func projectTimeoutsBlock() schema.Block {
 	attributes := make(map[string]schema.Attribute, len(projectTimeoutNames))
 	for _, name := range projectTimeoutNames {

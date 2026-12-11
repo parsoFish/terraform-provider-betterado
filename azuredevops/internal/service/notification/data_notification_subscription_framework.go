@@ -276,7 +276,6 @@ func flattenNotificationSubscriptionData(sub *notificationapi.NotificationSubscr
 		}
 	}
 
-	// Subscriber
 	if sub.Subscriber != nil && sub.Subscriber.Id != nil {
 		model.SubscriberID = types.StringValue(*sub.Subscriber.Id)
 	}
@@ -287,7 +286,6 @@ func flattenNotificationSubscriptionData(sub *notificationapi.NotificationSubscr
 		model.ProjectID = types.StringValue(sub.Scope.Id.String())
 	}
 
-	// Status
 	if sub.Status != nil {
 		model.Status = types.StringValue(string(*sub.Status))
 	}

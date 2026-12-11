@@ -33,7 +33,6 @@ type ProjectCollectionsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectCollectionsDataSource returns a new datasource.DataSource.
 func NewProjectCollectionsDataSource() datasource.DataSource {
 	return &ProjectCollectionsDataSource{}
 }

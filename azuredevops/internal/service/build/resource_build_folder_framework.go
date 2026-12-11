@@ -43,8 +43,6 @@ func NewBuildFolderResource() resource.Resource {
 	return &BuildFolderResource{}
 }
 
-// ── Model ────────────────────────────────────────────────────────────────────
-
 type buildFolderModel struct {
 	ID              types.String `tfsdk:"id"`
 	ProjectID       types.String `tfsdk:"project_id"`
@@ -141,8 +139,6 @@ func (r *BuildFolderResource) Configure(_ context.Context, req resource.Configur
 	r.client = c
 }
 
-// ── Create ───────────────────────────────────────────────────────────────────
-
 func (r *BuildFolderResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_folder Create: provider client not configured")
@@ -194,8 +190,6 @@ func (r *BuildFolderResource) Create(ctx context.Context, req resource.CreateReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ─────────────────────────────────────────────────────────────────────
-
 func (r *BuildFolderResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_folder Read: provider client not configured")
@@ -239,8 +233,6 @@ func (r *BuildFolderResource) Read(ctx context.Context, req resource.ReadRequest
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ───────────────────────────────────────────────────────────────────
 
 func (r *BuildFolderResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -315,8 +307,6 @@ func (r *BuildFolderResource) Update(ctx context.Context, req resource.UpdateReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ───────────────────────────────────────────────────────────────────
-
 func (r *BuildFolderResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_folder Delete: provider client not configured")
@@ -339,8 +329,6 @@ func (r *BuildFolderResource) Delete(ctx context.Context, req resource.DeleteReq
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting build folder (path: %s): %s", path, err))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports `terraform import betterado_build_folder.x "<project_id>/<path>"`.
 func (r *BuildFolderResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

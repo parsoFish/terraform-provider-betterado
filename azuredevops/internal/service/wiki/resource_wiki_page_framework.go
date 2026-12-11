@@ -40,13 +40,9 @@ func NewWikiPageResource() resource.Resource {
 	return &WikiPageResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *WikiPageResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_wiki_page"
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *WikiPageResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -282,8 +278,6 @@ func (r *WikiPageResource) Delete(ctx context.Context, req resource.DeleteReques
 		}
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState adopts an existing page by "<project_id>/<wiki_id>/<page_id>".
 func (r *WikiPageResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

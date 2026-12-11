@@ -123,20 +123,15 @@ var processNonWhiteSpaceValidator = stringvalidator.RegexMatches(
 	"value must contain at least one non-whitespace character",
 )
 
-// ── Resource struct ───────────────────────────────────────────────────────────
-
 // processResource is the terraform-plugin-framework implementation of
 // betterado_workitemtrackingprocess_process.
 type processResource struct {
 	client *client.AggregatedClient
 }
 
-// NewProcessResource returns a new resource.Resource.
 func NewProcessResource() resource.Resource {
 	return &processResource{}
 }
-
-// ── Model ─────────────────────────────────────────────────────────────────────
 
 type processResourceModel struct {
 	ID                  types.String `tfsdk:"id"`
@@ -150,13 +145,9 @@ type processResourceModel struct {
 	Projects            types.List   `tfsdk:"projects"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *processResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_process"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *processResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -245,8 +236,6 @@ func (r *processResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (r *processResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -261,8 +250,6 @@ func (r *processResource) Configure(_ context.Context, req resource.ConfigureReq
 	}
 	r.client = c
 }
-
-// ── Create ────────────────────────────────────────────────────────────────────
 
 func (r *processResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -346,8 +333,6 @@ func (r *processResource) Create(ctx context.Context, req resource.CreateRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *processResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_process Read: provider client not configured")
@@ -381,8 +366,6 @@ func (r *processResource) Read(ctx context.Context, req resource.ReadRequest, re
 	resp.Diagnostics.Append(r.flattenProcess(&model, process)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *processResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -447,8 +430,6 @@ func (r *processResource) Update(ctx context.Context, req resource.UpdateRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *processResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_process Delete: provider client not configured")
@@ -472,8 +453,6 @@ func (r *processResource) Delete(ctx context.Context, req resource.DeleteRequest
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting process: %s", err))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *processResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), req.ID)

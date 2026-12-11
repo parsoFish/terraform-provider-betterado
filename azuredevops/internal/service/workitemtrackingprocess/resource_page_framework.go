@@ -85,8 +85,6 @@ func (d pageStaticBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolReq
 	resp.PlanValue = types.BoolValue(d.value)
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type pageResource struct {
 	client *client.AggregatedClient
 }
@@ -95,8 +93,6 @@ type pageResource struct {
 func NewPageResource() resource.Resource {
 	return &pageResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type pageResourceModel struct {
 	ID             types.String `tfsdk:"id"`
@@ -114,13 +110,9 @@ type pageResourceModel struct {
 	Contribution   types.List   `tfsdk:"contribution"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_page"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *pageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -257,8 +249,6 @@ func (r *pageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -270,8 +260,6 @@ func (r *pageResource) Configure(_ context.Context, req resource.ConfigureReques
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -324,8 +312,6 @@ func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_page Read: provider client not configured")
@@ -354,8 +340,6 @@ func (r *pageResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ── Update ─────────────────────────────────────────────────────────────────────
 
 func (r *pageResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -405,8 +389,6 @@ func (r *pageResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_page Delete: provider client not configured")
@@ -435,8 +417,6 @@ func (r *pageResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting page: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports by "process_id/work_item_type_id/page_id".
 func (r *pageResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

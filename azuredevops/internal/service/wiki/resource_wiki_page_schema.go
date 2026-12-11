@@ -36,8 +36,6 @@ func (v wikiPageNotEmptyValidator) ValidateString(_ context.Context, req validat
 	}
 }
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
 func (r *WikiPageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages a page in an Azure DevOps wiki (project wiki or code wiki).",

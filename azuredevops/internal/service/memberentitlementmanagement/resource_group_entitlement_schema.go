@@ -32,8 +32,6 @@ var (
 	groupEntitlementWritableGroupTypes = []string{"projectStakeholder", "projectReader", "projectContributor", "projectAdministrator"}
 )
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
 func (r *GroupEntitlementResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	computedString := func(desc string, stable bool) schema.StringAttribute {
 		attr := schema.StringAttribute{Computed: true, Description: desc}
@@ -200,8 +198,6 @@ func (r *GroupEntitlementResource) Schema(_ context.Context, _ resource.SchemaRe
 		},
 	}
 }
-
-// ── ConfigValidators ──────────────────────────────────────────────────────────
 
 // ConfigValidators returns validators that enforce the
 // mutual-exclusivity provider 2.0.2 enforced constraints on display_name / origin_id / origin.

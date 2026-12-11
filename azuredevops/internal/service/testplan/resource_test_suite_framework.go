@@ -42,8 +42,6 @@ func NewTestSuiteResource() resource.Resource {
 	return &TestSuiteResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TestSuiteResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_test_suite"
 }
@@ -182,8 +180,6 @@ func (r *TestSuiteResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TestSuiteResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -394,8 +390,6 @@ func (r *TestSuiteResource) Delete(ctx context.Context, req resource.DeleteReque
 		resp.Diagnostics.AddError("Error deleting test suite", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState adopts an existing suite by "<project_id>/<plan_id>/<suite_id>".
 func (r *TestSuiteResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

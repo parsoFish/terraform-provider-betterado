@@ -27,7 +27,6 @@ type OAuthAppRegistrationDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewOAuthAppRegistrationDataSource returns a new datasource.DataSource.
 func NewOAuthAppRegistrationDataSource() datasource.DataSource {
 	return &OAuthAppRegistrationDataSource{}
 }

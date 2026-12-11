@@ -22,7 +22,6 @@ type BoardRowsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewBoardRowsDataSource returns a new datasource.DataSource.
 func NewBoardRowsDataSource() datasource.DataSource {
 	return &BoardRowsDataSource{}
 }

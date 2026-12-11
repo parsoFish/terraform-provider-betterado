@@ -50,7 +50,6 @@ func flattenDeployPhasesFramework(ctx context.Context, phases *[]interface{}) (t
 			phaseType = v
 		}
 
-		// deployment_input
 		deploymentInput, d := flattenDeploymentInputFramework(ctx, phaseMap["deploymentInput"])
 		diags.Append(d...)
 
@@ -148,7 +147,6 @@ func flattenDeploymentInputFramework(_ context.Context, raw interface{}) (types.
 	demandsList, d := types.ListValue(types.StringType, demandStrs)
 	diags.Append(d...)
 
-	// parallel_execution
 	parallelExec, d := flattenParallelExecutionFramework(diMap["parallelExecution"])
 	diags.Append(d...)
 
@@ -301,13 +299,11 @@ func flattenWorkflowTasksFramework(_ context.Context, raw interface{}) (types.Li
 			retryCount = int64(v)
 		}
 
-		// definition_type
 		definitionType := "task"
 		if v, ok := taskMap["definitionType"].(string); ok && v != "" {
 			definitionType = v
 		}
 
-		// inputs map
 		inputsMap := map[string]attr.Value{}
 		if inputs, ok := taskMap["inputs"].(map[string]interface{}); ok {
 			for k, v := range inputs {

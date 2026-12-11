@@ -46,13 +46,9 @@ func NewWikiResource() resource.Resource {
 	return &WikiResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *WikiResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_wiki"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *WikiResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -153,8 +149,6 @@ func (r *WikiResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *WikiResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {

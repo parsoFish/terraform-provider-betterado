@@ -37,7 +37,6 @@ type TeamMembersResource struct {
 	converge teamConvergeConfig
 }
 
-// NewTeamMembersResource returns a new resource.Resource.
 func NewTeamMembersResource() resource.Resource {
 	return &TeamMembersResource{}
 }
@@ -51,13 +50,9 @@ type teamMembersModel struct {
 	Members   types.Set    `tfsdk:"members"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TeamMembersResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_team_members"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TeamMembersResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -114,8 +109,6 @@ func (r *TeamMembersResource) Schema(_ context.Context, _ resource.SchemaRequest
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TeamMembersResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {

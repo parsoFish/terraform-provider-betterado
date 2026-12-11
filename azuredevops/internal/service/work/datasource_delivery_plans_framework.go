@@ -33,7 +33,6 @@ type DeliveryPlansDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewDeliveryPlansDataSource returns a new datasource.DataSource.
 func NewDeliveryPlansDataSource() datasource.DataSource {
 	return &DeliveryPlansDataSource{}
 }

@@ -75,7 +75,6 @@ func serviceEndpointStillExists(poolOn bool, lookup func() (*serviceendpoint.Ser
 	return fmt.Errorf("Unexpectedly found a service endpoint that should have been deleted")
 }
 
-// given a resource from the state, return a service endpoint (and error)
 func getSvcEndpointFromState(resource *terraform.ResourceState) (*serviceendpoint.ServiceEndpoint, error) {
 	serviceEndpointDefID, err := uuid.Parse(resource.Primary.ID)
 	if err != nil {

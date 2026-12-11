@@ -27,7 +27,6 @@ type WorkItemRelationTypesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemRelationTypesDataSource returns the work item relation types data source.
 func NewWorkItemRelationTypesDataSource() datasource.DataSource {
 	return &WorkItemRelationTypesDataSource{}
 }

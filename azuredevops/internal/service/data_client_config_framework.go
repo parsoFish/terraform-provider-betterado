@@ -26,7 +26,6 @@ type ClientConfigDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewClientConfigDataSource returns a new datasource.DataSource.
 func NewClientConfigDataSource() datasource.DataSource {
 	return &ClientConfigDataSource{}
 }
@@ -47,13 +46,9 @@ type clientConfigModel struct {
 	Data               types.Map    `tfsdk:"data"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *ClientConfigDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_client_config"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *ClientConfigDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -112,8 +107,6 @@ func (d *ClientConfigDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *ClientConfigDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -128,8 +121,6 @@ func (d *ClientConfigDataSource) Configure(_ context.Context, req datasource.Con
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *ClientConfigDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil || d.client.OrganizationClient == nil {

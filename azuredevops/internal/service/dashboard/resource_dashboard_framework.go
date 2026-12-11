@@ -98,8 +98,6 @@ func (m dashboardUseStateForUnknownInt64Struct) PlanModifyInt64(_ context.Contex
 	resp.PlanValue = req.StateValue
 }
 
-// ── Resource struct ───────────────────────────────────────────────────────────
-
 // DashboardResource is the terraform-plugin-framework implementation of
 // betterado_dashboard.
 type DashboardResource struct {
@@ -111,13 +109,9 @@ func NewDashboardResource() resource.Resource {
 	return &DashboardResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *DashboardResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_dashboard"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *DashboardResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -214,8 +208,6 @@ func (r *DashboardResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *DashboardResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -446,8 +438,6 @@ func (r *DashboardResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 	resp.Diagnostics.AddError("Error deleting Dashboard", err.Error())
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *DashboardResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	idParts := strings.Split(req.ID, "/")

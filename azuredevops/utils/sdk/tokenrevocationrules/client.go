@@ -51,7 +51,6 @@ func NewClient(connection *azuredevops.Connection) Client {
 // organisation has no vssps host (Azure DevOps Server).
 type UnavailableClient struct{ Err error }
 
-// ListRevocationRules implements Client.
 func (u UnavailableClient) ListRevocationRules(context.Context) ([]Rule, error) {
 	if u.Err != nil {
 		return nil, u.Err
@@ -87,7 +86,6 @@ type wireRule struct {
 	CreatedBefore scalar `json:"createdBefore"`
 }
 
-// ListRevocationRules implements Client.
 func (c *ClientImpl) ListRevocationRules(ctx context.Context) ([]Rule, error) {
 	loc, err := uuid.Parse(locationID)
 	if err != nil {

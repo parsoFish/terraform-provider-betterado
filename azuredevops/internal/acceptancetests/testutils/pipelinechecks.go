@@ -78,7 +78,6 @@ func getADOClientsFromEnv() (*client.AggregatedClient, error) {
 	return GetADOClientsFromEnv()
 }
 
-// given a resource from the state, return a check (and error)
 func getCheckFromState(resource *terraform.ResourceState) (*pipelineschecksextras.CheckConfiguration, error) {
 	branchControlCheckID, err := strconv.Atoi(resource.Primary.ID)
 	if err != nil {

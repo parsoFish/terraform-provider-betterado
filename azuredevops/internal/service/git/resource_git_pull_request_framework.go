@@ -105,8 +105,6 @@ func (r *gitPullRequestResource) ValidateConfig(ctx context.Context, req resourc
 	}
 }
 
-// ---------- Create -----------------------------------------------------------
-
 func (r *gitPullRequestResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan gitPullRequestModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -188,8 +186,6 @@ func (r *gitPullRequestResource) Create(ctx context.Context, req resource.Create
 	}
 }
 
-// ---------- Read -------------------------------------------------------------
-
 func (r *gitPullRequestResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state gitPullRequestModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -226,8 +222,6 @@ func (r *gitPullRequestResource) Read(ctx context.Context, req resource.ReadRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
 
-// ---------- Update -----------------------------------------------------------
-
 func (r *gitPullRequestResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state gitPullRequestModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -247,8 +241,6 @@ func (r *gitPullRequestResource) Update(ctx context.Context, req resource.Update
 		resp.Diagnostics.Append(resp.State.Set(ctx, next)...)
 	}
 }
-
-// ---------- Delete -----------------------------------------------------------
 
 // Delete abandons the pull request: the service cannot delete one.
 func (r *gitPullRequestResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -283,8 +275,6 @@ func (r *gitPullRequestResource) Delete(ctx context.Context, req resource.Delete
 		resp.Diagnostics.AddError("Error abandoning pull request", fmt.Sprintf("Abandoning pull request %s: %v", ref, err))
 	}
 }
-
-// ---------- ImportState ------------------------------------------------------
 
 func (r *gitPullRequestResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	repo, idText, ok := strings.Cut(req.ID, "/")

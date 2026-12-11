@@ -31,8 +31,6 @@ func NewFeedResource() resource.Resource {
 	return &feedFrameworkResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *feedFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_feed"
 }
@@ -53,8 +51,6 @@ func (r *feedFrameworkResource) Configure(_ context.Context, req resource.Config
 	}
 	r.client = c
 }
-
-// ── Create ────────────────────────────────────────────────────────────────────
 
 func (r *feedFrameworkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -137,8 +133,6 @@ func (r *feedFrameworkResource) Create(ctx context.Context, req resource.CreateR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &final)...)
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *feedFrameworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_feed Read: provider client not configured")
@@ -182,8 +176,6 @@ func (r *feedFrameworkResource) Read(ctx context.Context, req resource.ReadReque
 	resp.Diagnostics.Append(resp.State.Set(ctx, &flat)...)
 }
 
-// ── Update ────────────────────────────────────────────────────────────────────
-
 func (r *feedFrameworkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_feed Update: provider client not configured")
@@ -205,8 +197,6 @@ func (r *feedFrameworkResource) Update(ctx context.Context, req resource.UpdateR
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &final)...)
 }
-
-// ── Delete ────────────────────────────────────────────────────────────────────
 
 func (r *feedFrameworkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
@@ -241,8 +231,6 @@ func (r *feedFrameworkResource) Delete(ctx context.Context, req resource.DeleteR
 		}
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *feedFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import format: "<feedId>" (org-scoped) or "<projectId>/<feedId>" (project-scoped).

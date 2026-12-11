@@ -37,7 +37,6 @@ func NewClient(_ context.Context, connection *azuredevops.Connection) Client {
 	return &ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 }
 
-// ListOAuthConfigurations implements Client.
 func (c *ClientImpl) ListOAuthConfigurations(ctx context.Context, endpointType, actionFilter string) ([]serviceendpoint.OAuthConfiguration, error) {
 	query := url.Values{}
 	if endpointType != "" {

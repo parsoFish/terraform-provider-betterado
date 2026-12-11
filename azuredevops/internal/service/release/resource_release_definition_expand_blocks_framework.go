@@ -87,7 +87,6 @@ func expandApprovalsFramework(ctx context.Context, list types.List) (*releaseapi
 	m := models[0]
 	approvals := &releaseapi.ReleaseDefinitionApprovals{}
 
-	// Approvers
 	if !m.Approver.IsNull() && !m.Approver.IsUnknown() {
 		var approverModels []approverModel
 		if d := m.Approver.ElementsAs(ctx, &approverModels, false); d.HasError() {
@@ -110,7 +109,6 @@ func expandApprovalsFramework(ctx context.Context, list types.List) (*releaseapi
 		approvals.Approvals = &steps
 	}
 
-	// ApprovalOptions
 	if !m.ApprovalOptions.IsNull() && !m.ApprovalOptions.IsUnknown() {
 		var optModels []approvalOptionsModel
 		if d := m.ApprovalOptions.ElementsAs(ctx, &optModels, false); d.HasError() {
@@ -167,7 +165,6 @@ func expandDeploymentGatesFramework(ctx context.Context, list types.List) (*rele
 		}
 	}
 
-	// Gates
 	if !m.Gate.IsNull() && !m.Gate.IsUnknown() {
 		var gateModels []gateModel
 		if d := m.Gate.ElementsAs(ctx, &gateModels, false); d.HasError() {

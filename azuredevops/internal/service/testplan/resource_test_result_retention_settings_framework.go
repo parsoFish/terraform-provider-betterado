@@ -39,7 +39,6 @@ type TestResultRetentionSettingsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTestResultRetentionSettingsResource returns a new resource.Resource.
 func NewTestResultRetentionSettingsResource() resource.Resource {
 	return &TestResultRetentionSettingsResource{}
 }

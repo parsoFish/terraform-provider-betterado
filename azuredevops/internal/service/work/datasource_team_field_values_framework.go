@@ -24,7 +24,6 @@ type TeamFieldValuesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamFieldValuesDataSource returns a new datasource.DataSource.
 func NewTeamFieldValuesDataSource() datasource.DataSource {
 	return &TeamFieldValuesDataSource{}
 }

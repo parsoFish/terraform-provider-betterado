@@ -171,8 +171,6 @@ func (v ruleActionTypeValidator) ValidateString(_ context.Context, req validator
 		fmt.Sprintf("Got %q. Valid values: %s", val, strings.Join(validActionTypes, ", ")))
 }
 
-// ── Resource struct ────────────────────────────────────────────────────────────
-
 type ruleResource struct {
 	client *client.AggregatedClient
 }
@@ -181,8 +179,6 @@ type ruleResource struct {
 func NewRuleResource() resource.Resource {
 	return &ruleResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type ruleResourceModel struct {
 	ID                types.String `tfsdk:"id"`
@@ -220,13 +216,9 @@ var actionAttrTypes = map[string]attr.Type{
 	"value":        types.StringType,
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_rule"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *ruleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -331,8 +323,6 @@ func (r *ruleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -345,8 +335,6 @@ func (r *ruleResource) Configure(_ context.Context, req resource.ConfigureReques
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -416,8 +404,6 @@ func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured",
@@ -472,8 +458,6 @@ func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ─────────────────────────────────────────────────────────────────────
 
 func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -547,8 +531,6 @@ func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured",
@@ -590,8 +572,6 @@ func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 			fmt.Sprintf("deleting rule %s: %s", ruleID, err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports an existing rule by "process_id/work_item_type_id/rule_id".
 func (r *ruleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

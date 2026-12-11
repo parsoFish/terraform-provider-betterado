@@ -216,7 +216,6 @@ func NewSecurityNamespace(ctx context.Context, clients *client.AggregatedClient,
 	return sn, nil
 }
 
-// GetToken return namespace tokens
 func (sn *SecurityNamespace) GetToken() string {
 	return sn.token
 }

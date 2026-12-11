@@ -41,7 +41,6 @@ func NewClient(connection *azuredevops.Connection) *ClientImpl {
 	return &ClientImpl{connection: connection}
 }
 
-// GetPackageMetadata implements Client.
 func (c *ClientImpl) GetPackageMetadata(ctx context.Context, args upackpackaging.GetPackageMetadataArgs) (*upackpackaging.UPackPackageMetadata, error) {
 	cl, err := c.metadataClient(ctx)
 	if err != nil {
@@ -51,7 +50,6 @@ func (c *ClientImpl) GetPackageMetadata(ctx context.Context, args upackpackaging
 	return meta, err
 }
 
-// GetPackageVersion implements Client.
 func (c *ClientImpl) GetPackageVersion(ctx context.Context, args universal.GetPackageVersionArgs) (*universal.Package, error) {
 	cl, err := c.universalClient(ctx)
 	if err != nil {

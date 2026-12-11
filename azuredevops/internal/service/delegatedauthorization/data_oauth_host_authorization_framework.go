@@ -27,7 +27,6 @@ type OAuthHostAuthorizationDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewOAuthHostAuthorizationDataSource returns a new datasource.DataSource.
 func NewOAuthHostAuthorizationDataSource() datasource.DataSource {
 	return &OAuthHostAuthorizationDataSource{}
 }

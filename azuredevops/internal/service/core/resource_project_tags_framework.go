@@ -40,7 +40,6 @@ type ProjectTagsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectTagsResource returns a new resource.Resource.
 func NewProjectTagsResource() resource.Resource {
 	return &ProjectTagsResource{}
 }
@@ -52,13 +51,9 @@ type projectTagsModel struct {
 	Tags      types.Set    `tfsdk:"tags"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *ProjectTagsResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_project_tags"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ProjectTagsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -93,8 +88,6 @@ func (r *ProjectTagsResource) Schema(_ context.Context, _ resource.SchemaRequest
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *ProjectTagsResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -250,8 +243,6 @@ func (r *ProjectTagsResource) Delete(ctx context.Context, req resource.DeleteReq
 		resp.Diagnostics.AddError("deleting project tags", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *ProjectTagsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	model := projectTagsModel{

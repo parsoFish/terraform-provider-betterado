@@ -42,8 +42,6 @@ func NewBuildDefinitionDataSource() datasource.DataSource {
 	return &BuildDefinitionDataSource{}
 }
 
-// ── Model ────────────────────────────────────────────────────────────────────
-
 // buildDefinitionDataSourceModel is the tfsdk model for the data source.
 type buildDefinitionDataSourceModel struct {
 	ID                    types.String `tfsdk:"id"`
@@ -251,8 +249,6 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *BuildDefinitionDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -267,8 +263,6 @@ func (d *BuildDefinitionDataSource) Configure(_ context.Context, req datasource.
 	}
 	d.client = c
 }
-
-// ── Read ─────────────────────────────────────────────────────────────────────
 
 func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {
@@ -320,14 +314,12 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		model.AgentSpecification = spec
 	}
 
-	// Job authorization scope.
 	if def.JobAuthorizationScope != nil {
 		model.JobAuthorizationScope = types.StringValue(string(*def.JobAuthorizationScope))
 	} else {
 		model.JobAuthorizationScope = types.StringValue("")
 	}
 
-	// Queue status.
 	if def.QueueStatus != nil {
 		model.QueueStatus = types.StringValue(string(*def.QueueStatus))
 	} else {
@@ -385,7 +377,6 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		return
 	}
 
-	// Variables.
 	varObjType := bddsDsVariableObjectType()
 	varValues := []attr.Value{}
 	if def.Variables != nil {

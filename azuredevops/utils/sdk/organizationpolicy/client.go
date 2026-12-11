@@ -109,7 +109,6 @@ type wireHierarchyResult struct {
 	DataProviders map[string]json.RawMessage `json:"dataProviders"`
 }
 
-// GetPolicy implements Client.
 func (c *ClientImpl) GetPolicy(ctx context.Context, name string) (*Policy, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "name"}
@@ -173,7 +172,6 @@ func (c *ClientImpl) policiesQuery() map[string]any {
 	}
 }
 
-// GetPolicyInformation implements Client.
 func (c *ClientImpl) GetPolicyInformation(ctx context.Context, name string) (*Information, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "name"}

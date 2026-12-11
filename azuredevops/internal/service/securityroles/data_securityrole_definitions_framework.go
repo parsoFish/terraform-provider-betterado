@@ -29,8 +29,6 @@ func NewSecurityRoleDefinitionsDataSource() datasource.DataSource {
 	return &securityRoleDefinitionsDataSource{}
 }
 
-// ── Model ─────────────────────────────────────────────────────────────────────
-
 type securityRoleDefinitionsModel struct {
 	ID          types.String `tfsdk:"id"`
 	Scope       types.String `tfsdk:"scope"`
@@ -127,8 +125,6 @@ func (d *securityRoleDefinitionsDataSource) Configure(_ context.Context, req dat
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *securityRoleDefinitionsDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var config securityRoleDefinitionsModel

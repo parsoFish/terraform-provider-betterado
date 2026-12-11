@@ -28,7 +28,6 @@ type processFieldDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProcessFieldDataSource returns the process field data source.
 func NewProcessFieldDataSource() datasource.DataSource {
 	return &processFieldDataSource{}
 }

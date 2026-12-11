@@ -28,7 +28,6 @@ type ServiceDefinitionDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewServiceDefinitionDataSource returns the service definition data source.
 func NewServiceDefinitionDataSource() datasource.DataSource {
 	return &ServiceDefinitionDataSource{}
 }

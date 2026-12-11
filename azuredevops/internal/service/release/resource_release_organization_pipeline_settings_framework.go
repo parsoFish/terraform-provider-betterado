@@ -30,7 +30,6 @@ type releaseOrgPipelineSettingsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewReleaseOrganizationPipelineSettingsResource returns a new resource.Resource.
 func NewReleaseOrganizationPipelineSettingsResource() resource.Resource {
 	return &releaseOrgPipelineSettingsResource{}
 }

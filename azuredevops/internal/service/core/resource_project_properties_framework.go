@@ -39,7 +39,6 @@ type ProjectPropertiesResource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectPropertiesResource returns a new resource.Resource.
 func NewProjectPropertiesResource() resource.Resource {
 	return &ProjectPropertiesResource{}
 }

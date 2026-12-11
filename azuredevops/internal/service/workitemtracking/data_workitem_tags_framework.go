@@ -28,7 +28,6 @@ type WorkItemTagsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTagsDataSource returns the work item tags data source.
 func NewWorkItemTagsDataSource() datasource.DataSource {
 	return &WorkItemTagsDataSource{}
 }

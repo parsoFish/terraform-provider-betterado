@@ -30,7 +30,6 @@ type distTagTransport interface {
 	do(ctx context.Context, method, fullURL string, body []byte) ([]byte, error)
 }
 
-// GetNpmDistTags implements Client.
 func (c *ClientImpl) GetNpmDistTags(ctx context.Context, args DistTagArgs) (map[string]string, error) {
 	path, err := registryPath(args, false)
 	if err != nil {
@@ -50,7 +49,6 @@ func (c *ClientImpl) GetNpmDistTags(ctx context.Context, args DistTagArgs) (map[
 	return tags, nil
 }
 
-// SetNpmDistTag implements Client.
 func (c *ClientImpl) SetNpmDistTag(ctx context.Context, args DistTagArgs, version string) error {
 	if strings.TrimSpace(version) == "" {
 		return errors.New("the version must not be empty")
@@ -68,7 +66,6 @@ func (c *ClientImpl) SetNpmDistTag(ctx context.Context, args DistTagArgs, versio
 	return err
 }
 
-// DeleteNpmDistTag implements Client.
 func (c *ClientImpl) DeleteNpmDistTag(ctx context.Context, args DistTagArgs) error {
 	path, err := registryPath(args, true)
 	if err != nil {

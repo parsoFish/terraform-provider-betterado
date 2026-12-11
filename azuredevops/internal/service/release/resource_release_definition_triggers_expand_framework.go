@@ -23,7 +23,6 @@ func expandTriggersFramework(ctx context.Context, list types.List) ([]interface{
 	}
 	result := make([]interface{}, 0)
 	for _, t := range models {
-		// CD artifact triggers
 		if !t.CdArtifactTrigger.IsNull() && !t.CdArtifactTrigger.IsUnknown() {
 			var cdModels []cdArtifactTriggerModel
 			if d := t.CdArtifactTrigger.ElementsAs(ctx, &cdModels, false); d.HasError() {
@@ -38,7 +37,6 @@ func expandTriggersFramework(ctx context.Context, list types.List) ([]interface{
 				result = append(result, trigEntry)
 			}
 		}
-		// Schedule triggers
 		if !t.ScheduleTrigger.IsNull() && !t.ScheduleTrigger.IsUnknown() {
 			var schModels []scheduleTriggerModel
 			if d := t.ScheduleTrigger.ElementsAs(ctx, &schModels, false); d.HasError() {
@@ -58,7 +56,6 @@ func expandTriggersFramework(ctx context.Context, list types.List) ([]interface{
 				})
 			}
 		}
-		// Source repo triggers
 		if !t.SourceRepoTrigger.IsNull() && !t.SourceRepoTrigger.IsUnknown() {
 			var srtModels []sourceRepoTriggerModel
 			if d := t.SourceRepoTrigger.ElementsAs(ctx, &srtModels, false); d.HasError() {
@@ -81,7 +78,6 @@ func expandTriggersFramework(ctx context.Context, list types.List) ([]interface{
 				result = append(result, trigEntry)
 			}
 		}
-		// Container image triggers
 		if !t.ContainerImageTrigger.IsNull() && !t.ContainerImageTrigger.IsUnknown() {
 			var ciModels []containerImageTriggerModel
 			if d := t.ContainerImageTrigger.ElementsAs(ctx, &ciModels, false); d.HasError() {
@@ -100,7 +96,6 @@ func expandTriggersFramework(ctx context.Context, list types.List) ([]interface{
 				result = append(result, trigEntry)
 			}
 		}
-		// Pull request triggers
 		if !t.PullRequestTrigger.IsNull() && !t.PullRequestTrigger.IsUnknown() {
 			var prModels []pullRequestTriggerModel
 			if d := t.PullRequestTrigger.ElementsAs(ctx, &prModels, false); d.HasError() {
@@ -160,7 +155,6 @@ func expandTriggersFramework(ctx context.Context, list types.List) ([]interface{
 				result = append(result, trigEntry)
 			}
 		}
-		// Package triggers
 		packageTriggers, err := releaseDefinitionExpandPackageTriggers(ctx, t.PackageTrigger)
 		if err != nil {
 			return nil, err

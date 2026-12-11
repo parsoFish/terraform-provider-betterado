@@ -351,7 +351,6 @@ func TestFrameworkReleaseDefinition_expandArtifact(t *testing.T) {
 	})
 	require.False(t, diags.HasError(), "build definition_reference: %s", diags)
 
-	// Build artifact object
 	artObj, diags := types.ObjectValue(artifactAttrTypes, map[string]attr.Value{
 		"alias":                      types.StringValue("_build"),
 		"type":                       types.StringValue("Build"),
@@ -365,7 +364,6 @@ func TestFrameworkReleaseDefinition_expandArtifact(t *testing.T) {
 	artList, diags := types.ListValue(types.ObjectType{AttrTypes: artifactAttrTypes}, []attr.Value{artObj})
 	require.False(t, diags.HasError(), "build artifact list: %s", diags)
 
-	// Expand
 	artifacts, err := expandArtifactsFramework(ctx, artList)
 	require.NoError(t, err)
 	require.Len(t, artifacts, 1)
@@ -422,7 +420,6 @@ func TestFrameworkReleaseDefinition_expandArtifact(t *testing.T) {
 func TestFrameworkReleaseDefinition_expandTriggers(t *testing.T) {
 	ctx := context.Background()
 
-	// Build cd_artifact_trigger
 	cdObj, diags := types.ObjectValue(cdArtifactTriggerAttrTypes, map[string]attr.Value{
 		"artifact_alias":                  types.StringValue("_build"),
 		"branch_filters":                  types.ListValueMust(types.StringType, []attr.Value{}),
@@ -465,7 +462,6 @@ func TestFrameworkReleaseDefinition_expandTriggers(t *testing.T) {
 	trigList, diags := types.ListValue(types.ObjectType{AttrTypes: triggerAttrTypes}, []attr.Value{trigObj})
 	require.False(t, diags.HasError(), "build trigger list: %s", diags)
 
-	// Expand
 	raw, err := expandTriggersFramework(ctx, trigList)
 	require.NoError(t, err)
 	require.Len(t, raw, 2, "expect 1 CD + 1 schedule = 2 raw trigger entries")

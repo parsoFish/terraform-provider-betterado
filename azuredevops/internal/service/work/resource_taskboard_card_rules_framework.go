@@ -41,7 +41,6 @@ type TaskboardCardRulesResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTaskboardCardRulesResource returns a new resource.Resource.
 func NewTaskboardCardRulesResource() resource.Resource {
 	return &TaskboardCardRulesResource{}
 }

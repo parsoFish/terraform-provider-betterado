@@ -37,7 +37,6 @@ type ServiceDefinitionResource struct {
 	client *client.AggregatedClient
 }
 
-// NewServiceDefinitionResource returns the service definition resource.
 func NewServiceDefinitionResource() resource.Resource {
 	return &ServiceDefinitionResource{}
 }

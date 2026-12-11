@@ -31,7 +31,6 @@ type ProxyResource struct {
 	settleCfg writeSettleConfig
 }
 
-// NewProxyResource returns a new resource.Resource.
 func NewProxyResource() resource.Resource {
 	return &ProxyResource{}
 }

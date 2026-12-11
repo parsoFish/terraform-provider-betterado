@@ -207,8 +207,6 @@ func (r *gitRepositoryBranchResource) Schema(_ context.Context, _ resource.Schem
 	}
 }
 
-// ---------- Configure --------------------------------------------------------
-
 func (r *gitRepositoryBranchResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -223,8 +221,6 @@ func (r *gitRepositoryBranchResource) Configure(_ context.Context, req resource.
 	}
 	r.clients = clients
 }
-
-// ---------- Create -----------------------------------------------------------
 
 func (r *gitRepositoryBranchResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan gitRepositoryBranchModel
@@ -293,8 +289,6 @@ func (r *gitRepositoryBranchResource) Create(ctx context.Context, req resource.C
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ---------- Read -------------------------------------------------------------
-
 func (r *gitRepositoryBranchResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state gitRepositoryBranchModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -330,8 +324,6 @@ func (r *gitRepositoryBranchResource) Read(ctx context.Context, req resource.Rea
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ---------- Update -----------------------------------------------------------
 
 // Update changes the lock. Every other attribute is either replaced (name, repository_id,
 // and a ref_* that changes between two values) or only recorded: a ref_* that was never
@@ -374,8 +366,6 @@ func (r *gitRepositoryBranchResource) Update(ctx context.Context, req resource.U
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
-
-// ---------- Delete -----------------------------------------------------------
 
 func (r *gitRepositoryBranchResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state gitRepositoryBranchModel
@@ -436,8 +426,6 @@ func (r *gitRepositoryBranchResource) removeBranch(ctx context.Context, repoID, 
 		RepositoryId: converter.String(repoID),
 	})
 }
-
-// ---------- ImportState ------------------------------------------------------
 
 func (r *gitRepositoryBranchResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import ID format: "<repository_id>:<branch_name>"

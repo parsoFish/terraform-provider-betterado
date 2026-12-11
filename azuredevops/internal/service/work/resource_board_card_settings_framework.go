@@ -48,7 +48,6 @@ type BoardCardSettingsResource struct {
 	settleInterval time.Duration
 }
 
-// NewBoardCardSettingsResource returns a new resource.Resource.
 func NewBoardCardSettingsResource() resource.Resource {
 	return &BoardCardSettingsResource{}
 }

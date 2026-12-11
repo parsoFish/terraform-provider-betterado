@@ -37,8 +37,6 @@ func (r *gitRepositoryFileResource) Metadata(_ context.Context, req resource.Met
 	resp.TypeName = req.ProviderTypeName + "_git_repository_file"
 }
 
-// ---------- Configure --------------------------------------------------------
-
 func (r *gitRepositoryFileResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -53,8 +51,6 @@ func (r *gitRepositoryFileResource) Configure(_ context.Context, req resource.Co
 	}
 	r.clients = clients
 }
-
-// ---------- Create -----------------------------------------------------------
 
 func (r *gitRepositoryFileResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.clients == nil {
@@ -133,8 +129,6 @@ func (r *gitRepositoryFileResource) Create(ctx context.Context, req resource.Cre
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ---------- Read -------------------------------------------------------------
-
 func (r *gitRepositoryFileResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.clients == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured with Azure DevOps credentials.")
@@ -160,8 +154,6 @@ func (r *gitRepositoryFileResource) Read(ctx context.Context, req resource.ReadR
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ---------- Update -----------------------------------------------------------
 
 func (r *gitRepositoryFileResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.clients == nil {
@@ -231,8 +223,6 @@ func (r *gitRepositoryFileResource) Update(ctx context.Context, req resource.Upd
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ---------- Delete -----------------------------------------------------------
-
 func (r *gitRepositoryFileResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.clients == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured with Azure DevOps credentials.")
@@ -290,8 +280,6 @@ func (r *gitRepositoryFileResource) Delete(ctx context.Context, req resource.Del
 			fmt.Sprintf("Failed to destroy the repository file, repository ID: %s, branch: %s. file %s. Error %+v", repoID, branch, file, err))
 	}
 }
-
-// ---------- ImportState ------------------------------------------------------
 
 func (r *gitRepositoryFileResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import ID format: "<repository_id>/<file_path>" or "<repository_id>/<file_path>:<branch>"

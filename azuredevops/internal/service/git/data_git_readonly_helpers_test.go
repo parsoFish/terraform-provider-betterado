@@ -29,7 +29,6 @@ func gitReadOnlyTestStatus(code int) error {
 
 var gitReadOnlyTestServerError = gitReadOnlyTestStatus(http.StatusInternalServerError)
 
-// gitReadOnlyTestMock is a git client mock for a test.
 func gitReadOnlyTestMock(t *testing.T) *azdosdkmocks.MockGitClient {
 	t.Helper()
 	return azdosdkmocks.NewMockGitClient(gomock.NewController(t))

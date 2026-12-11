@@ -32,8 +32,6 @@ func NewProcessDataSource() datasource.DataSource {
 	return &processDataSource{}
 }
 
-// ── Model ─────────────────────────────────────────────────────────────────────
-
 type processDataSourceModel struct {
 	ID                  types.String `tfsdk:"id"`
 	Expand              types.String `tfsdk:"expand"`
@@ -122,8 +120,6 @@ func (d *processDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (d *processDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {

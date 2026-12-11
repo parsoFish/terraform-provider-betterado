@@ -29,7 +29,6 @@ type ProjectPropertiesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectPropertiesDataSource returns a new datasource.DataSource.
 func NewProjectPropertiesDataSource() datasource.DataSource {
 	return &ProjectPropertiesDataSource{}
 }

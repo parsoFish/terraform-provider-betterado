@@ -49,13 +49,9 @@ type projectFeaturesModel struct {
 	Features  types.Map    `tfsdk:"features"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *ProjectFeaturesResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_project_features"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ProjectFeaturesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -94,8 +90,6 @@ func (r *ProjectFeaturesResource) Schema(_ context.Context, _ resource.SchemaReq
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *ProjectFeaturesResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -228,8 +222,6 @@ func (r *ProjectFeaturesResource) Delete(ctx context.Context, req resource.Delet
 	}
 	resp.Diagnostics.Append(r.restore(ctx, req.Private, model.ProjectID.ValueString())...)
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports import by project UUID. All known feature types are
 // imported and their current state is read from ADO.

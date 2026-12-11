@@ -27,7 +27,6 @@ type WorkItemIconsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemIconsDataSource returns the work item icons data source.
 func NewWorkItemIconsDataSource() datasource.DataSource {
 	return &WorkItemIconsDataSource{}
 }

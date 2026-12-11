@@ -91,7 +91,6 @@ func (u UnavailableClient) fail() error {
 	return errors.New("audit streams are not available")
 }
 
-// GetStream implements Client.
 func (u UnavailableClient) GetStream(context.Context, int) (*Stream, error) { return nil, u.fail() }
 
 // wireStatus is the status as a name or as its number.

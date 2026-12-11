@@ -28,7 +28,6 @@ type workItemTypeBehaviorDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTypeBehaviorDataSource returns a new datasource.DataSource.
 func NewWorkItemTypeBehaviorDataSource() datasource.DataSource {
 	return &workItemTypeBehaviorDataSource{}
 }

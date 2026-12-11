@@ -57,13 +57,9 @@ type gitRepositoryDataModel struct {
 	ParentRepository   types.Object `tfsdk:"parent_repository"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *gitRepositoryDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_repository"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *gitRepositoryDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -166,8 +162,6 @@ func parentRepositoryDataSourceAttributes() map[string]schema.Attribute {
 	return attrs
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *gitRepositoryDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -182,8 +176,6 @@ func (d *gitRepositoryDataSource) Configure(_ context.Context, req datasource.Co
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *gitRepositoryDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

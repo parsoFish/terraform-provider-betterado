@@ -108,13 +108,9 @@ func NewGroupEntitlementResource() resource.Resource {
 	return &GroupEntitlementResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *GroupEntitlementResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_group_entitlement"
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *GroupEntitlementResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -315,8 +311,6 @@ func (r *GroupEntitlementResource) Delete(ctx context.Context, req resource.Dele
 		}
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *GroupEntitlementResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if r.client == nil {

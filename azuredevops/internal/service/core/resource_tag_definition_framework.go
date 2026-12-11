@@ -38,7 +38,6 @@ type TagDefinitionResource struct {
 	settleCfg writeSettleConfig
 }
 
-// NewTagDefinitionResource returns a new resource.Resource.
 func NewTagDefinitionResource() resource.Resource {
 	return &TagDefinitionResource{}
 }

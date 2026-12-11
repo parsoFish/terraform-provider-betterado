@@ -49,7 +49,6 @@ func witMiscTestServerError() error {
 	return azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")}
 }
 
-// witMiscTestResourceSchema returns the schema of a resource.
 func witMiscTestResourceSchema(t *testing.T, r resource.Resource) schema.Schema {
 	t.Helper()
 	var resp resource.SchemaResponse
