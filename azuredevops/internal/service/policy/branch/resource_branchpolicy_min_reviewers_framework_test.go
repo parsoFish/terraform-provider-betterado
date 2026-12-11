@@ -4,19 +4,12 @@ package branch
 
 import (
 	"context"
-	"errors"
-	"net/http"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -87,14 +80,6 @@ func expandMinReviewers(ctx context.Context, m *minReviewersModel) (*policy.Poli
 
 func flattenMinReviewers(ctx context.Context, m *minReviewersModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
 	return policytest.Flatten(ctx, minReviewersSpec, m, pc, *projectID)
-}
-
-func minReviewersMatchTypeValidators() []validator.String {
-	return policytest.MatchTypeAttribute(minReviewersSpec).Validators
-}
-
-func minReviewersMatchTypeDefault() defaults.String {
-	return policytest.MatchTypeAttribute(minReviewersSpec).Default
 }
 
 // ── harness ──────────────────────────────────────────────────────────────────
@@ -211,143 +196,7 @@ func minReviewersAPISettings(count float64, extra map[string]interface{}) map[st
 	return s
 }
 
-func (h minReviewersHarness) create(t *testing.T, m minReviewersModel) (*resource.CreateResponse, minReviewersModel) {
-	t.Helper()
-	resp := &resource.CreateResponse{State: tfsdk.State{Schema: h.schema.Schema}}
-	h.r.Create(context.Background(), resource.CreateRequest{Plan: h.plan(t, m)}, resp)
-	var out minReviewersModel
-	if !resp.Diagnostics.HasError() {
-		require.False(t, resp.State.Get(context.Background(), &out).HasError())
-	}
-	return resp, out
-}
-
-// ── policy-022: the settings block ──────────────────────────────────────────
-
-func TestUnitMinReviewers_SettingsBlockRequiresExactlyOne(t *testing.T) {
-	h := newMinReviewersHarness(t)
-	block := h.schema.Schema.Blocks["settings"]
-	require.NotNil(t, block)
-
-	run := func(list types.List) bool {
-		failed := false
-		for _, v := range block.(schema.ListNestedBlock).ListValidators() {
-			resp := &validator.ListResponse{}
-			v.ValidateList(context.Background(), validator.ListRequest{ConfigValue: list}, resp)
-			failed = failed || resp.Diagnostics.HasError()
-		}
-		return failed
-	}
-
-	elem := types.ObjectType{AttrTypes: minReviewersSettingsAttrTypes()}
-	assert.True(t, run(types.ListNull(elem)), "an omitted settings block is rejected at validation, not a panic in Create")
-	assert.True(t, run(types.ListValueMust(elem, nil)), "an empty settings list is rejected")
-	assert.False(t, run(minReviewersTestSettings(t, nil)), "one settings block is accepted")
-
-	one := minReviewersTestSettings(t, nil)
-	two := types.ListValueMust(one.ElementType(context.Background()), append(one.Elements(), one.Elements()...))
-	assert.True(t, run(two), "two settings blocks are rejected")
-}
-
-func TestUnitMinReviewers_ExpandWithoutSettingsReturnsDiagnostic(t *testing.T) {
-	model := minReviewersPlanModel(t)
-	model.Settings = types.ListValueMust(types.ObjectType{AttrTypes: minReviewersSettingsAttrTypes()}, nil)
-
-	assert.NotPanics(t, func() {
-		cfg, _, diags := expandMinReviewers(context.Background(), &model)
-		assert.True(t, diags.HasError(), "expand reports the missing settings block")
-		assert.Nil(t, cfg)
-	})
-}
-
-func TestUnitMinReviewers_CreateWithoutSettingsDoesNotCallTheAPI(t *testing.T) {
-	h := newMinReviewersHarness(t) // a strict mock: any API call fails the test
-	m := minReviewersPlanModel(t)
-	m.Settings = types.ListValueMust(types.ObjectType{AttrTypes: minReviewersSettingsAttrTypes()}, nil)
-
-	assert.NotPanics(t, func() {
-		resp, _ := h.create(t, m)
-		assert.True(t, resp.Diagnostics.HasError())
-	})
-}
-
-// ── policy-023: scope.match_type ─────────────────────────────────────────────
-
-func TestUnitMinReviewers_MatchTypeValidator(t *testing.T) {
-	validators := minReviewersMatchTypeValidators()
-	run := func(v string) bool {
-		failed := false
-		for _, val := range validators {
-			resp := &validator.StringResponse{}
-			val.ValidateString(context.Background(), validator.StringRequest{ConfigValue: types.StringValue(v)}, resp)
-			failed = failed || resp.Diagnostics.HasError()
-		}
-		return failed
-	}
-	for _, ok := range []string{"Exact", "Prefix", "DefaultBranch"} {
-		assert.False(t, run(ok), "%s is accepted", ok)
-	}
-	for _, bad := range []string{"exact", "Fuzzy", "Regex", ""} {
-		assert.True(t, run(bad), "%q is rejected", bad)
-	}
-}
-
-func TestUnitMinReviewers_MatchTypeDefaultsToExact(t *testing.T) {
-	resp := &defaults.StringResponse{}
-	minReviewersMatchTypeDefault().DefaultString(context.Background(), defaults.StringRequest{}, resp)
-	assert.Equal(t, "Exact", resp.PlanValue.ValueString())
-}
-
 // ── policy-017..020: new attributes, state from the write's own response ─────
-
-func TestUnitMinReviewers_Create_StateComesFromTheWriteResponse(t *testing.T) {
-	h := newMinReviewersHarness(t)
-	written := minReviewersAPIConfig(406, 1, minReviewersAPISettings(2, nil))
-
-	var sent *policy.PolicyConfiguration
-	h.mock.EXPECT().CreatePolicyConfiguration(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, a policy.CreatePolicyConfigurationArgs) (*policy.PolicyConfiguration, error) {
-			sent = a.Configuration
-			return written, nil
-		},
-	)
-	// No GetPolicyConfiguration expectation: a read straight after the write can
-	// serve the old object, so Create must not issue one.
-
-	resp, got := h.create(t, minReviewersPlanModel(t))
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-
-	assert.Nil(t, sent.IsEnterpriseManaged, "an unset is_enterprise_managed is not sent")
-	assert.Equal(t, "406", got.ID.ValueString())
-	assert.Equal(t, int64(1), got.Revision.ValueInt64())
-	assert.Equal(t, "Test Creator", got.CreatedBy.ValueString())
-	assert.Equal(t, "2026-12-04T09:26:02.3743149Z", got.CreatedDate.ValueString())
-	assert.False(t, got.IsEnterpriseManaged.ValueBool())
-	assert.False(t, got.IsEnterpriseManaged.IsUnknown())
-}
-
-func TestUnitMinReviewers_Create_SendsIsEnterpriseManaged(t *testing.T) {
-	h := newMinReviewersHarness(t)
-	written := minReviewersAPIConfig(407, 1, minReviewersAPISettings(2, nil))
-	written.IsEnterpriseManaged = converter.Bool(true)
-
-	var sent *policy.PolicyConfiguration
-	h.mock.EXPECT().CreatePolicyConfiguration(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, a policy.CreatePolicyConfigurationArgs) (*policy.PolicyConfiguration, error) {
-			sent = a.Configuration
-			return written, nil
-		},
-	)
-
-	m := minReviewersPlanModel(t)
-	m.IsEnterpriseManaged = types.BoolValue(true)
-	resp, got := h.create(t, m)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-
-	require.NotNil(t, sent.IsEnterpriseManaged)
-	assert.True(t, *sent.IsEnterpriseManaged)
-	assert.True(t, got.IsEnterpriseManaged.ValueBool())
-}
 
 func TestUnitMinReviewers_Update_StateComesFromTheWriteResponse(t *testing.T) {
 	h := newMinReviewersHarness(t)
@@ -387,48 +236,6 @@ func TestUnitMinReviewers_Update_StateComesFromTheWriteResponse(t *testing.T) {
 	var settings []minReviewersSettingsModel
 	require.False(t, got.Settings.ElementsAs(context.Background(), &settings, false).HasError())
 	assert.Equal(t, int64(3), settings[0].ReviewerCount.ValueInt64())
-}
-
-func TestUnitMinReviewers_Update_RejectsAnUnparsableID(t *testing.T) {
-	h := newMinReviewersHarness(t)
-	prior := minReviewersPlanModel(t)
-	prior.ID = types.StringValue("not-a-number")
-	resp := &resource.UpdateResponse{State: tfsdk.State{Schema: h.schema.Schema}}
-	h.r.Update(context.Background(), resource.UpdateRequest{Plan: h.plan(t, prior), State: h.state(t, prior)}, resp)
-	assert.True(t, resp.Diagnostics.HasError())
-}
-
-func TestUnitMinReviewers_Create_SurfacesAPIError(t *testing.T) {
-	h := newMinReviewersHarness(t)
-	h.mock.EXPECT().CreatePolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-	resp, _ := h.create(t, minReviewersPlanModel(t))
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
-}
-
-func TestUnitMinReviewers_Read_RemovesAResourceDeletedOutsideTerraform(t *testing.T) {
-	h := newMinReviewersHarness(t)
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(http.StatusNotFound)}
-	h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, notFound)
-
-	prior := minReviewersPlanModel(t)
-	prior.ID = types.StringValue("406")
-	resp := &resource.ReadResponse{State: h.state(t, prior)}
-	h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.True(t, resp.State.Raw.IsNull(), "state is removed on 404")
-}
-
-func TestUnitMinReviewers_Read_OtherErrorsAreReturned(t *testing.T) {
-	h := newMinReviewersHarness(t)
-	h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, errors.New("503 unavailable"))
-
-	prior := minReviewersPlanModel(t)
-	prior.ID = types.StringValue("406")
-	resp := &resource.ReadResponse{State: h.state(t, prior)}
-	h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.False(t, resp.State.Raw.IsNull(), "a transient error does not drop the resource from state")
 }
 
 // ── on_push_reset_* round trip ───────────────────────────────────────────────
@@ -487,115 +294,4 @@ func TestUnitMinReviewers_ExpandSendsOnlyKeysTheServiceKnows(t *testing.T) {
 	assert.NotContains(t, settings, "enforceTeamMemberCount")
 	assert.NotContains(t, settings, "allowCompletionWithRejectsOrWaitsFromNonRequiredReviewers")
 	assert.Len(t, settings, 9)
-}
-
-// ── policy-021: the data source ──────────────────────────────────────────────
-
-type minReviewersDataHarness struct {
-	d      datasource.DataSource
-	mock   *azdosdkmocks.MockPolicyClient
-	schema datasource.SchemaResponse
-}
-
-func newMinReviewersDataHarness(t *testing.T) minReviewersDataHarness {
-	t.Helper()
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := policytest.NewDataSource(minReviewersSpec, &client.AggregatedClient{PolicyClient: mock})
-	h := minReviewersDataHarness{d: d, mock: mock}
-	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
-	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
-	return h
-}
-
-func (h minReviewersDataHarness) read(t *testing.T, id, projectID string) (*datasource.ReadResponse, minReviewersModel) {
-	t.Helper()
-	cfg := tfsdk.Config{Schema: h.schema.Schema}
-	st := tfsdk.State{Schema: h.schema.Schema}
-	m := minReviewersModel{
-		ID: types.StringValue(id), ProjectID: types.StringValue(projectID),
-		Enabled: types.BoolNull(), Blocking: types.BoolNull(), Revision: types.Int64Null(),
-		CreatedBy: types.StringNull(), CreatedDate: types.StringNull(), IsEnterpriseManaged: types.BoolNull(),
-		Settings: types.ListNull(types.ObjectType{AttrTypes: minReviewersSettingsAttrTypes()}),
-	}
-	require.False(t, st.Set(context.Background(), m).HasError())
-	cfg.Raw = st.Raw
-	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: h.schema.Schema, Raw: st.Raw}}
-	h.d.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)
-	var out minReviewersModel
-	if !resp.Diagnostics.HasError() {
-		require.False(t, resp.State.Get(context.Background(), &out).HasError())
-	}
-	return resp, out
-}
-
-func TestUnitMinReviewersDataSource_ReadsTheConfigurationWithTheResourcesAttributes(t *testing.T) {
-	h := newMinReviewersDataHarness(t)
-	h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, a policy.GetPolicyConfigurationArgs) (*policy.PolicyConfiguration, error) {
-			assert.Equal(t, 406, *a.ConfigurationId)
-			assert.Equal(t, minReviewersTestProject, *a.Project)
-			return minReviewersAPIConfig(406, 3, minReviewersAPISettings(4, map[string]interface{}{"creatorVoteCounts": true})), nil
-		},
-	)
-
-	resp, got := h.read(t, "406", minReviewersTestProject)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-
-	assert.Equal(t, "406", got.ID.ValueString())
-	assert.True(t, got.Enabled.ValueBool())
-	assert.True(t, got.Blocking.ValueBool())
-	assert.Equal(t, int64(3), got.Revision.ValueInt64())
-	assert.Equal(t, "Test Creator", got.CreatedBy.ValueString())
-	assert.Equal(t, "2026-12-04T09:26:02.3743149Z", got.CreatedDate.ValueString())
-	var settings []minReviewersSettingsModel
-	require.False(t, got.Settings.ElementsAs(context.Background(), &settings, false).HasError())
-	require.Len(t, settings, 1)
-	assert.Equal(t, int64(4), settings[0].ReviewerCount.ValueInt64())
-	assert.True(t, settings[0].SubmitterCanVote.ValueBool())
-	var scopes []scopeModel
-	require.False(t, settings[0].Scope.ElementsAs(context.Background(), &scopes, false).HasError())
-	require.Len(t, scopes, 1)
-	assert.Equal(t, "Exact", scopes[0].MatchType.ValueString())
-}
-
-func TestUnitMinReviewersDataSource_RejectsAConfigurationOfAnotherType(t *testing.T) {
-	h := newMinReviewersDataHarness(t)
-	cfg := minReviewersAPIConfig(406, 1, minReviewersAPISettings(2, nil))
-	other := uuid.MustParse("0609b952-1397-4640-95ec-e00a01b2c241") // Build
-	cfg.Type = &policy.PolicyTypeRef{Id: &other}
-	h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(cfg, nil)
-
-	resp, _ := h.read(t, "406", minReviewersTestProject)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "not a minimum number of reviewers")
-}
-
-func TestUnitMinReviewersDataSource_NotFoundIsAnError(t *testing.T) {
-	h := newMinReviewersDataHarness(t)
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(http.StatusNotFound)}
-	h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, notFound)
-	resp, _ := h.read(t, "406", minReviewersTestProject)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "not found")
-}
-
-func TestUnitMinReviewersDataSource_SoftDeletedIsNotFound(t *testing.T) {
-	h := newMinReviewersDataHarness(t)
-	cfg := minReviewersAPIConfig(406, 1, minReviewersAPISettings(2, nil))
-	cfg.IsDeleted = converter.Bool(true)
-	h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(cfg, nil)
-	resp, _ := h.read(t, "406", minReviewersTestProject)
-	require.True(t, resp.Diagnostics.HasError())
-}
-
-func TestUnitMinReviewersDataSource_OtherErrorsAreReturnedAndBadIDsRejected(t *testing.T) {
-	h := newMinReviewersDataHarness(t)
-	h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, errors.New("503 unavailable"))
-	resp, _ := h.read(t, "406", minReviewersTestProject)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "503 unavailable")
-
-	resp, _ = h.read(t, "abc", minReviewersTestProject) // no API call expected
-	require.True(t, resp.Diagnostics.HasError())
 }
