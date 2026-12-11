@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -28,8 +30,7 @@ func TestAccNotificationSubscriber_dataSource(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(dataNode, "id", "betterado_team.test", "id"),
 					resource.TestCheckResourceAttrPair(dataNode, "subscriber_id", "betterado_team.test", "id"),
-					resource.TestCheckResourceAttr(dataNode, "delivery_preference", "eachMember"),
-					resource.TestCheckNoResourceAttr(dataNode, "preferred_email_address"),
+					checkNotificationSubscriberDataMatchesService(dataNode),
 					resource.TestMatchResourceAttr(dataNode, "flags", regexpNotificationSubscriberTeamFlag),
 				),
 			},
@@ -50,6 +51,50 @@ func TestAccNotificationSubscriber_dataSource(t *testing.T) {
 			},
 		},
 	})
+}
+
+// checkNotificationSubscriberDataMatchesService compares the data source with what the
+// service serves for the same subscriber, once that answer is the same on several reads.
+// The settings a new team starts with are the service's to choose, so the answer is read
+// here and not assumed.
+func checkNotificationSubscriberDataMatchesService(dataNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		var previous string
+		served, err := notificationSubscriberAccSettle(s, dataNode, func(sub *notificationapi.NotificationSubscriber) string {
+			if sub == nil || sub.DeliveryPreference == nil {
+				return "the service returned no delivery preference"
+			}
+			email := ""
+			if sub.PreferredEmailAddress != nil {
+				email = *sub.PreferredEmailAddress
+			}
+			current := string(*sub.DeliveryPreference) + "|" + email
+			defer func() { previous = current }()
+			if current != previous {
+				return fmt.Sprintf("the answer changed from %q to %q", previous, current)
+			}
+			return ""
+		})
+		if err != nil {
+			return err
+		}
+		attrs := s.RootModule().Resources[dataNode].Primary.Attributes
+		if got, want := attrs["delivery_preference"], string(*served.DeliveryPreference); got != want {
+			return fmt.Errorf("data source delivery_preference is %q, the service serves %q", got, want)
+		}
+		wantEmail := ""
+		if served.PreferredEmailAddress != nil {
+			wantEmail = *served.PreferredEmailAddress
+		}
+		gotEmail, has := attrs["preferred_email_address"]
+		if wantEmail == "" && has && gotEmail != "" {
+			return fmt.Errorf("data source preferred_email_address is %q, the service serves none", gotEmail)
+		}
+		if wantEmail != "" && gotEmail != wantEmail {
+			return fmt.Errorf("data source preferred_email_address is %q, the service serves %q", gotEmail, wantEmail)
+		}
+		return nil
+	}
 }
 
 func hclNotificationSubscriberData(name string) string {

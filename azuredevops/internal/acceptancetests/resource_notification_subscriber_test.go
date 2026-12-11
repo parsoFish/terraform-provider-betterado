@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -15,6 +16,7 @@ import (
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // notificationSubscriberAccEmailDomain is a reserved, undeliverable domain: the
@@ -126,21 +128,59 @@ func notificationSubscriberFromState(s *terraform.State, tfNode string) (*notifi
 	return clients.NotificationClient.GetSubscriber(context.Background(), notificationapi.GetSubscriberArgs{SubscriberId: &id})
 }
 
-// notificationSubscriberAccEventuallyServes re-reads the subscriber behind the
-// named state node until the service serves the wanted settings, and returns the
-// last read. The service is eventually consistent after a write, so a check that
-// looks once fails at random; one that never sees the wanted settings still fails.
-func notificationSubscriberAccEventuallyServes(s *terraform.State, tfNode, preference, email string) (*notificationapi.NotificationSubscriber, error) {
+const (
+	// notificationSubscriberAccSettleTimeout bounds a wait for the service to serve a write.
+	notificationSubscriberAccSettleTimeout = 2 * time.Minute
+	// notificationSubscriberAccReadInterval spaces the reads so that successive ones can
+	// be answered by different replicas.
+	notificationSubscriberAccReadInterval = 2 * time.Second
+	// notificationSubscriberAccStableReads is how many reads in a row must agree before a
+	// check trusts them: replicas catch up one at a time, so one good read can be followed
+	// by a stale one, and three in a row at an interval cover the replicas seen answering.
+	notificationSubscriberAccStableReads = 3
+)
+
+// notificationSubscriberAccNotYet says whether a read error only means the subscriber is
+// not served yet (the identity of a new team is not visible to the service). Every other
+// error is a real failure and ends the wait.
+func notificationSubscriberAccNotYet(err error) bool {
+	return utils.ResponseWasNotFound(err) || utils.ResponseWasTypeKey(err, "IdentityNotFoundException")
+}
+
+// notificationSubscriberAccSettle reads the subscriber behind the named state node until
+// accept, given each read, returns no difference for notificationSubscriberAccStableReads
+// reads in a row, and returns the last read. A read that fails for any reason other than
+// "not found yet" ends the wait with that error.
+func notificationSubscriberAccSettle(s *terraform.State, tfNode string, accept func(*notificationapi.NotificationSubscriber) string) (*notificationapi.NotificationSubscriber, error) {
 	var last *notificationapi.NotificationSubscriber
-	err := testutils.EventuallyGone(func() error {
+	err := retry.UntilDiff(context.Background(), retry.Options{
+		What:      fmt.Sprintf("the service to serve the settings of %s", tfNode),
+		Timeout:   notificationSubscriberAccSettleTimeout,
+		Interval:  notificationSubscriberAccReadInterval,
+		Stable:    notificationSubscriberAccStableReads,
+		Retryable: notificationSubscriberAccNotYet,
+	}, func(context.Context) (string, error) {
 		sub, err := notificationSubscriberFromState(s, tfNode)
 		if err != nil {
-			return err
+			return "", fmt.Errorf("reading the settings of %s: %w", tfNode, err)
 		}
 		last = sub
-		return checkNotificationSubscriberValues(sub, preference, email)
+		return accept(sub), nil
 	})
 	return last, err
+}
+
+// notificationSubscriberAccEventuallyServes waits until the service serves the wanted
+// settings, stably, and returns the last read. The service is eventually consistent after
+// a write, so a check that looks once fails at random; one that never sees the wanted
+// settings still fails.
+func notificationSubscriberAccEventuallyServes(s *terraform.State, tfNode, preference, email string) (*notificationapi.NotificationSubscriber, error) {
+	return notificationSubscriberAccSettle(s, tfNode, func(sub *notificationapi.NotificationSubscriber) string {
+		if err := checkNotificationSubscriberValues(sub, preference, email); err != nil {
+			return err.Error()
+		}
+		return ""
+	})
 }
 
 // checkNotificationSubscriberOnService waits until the service serves the wanted delivery
