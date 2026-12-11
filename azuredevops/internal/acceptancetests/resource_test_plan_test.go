@@ -93,6 +93,7 @@ func TestAccTestSuite_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfSuite, "plan_name", tfPlan, "name"),
 					resource.TestCheckResourceAttr(tfSuite, "has_children", "false"),
 					resource.TestCheckResourceAttr(tfSuite, "children.#", "0"),
+					checkTestSuiteReadsBack(tfSuite),
 				),
 			},
 			{Config: hclTestSuiteBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -279,6 +280,45 @@ func checkTestPlanDestroyed(s *terraform.State) error {
 	}
 
 	return nil
+}
+
+// checkTestSuiteReadsBack reads the created test suite back from the API and fails when the
+// state entry, its suite or plan id, the client or the read does not hold up, or the service
+// returns no suite.
+func checkTestSuiteReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("checkTestSuiteReadsBack: resource %s not found in state", tfNode)
+		}
+		suiteIDStr := res.Primary.ID
+		suiteID, err := strconv.Atoi(suiteIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: parse suite ID %q: %w", suiteIDStr, err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		planIDStr := res.Primary.Attributes["plan_id"]
+		planID, err := strconv.Atoi(planIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: parse plan ID %q: %w", planIDStr, err)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: get direct client: %w", err)
+		}
+		suite, err := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
+			Project: &projectID,
+			PlanId:  &planID,
+			SuiteId: &suiteID,
+		})
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: GetTestSuiteById(%d): %w", suiteID, err)
+		}
+		if suite == nil {
+			return fmt.Errorf("checkTestSuiteReadsBack: GetTestSuiteById(%d) returned nil", suiteID)
+		}
+		return nil
+	}
 }
 
 func checkTestSuiteDestroyed(s *terraform.State) error {
