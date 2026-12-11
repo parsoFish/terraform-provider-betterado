@@ -261,6 +261,15 @@ func TestPlanRunNarrowsToOneBatch(t *testing.T) {
 	}
 }
 
+// A RUN that matches more tests than one batch holds (the fixture's 20 against 15) stays one batch.
+func TestPlanRunNeverSplitsTheSelection(t *testing.T) {
+	r, _ := planArgs(t, "RUN=^TestAcc")
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.out)
+	}
+	assertLines(t, lines(r.out)[1:3], []string{"001-run                           20", "batches: 1 (largest 20 tests)"})
+}
+
 func TestPlanArgumentsAreValidated(t *testing.T) {
 	for _, bad := range []string{"TAG=Bad Tag", "TAG=waytoolongtag", "JOBS=0", "PARALLEL=x", "--nonsense"} {
 		r, _ := planArgs(t, bad)

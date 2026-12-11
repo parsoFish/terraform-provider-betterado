@@ -10,7 +10,8 @@
 #                 and never put on a command line.
 #   TAG           run tag, 1-8 lowercase letters or digits (default: generated). Every project a test
 #                 creates or leases carries it, so the run's leftovers can be found and returned.
-#   RUN           a regular expression: only the matching TestAcc functions, in one batch.
+#   RUN           a regular expression: only the matching TestAcc functions, all in ONE batch (never split;
+#                 -parallel still bounds how many run at once).
 #   JOBS          batches run at the same time.
 #   PARALLEL      `-parallel` of each batch: tests run at the same time inside one batch.
 #   ALLOW_DIRTY=1 accept an uncommitted tree (the run is then not evidence for the commit).
@@ -82,14 +83,17 @@ select_tests() {
 # "<NNN-group[.k]>\t<TestA TestB ...>" per batch, in a fixed order. A test belongs to the group named by
 # the first word of its file (resource_agent_pool_test.go and data_agent_queue_test.go -> agent), which
 # follows the service the test is about; a group of more than BATCH_MAX tests is split into equal parts.
+# With RUN set, everything that matches is one batch and nothing is split.
 plan_batches() {
+  local max="$BATCH_MAX"
+  [ -z "${RUN:-}" ] || max=1000000   # RUN is one batch, however many tests match
   list_tests | select_tests | awk -F'\t' -v single="${RUN:+1}" '
     {
       g = $1; sub(/_test\.go$/, "", g); sub(/^(resource|data|datasource)_/, "", g)
       split(tolower(g), part, "_"); g = part[1]; gsub(/[^a-z0-9]/, "", g); if (g == "") g = "misc"
       if (single != "") g = "run"
       print g "\t" $2
-    }' | sort -t$'\t' -k1,1 -k2,2 | awk -F'\t' -v max="$BATCH_MAX" '
+    }' | sort -t$'\t' -k1,1 -k2,2 | awk -F'\t' -v max="$max" '
     function flush(   n, k, base, rem, i, j, size, line) {
       if (cnt == 0) return
       k = int((cnt + max - 1) / max); base = int(cnt / k); rem = cnt % k; j = 0
