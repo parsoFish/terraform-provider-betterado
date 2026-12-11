@@ -75,13 +75,10 @@ func ComputeProjectQualifiedResourceImportID(resourceNode string) resource.Impor
 	}
 }
 
-// PreCheck checks that the requisite environment variables are set. It first
-// loads the project's secrets.env (the live-validation credentials
-// file) so the tests are self-sufficient — they do not depend on the exact env
-// the runner (CI / shell) injects. Already-exported vars still win.
+// PreCheck checks that the requisite environment variables are set. Credentials
+// come only from the environment; scripts/testacc.sh exports them from its
+// credentials file.
 func PreCheck(t *testing.T, additionalEnvVars *[]string) {
-	loadSecretsEnv()
-
 	requiredEnvVars := []string{
 		"AZDO_ORG_SERVICE_URL",
 		"AZDO_PERSONAL_ACCESS_TOKEN",

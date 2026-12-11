@@ -18,8 +18,6 @@ import (
 // extension installed and the Terraform resource create fails with TF1590010).
 func EnsureExtensionInstalled(t *testing.T, publisherId, extensionId string) {
 	t.Helper()
-	loadSecretsEnv()
-
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	clients, err := client.GetAzdoClient(checkContext(), azuredevops.NewAuthProviderPAT(pat), orgURL)
@@ -61,8 +59,6 @@ func EnsureExtensionInstalled(t *testing.T, publisherId, extensionId string) {
 // CheckDestroy or cleanup functions that follow tests using EnsureExtensionInstalled.
 func EnsureExtensionUninstalled(t *testing.T, publisherId, extensionId string) {
 	t.Helper()
-	loadSecretsEnv()
-
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	clients, err := client.GetAzdoClient(checkContext(), azuredevops.NewAuthProviderPAT(pat), orgURL)
