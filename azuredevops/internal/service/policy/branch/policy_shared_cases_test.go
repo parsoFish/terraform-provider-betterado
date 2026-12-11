@@ -49,6 +49,11 @@ type sharedPolicy struct {
 	spec      policybase.Spec
 	planModel func(t *testing.T) any
 	apiConfig func(id, revision int) *policy.PolicyConfiguration
+	// dataConfig is the configuration the data source read serves; apiConfig when nil.
+	dataConfig func(id, revision int) *policy.PolicyConfiguration
+	// dataSettings are the settings attributes the data source read must flatten
+	// out of dataConfig: bool, int64, string or []string values.
+	dataSettings map[string]any
 }
 
 func sharedPolicies() []sharedPolicy {
@@ -69,12 +74,32 @@ func sharedPolicies() []sharedPolicy {
 			apiConfig: func(id, rev int) *policy.PolicyConfiguration {
 				return autoReviewersAPIConfig(id, rev, autoReviewersAPISettings(1, nil))
 			},
+			dataConfig: func(id, rev int) *policy.PolicyConfiguration {
+				return autoReviewersAPIConfig(id, rev, autoReviewersAPISettings(4, map[string]interface{}{"creatorVoteCounts": true}))
+			},
+			dataSettings: map[string]any{
+				"minimum_number_of_reviewers": int64(4),
+				"submitter_can_vote":          true,
+				"message":                     "auto",
+				"auto_reviewer_ids":           []string{autoReviewersTestReviewer},
+				"path_filters":                []string{"*/API*.cs"},
+			},
 		},
 		{
 			name: "BuildValidation", spec: buildValidationSpec,
 			planModel: func(t *testing.T) any { return buildValidationPlanModel(t) },
 			apiConfig: func(id, rev int) *policy.PolicyConfiguration {
 				return buildValidationAPIConfig(id, rev, buildValidationAPISettings("build validation", nil))
+			},
+			dataConfig: func(id, rev int) *policy.PolicyConfiguration {
+				return buildValidationAPIConfig(id, rev, buildValidationAPISettings("ci gate", map[string]interface{}{"manualQueueOnly": true}))
+			},
+			dataSettings: map[string]any{
+				"build_definition_id": int64(42),
+				"display_name":        "ci gate",
+				"manual_queue_only":   true,
+				"valid_duration":      int64(720),
+				"filename_patterns":   []string{"/WebApp/*", "*.cs"},
 			},
 		},
 		{
@@ -83,12 +108,26 @@ func sharedPolicies() []sharedPolicy {
 			apiConfig: func(id, rev int) *policy.PolicyConfiguration {
 				return mergeTypesAPIConfig(id, rev, mergeTypesAPISettings(nil))
 			},
+			dataConfig: func(id, rev int) *policy.PolicyConfiguration {
+				return mergeTypesAPIConfig(id, rev, mergeTypesAPISettings(map[string]interface{}{"allowNoFastForward": true}))
+			},
+			dataSettings: map[string]any{
+				"allow_squash":                true,
+				"allow_basic_no_fast_forward": true,
+			},
 		},
 		{
 			name: "MinReviewers", spec: minReviewersSpec,
 			planModel: func(t *testing.T) any { return minReviewersPlanModel(t) },
 			apiConfig: func(id, rev int) *policy.PolicyConfiguration {
 				return minReviewersAPIConfig(id, rev, minReviewersAPISettings(2, nil))
+			},
+			dataConfig: func(id, rev int) *policy.PolicyConfiguration {
+				return minReviewersAPIConfig(id, rev, minReviewersAPISettings(4, map[string]interface{}{"creatorVoteCounts": true}))
+			},
+			dataSettings: map[string]any{
+				"reviewer_count":     int64(4),
+				"submitter_can_vote": true,
 			},
 		},
 	}
@@ -480,7 +519,7 @@ func TestUnitBranchPolicyDataSource_ReadsTheConfigurationWithTheResourcesAttribu
 			func(_ context.Context, a policy.GetPolicyConfigurationArgs) (*policy.PolicyConfiguration, error) {
 				assert.Equal(t, 406, *a.ConfigurationId)
 				assert.Equal(t, sharedTestProject, *a.Project)
-				return p.apiConfig(406, 3), nil
+				return p.dataConfigOrDefault()(406, 3), nil
 			},
 		)
 
@@ -498,7 +537,39 @@ func TestUnitBranchPolicyDataSource_ReadsTheConfigurationWithTheResourcesAttribu
 		assert.Equal(t, sharedTestRepo, attrValue[types.String](t, resp.State, scope.AtName("repository_id")).ValueString())
 		assert.Equal(t, "refs/heads/release", attrValue[types.String](t, resp.State, scope.AtName("repository_ref")).ValueString())
 		assert.Equal(t, "Exact", attrValue[types.String](t, resp.State, scope.AtName("match_type")).ValueString())
+
+		settings := path.Root("settings").AtListIndex(0)
+		for name, want := range p.dataSettings {
+			assertSettingsAttribute(t, resp.State, settings.AtName(name), want)
+		}
 	})
+}
+
+func (p sharedPolicy) dataConfigOrDefault() func(id, revision int) *policy.PolicyConfiguration {
+	if p.dataConfig != nil {
+		return p.dataConfig
+	}
+	return p.apiConfig
+}
+
+// assertSettingsAttribute checks one attribute of a state against a bool, int64,
+// string or []string.
+func assertSettingsAttribute(t *testing.T, st tfsdk.State, at path.Path, want any) {
+	t.Helper()
+	switch w := want.(type) {
+	case bool:
+		assert.Equal(t, w, attrValue[types.Bool](t, st, at).ValueBool(), at.String())
+	case int64:
+		assert.Equal(t, w, attrValue[types.Int64](t, st, at).ValueInt64(), at.String())
+	case string:
+		assert.Equal(t, w, attrValue[types.String](t, st, at).ValueString(), at.String())
+	case []string:
+		var got []string
+		require.False(t, attrValue[types.List](t, st, at).ElementsAs(context.Background(), &got, false).HasError(), at.String())
+		assert.Equal(t, w, got, at.String())
+	default:
+		t.Fatalf("%s: unsupported expected type %T", at, want)
+	}
 }
 
 func TestUnitBranchPolicyDataSource_RejectsAConfigurationOfAnotherType(t *testing.T) {
