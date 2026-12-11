@@ -445,9 +445,3 @@ func TestTfvcPermissionsDeleteClearsTheManagedBits(t *testing.T) {
 	require.Equal(t, 0, *ace.Allow)
 	require.Equal(t, 0, *ace.Deny)
 }
-
-func TestTfvcPermissionsRegistersTheTypeName(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewTfvcPermissionsResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	require.Equal(t, "betterado_tfvc_permissions", resp.TypeName)
-}

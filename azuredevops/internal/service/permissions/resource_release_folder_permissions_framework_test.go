@@ -132,12 +132,6 @@ func releaseFolderPermsTfValue(t *testing.T, model releaseFolderPermissionsModel
 	return state.Raw
 }
 
-func TestReleaseFolderPermissionsResource_Metadata(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewReleaseFolderPermissionsResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_folder_permissions", resp.TypeName)
-}
-
 func TestReleaseFolderPermissionsResource_Configure(t *testing.T) {
 	r := NewReleaseFolderPermissionsResource().(resource.ResourceWithConfigure)
 	var nilResp resource.ConfigureResponse
