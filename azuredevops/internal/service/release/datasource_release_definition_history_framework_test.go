@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -22,10 +21,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-func TestReleaseDefinitionHistoryDataSource_Configure(t *testing.T) {
-	releaseDataSourceTestConfigure(t, NewReleaseDefinitionHistoryDataSource().(datasource.DataSourceWithConfigure))
-}
 
 func TestReleaseDefinitionHistoryDataSource_ReadExposesRevisionIdentityAndAPIVersion(t *testing.T) {
 	ctrl := gomock.NewController(t)

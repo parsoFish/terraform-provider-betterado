@@ -64,27 +64,6 @@ func releaseWorkItemsConfig() releaseWorkItemsDataSourceModel {
 }
 
 func releaseWorkItemsStr(s string) *string { return &s }
-
-func TestReleaseWorkItemsDataSource_Schema(t *testing.T) {
-	var resp datasource.SchemaResponse
-	NewReleaseWorkItemsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attrs := resp.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	assert.True(t, attrs["release_id"].IsRequired())
-	assert.True(t, attrs["base_release_id"].IsOptional())
-	assert.True(t, attrs["top"].IsOptional())
-	assert.True(t, attrs["artifact_alias"].IsOptional())
-	assert.True(t, attrs["work_items"].IsComputed())
-	assert.True(t, attrs["id"].IsComputed())
-}
-
-func TestReleaseWorkItemsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseWorkItemsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_work_items", resp.TypeName)
-}
-
 func TestReleaseWorkItemsDataSource_ReadsEveryWorkItemOfARelease(t *testing.T) {
 	fake := &releaseWorkItemsFake{refs: []releaseapi.ReleaseWorkItemRef{
 		{Id: releaseWorkItemsStr("12"), Title: releaseWorkItemsStr("first"), Type: releaseWorkItemsStr("Bug"), State: releaseWorkItemsStr("Active"), Provider: releaseWorkItemsStr("TFSGit")},

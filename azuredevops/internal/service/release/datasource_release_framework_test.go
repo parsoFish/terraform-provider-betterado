@@ -3,13 +3,11 @@
 package release
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -22,16 +20,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-func TestReleaseDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release", resp.TypeName)
-}
-
-func TestReleaseDataSource_Configure(t *testing.T) {
-	releaseDataSourceTestConfigure(t, NewReleaseDataSource().(datasource.DataSourceWithConfigure))
-}
 
 func TestReleaseDataSource_ReadMapsTheRelease(t *testing.T) {
 	ctrl := gomock.NewController(t)

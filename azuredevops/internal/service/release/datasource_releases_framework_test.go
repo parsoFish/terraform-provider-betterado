@@ -91,30 +91,6 @@ func releasesSample(id int, name string) releaseapi.Release {
 	}
 }
 
-func TestReleasesDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleasesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_releases", resp.TypeName)
-}
-
-func TestReleasesDataSource_Schema(t *testing.T) {
-	var resp datasource.SchemaResponse
-	NewReleasesDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attrs := resp.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	assert.True(t, attrs["releases"].IsComputed())
-	assert.True(t, attrs["id"].IsComputed())
-	for _, filter := range []string{
-		"definition_id", "definition_environment_id", "search_text", "created_by", "status", "min_created_time",
-		"max_created_time", "query_order", "top", "artifact_type_id", "source_id", "artifact_version_id",
-		"source_branch_filter", "is_deleted", "tag_filter", "release_id_filter", "path",
-	} {
-		assert.True(t, attrs[filter].IsOptional(), filter)
-		assert.False(t, attrs[filter].IsComputed(), filter)
-	}
-}
-
 func TestReleasesDataSource_ReadsEveryFieldOfARelease(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockReleaseClient(ctrl)

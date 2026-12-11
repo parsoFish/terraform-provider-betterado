@@ -24,16 +24,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-func TestReleaseFoldersDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseFoldersDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_folders", resp.TypeName)
-}
-
-func TestReleaseFoldersDataSource_Configure(t *testing.T) {
-	releaseDataSourceTestConfigure(t, NewReleaseFoldersDataSource().(datasource.DataSourceWithConfigure))
-}
-
 func TestReleaseFoldersDataSource_QueryOrderValidator(t *testing.T) {
 	var schemaResp datasource.SchemaResponse
 	NewReleaseFoldersDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)

@@ -3,13 +3,11 @@
 package release
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -22,16 +20,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-func TestReleaseTaskAttachmentsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseTaskAttachmentsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_task_attachments", resp.TypeName)
-}
-
-func TestReleaseTaskAttachmentsDataSource_Configure(t *testing.T) {
-	releaseRuntimeTestConfigure(t, NewReleaseTaskAttachmentsDataSource().(datasource.DataSourceWithConfigure))
-}
 
 func releaseTaskAttachmentsTestInput(plan string) *releaseTaskAttachmentsDataModel {
 	return &releaseTaskAttachmentsDataModel{

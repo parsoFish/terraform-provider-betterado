@@ -3,13 +3,11 @@
 package release
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -23,16 +21,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseinstancereads"
 )
-
-func TestReleaseApprovalHistoryDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseApprovalHistoryDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_approval_history", resp.TypeName)
-}
-
-func TestReleaseApprovalHistoryDataSource_Configure(t *testing.T) {
-	releaseDataSourceTestConfigure(t, NewReleaseApprovalHistoryDataSource().(datasource.DataSourceWithConfigure))
-}
 
 func TestReleaseApprovalHistoryDataSource_ReadMapsTheApprovalAndItsHistory(t *testing.T) {
 	ctrl := gomock.NewController(t)

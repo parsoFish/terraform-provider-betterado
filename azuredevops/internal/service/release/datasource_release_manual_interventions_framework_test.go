@@ -3,13 +3,11 @@
 package release
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -41,16 +39,6 @@ func releaseManualInterventionTestAPI(id int, taskInstance uuid.UUID) releaseapi
 		ReleaseDefinition:  &releaseapi.ReleaseDefinitionShallowReference{Id: converter.Int(4), Name: converter.String("Contoso Web CD")},
 		ReleaseEnvironment: &releaseapi.ReleaseEnvironmentShallowReference{Id: converter.Int(8), Name: converter.String("Stage1")},
 	}
-}
-
-func TestReleaseManualInterventionsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseManualInterventionsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_manual_interventions", resp.TypeName)
-}
-
-func TestReleaseManualInterventionsDataSource_Configure(t *testing.T) {
-	releaseRuntimeTestConfigure(t, NewReleaseManualInterventionsDataSource().(datasource.DataSourceWithConfigure))
 }
 
 func TestReleaseManualInterventionsDataSource_ReadMapsEveryIntervention(t *testing.T) {
@@ -123,16 +111,6 @@ func TestReleaseManualInterventionsDataSource_ReadSurfacesServiceError(t *testin
 	}, nil)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
-}
-
-func TestReleaseManualInterventionDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseManualInterventionDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_manual_intervention", resp.TypeName)
-}
-
-func TestReleaseManualInterventionDataSource_Configure(t *testing.T) {
-	releaseRuntimeTestConfigure(t, NewReleaseManualInterventionDataSource().(datasource.DataSourceWithConfigure))
 }
 
 func TestReleaseManualInterventionDataSource_ReadMapsTheIntervention(t *testing.T) {

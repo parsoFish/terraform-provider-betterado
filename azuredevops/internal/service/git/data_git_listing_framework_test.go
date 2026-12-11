@@ -60,7 +60,7 @@ func gitListingNotFoundErr() error {
 	return azuredevops.WrappedError{StatusCode: &code}
 }
 
-func gitListingValidateSchemas(t *testing.T) {
+func TestGitListingDataSources_schemasAreValid(t *testing.T) {
 	t.Helper()
 	for name, ds := range map[string]datasource.DataSource{
 		"forks":     NewGitRepositoryForksDataSource(),
@@ -74,10 +74,6 @@ func gitListingValidateSchemas(t *testing.T) {
 		require.False(t, resp.Diagnostics.HasError(), "%s: %v", name, resp.Diagnostics)
 		assert.False(t, resp.Schema.ValidateImplementation(context.Background()).HasError(), name)
 	}
-}
-
-func TestGitListingDataSources_schemasAreValid(t *testing.T) {
-	gitListingValidateSchemas(t)
 }
 
 func TestGitListingDataSources_unconfiguredReadFails(t *testing.T) {

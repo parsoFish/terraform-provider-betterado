@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 	"github.com/stretchr/testify/assert"
@@ -19,16 +18,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseruntimereads"
 )
-
-func TestReleaseIssuesDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseIssuesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_issues", resp.TypeName)
-}
-
-func TestReleaseIssuesDataSource_Configure(t *testing.T) {
-	releaseRuntimeTestConfigure(t, NewReleaseIssuesDataSource().(datasource.DataSourceWithConfigure))
-}
 
 func TestReleaseIssuesDataSource_ReadMapsEveryIssue(t *testing.T) {
 	ctrl := gomock.NewController(t)

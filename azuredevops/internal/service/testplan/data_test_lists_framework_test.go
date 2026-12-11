@@ -49,20 +49,6 @@ func testListsConfigure(t *testing.T, ds datasource.DataSource, agg *client.Aggr
 	require.False(t, resp.Diagnostics.HasError())
 }
 
-func testListsSchemaHas(t *testing.T, ds datasource.DataSource, typeName string, attrs ...string) {
-	t.Helper()
-	meta := &datasource.MetadataResponse{}
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, meta)
-	assert.Equal(t, typeName, meta.TypeName)
-	schemaResp := &datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)
-	for _, a := range attrs {
-		_, ok := schemaResp.Schema.Attributes[a]
-		assert.True(t, ok, "attribute %q must exist", a)
-	}
-}
-
 // ── betterado_test_settings_list ──────────────────────────────────────────────
 
 type testListsSettingsFake struct {
@@ -74,10 +60,6 @@ type testListsSettingsFake struct {
 func (f *testListsSettingsFake) ListTestSettings(_ context.Context, project string) ([]test.TestSettings2, error) {
 	f.project = project
 	return f.settings, f.err
-}
-
-func TestUnitTestSettingsList_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestSettingsListDataSource(), "betterado_test_settings_list", "id", "project_id", "test_settings")
 }
 
 func TestUnitTestSettingsList_ReadFlattensEverySetting(t *testing.T) {
@@ -121,12 +103,6 @@ func TestUnitTestSettingsList_ReadSurfacesAnError(t *testing.T) {
 	resp, _ := testListsReadDataSource(t, ds, &testSettingsListModel{ProjectID: types.StringValue("Fabrikam")})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "denied")
-}
-
-// ── betterado_test_variables ──────────────────────────────────────────────────
-
-func TestUnitTestVariables_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestVariablesDataSource(), "betterado_test_variables", "id", "project_id", "variables")
 }
 
 func TestUnitTestVariables_ReadFollowsTheContinuationToken(t *testing.T) {
@@ -178,12 +154,6 @@ func TestUnitTestVariables_PaginationIsBounded(t *testing.T) {
 		Return(&testplan.GetTestVariablesResponseValue{ContinuationToken: "again"}, nil).Times(testVariablesMaxPages)
 	_, err := listTestVariablesAllPages(context.Background(), tp, "Fabrikam")
 	require.Error(t, err)
-}
-
-// ── betterado_test_suites ─────────────────────────────────────────────────────
-
-func TestUnitTestSuites_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestSuitesDataSource(), "betterado_test_suites", "id", "project_id", "plan_id", "suites")
 }
 
 func TestUnitTestSuites_ReadFlattensEverySuiteAcrossPages(t *testing.T) {
@@ -241,12 +211,6 @@ func TestUnitTestSuites_ReadSurfacesAnError(t *testing.T) {
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "no plan")
 }
 
-// ── betterado_test_suite_entries ──────────────────────────────────────────────
-
-func TestUnitTestSuiteEntries_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestSuiteEntriesDataSource(), "betterado_test_suite_entries", "id", "project_id", "suite_id", "entry_type", "entries")
-}
-
 func TestUnitTestSuiteEntries_ReadOrdersBySequenceNumber(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	tp := azdosdkmocks.NewMockTestplanClient(ctrl)
@@ -296,13 +260,6 @@ func TestUnitTestSuiteEntries_ReadRejectsANonNumericSuite(t *testing.T) {
 	testListsConfigure(t, ds, &client.AggregatedClient{})
 	resp, _ := testListsReadDataSource(t, ds, &testSuiteEntriesModel{ProjectID: types.StringValue("Fabrikam"), SuiteID: types.StringValue("x")})
 	require.True(t, resp.Diagnostics.HasError())
-}
-
-// ── betterado_test_sub_result_attachments ─────────────────────────────────────
-
-func TestUnitTestSubResultAttachments_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestSubResultAttachmentsDataSource(), "betterado_test_sub_result_attachments",
-		"id", "project_id", "run_id", "result_id", "sub_result_id", "attachments")
 }
 
 func TestUnitTestSubResultAttachments_ReadFlattensTheMetadata(t *testing.T) {

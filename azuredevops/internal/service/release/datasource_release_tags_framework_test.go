@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,16 +16,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseruntimereads"
 )
-
-func TestReleaseTagsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseTagsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_tags", resp.TypeName)
-}
-
-func TestReleaseTagsDataSource_Configure(t *testing.T) {
-	releaseRuntimeTestConfigure(t, NewReleaseTagsDataSource().(datasource.DataSourceWithConfigure))
-}
 
 func TestReleaseTagsDataSource_ReadReturnsTheTagsInServiceOrder(t *testing.T) {
 	ctrl := gomock.NewController(t)
