@@ -93,17 +93,7 @@ func releaseDefinitionApplyTaskExtras(ctx context.Context, task *releaseapi.Work
 
 // releaseDefinitionTaskStringMap decodes a task string map; nil when it is null, unknown or empty.
 func releaseDefinitionTaskStringMap(ctx context.Context, m types.Map, name string) (*map[string]string, error) {
-	if m.IsNull() || m.IsUnknown() {
-		return nil, nil
-	}
-	var out map[string]string
-	if d := m.ElementsAs(ctx, &out, false); d.HasError() {
-		return nil, fmt.Errorf("decoding task %s: %s", name, d)
-	}
-	if len(out) == 0 {
-		return nil, nil
-	}
-	return &out, nil
+	return releaseDefinitionStringMapOf(ctx, m, "task "+name)
 }
 
 // releaseDefinitionTaskRefNameValue maps a reference name from the service; null when it is empty.
