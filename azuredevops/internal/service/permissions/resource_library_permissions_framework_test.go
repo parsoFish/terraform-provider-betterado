@@ -251,35 +251,6 @@ func TestLibraryPermissions_readReportsAFailedACLLookup(t *testing.T) {
 	assert.False(t, resp.State.Raw.IsNull())
 }
 
-func TestLibraryPermissions_readFillsTheComputedAttributes(t *testing.T) {
-	f := newLibraryPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(libraryPermissionsBitView | libraryPermissionsBitUse),
-		EffectiveDeny:  converter.Int(0),
-		InheritedAllow: converter.Int(libraryPermissionsBitUse),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, false), nil).AnyTimes()
-	r := libraryPermissionsTestResource(t, f.client)
-	state := libraryPermissionsTestState(t, map[string]string{"View": "Allow", "Owner": "deny"})
-
-	resp := resource.ReadResponse{State: state}
-	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model libraryPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.False(t, model.InheritPermissions.IsNull())
-	assert.False(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["Use"])
-	assert.Equal(t, types.StringValue("notset"), model.InheritedPermissions.Elements()["View"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["Use"])
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
-	assert.Equal(t, map[string]string{"View": "Allow", "Owner": "notset"}, got, "configured case kept, drift shown")
-}
-
 func TestLibraryPermissions_deleteClearsTheManagedPermissions(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).

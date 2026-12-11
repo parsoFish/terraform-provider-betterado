@@ -167,3 +167,62 @@ func TestACLPermissionsFamily_dataSourceReadsExplicitInheritedAndEffective(t *te
 		})
 	}
 }
+
+func aclFamilyRead(t *testing.T, c aclFamilyCase, f *aclFamilyFakes, perms map[string]string) resource.ReadResponse {
+	t.Helper()
+	state := aclPermissionsTestState(t, c.spec, c.scope, perms)
+	resp := resource.ReadResponse{State: state}
+	(&aclPermissionsResource{spec: c.spec, client: f.client}).Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+	return resp
+}
+
+func TestACLPermissionsFamily_readFillsTheComputedACLDetails(t *testing.T) {
+	for _, c := range aclFamilyCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAclFamilyFakes(t, c)
+			ext := &security.AceExtendedInformation{
+				EffectiveAllow: converter.Int(aclFamilyBitRead | aclFamilyBitDelete),
+				EffectiveDeny:  converter.Int(aclFamilyBitWrite),
+				InheritedAllow: converter.Int(aclFamilyBitDelete),
+				InheritedDeny:  converter.Int(0),
+			}
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+				Return(aclFamilyACL(aclFamilyBitRead, 0, ext, false), nil).AnyTimes()
+
+			resp := aclFamilyRead(t, c, f, map[string]string{"Read": "Allow", "Write": "deny"})
+
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			var inherit types.Bool
+			require.False(t, resp.State.GetAttribute(context.Background(), path.Root("inherit_permissions"), &inherit).HasError())
+			assert.False(t, inherit.IsNull())
+			assert.False(t, inherit.ValueBool())
+			perms := aclFamilyMapAttr(t, resp.State, "permissions").Elements()
+			assert.Equal(t, types.StringValue("Allow"), perms["Read"], "the configured letter case is kept")
+			assert.Equal(t, types.StringValue("notset"), perms["Write"], "drift is shown")
+			effective := aclFamilyMapAttr(t, resp.State, "effective_permissions").Elements()
+			assert.Equal(t, types.StringValue("deny"), effective["Write"])
+			assert.Equal(t, types.StringValue("allow"), effective["Delete"])
+			inherited := aclFamilyMapAttr(t, resp.State, "inherited_permissions").Elements()
+			assert.Equal(t, types.StringValue("allow"), inherited["Delete"])
+			assert.Equal(t, types.StringValue("notset"), inherited["Read"])
+		})
+	}
+}
+
+func TestACLPermissionsFamily_readKeepsAnAllNotSetResourceWithoutAnACL(t *testing.T) {
+	for _, c := range aclFamilyCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAclFamilyFakes(t, c)
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+				Return(&[]security.AccessControlList{}, nil).AnyTimes()
+
+			resp := aclFamilyRead(t, c, f, map[string]string{"Read": "notset"})
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.False(t, resp.State.Raw.IsNull(), "an ACL cannot be missing for permissions that are all not set")
+
+			resp = aclFamilyRead(t, c, f, map[string]string{"Read": "allow"})
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.True(t, resp.State.Raw.IsNull(), "an allow with no ACL is gone")
+		})
+	}
+}
