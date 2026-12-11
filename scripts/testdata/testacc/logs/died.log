@@ -1,0 +1,9 @@
+=== RUN   TestAccP_done
+=== RUN   TestAccQ_running
+--- PASS: TestAccP_done (1.00s)
+panic: test timed out after 45m0s
+running tests:
+	TestAccQ_running (45m0s)
+
+goroutine 5 [running]:
+FAIL	github.com/example/acceptancetests	2700.123s

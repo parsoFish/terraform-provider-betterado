@@ -1,0 +1,8 @@
+=== RUN   TestAccS_one
+=== RUN   TestAccT_two
+=== CONT  TestAccS_one
+    testing_new.go:60: Error: timeout waiting on reattach config
+--- FAIL: TestAccS_one (2.00s)
+=== CONT  TestAccT_two
+    testing_new.go:60: Error: timeout waiting on reattach config
+--- FAIL: TestAccT_two (2.00s)
