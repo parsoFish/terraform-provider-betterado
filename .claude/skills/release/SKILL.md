@@ -29,8 +29,9 @@ The version is the first `## [` heading of `CHANGELOG.md`. It must be above ever
   has `### Upgrading from <previous>` and the version constraint of the install snippet moves
   (`README.md`, `templates/index.md.tmpl`, `examples/provider/provider.tf`), then `make docs`; the schema
   baseline is regenerated (`add-resource`, step 4) and `schema_breaks_allowed.txt` is emptied.
-- The GitHub release body is the section, cut at a `###` heading when over 100,000 characters, with a link to
-  the rest. Put what matters first. `scripts/release.sh notes` prints exactly what would be published.
+- The GitHub release body is the whole section, never cut, and `scripts/release.sh check` fails (saying how
+  long the section is) over 100,000 characters. Keep what a person upgrading must read in the section and
+  move per-type reference to a guide in `templates/guides/`, linked from it. `scripts/release.sh notes` prints exactly what would be published.
 
 ## 3. Prove it
 

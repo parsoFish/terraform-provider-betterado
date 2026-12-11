@@ -1,7 +1,7 @@
 package scripts_test
 
 // Tests of scripts/release.sh. The pure parts (the version from the changelog, the comparisons, the
-// release notes and their size rule) run on fixture changelogs written into a scratch directory.
+// release notes and their length rule) run on fixture changelogs written into a scratch directory.
 // The publish rehearsal runs against a fake `curl` that stands in for the GitHub API, always with
 // RELEASE_DRY_RUN=1 or on a path that returns before anything is written: no test tags, pushes or
 // publishes anything. Nothing here needs the network or a token.
@@ -140,12 +140,6 @@ func TestReleaseVersionAgainstTags(t *testing.T) {
 	}
 }
 
-// relSubsection is a '### name' subsection of about chars characters in 79-character lines.
-func relSubsection(name string, chars int) string {
-	line := strings.Repeat("x", 78) + "\n"
-	return "### " + name + "\n\n" + strings.Repeat(line, chars/len(line)) + "\n"
-}
-
 func TestReleaseNotesAreTheWholeSectionWhenItFits(t *testing.T) {
 	changelog := "# Changelog\n\npreamble\n\n## [1.2.3]\n\nintro line\n\n### Added\n\n* one\n\n### Fixed\n\n* two\n\n## [1.2.2] - 2026-01-01\n\nolder\n"
 	stdout, stderr, code := relFunc(t, relChangelog(t, changelog), "notes_for 1.2.3")
@@ -169,60 +163,59 @@ func TestReleaseNotesOfAnEmptyOrMissingSectionAreAnError(t *testing.T) {
 	}
 }
 
-func TestReleaseNotesStopAtTheLastWholeSubsectionThatFits(t *testing.T) {
-	section := "intro of the release\n\n" +
-		relSubsection("Alpha", 40000) +
-		"### Beta\n\nfenced:\n\n```\n### inside a fence is not a heading\n```\n\n" + strings.Repeat(strings.Repeat("y", 78)+"\n", 500) + "\n" +
-		relSubsection("Gamma", 40000) +
-		relSubsection("Delta", 1000)
-	changelog := "# Changelog\n\n## [1.2.3]\n\n" + section + "\n## [1.2.2] - 2026-01-01\n\nolder text\n"
+func TestReleaseNotesEndAtTheNextVersionHeading(t *testing.T) {
+	changelog := "# Changelog\n\n## [1.2.3]\n\nintro\n\n```\n## [not a heading]\n```\n\ntail of the section\n\n## [1.2.2] - 2026-01-01\n\nolder text\n\n## [1.2.1] - 2025-12-01\n\noldest\n"
 	stdout, stderr, code := relFunc(t, relChangelog(t, changelog), "notes_for 1.2.3")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	runes := len([]rune(stdout))
-	if runes > relNotesLimit {
-		t.Errorf("notes are %d characters, limit %d", runes, relNotesLimit)
-	}
-	for _, want := range []string{
-		"intro of the release", "### Alpha", "### Beta", "### inside a fence is not a heading",
-		"[CHANGELOG.md at v1.2.3](https://github.com/" + relRepo + "/blob/v1.2.3/CHANGELOG.md#123)",
-	} {
-		if !strings.Contains(stdout, want) {
-			t.Errorf("notes should contain %q", want)
-		}
-	}
-	for _, unwanted := range []string{"### Gamma", "### Delta", "older text", "## [1.2.2]"} {
-		if strings.Contains(stdout, unwanted) {
-			t.Errorf("notes must not contain %q: the prefix stops at the first subsection that does not fit", unwanted)
-		}
-	}
-	if !strings.HasPrefix(stdout, "intro of the release\n\n### Alpha\n") {
-		t.Errorf("notes should start with the section's own text, got %.60q", stdout)
+	want := "intro\n\n```\n## [not a heading]\n```\n\ntail of the section\n"
+	if stdout != want {
+		t.Errorf("got %q, want %q", stdout, want)
 	}
 }
 
-func TestReleaseNotesCountCharactersNotBytes(t *testing.T) {
+func TestReleaseNotesAreNeverCut(t *testing.T) {
+	// A section over the limit is still printed whole: it is cmd_check that refuses it.
+	line := strings.Repeat("x", 78) + "\n"
+	section := strings.Repeat(line, relNotesLimit/len(line)+10)
+	changelog := "## [1.2.3]\n\n### One\n\n" + section + "\n### Two\n\nlast\n\n## [1.2.2] - 2026-01-01\n\nolder\n"
+	stdout, _, code := relFunc(t, relChangelog(t, changelog), "notes_for 1.2.3")
+	if code != 0 || !strings.Contains(stdout, "### Two\n\nlast\n") || strings.Contains(stdout, "older") {
+		t.Fatalf("the notes must be the whole section (exit %d, %d bytes)", code, len(stdout))
+	}
+}
+
+// relCheck runs cmd_check on a changelog whose top version is above every tag, with the
+// network lookups and goreleaser replaced, so only the length rule can decide the result.
+func relCheck(t *testing.T, section string) (string, string, int) {
+	t.Helper()
+	changelog := "# Changelog\n\n## [9.9.9]\n\n" + section + "\n## [1.2.2] - 2026-01-01\n\nolder\n"
+	return relFunc(t, relChangelog(t, changelog),
+		"known_tags() { echo v1.0.0; }; require_goreleaser() { echo reached-goreleaser; exit 0; }; cmd_check")
+}
+
+func TestReleaseCheckRefusesASectionOverTheLimit(t *testing.T) {
+	section := strings.Repeat(strings.Repeat("x", 78)+"\n", relNotesLimit/79+20)
+	stdout, stderr, code := relCheck(t, section)
+	if code == 0 || strings.Contains(stdout, "reached-goreleaser") {
+		t.Fatalf("a section over the limit must fail the check (exit %d, stdout %q)", code, stdout)
+	}
+	n := len([]rune(strings.TrimSpace(section)))
+	if want := fmt.Sprintf("is %d characters", n); !strings.Contains(stderr, want) {
+		t.Errorf("the error should say how long the section is (%q), got %q", want, stderr)
+	}
+}
+
+func TestReleaseCheckCountsCharactersNotBytes(t *testing.T) {
 	if _, _, code := relRun(t, nil, `[ "$(printf 'é' | LC_ALL=C.UTF-8 wc -m | tr -d ' ')" = 1 ]`); code != 0 {
 		t.Skip("no UTF-8 locale on this machine: lengths fall back to bytes")
 	}
 	// 60,000 two-byte characters: 120,000 bytes but under the limit in characters.
-	body := strings.Repeat(strings.Repeat("é", 78)+"\n", 760)
-	changelog := "## [1.2.3]\n\n### One\n\n" + body + "\n### Two\n\nsecond\n"
-	stdout, _, code := relFunc(t, relChangelog(t, changelog), "notes_for 1.2.3")
-	if code != 0 || !strings.Contains(stdout, "### Two") || strings.Contains(stdout, "CHANGELOG.md at") {
-		t.Fatalf("a section under the limit in characters must be kept whole (exit %d, %d bytes)", code, len(stdout))
-	}
-}
-
-func TestReleaseNotesIntroductionAloneTooLongIsAnError(t *testing.T) {
-	changelog := "## [1.2.3]\n\n" + strings.Repeat(strings.Repeat("z", 78)+"\n", 1400) + "\n### Tail\n\nx\n"
-	stdout, stderr, code := relFunc(t, relChangelog(t, changelog), "notes_for 1.2.3")
-	if code == 0 {
-		t.Fatalf("want an error, got %d bytes", len(stdout))
-	}
-	if !strings.Contains(stderr, "introduction") {
-		t.Errorf("the error should name the introduction, got %q", stderr)
+	section := strings.Repeat(strings.Repeat("é", 78)+"\n", 760)
+	stdout, stderr, code := relCheck(t, section)
+	if code != 0 || !strings.Contains(stdout, "reached-goreleaser") {
+		t.Fatalf("a section under the limit in characters must pass the length rule (exit %d, %q)", code, stderr)
 	}
 }
 
@@ -247,8 +240,8 @@ func TestReleaseCommandsOnTheRealChangelogAgree(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("notes failed: %s", stderr)
 	}
-	if n := len([]rune(notes)); n == 0 || n > 125000 {
-		t.Errorf("notes of %s are %d characters: GitHub accepts 1 to 125000", version, n)
+	if n := len([]rune(notes)); n == 0 || n > relNotesLimit {
+		t.Errorf("notes of %s are %d characters: the limit is 1 to %d", version, n, relNotesLimit)
 	}
 }
 

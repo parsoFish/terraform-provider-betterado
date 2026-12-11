@@ -20,9 +20,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHANGELOG="${CHANGELOG:-$ROOT/CHANGELOG.md}"
 export PATH="$ROOT/bin:$PATH"
 
-# GitHub rejects a release body over 125,000 characters; stay well under it.
+# GitHub rejects a release body over 125,000 characters; the section stays well under it.
 NOTES_LIMIT=100000
-GITHUB_NOTES_LIMIT=125000
 SEMVER_RE='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
 
 die() { echo "release: $*" >&2; exit 1; }
@@ -98,39 +97,13 @@ repo_slug() {
   printf '%s\n' "${url#*github.com[:/]}"
 }
 
-# notes_for <version>: the release body. The whole section when it fits NOTES_LIMIT; else the
-# introduction plus the longest run of whole '###' subsections that fits, then a link to the
-# full section at the tag.
+# notes_for <version>: the release body, which is the whole section of the version. Its length
+# is checked by cmd_check, so a section that GitHub would refuse is caught in the pull request.
 notes_for() {
-  local version="$1" body line trailer anchor budget used=0 n i acc=""
-  local -a chunks=("")
-  local fence=0 idx=0
+  local version="$1" body
   body="$(changelog_section "$version")"
   [[ -n $body ]] || die "the section '## [$version]' of $CHANGELOG is empty or missing"
-  if (($(char_len "$body") <= NOTES_LIMIT)); then
-    printf '%s\n' "$body"
-    return 0
-  fi
-  while IFS= read -r line; do
-    [[ $line == '```'* ]] && fence=$((1 - fence))
-    if ((!fence)) && [[ $line == '### '* ]]; then
-      idx=$((idx + 1))
-      chunks[idx]=""
-    fi
-    chunks[idx]+="$line"$'\n'
-  done <<<"$body"
-  anchor="${version//./}"
-  trailer=$'\n\n---\n\n'"This description is cut to the length GitHub allows. The full notes of this release: [CHANGELOG.md at v${version}](https://github.com/$(repo_slug)/blob/v${version}/CHANGELOG.md#${anchor})."
-  budget=$((NOTES_LIMIT - $(char_len "$trailer")))
-  for i in "${!chunks[@]}"; do
-    n="$(char_len "${chunks[i]}")"
-    ((used + n <= budget)) || break
-    used=$((used + n))
-    acc+="${chunks[i]}"
-  done
-  acc="$(printf '%s' "$acc" | trim_blank)"
-  [[ -n $acc ]] || die "the introduction of '## [$version]' alone is longer than $NOTES_LIMIT characters"
-  printf '%s%s\n' "$acc" "$trailer"
+  printf '%s\n' "$body"
 }
 
 # ---- lookups: network and git, degrade without failing ----
@@ -241,8 +214,8 @@ cmd_check() {
     esac
     body="$(notes_for "$version")"
     size="$(char_len "$body")"
-    ((size > 0 && size <= GITHUB_NOTES_LIMIT)) || die "release notes are $size characters: must be 1..$GITHUB_NOTES_LIMIT"
-    say "release notes for $version: $size characters (limit $NOTES_LIMIT, GitHub rejects over $GITHUB_NOTES_LIMIT)"
+    ((size > 0 && size <= NOTES_LIMIT)) || die "the section '## [$version]' of $CHANGELOG is $size characters: the limit is $NOTES_LIMIT (GitHub rejects a release body over 125000), so shorten it"
+    say "release notes for $version: $size characters (limit $NOTES_LIMIT)"
   fi
   require_goreleaser
   (cd "$ROOT" && goreleaser check)

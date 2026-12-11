@@ -22,9 +22,10 @@ install snippet (`README.md`, `templates/index.md.tmpl`, `examples/provider/prov
 2. Runs `scripts/release.sh publish`, the only release logic. With no version, or an existing GitHub
    release, it says so and stops. Otherwise it creates the tag `vX.Y.Z` at the merge commit, pushes it, and
    runs [GoReleaser](../.goreleaser.yml): 13 archives, `SHA256SUMS`, its signature and the registry
-   manifest, attached to the GitHub release. The release notes are the version's changelog section; when it
-   is too long for GitHub (over 100,000 characters) they are cut at a `###` subsection and link to the
-   full section in `CHANGELOG.md` at the tag.
+   manifest, attached to the GitHub release. The release notes are the whole changelog section of the
+   version, uncut. `release.sh check` fails when the section is over 100,000 characters (GitHub rejects a
+   body over 125,000), so a long section is shortened in the pull request: per-type reference belongs in a
+   guide under `templates/guides/`, with a link from the section.
 3. The `verify` job runs only when step 2 published. It polls the Terraform Registry versions API for the
    version (up to 30 minutes), then runs `terraform init` against it in an empty folder, which downloads the
    archive and verifies its signature. This replaces a manual post-merge checklist.
