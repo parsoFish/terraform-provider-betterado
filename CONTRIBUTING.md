@@ -57,7 +57,7 @@ are in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Changelog
 
-A user-visible change adds a line under the top heading of `CHANGELOG.md`, under the `###` heading that fits
+A user-visible change adds a line under the top heading of `CHANGELOG.md`, under the `###` heading that fits.
 With `## [Unreleased]` on top, a merge publishes nothing and the line waits.
 To publish, the pull request changes the top heading to `## [X.Y.Z]` (semantic version, no date: the date
 is the release's). Changes with no user-visible effect (tests, CI, internal refactors) need no line.
