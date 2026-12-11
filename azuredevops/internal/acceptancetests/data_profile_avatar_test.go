@@ -3,10 +3,13 @@
 package acceptancetests
 
 import (
+	"context"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/profileavatar"
 )
 
 // TestAccDataProfileAvatar reads the signed-in user's avatar. It only reads: no
@@ -27,6 +30,7 @@ func TestAccDataProfileAvatar(t *testing.T) {
 					resource.TestCheckResourceAttrSet(addr, "value"),
 					resource.TestCheckResourceAttrSet(addr, "is_auto_generated"),
 					resource.TestCheckResourceAttrSet(addr, "time_stamp"),
+					checkProfileAvatarReadsBack(t),
 				),
 			},
 			{
@@ -50,4 +54,14 @@ data "betterado_profile_avatar" "me" {
 			},
 		},
 	})
+}
+
+// checkProfileAvatarReadsBack reads the avatar of the signed-in user straight from the API and fails when it cannot be read.
+func checkProfileAvatarReadsBack(t testing.TB) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		if _, err := profileAvatarLiveClient(t).GetAvatar(context.Background(), profileavatar.GetAvatarArgs{}); err != nil {
+			return err
+		}
+		return nil
+	}
 }

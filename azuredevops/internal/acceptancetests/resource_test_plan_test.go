@@ -41,6 +41,7 @@ func TestAccTestPlan_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "revision"),
 					resource.TestCheckResourceAttrSet(tfNode, "updated_by"),
 					resource.TestCheckResourceAttrSet(tfNode, "updated_date"),
+					checkTestPlanReadsBack(tfNode),
 				),
 			},
 			{Config: hclTestPlanBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -150,6 +151,7 @@ func TestAccTestVariable_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", name),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					checkTestVariableReadsBack(tfNode),
 				),
 			},
 			{Config: hclTestVariableBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -390,4 +392,68 @@ func checkTestVariableDestroyed(s *terraform.State) error {
 	}
 
 	return nil
+}
+
+// checkTestVariableReadsBack reads the created test variable straight from the API and fails when the state, the
+// variable id, the API read or the variable itself is missing.
+func checkTestVariableReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("checkTestVariableReadsBack: resource %s not found in state", tfNode)
+		}
+		varIDStr := res.Primary.ID
+		varID, err := strconv.Atoi(varIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestVariableReadsBack: parse var ID %q: %w", varIDStr, err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestVariableReadsBack: get direct client: %w", err)
+		}
+		v, err := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
+			Project:        &projectID,
+			TestVariableId: &varID,
+		})
+		if err != nil {
+			return fmt.Errorf("checkTestVariableReadsBack: GetTestVariableById(%d): %w", varID, err)
+		}
+		if v == nil {
+			return fmt.Errorf("checkTestVariableReadsBack: GetTestVariableById(%d) returned nil", varID)
+		}
+		return nil
+	}
+}
+
+// checkTestPlanReadsBack reads the created test plan straight from the API and fails when the state, the plan id,
+// the API read or the plan itself is missing.
+func checkTestPlanReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("checkTestPlanReadsBack: resource %s not found in state", tfNode)
+		}
+		planIDStr := res.Primary.ID
+		planID, err := strconv.Atoi(planIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestPlanReadsBack: parse plan ID %q: %w", planIDStr, err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestPlanReadsBack: get direct client: %w", err)
+		}
+		plan, err := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
+			Project: &projectID,
+			PlanId:  &planID,
+		})
+		if err != nil {
+			return fmt.Errorf("checkTestPlanReadsBack: GetTestPlanById(%d): %w", planID, err)
+		}
+		if plan == nil {
+			return fmt.Errorf("checkTestPlanReadsBack: GetTestPlanById(%d) returned nil", planID)
+		}
+		return nil
+	}
 }

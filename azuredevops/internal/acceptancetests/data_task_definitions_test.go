@@ -47,6 +47,7 @@ func TestAccTaskDefinitionsDataSource_basic(t *testing.T) {
 					resource.TestMatchResourceAttr(bash, "task_definitions.0.version", regexp.MustCompile(`^\d+\.\d+\.\d+$`)),
 					resource.TestCheckResourceAttrSet(bash, "task_definitions.0.visibility.#"),
 					resource.TestCheckResourceAttrSet(bash, "task_definitions.0.runs_on.#"),
+					checkTaskDefinitionsListBash(),
 					checkTaskDefinitionsHoldBash(),
 
 					taskDefinitionsEveryEntryVisibleIn(release, "Release"),
@@ -164,6 +165,28 @@ func taskDefinitionsEveryEntryVisibleIn(node, hub string) resource.TestCheckFunc
 			}
 		}
 		return nil
+	}
+}
+
+// checkTaskDefinitionsListBash reads the task catalogue straight from the API and checks that it holds the Bash task.
+func checkTaskDefinitionsListBash() resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		clients, err := getDirectClient()
+		if err != nil {
+			return err
+		}
+		defs, err := clients.TaskAgentLibraryClient.ListTaskDefinitions(context.Background(), &taskagentlibrary.ListTaskDefinitionsArgs{})
+		if err != nil {
+			return fmt.Errorf("reading the task definitions: %v", err)
+		}
+		if defs != nil {
+			for _, def := range *defs {
+				if def.Name != nil && *def.Name == "Bash" {
+					return nil
+				}
+			}
+		}
+		return fmt.Errorf("the API lists no Bash task definition")
 	}
 }
 

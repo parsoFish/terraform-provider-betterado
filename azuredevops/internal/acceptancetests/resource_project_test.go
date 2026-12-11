@@ -86,6 +86,7 @@ func TestAccProject_basic(t *testing.T) {
 					resource.TestMatchResourceAttr(tfNode, "web_url", regexp.MustCompile(`/`+projectName+`$`)),
 					resource.TestMatchResourceAttr(tfNode, "default_team_image_url", regexp.MustCompile(`/_apis/GraphProfile/MemberAvatars/`)),
 					resource.TestCheckResourceAttr(tfNode, "abbreviation", ""),
+					checkProjectReadsBack(tfNode),
 
 					// The data source reports the same project.
 					resource.TestCheckResourceAttrPair(dataNode, "id", tfNode, "id"),
@@ -485,6 +486,16 @@ func checkProjectReadBack(tfNode, wantName, wantDescription string) resource.Tes
 		}
 		if got := converter.ToString(project.Abbreviation, ""); got != attrs["abbreviation"] {
 			return fmt.Errorf("the service holds abbreviation %q, the state has %q", got, attrs["abbreviation"])
+		}
+		return nil
+	}
+}
+
+// checkProjectReadsBack reads the project straight from the API and fails when it cannot be read back.
+func checkProjectReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if _, err := getProjectLive(s, tfNode); err != nil {
+			return err
 		}
 		return nil
 	}

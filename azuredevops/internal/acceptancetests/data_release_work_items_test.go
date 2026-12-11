@@ -3,12 +3,16 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseworkitems"
 )
 
 // TestAccDataReleaseWorkItems_Basic reads the work items of a release created through the SDK (Terraform
@@ -29,6 +33,7 @@ func TestAccDataReleaseWorkItems_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfDataNode, "release_id", fmt.Sprint(fixture.ReleaseID)),
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
 					resource.TestCheckResourceAttr(tfDataNode, "work_items.#", "0"),
+					checkReleaseWorkItemsReadBack(fixture),
 				),
 			},
 			// Idempotency.
@@ -47,6 +52,20 @@ func TestAccDataReleaseWorkItems_Basic(t *testing.T) {
 			},
 		},
 	})
+}
+
+// checkReleaseWorkItemsReadBack reads the work items of the release straight from the API and fails when the read fails.
+func checkReleaseWorkItemsReadBack(fixture releaseInstanceFixtureResult) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		_, err := fixture.Clients.ReleaseWorkItemsClient.GetReleaseWorkItemsRefs(context.Background(), releaseworkitems.GetReleaseWorkItemsRefsArgs{
+			Project:   converter.String(fixture.ProjectID),
+			ReleaseId: converter.Int(fixture.ReleaseID),
+		})
+		if err != nil {
+			return fmt.Errorf("reading the work items of release %d straight from the API: %w", fixture.ReleaseID, err)
+		}
+		return nil
+	}
 }
 
 func hclDataReleaseWorkItems(fixture releaseInstanceFixtureResult) string {

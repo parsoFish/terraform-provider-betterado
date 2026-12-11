@@ -43,6 +43,7 @@ func TestAccWorkitemtrackingprocessLists_DataSource_All(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					checkNestedListHasAtLeast(tfNode, "lists", 1),
 					checkListsContains(tfNode, resNode, listName),
+					checkListsDataSourceReadsBack(),
 				),
 			},
 			{
@@ -133,5 +134,21 @@ func checkListsContains(tfNode, resNode, listName string) resource.TestCheckFunc
 			"is_suggested": "true",
 			"url":          res.Primary.Attributes["url"],
 		})(s)
+	}
+}
+
+// checkListsDataSourceReadsBack reads the lists metadata straight from the API.
+func checkListsDataSourceReadsBack() resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		if err != nil {
+			return err
+		}
+		_, err = agg.WorkItemTrackingProcessClient.GetListsMetadata(context.Background(), workitemtrackingprocess.GetListsMetadataArgs{})
+		if err != nil {
+			return err
+		}
+		return nil
 	}
 }

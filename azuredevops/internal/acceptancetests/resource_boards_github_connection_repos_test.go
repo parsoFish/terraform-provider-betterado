@@ -142,6 +142,7 @@ func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "repository_urls.#", "1"),
 					resource.TestCheckTypeSetElemAttr(node, "repository_urls.*", repoURL),
 					boardsGithubReposAccCheckAttached(node, repoURL, true),
+					boardsGithubReposAccCheckReadsBack(project, connection),
 				),
 			},
 			{
@@ -156,6 +157,25 @@ func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
 			},
 		},
 	})
+}
+
+// boardsGithubReposAccCheckReadsBack lists the repositories of the connection straight from the API.
+func boardsGithubReposAccCheckReadsBack(project, connection string) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		if err != nil {
+			return err
+		}
+		id, err := uuid.Parse(connection)
+		if err != nil {
+			return err
+		}
+		_, err = clients.WorkItemTrackingClient.GetGithubConnectionRepositories(context.Background(), workitemtracking.GetGithubConnectionRepositoriesArgs{Project: &project, ConnectionId: &id})
+		if err != nil {
+			return err
+		}
+		return nil
+	}
 }
 
 // TestAccBoardsGithubConnectionRepos_update changes the managed set: it adds a

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testrecyclebin"
 )
 
 // TestAccDataTestSuitesRecycleBin_basic reads the project's recycle bin. Other runs may
@@ -31,6 +33,7 @@ func TestAccDataTestSuitesRecycleBin_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(ds, "id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrPair(ds, "project_id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrSet(ds, "suites.#"),
+					dataTestSuitesRecycleBinCheckReadsBack(ds),
 				),
 			},
 			{Config: hclDataTestSuitesRecycleBin(""), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -135,4 +138,24 @@ data "betterado_test_suites_recycle_bin" "test" {
   plan_id    = var.test08_deleted_plan_id
 }
 `
+}
+
+// dataTestSuitesRecycleBinCheckReadsBack lists the deleted test suites of the project straight from the API.
+func dataTestSuitesRecycleBinCheckReadsBack(ds string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[ds]
+		if !ok {
+			return fmt.Errorf("data source %s not found in state", ds)
+		}
+		projectID := rs.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the direct client: %w", err)
+		}
+		_, err = clients.TestRecycleBinClient.ListDeletedTestSuites(context.Background(), testrecyclebin.ListArgs{Project: projectID})
+		if err != nil {
+			return fmt.Errorf("listing deleted test suites: %w", err)
+		}
+		return nil
+	}
 }

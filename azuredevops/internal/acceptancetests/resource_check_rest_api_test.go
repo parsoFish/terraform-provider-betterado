@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -48,6 +49,32 @@ func checkRestAPIDestroyed(s *terraform.State) error {
 	})
 }
 
+// checkRestAPIReadsBack reads the check configuration (with its settings) straight from the API.
+func checkRestAPIReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		clients, err := testutils.GetADOClientsFromEnv()
+		if err != nil {
+			return err
+		}
+		var id int
+		if _, err := fmt.Sscanf(res.Primary.ID, "%d", &id); err != nil {
+			return err
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		_, err = clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
+			Project: &projectID, Id: &id, Expand: converter.ToPtr(pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings),
+		})
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+}
+
 // checkRestAPIComputedChecks asserts the server-assigned attributes are set; the service reports no issue for a healthy check.
 func checkRestAPIComputedChecks(tfNode string) resource.TestCheckFunc {
 	return resource.ComposeTestCheckFunc(
@@ -77,6 +104,7 @@ func TestAccCheckRestAPI_basic(t *testing.T) {
 				Config: hclCheckRestAPIResourceBasic(projectID, serviceConnectionName, displayName),
 				Check: resource.ComposeTestCheckFunc(
 					testutils.CheckPipelineCheckExistsWithName(checkRestAPINode, displayName),
+					checkRestAPIReadsBack(checkRestAPINode),
 					resource.TestCheckResourceAttr(checkRestAPINode, "project_id", projectID),
 					resource.TestCheckResourceAttr(checkRestAPINode, "target_resource_type", "endpoint"),
 					resource.TestCheckResourceAttrPair(checkRestAPINode, "target_resource_id", "betterado_serviceendpoint_generic.test", "id"),

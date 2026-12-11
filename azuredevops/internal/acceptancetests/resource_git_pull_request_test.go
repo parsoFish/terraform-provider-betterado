@@ -60,6 +60,7 @@ func TestAccGitPullRequest_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(gitPullRequestNode, "has_multiple_merge_bases", "false"),
 					resource.TestCheckResourceAttr(gitPullRequestNode, "auto_complete", "false"),
 					resource.TestCheckNoResourceAttr(gitPullRequestNode, "closed_date"),
+					checkGitPullRequestReadsBack(),
 					checkGitPullRequestLive(func(pr *git.GitPullRequest) error {
 						if *pr.Title != "First title" || !*pr.IsDraft || *pr.Description != "First description" {
 							return fmt.Errorf("live pull request: title=%q draft=%v description=%q", *pr.Title, *pr.IsDraft, *pr.Description)
@@ -525,6 +526,16 @@ func checkGitPullRequestLiveLabels(want ...string) resource.TestCheckFunc {
 			if !got[name] {
 				return fmt.Errorf("live labels %v, want %v", got, want)
 			}
+		}
+		return nil
+	}
+}
+
+// checkGitPullRequestReadsBack reads the pull request straight from the API and fails when it cannot be read back.
+func checkGitPullRequestReadsBack() resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if _, err := gitPullRequestLive(s); err != nil {
+			return err
 		}
 		return nil
 	}

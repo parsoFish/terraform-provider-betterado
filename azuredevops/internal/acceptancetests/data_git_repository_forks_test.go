@@ -3,11 +3,16 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccGitRepositoryForks_dataSource lists the forks of a repository: one with
@@ -41,6 +46,7 @@ func TestAccGitRepositoryForks_dataSource(t *testing.T) {
 					// The same listing with the collection named explicitly.
 					resource.TestCheckResourceAttrPair(explicit, "collection_id", forks, "collection_id"),
 					resource.TestCheckResourceAttr(explicit, "forks.#", "1"),
+					checkGitRepositoryForksReadBack(forks),
 				),
 			},
 			// Idempotency: the same configuration plans to no change.
@@ -125,4 +131,31 @@ data "betterado_git_repository_forks" "explicit" {
   collection_id = data.betterado_git_repository_forks.test.collection_id
 }
 `, SharedFixtureProjectName, repoName, forkName)
+}
+
+// checkGitRepositoryForksReadBack lists the forks of the repository straight from the API and fails when the state, the collection id or the API read is wrong.
+func checkGitRepositoryForksReadBack(node string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[node]
+		if !ok {
+			return fmt.Errorf("%s not found in state", node)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return err
+		}
+		collection, err := uuid.Parse(rs.Primary.Attributes["collection_id"])
+		if err != nil {
+			return err
+		}
+		_, err = clients.GitReposClient.GetForks(context.Background(), git.GetForksArgs{
+			RepositoryNameOrId: converter.String(rs.Primary.Attributes["repository_id"]),
+			Project:            converter.String(rs.Primary.Attributes["project_id"]),
+			CollectionId:       &collection,
+		})
+		if err != nil {
+			return fmt.Errorf("reading forks back from the API: %w", err)
+		}
+		return nil
+	}
 }

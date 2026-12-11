@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -52,6 +53,7 @@ func TestAccDataTestRunAttachments_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(ds, "attachments.0.comment", "run attachment comment"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.created_date"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.url"),
+					checkTestRunAttachmentsReadBack(ds),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -67,4 +69,28 @@ data "betterado_test_run_attachments" "test" {
   run_id     = %q
 }
 `, strconv.Itoa(runID))
+}
+
+// checkTestRunAttachmentsReadBack lists the attachments of the run straight from the API and fails when the state, the run id or the API read is wrong.
+func checkTestRunAttachmentsReadBack(dsNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[dsNode]
+		if !ok {
+			return fmt.Errorf("checkTestRunAttachmentsReadBack: %s not found in state", dsNode)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		runID, err := strconv.Atoi(res.Primary.Attributes["run_id"])
+		if err != nil {
+			return fmt.Errorf("checkTestRunAttachmentsReadBack: parse run_id: %w", err)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestRunAttachmentsReadBack: get direct client: %w", err)
+		}
+		_, err = clients.TestClient.GetTestRunAttachments(context.Background(), test.GetTestRunAttachmentsArgs{Project: &projectID, RunId: &runID})
+		if err != nil {
+			return fmt.Errorf("checkTestRunAttachmentsReadBack: GetTestRunAttachments: %w", err)
+		}
+		return nil
+	}
 }

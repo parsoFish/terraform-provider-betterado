@@ -3,13 +3,17 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 // witTypeAccNotFound matches the diagnostics the project work item type data
@@ -27,6 +31,17 @@ data "betterado_project" "project" {
   name = %q
 }
 `, SharedFixtureProjectName)
+}
+
+// witTypeAccClient builds an aggregated client from the AZDO env vars for the
+// read-backs straight from the API; the provider the test harness starts runs
+// in another process.
+func witTypeAccClient() (*client.AggregatedClient, error) {
+	return client.GetAzdoClient(
+		context.Background(),
+		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
+		os.Getenv("AZDO_ORG_SERVICE_URL"),
+	)
 }
 
 // witTypeAccEntry runs check against the attribute map of the entry of a

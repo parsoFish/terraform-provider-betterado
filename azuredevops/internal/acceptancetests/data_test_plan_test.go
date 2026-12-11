@@ -3,10 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -42,6 +46,7 @@ func TestAccTestPlanDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(ds, "root_suite_id", res, "root_suite_id"),
 					resource.TestCheckResourceAttrPair(ds, "root_suite_name", res, "root_suite_name"),
 					resource.TestCheckResourceAttrSet(ds, "root_suite_name"),
+					checkTestPlanDataReadsBack(ds),
 				),
 			},
 			{Config: hclTestPlanDataSource(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -69,4 +74,32 @@ data "betterado_test_plan" "test" {
   plan_id    = betterado_test_plan.test.id
 }
 `, name, SharedFixtureProjectName)
+}
+
+// checkTestPlanDataReadsBack reads the plan the data source describes straight from the API and fails when the
+// state, the plan id or the API read is wrong.
+func checkTestPlanDataReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("checkTestPlanDataReadsBack: %s not in state", tfNode)
+		}
+		planID, err := strconv.Atoi(res.Primary.Attributes["plan_id"])
+		if err != nil {
+			return fmt.Errorf("checkTestPlanDataReadsBack: plan_id: %w", err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestPlanDataReadsBack: build client: %w", err)
+		}
+		_, err = clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
+			Project: &projectID,
+			PlanId:  &planID,
+		})
+		if err != nil {
+			return fmt.Errorf("checkTestPlanDataReadsBack: GetTestPlanById(%d): %w", planID, err)
+		}
+		return nil
+	}
 }

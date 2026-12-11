@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -42,6 +44,7 @@ func TestAccDataTestCaseSuites_noSuites(t *testing.T) {
 						return resource.TestCheckResourceAttr(ds, "test_case_id", strconv.Itoa(caseID))(s)
 					},
 					resource.TestCheckResourceAttr(ds, "suites.#", "0"),
+					dataTestCaseSuitesCheckReadsBack(&caseID),
 				),
 			},
 			{Config: hclDataTestCaseSuitesNone(), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -139,4 +142,19 @@ data "betterado_test_case_suites" "test" {
 `, dataTestCaseSuitesInSuiteV)
 	}
 	return cfg
+}
+
+// dataTestCaseSuitesCheckReadsBack repeats the reverse lookup of the suites of the test case straight against the API.
+func dataTestCaseSuitesCheckReadsBack(caseID *int) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the direct client: %w", err)
+		}
+		_, err = clients.TestPlanClient.GetSuitesByTestCaseId(context.Background(), testplan.GetSuitesByTestCaseIdArgs{TestCaseId: caseID})
+		if err != nil {
+			return fmt.Errorf("looking up the suites of test case %d: %w", *caseID, err)
+		}
+		return nil
+	}
 }

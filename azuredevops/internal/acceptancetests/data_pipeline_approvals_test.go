@@ -101,6 +101,7 @@ func TestAccDataPipelineApprovals(t *testing.T) {
 					pipelineApprovalsAccCheckDecided(runs),
 					pipelineApprovalsAccCheckDeferred(runs),
 					pipelineApprovalsAccCheckReassigned(runs),
+					pipelineApprovalsAccCheckReadsBack(runs),
 				),
 			},
 			// Idempotency: the same configuration plans to nothing.
@@ -581,6 +582,22 @@ func pipelineApprovalsAccCheckDeferred(r *pipelineApprovalsAccRuns) resource.Tes
 			resource.TestCheckResourceAttr(n, "approvals.0.status", "deferred"),
 			resource.TestCheckResourceAttr(n, "approvals.0.steps.0.deferred_to", r.deferredTo.Format(time.RFC3339Nano)),
 		)(s)
+	}
+}
+
+// pipelineApprovalsAccCheckReadsBack lists the approvals of the project straight from the API and fails when the read fails.
+func pipelineApprovalsAccCheckReadsBack(r *pipelineApprovalsAccRuns) resource.TestCheckFunc {
+	return func(*terraform.State) error {
+		clients, err := getDirectClient()
+		if err != nil {
+			return err
+		}
+		expand := adoApproval.ApprovalDetailsExpandParameterValues.Steps
+		_, err = clients.PipelinesApprovalClient.QueryApprovals(context.Background(), adoApproval.QueryApprovalsArgs{Project: &r.projectID, Expand: &expand})
+		if err != nil {
+			return fmt.Errorf("reading the approvals back from the API: %w", err)
+		}
+		return nil
 	}
 }
 
