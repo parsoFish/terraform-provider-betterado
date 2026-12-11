@@ -1,23 +1,18 @@
 package acceptancetests
 
 import (
-	"context"
-	"fmt"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -34,8 +29,7 @@ import (
 // creation org-wide. Per-run sub-resources (repo, build def, variable groups,
 // release def, work-item query) are created with unique `test-acc-*` names and
 // torn down in t.Cleanup — they don't count toward the project cap and never
-// touch the standing-demo's own resources (different names/IDs). Allowlisted in
-// the sweeper (keepProjects) so it is never reaped.
+// touch the standing-demo's own resources (different names/IDs).
 const SharedFixtureProjectName = "betterado-standing-demo"
 
 // resolveOrCreateFixtureProject returns the shared persistent fixture project.
@@ -59,61 +53,6 @@ func resolveOrCreateFixtureProject(t *testing.T, clients *client.AggregatedClien
 			SharedFixtureProjectName, err)
 	}
 	return existing
-}
-
-func deleteFixtureProject(clients *client.AggregatedClient, projectID string) error {
-	id, err := uuid.Parse(projectID)
-	if err != nil {
-		return fmt.Errorf("invalid project UUID %s: %w", projectID, err)
-	}
-
-	var operationRef *operations.OperationReference
-	err = retry.Retry(sharedFixtureContext(), retry.Options{
-		What:      "the project to accept the delete",
-		Timeout:   5 * time.Minute,
-		Retryable: func(error) bool { return true },
-	}, func(ctx context.Context) error {
-		var deleteErr error
-		operationRef, deleteErr = clients.CoreClient.QueueDeleteProject(ctx, core.QueueDeleteProjectArgs{
-			ProjectId: &id,
-		})
-		return deleteErr
-	})
-	if err != nil {
-		return err
-	}
-
-	err = retry.UntilState(sharedFixtureContext(), retry.Options{
-		What:        "the project delete to finish",
-		Timeout:     10 * time.Minute,
-		Delay:       10 * time.Second,
-		Interval:    10 * time.Second,
-		MaxInterval: retry.DefaultMaxInterval,
-	}, retry.StateSet{
-		Pending: []string{
-			string(operations.OperationStatusValues.InProgress),
-			string(operations.OperationStatusValues.Queued),
-			string(operations.OperationStatusValues.NotSet),
-		},
-		Target: []string{
-			string(operations.OperationStatusValues.Failed),
-			string(operations.OperationStatusValues.Succeeded),
-			string(operations.OperationStatusValues.Cancelled),
-		},
-	}, func(ctx context.Context) (string, error) {
-		ret, err := clients.OperationsClient.GetOperation(ctx, operations.GetOperationArgs{
-			OperationId: operationRef.Id,
-			PluginId:    operationRef.PluginId,
-		})
-		if err != nil {
-			return "", err
-		}
-		return string(*ret.Status), nil
-	})
-	if err != nil {
-		return retry.Wrapf(err, "waiting for project delete")
-	}
-	return nil
 }
 
 // mustParseUUID parses an ADO project/resource UUID inside a fixture, failing the

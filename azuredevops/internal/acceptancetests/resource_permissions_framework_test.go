@@ -72,9 +72,9 @@ func TestAccProjectPermissionsFramework(t *testing.T) {
 }
 
 // resolveProjectPermissionsFixtureProject returns the ID of an existing ADO
-// project without creating a new one. Prefers the shared fixture project
-// (SharedFixtureProjectName = "betterado-standing-demo") and falls back to
-// the first WellFormed project in the org.
+// project without creating a new one: the shared fixture project
+// (SharedFixtureProjectName = "betterado-standing-demo"). It fails when that
+// project is missing rather than reaching for another project of the organisation.
 func resolveProjectPermissionsFixtureProject(t *testing.T) string {
 	t.Helper()
 
@@ -86,32 +86,14 @@ func resolveProjectPermissionsFixtureProject(t *testing.T) string {
 		t.Fatalf("resolveProjectPermissionsFixtureProject: GetAzdoClient: %v", err)
 	}
 
-	// Prefer the canonical shared fixture project.
-	if existing, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
+		if existing, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 		ProjectId: converter.String(SharedFixtureProjectName),
 	}); err == nil && existing != nil && existing.Id != nil {
 		return existing.Id.String()
 	}
 
-	// Fall back: pick the first WellFormed project in the org.
-	resp, err := clients.CoreClient.GetProjects(context.Background(), core.GetProjectsArgs{
-		StateFilter: converter.ToPtr(core.ProjectStateValues.WellFormed),
-	})
-	if err != nil {
-		t.Fatalf("resolveProjectPermissionsFixtureProject: GetProjects: %v", err)
-	}
-	for _, p := range resp.Value {
-		if p.Id != nil && !keepProjects[*p.Name] {
-			return p.Id.String()
-		}
-	}
-	// keepProjects entries are also valid — use the first available project of any kind.
-	for _, p := range resp.Value {
-		if p.Id != nil {
-			return p.Id.String()
-		}
-	}
-	t.Fatalf("resolveProjectPermissionsFixtureProject: no WellFormed project found in org")
+	t.Fatalf("resolveProjectPermissionsFixtureProject: fixture project %q not found; "+
+		"no other project of the organisation is used as a substitute", SharedFixtureProjectName)
 	return ""
 }
 
