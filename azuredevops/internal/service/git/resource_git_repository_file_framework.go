@@ -108,7 +108,7 @@ func (r *gitRepositoryFileResource) Create(ctx context.Context, req resource.Cre
 		changeType = git.VersionControlChangeTypeValues.Edit
 	}
 
-	push, _, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
+	push, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
 		args := r.buildPushArgs(plan, objectID, changeType)
 		commits := *args.Push.Commits
 		if commits[0].Comment == nil {
@@ -207,7 +207,7 @@ func (r *gitRepositoryFileResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	push, _, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
+	push, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
 		args := r.buildPushArgs(plan, objectID, git.VersionControlChangeTypeValues.Edit)
 		commits := *args.Push.Commits
 		if commits[0].Comment == nil {
@@ -252,7 +252,7 @@ func (r *gitRepositoryFileResource) Delete(ctx context.Context, req resource.Del
 
 	// A repository, branch or file already removed outside Terraform is a
 	// deleted file: nothing to push.
-	_, _, err := r.pushWithRetry(ctx, repoID, branch,
+	_, err := r.pushWithRetry(ctx, repoID, branch,
 		func() (bool, error) {
 			return gitRepositoryFileGone(ctx, r.clients, repoID, file, branch)
 		},

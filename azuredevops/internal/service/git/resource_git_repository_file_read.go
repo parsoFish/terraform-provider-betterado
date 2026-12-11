@@ -118,7 +118,8 @@ func (r *gitRepositoryFileResource) pushWithRetry(
 	repoID, branch string,
 	before func() (stop bool, err error),
 	build func(objectID string) git.CreatePushArgs,
-) (push *git.GitPush, stopped bool, err error) {
+) (push *git.GitPush, err error) {
+	var stopped bool
 	push, err = retry.UntilValue(ctx, retry.Options{
 		What:     fmt.Sprintf("branch %s of repository %s to stop moving", branch, repoID),
 		Timeout:  gitRepositoryFilePushTimeout,
@@ -143,16 +144,16 @@ func (r *gitRepositoryFileResource) pushWithRetry(
 	})
 	if err != nil {
 		if retry.IsTimeout(err) {
-			return nil, false, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
 				return fmt.Sprintf("branch kept moving until the retry window closed: %v", t.LastError)
 			})
 		}
-		return nil, false, err
+		return nil, err
 	}
 	if stopped {
-		return nil, true, nil
+		return nil, nil
 	}
-	return push, false, nil
+	return push, nil
 }
 
 // gitRepositoryFileGet reads the item at the given version, including content
