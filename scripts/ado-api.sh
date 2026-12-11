@@ -30,7 +30,7 @@ check_env() {
 
     if [[ ${#missing[@]} -gt 0 ]]; then
         echo -e "${RED}Error: Missing environment variables: ${missing[*]}${NC}" >&2
-        echo "Set them in your shell or in a .env file" >&2
+        echo "Set them in your shell" >&2
         exit 1
     fi
 }
@@ -55,9 +55,10 @@ get_base_url() {
     echo "https://vsrm.dev.azure.com/${org}/${project}/_apis"
 }
 
-# Build auth header
+# Build the basic-auth credential. printf is a builtin, so the token is never in a process's
+# argument list; base64 reads it from a pipe.
 get_auth() {
-    echo -n ":${AZDO_PERSONAL_ACCESS_TOKEN}" | base64
+    printf ':%s' "${AZDO_PERSONAL_ACCESS_TOKEN}" | base64 | tr -d '\n'
 }
 
 # Main API call function
@@ -123,7 +124,6 @@ api_call() {
         -s
         -w "\n%{http_code}"
         -X "$method"
-        -H "Authorization: Basic ${auth}"
         -H "Content-Type: application/json"
         -H "Accept: application/json"
     )
@@ -140,7 +140,9 @@ api_call() {
 
     # Execute
     local response
-    response=$(curl "${curl_args[@]}" "$url")
+    # The credential goes in through a config file descriptor, never on curl's command line (where
+    # `ps` and a `set -x` trace would show it).
+    response=$(curl "${curl_args[@]}" -K <(printf 'header = "Authorization: Basic %s"\n' "$auth") "$url")
 
     # Split response body and status code
     local status_code

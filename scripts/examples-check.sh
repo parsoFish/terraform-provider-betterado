@@ -69,7 +69,7 @@ terraform {
 }
 EOT
   local out first
-  out="$(cd "$dir" && terraform validate -json -no-color 2>&1 || true)"
+  out="$( (cd "$dir" && terraform validate -json -no-color 2>&1) || true)"
   if ! first="$(printf '%s' "$out" | jq -r '
         [.diagnostics[] | select((.summary | test("development overrides"; "i")) | not)]
         | sort_by(if .severity == "error" then 0 else 1 end)
@@ -104,11 +104,13 @@ done
 
 TOTAL="$(wc -l <"$WORK/folders.txt")"
 echo "==> Validating $TOTAL example folders with $JOBS jobs"
+# shellcheck disable=SC2016 # $1 belongs to the inner bash
 xargs -P "$JOBS" -I{} bash -c 'validate_one "$1"' _ {} <"$WORK/folders.txt"
 
 cat "$WORK"/results/* | { grep '^FAIL ' || true; } | sort >"$WORK/failures.txt"
-if [ "$(ls "$WORK/results" | wc -l)" -ne "$TOTAL" ]; then
-  echo "FAIL examples: only $(ls "$WORK/results" | wc -l) of $TOTAL folders reported a result" >>"$WORK/failures.txt"
+REPORTED="$(find "$WORK/results" -type f | wc -l)"
+if [ "$REPORTED" -ne "$TOTAL" ]; then
+  echo "FAIL examples: only $REPORTED of $TOTAL folders reported a result" >>"$WORK/failures.txt"
 fi
 
 # Every served type has an example folder and a docs page that shows an example.

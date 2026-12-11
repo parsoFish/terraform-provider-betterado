@@ -88,8 +88,8 @@ $ git clone git@github.com:parsoFish/terraform-provider-betterado.git
 $ cd terraform-provider-betterado
 ```
 
-Once you've cloned, run the `./scripts/build.sh` and `./scripts/local-install.sh`.
-These commands will sideload the plugin for Terraform.
+Once you've cloned, run `make tools` and then `make install`. `CONTRIBUTING.md` explains the
+`dev_overrides` entry that sideloads the plugin for Terraform.
 
 ### Using a directory separate from GOPATH
 

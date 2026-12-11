@@ -1,0 +1,48 @@
+# testacc batch 001-fixture: tag=abc head=0123456789 tests=9
+=== RUN   TestAccA_pass
+=== PAUSE TestAccA_pass
+=== RUN   TestAccB_fail
+=== PAUSE TestAccB_fail
+=== RUN   TestAccC_skip_env
+=== PAUSE TestAccC_skip_env
+=== RUN   TestAccD_skip_old_layout
+=== PAUSE TestAccD_skip_old_layout
+=== RUN   TestAccE_lost
+=== PAUSE TestAccE_lost
+=== RUN   TestAccF_pool_fail
+=== PAUSE TestAccF_pool_fail
+=== RUN   TestAccG_subtests
+=== PAUSE TestAccG_subtests
+=== RUN   TestAccH_skip_noreason
+=== RUN   TestAccI_skip_env_again
+=== PAUSE TestAccI_skip_env_again
+=== CONT  TestAccA_pass
+=== CONT  TestAccB_fail
+=== CONT  TestAccC_skip_env
+    resource_c_test.go:41: AZDO_TEST_GITHUB_REPO must be set for this test
+--- SKIP: TestAccC_skip_env (0.00s)
+=== CONT  TestAccD_skip_old_layout
+--- SKIP: TestAccD_skip_old_layout (0.00s)
+    resource_d_test.go:12: licences are not exercised live
+--- PASS: TestAccA_pass (3.21s)
+    resource_b_test.go:77: Error: unexpected status 500
+=== CONT  TestAccF_pool_fail
+    project_pool.go:498: project pool: every standing project is leased
+=== CONT  TestAccB_fail
+    resource_b_test.go:80: step 1/2 error: Error running apply
+--- FAIL: TestAccB_fail (9.80s)
+--- FAIL: TestAccF_pool_fail (601.00s)
+=== CONT  TestAccG_subtests
+=== RUN   TestAccG_subtests/first
+=== RUN   TestAccG_subtests/second
+--- PASS: TestAccG_subtests (0.50s)
+    --- PASS: TestAccG_subtests/first (0.10s)
+    --- FAIL: TestAccG_subtests/second (0.10s)
+    --- SKIP: TestAccG_subtests/third (0.00s)
+--- SKIP: TestAccH_skip_noreason (0.00s)
+=== CONT  TestAccI_skip_env_again
+    resource_i_test.go:9: AZDO_TEST_GITHUB_REPO must be set for this test
+--- SKIP: TestAccI_skip_env_again (0.00s)
+--- PASS: TestAccZ_unlisted (0.10s)
+FAIL
+exit status 1
