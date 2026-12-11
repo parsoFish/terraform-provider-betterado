@@ -1,10 +1,10 @@
-# Routine upkeep on a schedule. `vendor: true` makes Dependabot run `go mod vendor` as well, so
-# its pull requests pass `make deps-check` with no commit from a person.
+# Routine upkeep on a schedule. Dependabot detects the checked-in vendor/ directory of a Go module
+# and updates it with go.mod (the `vendor` option is for bundler only and is rejected here), so its
+# pull requests pass `make deps-check` with no commit from a person.
 version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
-    vendor: true
     schedule:
       interval: weekly
     commit-message:
