@@ -53,7 +53,7 @@ func TestProjectFeaturesFramework_SchemaHasValidators(t *testing.T) {
 	require.True(t, hasFeaturesAttr,
 		"betterado_project_features must have a 'features' map attribute")
 
-	// The features attribute must have validators .
+	// The features attribute must have validators.
 	mapAttr, ok := featuresAttr.(interface{ GetValidators() interface{} })
 	_ = mapAttr
 	_ = ok

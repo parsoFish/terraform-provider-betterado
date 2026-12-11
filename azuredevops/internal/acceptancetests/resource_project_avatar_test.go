@@ -66,6 +66,7 @@ func TestAccProjectAvatar_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "image", first),
 					resource.TestCheckResourceAttr(tf, "image_sha256", firstHash),
 					resource.TestCheckResourceAttrPair(tf, "id", tf, "project_id"),
+					checkProjectAvatarProjectResolves(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -79,6 +80,7 @@ func TestAccProjectAvatar_basic(t *testing.T) {
 				Config: hclProjectAvatar(second),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tf, "image_sha256", secondHash),
+					checkProjectAvatarProjectResolves(tf),
 				),
 			},
 			// The image cannot be read back, so an import leaves it unset.
@@ -90,6 +92,23 @@ func TestAccProjectAvatar_basic(t *testing.T) {
 			},
 		},
 	})
+}
+
+func checkProjectAvatarProjectResolves(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		clients, err := projectAvatarDirectClient()
+		if err != nil {
+			return err
+		}
+		if _, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)}); err != nil {
+			return fmt.Errorf("reading the project: %w", err)
+		}
+		return nil
+	}
 }
 
 // checkProjectAvatarProjectIntact: destroying the avatar must leave the project.

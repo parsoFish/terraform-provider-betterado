@@ -62,6 +62,7 @@ func TestAccDataSecurityAccessControlLists_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNoExt, "include_extended_info", "false"),
 					resource.TestCheckResourceAttr(tfNoExt, "access_control_lists.0.aces.0.allow", "1"),
 					resource.TestCheckNoResourceAttr(tfNoExt, "access_control_lists.0.aces.0.effective_allow"),
+					captureSecurityACLState(tfACL, &aclNamespace, &aclToken, &aceDescriptor),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -182,6 +183,25 @@ data "betterado_security_access_control_lists" "tree" {
   depends_on   = [betterado_security_permissions.test]
 }
 `, SharedFixtureProjectName, groupName, read, write, del)
+}
+
+// captureSecurityACLState records the namespace, token and legacy descriptor
+// the data source returned, for CheckDestroy and the recursive listing check.
+func captureSecurityACLState(tfNode string, namespaceID, token, descriptor *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("not found: %s", tfNode)
+		}
+		*namespaceID = rs.Primary.Attributes["namespace_id"]
+		*token = rs.Primary.Attributes["token"]
+		*descriptor = rs.Primary.Attributes["access_control_lists.0.aces.0.descriptor"]
+
+		if _, err := uuid.Parse(*namespaceID); err != nil {
+			return fmt.Errorf("namespace_id %q: %w", *namespaceID, err)
+		}
+		return nil
+	}
 }
 
 // checkSecurityACLTreeHasToken asserts the recursive listing contains the ACL

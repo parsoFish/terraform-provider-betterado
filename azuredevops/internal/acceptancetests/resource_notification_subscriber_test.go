@@ -44,6 +44,7 @@ func TestAccNotificationSubscriber_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "preferred_email_address", email1),
 					resource.TestCheckResourceAttrSet(tfNode, "flags"),
 					resource.TestMatchResourceAttr(tfNode, "flags", regexpNotificationSubscriberTeamFlag),
+					checkNotificationSubscriberOnService(tfNode, "noDelivery", email1),
 				),
 			},
 			{
@@ -59,6 +60,7 @@ func TestAccNotificationSubscriber_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "delivery_preference", "preferredEmailAddress"),
 					resource.TestCheckResourceAttr(tfNode, "preferred_email_address", email2),
+					checkNotificationSubscriberOnService(tfNode, "preferredEmailAddress", email2),
 				),
 			},
 			{
@@ -139,6 +141,15 @@ func notificationSubscriberAccEventuallyServes(s *terraform.State, tfNode, prefe
 		return checkNotificationSubscriberValues(sub, preference, email)
 	})
 	return last, err
+}
+
+// checkNotificationSubscriberOnService waits until the service serves the wanted delivery
+// preference and email for the subscriber behind the named state node.
+func checkNotificationSubscriberOnService(tfNode, preference, email string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		_, err := notificationSubscriberAccEventuallyServes(s, tfNode, preference, email)
+		return err
+	}
 }
 
 // checkNotificationSubscriberTeamSettings reads the settings of the team behind

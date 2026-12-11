@@ -47,6 +47,7 @@ func TestAccVariableGroupProjectShare_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfNode, "project_id", "betterado_project.target", "id"),
 					resource.TestCheckResourceAttr(tfNode, "name", groupName),
 					resource.TestCheckResourceAttr(tfNode, "description", "variable group project share"),
+					variableGroupProjectShareVisible(tfNode),
 				),
 			},
 			{
@@ -97,6 +98,34 @@ resource "betterado_variable_group_project_share" "test" {
   project_id        = betterado_project.target.id
 }
 `, groupName, projectName, SharedFixtureProjectName)
+}
+
+// variableGroupProjectShareVisible reads the group from the project it is shared with, with the SDK
+// client alone.
+func variableGroupProjectShareVisible(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in the state", tfNode)
+		}
+		groupID, err := strconv.Atoi(res.Primary.Attributes["variable_group_id"])
+		if err != nil {
+			return err
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return err
+		}
+		group, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
+		if err != nil {
+			return fmt.Errorf("reading variable group %d from project %s: %v", groupID, projectID, err)
+		}
+		if group == nil || group.Id == nil {
+			return fmt.Errorf("variable group %d is not visible from project %s", groupID, projectID)
+		}
+		return nil
+	}
 }
 
 // variableGroupProjectShareDestroyed checks the variable group is no longer reachable from the project
