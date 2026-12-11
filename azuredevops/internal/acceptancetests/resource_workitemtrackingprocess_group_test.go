@@ -171,12 +171,11 @@ func TestAccWorkitemtrackingprocessGroup_WithMultipleControlTypes(t *testing.T) 
 	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
-			// Ensure the multivalue-control extension is installed before the test
-			// runs. Managing it as a Terraform resource causes TF1590010 flakiness
-			// when a previous test run left it installed. We install it directly via
-			// the API, and never uninstall it: every test that needs it runs at the
-			// same time as the others.
-			testutils.EnsureExtensionInstalled(t, multivaluePublisher, multivalueExtension)
+			// The multivalue-control extension is organisation-wide: UseExtension holds a
+			// cross-process lock, installs it only if absent and removes it afterwards only
+			// if this test installed it. Managing it as a Terraform resource fails with
+			// TF1590010 when a previous run left it installed.
+			testutils.UseExtension(t, multivaluePublisher, multivalueExtension)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testutils.CheckProcessDestroyed,
@@ -310,7 +309,7 @@ func groupWithMultipleControlTypes(workItemTypeName string, processName string) 
 %s
 
 # Note: the ms-devlabs.vsts-extensions-multivalue-control extension is installed
-# by the test PreCheck via EnsureExtensionInstalled (not managed as a Terraform
+# by the test PreCheck via UseExtension (not managed as a Terraform
 # resource) to avoid TF1590010 "already installed" failures in parallel/retry runs.
 
 resource "betterado_workitemtrackingprocess_group" "test" {

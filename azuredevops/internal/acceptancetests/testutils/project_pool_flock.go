@@ -51,8 +51,14 @@ func poolLockDir() (string, error) {
 // poolLockFileName names the lock file of an organisation by a hash of its URL, so the
 // file name carries no organisation name and two organisations never share a lock.
 func poolLockFileName(orgURL string) string {
+	return "standing-" + poolOrgHash(orgURL) + ".lock"
+}
+
+// poolOrgHash is the short hash of an organisation URL that names its lock files; URLs that
+// differ only in case, spaces or a trailing slash give the same hash.
+func poolOrgHash(orgURL string) string {
 	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimRight(strings.TrimSpace(orgURL), "/"))))
-	return "standing-" + hex.EncodeToString(sum[:])[:poolOrgHashLength] + ".lock"
+	return hex.EncodeToString(sum[:])[:poolOrgHashLength]
 }
 
 // newPoolFileLock returns the lock of the organisation in dir. It creates nothing yet.
