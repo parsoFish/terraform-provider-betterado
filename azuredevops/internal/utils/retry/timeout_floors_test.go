@@ -47,6 +47,7 @@ var timeoutFloors = map[string]time.Duration{
 	"taskagent.environmentVMSettleTimeout":                               2 * time.Minute,
 	"taskagent.orgExtrasSettleTimeout":                                   2 * time.Minute,
 	"taskagent.agentCloudDeleteTimeout":                                  2 * time.Minute,
+	"taskagent.agentCloudSettleTimeout":                                  2 * time.Minute,
 	"taskagent.queueAuthorizationTimeout":                                2 * time.Minute,
 	"taskagent.secureFileAuthorizationTimeout":                           2 * time.Minute,
 	"taskagent.secureFileSettleTimeout":                                  2 * time.Minute,

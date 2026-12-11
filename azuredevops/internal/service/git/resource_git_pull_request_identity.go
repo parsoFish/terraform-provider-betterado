@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/httptimeout"
 )
 
 const gitPullRequestIdentityTimeout = 30 * time.Second
@@ -32,7 +33,7 @@ func gitPullRequestCurrentIdentityID(ctx context.Context, clients *client.Aggreg
 	req.Header.Set("Authorization", clients.BasicAuth)
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httptimeout.NewHTTPClient().Do(req)
 	if err != nil {
 		return "", fmt.Errorf("reading the authenticated identity: %w", err)
 	}

@@ -52,13 +52,7 @@ func newOrganizationServiceHostConnection(authProvider azuredevops.AuthProvider,
 	if err != nil {
 		return nil, err
 	}
-	connection := &azuredevops.Connection{
-		AuthProvider:            authProvider,
-		BaseUrl:                 strings.ToLower(baseURL),
-		SuppressFedAuthRedirect: true,
-	}
-	setUserAgent(connection)
-	return connection, nil
+	return newConnection(authProvider, strings.ToLower(baseURL)), nil
 }
 
 // newAdvancedSecurityClient binds an Advanced Security client to the advsec
