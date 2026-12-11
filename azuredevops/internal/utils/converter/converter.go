@@ -41,11 +41,6 @@ func ASCIIToIntPtr(value string) (*int, error) {
 	return Int(i), nil
 }
 
-// UInt64 Get a pointer to an uint64 value
-func UInt64(value uint64) *uint64 {
-	return &value
-}
-
 // ToString Given a pointer return its value, or a default value of the pointer is nil
 func ToString(value *string, defaultValue string) string {
 	if value != nil {

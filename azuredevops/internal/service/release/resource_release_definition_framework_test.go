@@ -320,7 +320,7 @@ func TestFrameworkReleaseDefinition_flattenVariables(t *testing.T) {
 		},
 	}
 
-	result, diags := flattenVariablesFramework(ctx, &apiVars, types.MapNull(types.ObjectType{AttrTypes: variableValueAttrTypes}))
+	result, diags := flattenVariablesFramework(&apiVars, types.MapNull(types.ObjectType{AttrTypes: variableValueAttrTypes}))
 	require.False(t, diags.HasError(), "flattenVariablesFramework returned errors: %s", diags)
 	require.False(t, result.IsNull())
 	require.False(t, result.IsUnknown())
@@ -392,7 +392,7 @@ func TestFrameworkReleaseDefinition_expandArtifact(t *testing.T) {
 	}
 
 	// Flatten and assert the computed keys are stripped
-	flatList, diags := flattenArtifactsFramework(ctx, &[]releaseapi.Artifact{a})
+	flatList, diags := flattenArtifactsFramework(&[]releaseapi.Artifact{a})
 	require.False(t, diags.HasError(), "flattenArtifactsFramework: %s", diags)
 	require.False(t, flatList.IsNull())
 
@@ -492,7 +492,7 @@ func TestFrameworkReleaseDefinition_expandTriggers(t *testing.T) {
 	assert.True(t, foundSched, "schedule trigger should be present")
 
 	// Flatten
-	flatList, diags := flattenTriggersFramework(ctx, &raw)
+	flatList, diags := flattenTriggersFramework(&raw)
 	require.False(t, diags.HasError(), "flattenTriggersFramework: %s", diags)
 	require.False(t, flatList.IsNull())
 

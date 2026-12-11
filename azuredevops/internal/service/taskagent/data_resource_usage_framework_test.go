@@ -93,9 +93,9 @@ func TestUnitResourceUsageDataSource_Read_FlattensTheRunningRequestsOrderedByReq
 	fake := &taskagent23FakeUsageClient{usage: &taskagent.ResourceUsage{
 		UsedCount: converter.Int(2),
 		RunningRequests: &[]taskagent.TaskAgentJobRequest{
-			{RequestId: converter.UInt64(20)},
+			{RequestId: converter.ToPtr(uint64(20))},
 			{
-				RequestId: converter.UInt64(10), JobId: &jobID, JobName: converter.String("build"), PlanId: &planID, PlanType: converter.String("Build"),
+				RequestId: converter.ToPtr(uint64(10)), JobId: &jobID, JobName: converter.String("build"), PlanId: &planID, PlanType: converter.String("Build"),
 				ScopeId: &scope, PoolId: converter.Int(4), QueueId: converter.Int(5), Priority: converter.Int(1),
 				Definition:    &taskagent.TaskOrchestrationOwner{Id: converter.Int(77), Name: converter.String("ci")},
 				Owner:         &taskagent.TaskOrchestrationOwner{Id: converter.Int(88), Name: converter.String("run 88")},

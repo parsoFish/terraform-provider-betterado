@@ -514,7 +514,7 @@ func TestUnitTestRunAttachments_ReadFlattensAttachments(t *testing.T) {
 	mock.EXPECT().GetTestRunAttachments(gomock.Any(), test.GetTestRunAttachmentsArgs{Project: &project, RunId: &runID}).
 		Return(&[]test.TestAttachment{
 			{
-				Id: &attID, FileName: converter.String("out.txt"), Size: converter.UInt64(42), AttachmentType: &general,
+				Id: &attID, FileName: converter.String("out.txt"), Size: converter.ToPtr(uint64(42)), AttachmentType: &general,
 				Comment: converter.String("log"), CreatedDate: testListDate("2026-03-04T05:06:07Z"), Url: converter.String("https://x/att/9"),
 			},
 			{},
@@ -575,7 +575,7 @@ func TestUnitTestResultAttachments_ReadFlattensAttachments(t *testing.T) {
 	runID, resultID := 4, 100000
 	attID := 3
 	mock.EXPECT().GetTestResultAttachments(gomock.Any(), test.GetTestResultAttachmentsArgs{Project: &project, RunId: &runID, TestCaseResultId: &resultID}).
-		Return(&[]test.TestAttachment{{Id: &attID, FileName: converter.String("shot.png"), Size: converter.UInt64(7)}}, nil)
+		Return(&[]test.TestAttachment{{Id: &attID, FileName: converter.String("shot.png"), Size: converter.ToPtr(uint64(7))}}, nil)
 
 	ds := NewTestResultAttachmentsDataSource().(*TestResultAttachmentsDataSource)
 	ds.client = agg
@@ -623,7 +623,7 @@ func TestUnitTestResultAttachments_ReadErrors(t *testing.T) {
 func TestUnitTestRunLogAttachments_ReadFlattensAttachments(t *testing.T) {
 	general := test.AttachmentTypeValues.GeneralAttachment
 	stub := &testListResultsClientStub{attachments: &[]test.TestLogStoreAttachment{
-		{FileName: converter.String("run.log"), Size: converter.UInt64(1024), AttachmentType: &general, Comment: converter.String("c"), CreatedDate: testListDate("2026-04-05T06:07:08Z"), Url: converter.String("https://x/log")},
+		{FileName: converter.String("run.log"), Size: converter.ToPtr(uint64(1024)), AttachmentType: &general, Comment: converter.String("c"), CreatedDate: testListDate("2026-04-05T06:07:08Z"), Url: converter.String("https://x/log")},
 		{},
 	}}
 	ds := NewTestRunLogAttachmentsDataSource().(*TestRunLogAttachmentsDataSource)

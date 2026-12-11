@@ -70,8 +70,7 @@ func expandArtifactsFramework(ctx context.Context, list types.List) ([]releaseap
 
 // flattenArtifactsFramework converts *[]releaseapi.Artifact into types.List, filtering API-computed
 // definition_reference keys. The user-configured keys are preserved as-is.
-func flattenArtifactsFramework(ctx context.Context, artifacts *[]releaseapi.Artifact) (types.List, diag.Diagnostics) {
-	_ = ctx
+func flattenArtifactsFramework(artifacts *[]releaseapi.Artifact) (types.List, diag.Diagnostics) {
 	elemType := types.ObjectType{AttrTypes: artifactAttrTypes}
 	if artifacts == nil || len(*artifacts) == 0 {
 		return types.ListValueMust(elemType, []attr.Value{}), nil

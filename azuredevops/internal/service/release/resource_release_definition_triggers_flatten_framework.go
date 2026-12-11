@@ -1,7 +1,6 @@
 package release
 
 import (
-	"context"
 	"encoding/json"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -12,8 +11,7 @@ import (
 // flattenTriggersFramework converts the ADO polymorphic *[]interface{} into types.List
 // (ListNestedAttribute of triggerModel). All trigger variants from the API are grouped
 // into a single triggerModel list element (matches the typical ADO shape).
-func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (types.List, diag.Diagnostics) {
-	_ = ctx
+func flattenTriggersFramework(triggers *[]interface{}) (types.List, diag.Diagnostics) {
 	elemType := types.ObjectType{AttrTypes: triggerAttrTypes}
 	cdElemType := types.ObjectType{AttrTypes: cdArtifactTriggerAttrTypes}
 	schElemType := types.ObjectType{AttrTypes: scheduleTriggerAttrTypes}

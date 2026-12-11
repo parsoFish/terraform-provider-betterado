@@ -31,7 +31,7 @@ func projectsDataSourceListRef(name string) core.TeamProjectReference {
 		Description:         converter.String("about " + name),
 		Abbreviation:        converter.String("ABB"),
 		DefaultTeamImageUrl: converter.String(testImageURL),
-		Revision:            converter.UInt64(7),
+		Revision:            converter.ToPtr(uint64(7)),
 		LastUpdateTime:      &azuredevops.Time{Time: testUpdateTime},
 	}
 }

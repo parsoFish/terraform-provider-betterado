@@ -55,7 +55,7 @@ func flattenReleaseDefinitionFramework(ctx context.Context, def *releaseapi.Rele
 	}
 
 	// Definition-level variables
-	defVars, d := flattenVariablesFramework(ctx, def.Variables, existingVars)
+	defVars, d := flattenVariablesFramework(def.Variables, existingVars)
 	diags.Append(d...)
 	model.Variables = defVars
 
@@ -65,12 +65,12 @@ func flattenReleaseDefinitionFramework(ctx context.Context, def *releaseapi.Rele
 	model.VariableGroups = defVarGroups
 
 	// Artifacts
-	defArtifacts, d := flattenArtifactsFramework(ctx, def.Artifacts)
+	defArtifacts, d := flattenArtifactsFramework(def.Artifacts)
 	diags.Append(d...)
 	model.Artifact = defArtifacts
 
 	// Triggers
-	defTriggers, d := flattenTriggersFramework(ctx, def.Triggers)
+	defTriggers, d := flattenTriggersFramework(def.Triggers)
 	diags.Append(d...)
 	model.Triggers = defTriggers
 
@@ -157,7 +157,7 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 			stageName = *env.Name
 		}
 		existingStageVars := existingStageVarsByName[stageName] // zero value (null map) if not found
-		stageVars, d := flattenVariablesFramework(ctx, env.Variables, existingStageVars)
+		stageVars, d := flattenVariablesFramework(env.Variables, existingStageVars)
 		diags.Append(d...)
 
 		// stage-level variable_groups

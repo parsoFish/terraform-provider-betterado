@@ -90,24 +90,6 @@ func NewClient(connection *azuredevops.Connection) Client {
 	return &ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl), BaseURL: connection.BaseUrl}
 }
 
-// UnavailableClient answers every call with Err.
-type UnavailableClient struct{ Err error }
-
-func (u UnavailableClient) err() error {
-	if u.Err != nil {
-		return u.Err
-	}
-	return errors.New("organization policies are not available")
-}
-
-// GetPolicy implements Client.
-func (u UnavailableClient) GetPolicy(context.Context, string) (*Policy, error) { return nil, u.err() }
-
-// GetPolicyInformation implements Client.
-func (u UnavailableClient) GetPolicyInformation(context.Context, string) (*Information, error) {
-	return nil, u.err()
-}
-
 type wirePolicy struct {
 	Name             string `json:"name"`
 	Value            bool   `json:"value"`

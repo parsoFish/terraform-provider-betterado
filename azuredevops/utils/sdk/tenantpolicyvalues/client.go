@@ -20,7 +20,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -68,19 +67,6 @@ func NewClient(connection *azuredevops.Connection) Client {
 	baseURL := vsspsBaseURL(connection.BaseUrl)
 	return &ClientImpl{Client: *connection.GetClientByUrl(baseURL), BaseURL: baseURL}
 }
-
-// UnavailableClient answers every call with Err.
-type UnavailableClient struct{ Err error }
-
-func (u UnavailableClient) err() error {
-	if u.Err != nil {
-		return u.Err
-	}
-	return errors.New("tenant policies are not available")
-}
-
-// GetPolicy implements Client.
-func (u UnavailableClient) GetPolicy(context.Context, string) (*Policy, error) { return nil, u.err() }
 
 // vsspsBaseURL returns the vssps base URL of the organisation an organisation URL names, in the
 // form the URL has (https://dev.azure.com/org gives https://vssps.dev.azure.com/org,

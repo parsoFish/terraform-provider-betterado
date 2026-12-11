@@ -54,7 +54,7 @@ func TestBuildDefinitions_ArgsMapEveryFilter(t *testing.T) {
 	cfg.YamlFilename = types.StringValue("azure-pipelines.yml")
 	cfg.IncludeLatestBuild = types.BoolValue(true)
 
-	args, diags := buildDefinitionsArgs(context.Background(), *cfg)
+	args, diags := buildDefinitionsArgs(*cfg)
 	require.False(t, diags.HasError(), "%v", diags)
 	assert.Equal(t, "proj", *args.Project)
 	assert.Equal(t, "ci-*", *args.Name)
@@ -72,7 +72,7 @@ func TestBuildDefinitions_ArgsMapEveryFilter(t *testing.T) {
 
 func TestBuildDefinitions_ArgsWithoutFiltersSendNone(t *testing.T) {
 	t.Parallel()
-	args, diags := buildDefinitionsArgs(context.Background(), *build05DefinitionsConfig())
+	args, diags := buildDefinitionsArgs(*build05DefinitionsConfig())
 	require.False(t, diags.HasError())
 	assert.Equal(t, build.GetDefinitionsArgs{Project: args.Project}, args)
 }
@@ -81,7 +81,7 @@ func TestBuildDefinitions_ArgsRejectBadTaskID(t *testing.T) {
 	t.Parallel()
 	cfg := build05DefinitionsConfig()
 	cfg.TaskID = types.StringValue("nope")
-	_, diags := buildDefinitionsArgs(context.Background(), *cfg)
+	_, diags := buildDefinitionsArgs(*cfg)
 	require.True(t, diags.HasError())
 }
 

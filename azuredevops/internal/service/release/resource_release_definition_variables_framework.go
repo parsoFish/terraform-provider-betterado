@@ -44,7 +44,7 @@ func expandVariablesFramework(ctx context.Context, m types.Map) (*map[string]rel
 // ADO never returns secret variable values; when is_secret=true and the API returns
 // an empty value, we preserve the existing value from existingVars so the provider
 // does not produce an inconsistent result (was <secret>, now "").
-func flattenVariablesFramework(ctx context.Context, vars *map[string]releaseapi.ConfigurationVariableValue, existingVars types.Map) (types.Map, diag.Diagnostics) {
+func flattenVariablesFramework(vars *map[string]releaseapi.ConfigurationVariableValue, existingVars types.Map) (types.Map, diag.Diagnostics) {
 	elemType := types.ObjectType{AttrTypes: variableValueAttrTypes}
 	if vars == nil || len(*vars) == 0 {
 		empty, d := types.MapValue(elemType, map[string]attr.Value{})

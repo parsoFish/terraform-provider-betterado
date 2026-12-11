@@ -127,11 +127,3 @@ func TestOrganizationPolicyClient_EmptyNameIsRefused(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, seen.method, "no request is sent for an empty name")
 }
-
-func TestOrganizationPolicyUnavailableClient(t *testing.T) {
-	u := UnavailableClient{Err: errors.New("no host")}
-	_, err := u.GetPolicy(context.Background(), "x")
-	assert.EqualError(t, err, "no host")
-	_, err = u.GetPolicyInformation(context.Background(), "x")
-	assert.EqualError(t, err, "no host")
-}

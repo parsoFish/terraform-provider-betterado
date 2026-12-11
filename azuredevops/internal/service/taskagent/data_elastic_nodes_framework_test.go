@@ -40,7 +40,7 @@ func TestUnitElasticNodesDataSource_Read_FlattensEveryNodeOrderedByID(t *testing
 		{
 			Id: converter.Int(2), Name: converter.String("vm-a"), PoolId: converter.Int(12), AgentId: converter.Int(55),
 			AgentState: &agentState, ComputeId: converter.String("3"), ComputeState: &computeState,
-			DesiredState: &desired, RequestId: converter.UInt64(901), State: &nodeState,
+			DesiredState: &desired, RequestId: converter.ToPtr(uint64(901)), State: &nodeState,
 			StateChangedOn: &azuredevops.Time{Time: changed},
 		},
 	}, nil)

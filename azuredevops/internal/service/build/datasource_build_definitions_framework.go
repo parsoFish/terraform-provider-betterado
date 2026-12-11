@@ -200,7 +200,7 @@ func (d *BuildDefinitionsDataSource) Read(ctx context.Context, req datasource.Re
 		return
 	}
 
-	args, diags := buildDefinitionsArgs(ctx, model)
+	args, diags := buildDefinitionsArgs(model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -221,7 +221,7 @@ func (d *BuildDefinitionsDataSource) Read(ctx context.Context, req datasource.Re
 }
 
 // buildDefinitionsArgs turns the configured filters into the arguments of GetDefinitions.
-func buildDefinitionsArgs(ctx context.Context, model buildDefinitionsModel) (build.GetDefinitionsArgs, diag.Diagnostics) {
+func buildDefinitionsArgs(model buildDefinitionsModel) (build.GetDefinitionsArgs, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	args := build.GetDefinitionsArgs{Project: converter.String(model.ProjectID.ValueString())}
 	if v := model.Name.ValueString(); v != "" {

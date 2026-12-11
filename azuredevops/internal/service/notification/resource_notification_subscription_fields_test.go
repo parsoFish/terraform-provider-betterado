@@ -387,15 +387,15 @@ func TestNotifSubFields_PlanCouplesAddressAndCustomFlag(t *testing.T) {
 	withState := &notificationSubscriptionModel{ChannelAddress: types.StringValue("a@example.com"), ChannelUseCustomAddress: types.BoolValue(true)}
 
 	// configured address implies the custom address
-	assert.Equal(t, types.BoolValue(true), notifSubPlanUseCustomAddress(cfg(types.StringValue("a@example.com"), types.BoolNull()), types.BoolUnknown(), nil))
+	assert.Equal(t, types.BoolValue(true), notifSubPlanUseCustomAddress(cfg(types.StringValue("a@example.com"), types.BoolNull()), nil))
 	// nothing configured on a create: off
-	assert.Equal(t, types.BoolValue(false), notifSubPlanUseCustomAddress(cfg(types.StringNull(), types.BoolNull()), types.BoolUnknown(), nil))
+	assert.Equal(t, types.BoolValue(false), notifSubPlanUseCustomAddress(cfg(types.StringNull(), types.BoolNull()), nil))
 	// nothing configured on an update: the state value stands
-	assert.Equal(t, types.BoolValue(true), notifSubPlanUseCustomAddress(cfg(types.StringNull(), types.BoolNull()), types.BoolUnknown(), withState))
+	assert.Equal(t, types.BoolValue(true), notifSubPlanUseCustomAddress(cfg(types.StringNull(), types.BoolNull()), withState))
 	// explicit value wins
-	assert.Equal(t, types.BoolValue(false), notifSubPlanUseCustomAddress(cfg(types.StringNull(), types.BoolValue(false)), types.BoolUnknown(), withState))
+	assert.Equal(t, types.BoolValue(false), notifSubPlanUseCustomAddress(cfg(types.StringNull(), types.BoolValue(false)), withState))
 	// address still unknown: undecided
-	assert.True(t, notifSubPlanUseCustomAddress(cfg(types.StringUnknown(), types.BoolNull()), types.BoolUnknown(), nil).IsUnknown())
+	assert.True(t, notifSubPlanUseCustomAddress(cfg(types.StringUnknown(), types.BoolNull()), nil).IsUnknown())
 
 	// custom off: no address is planned
 	assert.True(t, notifSubPlanAddress(cfg(types.StringNull(), types.BoolNull()), types.StringUnknown(), types.BoolValue(false), withState).IsNull())

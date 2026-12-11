@@ -98,11 +98,6 @@ func TestTenantPolicyValuesVsspsBaseURL(t *testing.T) {
 	assert.Equal(t, "http://127.0.0.1:1234", vsspsBaseURL("http://127.0.0.1:1234/"))
 }
 
-func TestTenantPolicyValuesUnavailableClient(t *testing.T) {
-	_, err := UnavailableClient{}.GetPolicy(context.Background(), "x")
-	require.Error(t, err)
-}
-
 // A cancelled apply (Ctrl-C) must stop the call the vendored SDK client makes: it fails with
 // context.Canceled and no request reaches the server.
 func TestTenantPolicyValuesClient_ACancelledContextStopsTheHTTPCall(t *testing.T) {
