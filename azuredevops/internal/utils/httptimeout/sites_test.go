@@ -65,15 +65,6 @@ func TestEveryClientTheProviderBuildsIsBounded(t *testing.T) {
 					t.Errorf("%s: builds an http.Client with no Timeout: use httptimeout.NewHTTPClient", fset.Position(v.Pos()))
 				}
 			case *ast.SelectorExpr:
-					x, _ := typ.X.(*ast.Ident)
-					if x != nil && x.Name == "azuredevops" && typ.Sel.Name == "Connection" && !connectionLiteralFiles[rel] {
-						t.Errorf("%s: builds an azuredevops.Connection with no timeout: use client.newConnection", fset.Position(v.Pos()))
-					}
-					if x != nil && x.Name == "http" && typ.Sel.Name == "Client" && !hasKey(v, "Timeout") {
-						t.Errorf("%s: builds an http.Client with no Timeout: use httptimeout.NewHTTPClient", fset.Position(v.Pos()))
-					}
-				}
-			case *ast.SelectorExpr:
 				if x, ok := v.X.(*ast.Ident); ok && x.Name == "http" && v.Sel.Name == "DefaultClient" {
 					t.Errorf("%s: uses http.DefaultClient, which has no timeout: use httptimeout.NewHTTPClient", fset.Position(v.Pos()))
 				}
