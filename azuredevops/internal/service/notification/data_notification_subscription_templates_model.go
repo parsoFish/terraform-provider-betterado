@@ -35,17 +35,17 @@ type notificationSubscriptionTemplateFilterModel struct {
 }
 
 type notificationSubscriptionTemplateEventModel struct {
-	ID                         types.String                                          `tfsdk:"id"`
-	Name                       types.String                                          `tfsdk:"name"`
-	Color                      types.String                                          `tfsdk:"color"`
-	Icon                       types.String                                          `tfsdk:"icon"`
-	CustomSubscriptionsAllowed types.Bool                                            `tfsdk:"custom_subscriptions_allowed"`
-	HasInitiator               types.Bool                                            `tfsdk:"has_initiator"`
-	SupportedScopes            []types.String                                        `tfsdk:"supported_scopes"`
-	Category                   *notificationSubscriptionTemplateCategoryModel        `tfsdk:"category"`
-	Roles                      []notificationSubscriptionTemplateRoleModel           `tfsdk:"roles"`
-	EventPublisher             *notificationSubscriptionTemplatePublisherModel       `tfsdk:"event_publisher"`
-	Fields                     map[string]notificationSubscriptionTemplateFieldModel `tfsdk:"fields"`
+	ID                         types.String                                    `tfsdk:"id"`
+	Name                       types.String                                    `tfsdk:"name"`
+	Color                      types.String                                    `tfsdk:"color"`
+	Icon                       types.String                                    `tfsdk:"icon"`
+	CustomSubscriptionsAllowed types.Bool                                      `tfsdk:"custom_subscriptions_allowed"`
+	HasInitiator               types.Bool                                      `tfsdk:"has_initiator"`
+	SupportedScopes            []types.String                                  `tfsdk:"supported_scopes"`
+	Category                   *notificationSubscriptionTemplateCategoryModel  `tfsdk:"category"`
+	Roles                      []notificationSubscriptionTemplateRoleModel     `tfsdk:"roles"`
+	EventPublisher             *notificationSubscriptionTemplatePublisherModel `tfsdk:"event_publisher"`
+	Fields                     map[string]notificationEventTypeFieldModel      `tfsdk:"fields"`
 }
 
 type notificationSubscriptionTemplateCategoryModel struct {
@@ -67,44 +67,6 @@ type notificationSubscriptionTemplatePublisherModel struct {
 type notificationSubscriptionTemplateManagementModel struct {
 	ServiceInstanceType types.String `tfsdk:"service_instance_type"`
 	URL                 types.String `tfsdk:"url"`
-}
-
-type notificationSubscriptionTemplateFieldModel struct {
-	ID              types.String                                    `tfsdk:"id"`
-	Name            types.String                                    `tfsdk:"name"`
-	Path            types.String                                    `tfsdk:"path"`
-	SupportedScopes []types.String                                  `tfsdk:"supported_scopes"`
-	FieldType       *notificationSubscriptionTemplateFieldTypeModel `tfsdk:"field_type"`
-}
-
-type notificationSubscriptionTemplateFieldTypeModel struct {
-	ID                    types.String                                      `tfsdk:"id"`
-	SubscriptionFieldType types.String                                      `tfsdk:"subscription_field_type"`
-	Operators             []notificationSubscriptionTemplateOperatorModel   `tfsdk:"operators"`
-	OperatorConstraints   []notificationSubscriptionTemplateConstraintModel `tfsdk:"operator_constraints"`
-	Value                 *notificationSubscriptionTemplateValueModel       `tfsdk:"value"`
-}
-
-type notificationSubscriptionTemplateOperatorModel struct {
-	ID          types.String `tfsdk:"id"`
-	DisplayName types.String `tfsdk:"display_name"`
-}
-
-type notificationSubscriptionTemplateConstraintModel struct {
-	Operator        types.String   `tfsdk:"operator"`
-	SupportedScopes []types.String `tfsdk:"supported_scopes"`
-}
-
-type notificationSubscriptionTemplateValueModel struct {
-	EndPoint       types.String                                      `tfsdk:"end_point"`
-	ResultTemplate types.String                                      `tfsdk:"result_template"`
-	DataSource     []notificationSubscriptionTemplateInputValueModel `tfsdk:"data_source"`
-}
-
-type notificationSubscriptionTemplateInputValueModel struct {
-	Value        types.String      `tfsdk:"value"`
-	DisplayValue types.String      `tfsdk:"display_value"`
-	Data         map[string]string `tfsdk:"data"`
 }
 
 // flattenNotificationSubscriptionTemplate maps one API template to its state model.
@@ -147,7 +109,7 @@ func flattenNotificationSubscriptionTemplateEvent(et *notificationapi.Notificati
 		HasInitiator:               notificationSubscriptionTemplatesBoolValue(et.HasInitiator),
 		SupportedScopes:            notificationSubscriptionTemplatesStringList(et.SupportedScopes),
 		Roles:                      []notificationSubscriptionTemplateRoleModel{},
-		Fields:                     map[string]notificationSubscriptionTemplateFieldModel{},
+		Fields:                     map[string]notificationEventTypeFieldModel{},
 	}
 	if et.Category != nil {
 		ev.Category = &notificationSubscriptionTemplateCategoryModel{
@@ -180,73 +142,10 @@ func flattenNotificationSubscriptionTemplateEvent(et *notificationapi.Notificati
 	}
 	if et.Fields != nil {
 		for key, f := range *et.Fields {
-			ev.Fields[key] = flattenNotificationSubscriptionTemplateField(f)
+			ev.Fields[key] = flattenNotificationEventTypeField(f)
 		}
 	}
 	return ev
-}
-
-func flattenNotificationSubscriptionTemplateField(f notificationapi.NotificationEventField) notificationSubscriptionTemplateFieldModel {
-	out := notificationSubscriptionTemplateFieldModel{
-		ID:              notificationSubscriptionTemplatesString(f.Id),
-		Name:            notificationSubscriptionTemplatesString(f.Name),
-		Path:            notificationSubscriptionTemplatesString(f.Path),
-		SupportedScopes: notificationSubscriptionTemplatesStringList(f.SupportedScopes),
-	}
-	ft := f.FieldType
-	if ft == nil {
-		return out
-	}
-	typeModel := &notificationSubscriptionTemplateFieldTypeModel{
-		ID:                    notificationSubscriptionTemplatesString(ft.Id),
-		SubscriptionFieldType: types.StringNull(),
-		Operators:             []notificationSubscriptionTemplateOperatorModel{},
-		OperatorConstraints:   []notificationSubscriptionTemplateConstraintModel{},
-	}
-	if ft.SubscriptionFieldType != nil {
-		typeModel.SubscriptionFieldType = types.StringValue(string(*ft.SubscriptionFieldType))
-	}
-	if ft.Operators != nil {
-		for _, op := range *ft.Operators {
-			typeModel.Operators = append(typeModel.Operators, notificationSubscriptionTemplateOperatorModel{
-				ID:          notificationSubscriptionTemplatesString(op.Id),
-				DisplayName: notificationSubscriptionTemplatesString(op.DisplayName),
-			})
-		}
-	}
-	if ft.OperatorConstraints != nil {
-		for _, c := range *ft.OperatorConstraints {
-			typeModel.OperatorConstraints = append(typeModel.OperatorConstraints, notificationSubscriptionTemplateConstraintModel{
-				Operator:        notificationSubscriptionTemplatesString(c.Operator),
-				SupportedScopes: notificationSubscriptionTemplatesStringList(c.SupportedScopes),
-			})
-		}
-	}
-	if v := ft.Value; v != nil {
-		valueModel := &notificationSubscriptionTemplateValueModel{
-			EndPoint:       notificationSubscriptionTemplatesString(v.EndPoint),
-			ResultTemplate: notificationSubscriptionTemplatesString(v.ResultTemplate),
-			DataSource:     []notificationSubscriptionTemplateInputValueModel{},
-		}
-		if v.DataSource != nil {
-			for _, iv := range *v.DataSource {
-				item := notificationSubscriptionTemplateInputValueModel{
-					Value:        notificationSubscriptionTemplatesString(iv.Value),
-					DisplayValue: notificationSubscriptionTemplatesString(iv.DisplayValue),
-					Data:         map[string]string{},
-				}
-				if iv.Data != nil {
-					for k, raw := range *iv.Data {
-						item.Data[k] = notificationSubscriptionTemplatesDataString(raw)
-					}
-				}
-				valueModel.DataSource = append(valueModel.DataSource, item)
-			}
-		}
-		typeModel.Value = valueModel
-	}
-	out.FieldType = typeModel
-	return out
 }
 
 func notificationSubscriptionTemplatesString(s *string) types.String {

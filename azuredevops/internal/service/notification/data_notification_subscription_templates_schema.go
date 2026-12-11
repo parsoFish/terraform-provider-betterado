@@ -104,62 +104,7 @@ func notificationSubscriptionTemplateEventAttributes() map[string]schema.Attribu
 		"fields": schema.MapNestedAttribute{
 			Computed:     true,
 			Description:  "The fields subscription filters may use, keyed by field key. The service may return none.",
-			NestedObject: schema.NestedAttributeObject{Attributes: notificationSubscriptionTemplateFieldAttributes()},
-		},
-	}
-}
-
-// notificationSubscriptionTemplateFieldAttributes returns the attributes of one event field.
-func notificationSubscriptionTemplateFieldAttributes() map[string]schema.Attribute {
-	return map[string]schema.Attribute{
-		"id":               notificationSubscriptionTemplatesComputedString("The unique identifier of the field."),
-		"name":             notificationSubscriptionTemplatesComputedString("The name of the field."),
-		"path":             notificationSubscriptionTemplatesComputedString("The JSON path or XPath to the field in the event object."),
-		"supported_scopes": notificationSubscriptionTemplatesComputedStrings("The scopes the field supports; the event type scopes apply when empty."),
-		"field_type": schema.SingleNestedAttribute{
-			Computed:    true,
-			Description: "The data type of the field.",
-			Attributes: map[string]schema.Attribute{
-				"id":                      notificationSubscriptionTemplatesComputedString("The unique identifier of the field type."),
-				"subscription_field_type": notificationSubscriptionTemplatesComputedString("The subscription field type, e.g. `string`, `integer`, `dateTime`."),
-				"operators": schema.ListNestedAttribute{
-					Computed:    true,
-					Description: "The operators the field type supports.",
-					NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-						"id":           notificationSubscriptionTemplatesComputedString("The operator id."),
-						"display_name": notificationSubscriptionTemplatesComputedString("The display name of the operator."),
-					}},
-				},
-				"operator_constraints": schema.ListNestedAttribute{
-					Computed:    true,
-					Description: "The scopes in which each operator is supported.",
-					NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-						"operator":         notificationSubscriptionTemplatesComputedString("The operator the constraint applies to."),
-						"supported_scopes": notificationSubscriptionTemplatesComputedStrings("The scopes in which the operator is supported."),
-					}},
-				},
-				"value": schema.SingleNestedAttribute{
-					Computed:    true,
-					Description: "How the values of the field are defined.",
-					Attributes: map[string]schema.Attribute{
-						"end_point":       notificationSubscriptionTemplatesComputedString("The REST endpoint the values come from."),
-						"result_template": notificationSubscriptionTemplatesComputedString("The result template."),
-						"data_source": schema.ListNestedAttribute{
-							Computed:    true,
-							Description: "The static values of the field.",
-							NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-								"value":         notificationSubscriptionTemplatesComputedString("The value to store."),
-								"display_value": notificationSubscriptionTemplatesComputedString("The text shown for the value."),
-								"data": schema.MapAttribute{
-									Computed:    true,
-									ElementType: types.StringType,
-									Description: "Other data about the value; non-string entries are JSON encoded.",
-								},
-							}},
-						},
-					},
-				},
-			},
+			NestedObject: schema.NestedAttributeObject{Attributes: notificationEventTypeFieldAttributes()},
 		},
 	}
 }
