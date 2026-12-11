@@ -30,7 +30,7 @@ check_env() {
 
     if [[ ${#missing[@]} -gt 0 ]]; then
         echo -e "${RED}Error: Missing environment variables: ${missing[*]}${NC}" >&2
-        echo "Set them in your shell or in a .env file" >&2
+        echo "Set them in your shell" >&2
         exit 1
     fi
 }

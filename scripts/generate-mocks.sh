@@ -1,84 +1,48 @@
 #!/usr/bin/env bash
-
+# Regenerates azdosdkmocks/: one gomock mock of the Client interface of every Azure DevOps SDK
+# package the provider uses. Uses the mockgen that `make tools` pins into ./bin.
+#
+#   scripts/generate-mocks.sh
 set -euo pipefail
 
-. $(dirname $0)/commons.sh
-
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PATH="$ROOT/bin:$PATH"
 MOCK_PKG_NAME="azdosdkmocks"
+OUTPUT_DIR="$ROOT/$MOCK_PKG_NAME"
 
+info() { echo "[INFO] $*"; }
 
-function install_gomock() {
-    info "Installing GoMock tools"
-    (
-        go install go.uber.org/mock/mockgen@latest
-    )
+command -v mockgen >/dev/null 2>&1 || { echo "generate-mocks: mockgen is not on PATH: run 'make tools'" >&2; exit 2; }
+
+# generate_single_mock_client <package> <interface>
+generate_single_mock_client() {
+  local package="$1" interface="$2" simple prefix mock_name
+  simple="${package##*/}"
+  prefix="$(tr '[:lower:]' '[:upper:]' <<<"${simple:0:1}")${simple:1}"
+  mock_name="Mock${prefix}${interface}"
+
+  info "Generating mock client: $mock_name"
+  if mockgen \
+    -package "$MOCK_PKG_NAME" \
+    -destination "$OUTPUT_DIR/${simple}_sdk_mock.go" \
+    -mock_names "$interface=$mock_name" \
+    -write_command_comment=false \
+    --build_flags=--mod=mod \
+    "$package" "$interface"; then
+    info "$mock_name generated successfully"
+  else
+    info "$mock_name not generated. This is expected if the package only contains API models and no API SDKs"
+  fi
 }
 
-function check_gomock() {
-    info "Checking if GoMock tools are installed"
-    (
-        if ! [ -x "$(command -v mockgen)" ]; then
-            install_gomock
-        fi
-    )
-}
-
-function generate_single_mock_client() {
-    info "Generating mock for package: $1"
-
-    # This is a nice trick to get the last element of a string that is delimited by the '/' character
-    #   https://stackoverflow.com/questions/3162385/how-to-split-a-string-in-shell-and-get-the-last-field
-    PACKAGE_NAME_SIMPLE=$(echo ${1##*/})
-
-    # the generated file needs a unique name, so we can incorporate the package from which it is sourced
-    OUTPUT_FILE="${PACKAGE_NAME_SIMPLE}_sdk_mock.go"
-
-    # the prefix of the mock, used to give the generated mock a unique name
-    MOCK_PREFIX="$(tr '[:lower:]' '[:upper:]' <<< ${PACKAGE_NAME_SIMPLE:0:1})${PACKAGE_NAME_SIMPLE:1}"
-    MOCK_NAME="Mock${MOCK_PREFIX}${2}"
-
-    OUTPUT_DIR="$SOURCE_DIR/$MOCK_PKG_NAME"
-    mkdir -p "$OUTPUT_DIR"
-
-    info "Generating mock client: $MOCK_NAME"
-    mockgen \
-        -package $MOCK_PKG_NAME \
-        -destination "$OUTPUT_DIR/$OUTPUT_FILE" \
-        -mock_names "$2=$MOCK_NAME" \
-        -write_command_comment=false \
-        --build_flags=--mod=mod \
-        $1 $2
-
-    if [ $? -eq 0 ]
-    then
-        info "$MOCK_NAME generated successfully"
-    else
-        info "$MOCK_NAME not generated successfully. This is expected if the package only contains API models and no API SDKs"
-    fi
-}
-
-function generate_mock_clients() {
-    info "Generating mock clients"
-
-    info "Discovering all Azure DevOps Go SDK packages..."
-
-    # Note: the `|| true` and related wrapping with `()` is here to prevent the script from failing
-    #       in the case that the status code from `go list all` is non-zero. This can happen, for example,
-    #       if the mocks do not exist at the time the script is initially run.
-    AZDO_SDK_PACKAGES=$( (go list all || true) | grep 'azure-devops-go-api/azuredevops/v7\|terraform-provider-betterado/azdosdk/')
-
-    info "Found $(echo "$AZDO_SDK_PACKAGES" | wc -l) packages that may need mocking..."
-    for PACKAGE in $AZDO_SDK_PACKAGES; do
-        # note: all interfaces are currently named `Client`, but this may change so I'm
-        #       leaving the parameter hard-coded here.
-        generate_single_mock_client "$PACKAGE" "Client" || true
-    done
-}
-
-function generate_mocks() {
-    check_gomock
-    generate_mock_clients
-    info "Mocks generated successfully"
-}
-
-generate_mocks
+cd "$ROOT"
+mkdir -p "$OUTPUT_DIR"
+info "Discovering all Azure DevOps Go SDK packages..."
+# 'go list all' can exit non-zero before the mocks exist; the packages it lists are still valid.
+packages="$( (go list all || true) | grep 'azure-devops-go-api/azuredevops/v7\|terraform-provider-betterado/azdosdk/' || true)"
+info "Found $(printf '%s\n' "$packages" | wc -l | tr -d '[:space:]') packages that may need mocking..."
+for package in $packages; do
+  # every SDK interface is named Client
+  generate_single_mock_client "$package" "Client" || true
+done
+info "Mocks generated successfully"
