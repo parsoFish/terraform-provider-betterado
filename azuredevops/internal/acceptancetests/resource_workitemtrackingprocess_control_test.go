@@ -203,14 +203,12 @@ func TestAccWorkitemtrackingprocessControl_Contribution(t *testing.T) {
 			// Ensure the multivalue-control extension is installed before the test
 			// runs. Managing it as a Terraform resource causes TF1590010 flakiness
 			// when a previous test run left it installed. We install it directly via
-			// the API and clean up in CheckDestroy instead.
+			// the API, and never uninstall it: every test that needs it runs at the
+			// same time as the others.
 			testutils.EnsureExtensionInstalled(t, multivaluePublisher, multivalueExtension)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy: func(s *terraform.State) error {
-			testutils.EnsureExtensionUninstalled(t, multivaluePublisher, multivalueExtension)
-			return testutils.CheckProcessDestroyed(s)
-		},
+		CheckDestroy:             testutils.CheckProcessDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: contributionControl(workItemTypeName, processName),

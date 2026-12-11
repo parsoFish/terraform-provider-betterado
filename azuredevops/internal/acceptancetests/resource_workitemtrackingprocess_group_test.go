@@ -1,27 +1,14 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
-
-// getGroupDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used because the provider the test harness starts runs in another process.
-func getGroupDirectClient() (*client.AggregatedClient, error) {
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
 
 func TestAccWorkitemtrackingprocessGroup_Basic(t *testing.T) {
 	workItemTypeName := testutils.GenerateWorkItemTypeName()
@@ -181,25 +168,18 @@ func TestAccWorkitemtrackingprocessGroup_WithMultipleControlTypes(t *testing.T) 
 	const multivaluePublisher = "ms-devlabs"
 	const multivalueExtension = "vsts-extensions-multivalue-control"
 
-	// Serial on purpose: the extension is organisation-wide and
-	// TestAccWorkitemtrackingprocessControl_Contribution uninstalls it in its
-	// CheckDestroy. A serial test finishes before any parallel test starts, so
-	// the two never race over the extension (VS403120 "Contribution does not exist").
 	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 			// Ensure the multivalue-control extension is installed before the test
 			// runs. Managing it as a Terraform resource causes TF1590010 flakiness
 			// when a previous test run left it installed. We install it directly via
-			// the API and clean up in CheckDestroy instead.
+			// the API, and never uninstall it: every test that needs it runs at the
+			// same time as the others.
 			testutils.EnsureExtensionInstalled(t, multivaluePublisher, multivalueExtension)
-			witGroupWaitForExtensionContribution(t, multivaluePublisher, multivalueExtension)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy: func(s *terraform.State) error {
-			testutils.EnsureExtensionUninstalled(t, multivaluePublisher, multivalueExtension)
-			return testutils.CheckProcessDestroyed(s)
-		},
+		CheckDestroy:             testutils.CheckProcessDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config:       groupWithMultipleControlTypes(workItemTypeName, processName),
@@ -597,33 +577,4 @@ resource "betterado_workitemtrackingprocess_group" "test" {
   ]
 }
 `, workItemType, height, contributionID, height)
-}
-
-// witGroupWaitForExtensionContribution waits until a freshly installed extension's
-// contributions are known to the organisation: a layout write that references the
-// contribution right after the install is rejected with VS403120 until they are.
-func witGroupWaitForExtensionContribution(t *testing.T, publisher, extension string) {
-	t.Helper()
-	clients, err := getGroupDirectClient()
-	if err != nil {
-		t.Fatalf("building client: %v", err)
-	}
-	const (
-		timeout  = 2 * time.Minute
-		interval = 3 * time.Second
-		settle   = 20 * time.Second
-	)
-	deadline := time.Now().Add(timeout)
-	for {
-		installed, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(),
-			extensionmanagement.GetInstalledExtensionByNameArgs{PublisherName: &publisher, ExtensionName: &extension})
-		if err == nil && installed != nil && installed.Contributions != nil && len(*installed.Contributions) > 0 {
-			time.Sleep(settle)
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("extension %s.%s still has no contributions after %s (last error: %v)", publisher, extension, timeout, err)
-		}
-		time.Sleep(interval)
-	}
 }
