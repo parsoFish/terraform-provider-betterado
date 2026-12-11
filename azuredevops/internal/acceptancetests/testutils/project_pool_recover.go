@@ -64,8 +64,7 @@ func ReleaseTaggedProjects(ctx context.Context, logf func(format string, args ..
 }
 
 // ReleaseProjectToPool returns one leased project to the standing range by rename and
-// returns the standing name it now carries. The sweeper uses it, with the pool on, in
-// place of a delete. A project whose name is not a fixture's is refused untouched.
+// returns the standing name it now carries. A project whose name is not a fixture's is refused untouched.
 func ReleaseProjectToPool(ctx context.Context, c *client.AggregatedClient, id uuid.UUID) (string, error) {
 	dir, err := poolLockDir()
 	if err != nil {

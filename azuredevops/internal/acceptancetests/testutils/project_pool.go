@@ -9,8 +9,8 @@ package testutils
 // acceptance tests serve replaces `betterado_project` by a wrapper that leases.
 //
 // The standing range. Live projects named betterado-acc-pool-01 .. betterado-acc-pool-NN
-// (IsStandingProjectName) are created and enlarged by hand, never by this code. The
-// sweeper keeps them; their names match neither the fixture pattern nor the sweeper's.
+// (IsStandingProjectName) are created and enlarged by hand, never by this code. Their
+// names do not match the fixture pattern.
 //
 // Lease, use, release. Create renames a free standing project to the planned name,
 // which must be a generated fixture name (poolFixtureNameRE), and brings it to the plan
@@ -54,8 +54,7 @@ package testutils
 // Recovery. A test process that dies leaves its leased project live under the generated
 // name test-acc-<tag>-xxxxxxxxxx. ReleaseTaggedProjects (TestAccProjectPoolRelease)
 // returns every such project of a run tag to the range by rename, and ProjectPoolStatus
-// (TestAccProjectPoolStatus) logs the range in counts. The sweeper, with the pool on,
-// returns a live fixture-named project to the range the same way instead of deleting it.
+// (TestAccProjectPoolStatus) logs the range in counts.
 //
 // With AZDO_TEST_PROJECT_POOL_STATE set, the pool also appends the ids it rejected
 // (with the time) to a file there ("rejected"; see project_pool_state.go): for 30

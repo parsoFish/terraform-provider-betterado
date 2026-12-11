@@ -31,14 +31,14 @@ func poolStandingTestRange(api *poolFakeAPI, n int) []uuid.UUID {
 	return ids
 }
 
-func TestPoolStandingNames_neverOverlapTheFixtureOrSweeperPatterns(t *testing.T) {
+func TestPoolStandingNames_neverOverlapTheFixturePattern(t *testing.T) {
 	for n := 1; n <= poolMaxIndex; n++ {
 		name := poolStandingName(n)
 		if !IsStandingProjectName(name) {
 			t.Fatalf("%q is not a standing name", name)
 		}
 		if isPoolFixtureName(name) || strings.HasPrefix(name, "AccTest") || strings.HasPrefix(name, fixtureNamePrefix) {
-			t.Fatalf("standing name %q overlaps the fixture or the sweeper pattern", name)
+			t.Fatalf("standing name %q overlaps the fixture pattern", name)
 		}
 	}
 	for _, tag := range []string{"", "pool", "pst", "p042", "abcdefgh"} {

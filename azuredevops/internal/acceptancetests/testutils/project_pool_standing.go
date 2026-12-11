@@ -27,7 +27,7 @@ const (
 	poolDefaultSize = 24
 	poolMaxSize     = 99
 	// poolStandingPrefix starts the name of every standing project. It shares nothing
-	// with the fixture pattern ("test-acc-...") or the sweeper's "AccTest" prefix.
+	// with the fixture pattern ("test-acc-...").
 	poolStandingPrefix = "betterado-acc-pool-"
 	// poolMaxIndex is the highest number a standing name can carry (three digits).
 	poolMaxIndex = 999
@@ -37,7 +37,7 @@ const (
 var poolStandingNameRE = regexp.MustCompile(`^` + regexp.QuoteMeta(poolStandingPrefix) + `[0-9]{2,3}$`)
 
 // IsStandingProjectName reports whether name is that of a standing project of the
-// pool's range. The sweeper uses it to keep them.
+// pool's range.
 func IsStandingProjectName(name string) bool {
 	return poolStandingNameRE.MatchString(name)
 }

@@ -85,7 +85,7 @@ Each says what it prevents and what checks it. Code comments cite rules 1 to 8 b
    `betterado_project` (Git, Agile, a name from `testutils.GenerateResourceName()`) and runs under the pool
    (`AZDO_TEST_PROJECT_POOL=1`, set by `make testacc`), which leases `betterado-acc-pool-NN` by rename and returns
    it by rename. A test that needs a project the pool cannot lease (Tfvc, another template, real creation) skips
-   under the pool. Never run the sweeper (`go test -sweep`) or call a delete route. The pool lists the
+   under the pool. Never call a delete route. The pool lists the
    organisation's project names to find its own and filters them in memory; no other project is fetched, changed
    or named, in code, docs, commits or output.
    Prevents: destroying real work; a deleted project counts against the project limit for 28 days and cannot be

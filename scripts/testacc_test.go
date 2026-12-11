@@ -385,7 +385,7 @@ while [ $# -gt 0 ]; do case "$1" in -test.run) run="$2" ;; esac; shift; done
 echo "$run" >>"$FAKE_STATE/invocations"
 [ "$TF_ACC" = 1 ] || { echo "TF_ACC missing" >&2; exit 9; }
 [ -n "$AZDO_TEST_RUN_TAG" ] && [ "$AZDO_TEST_PROJECT_POOL" = 1 ] && [ "$AZDO_TEST_OWN_PROJECT" = 1 ] || { echo "defaults missing" >&2; exit 9; }
-[ "$AZDO_TEST_SWEEP_KEEP_PROJECTS" = "kept-a,kept-b" ] || { echo "env file not applied" >&2; exit 9; }
+[ "$AZDO_TEST_PROJECT_POOL_SIZE" = "7" ] || { echo "env file not applied" >&2; exit 9; }
 if [ "$run" = '^TestAccProjectPoolRelease$' ]; then
   [ "$AZDO_TEST_PROJECT_POOL_RELEASE_TAG" = "$AZDO_TEST_RUN_TAG" ] || exit 9
   echo "released 2 projects"; echo "--- PASS: TestAccProjectPoolRelease (0.10s)"; exit 0
@@ -463,7 +463,7 @@ func newScratch(t *testing.T, tests map[string][]string) scratch {
 	writeExec(t, filepath.Join(bin, "go"), fakeGo)
 	writeExec(t, filepath.Join(bin, "curl"), fakeCurl)
 	envFile := filepath.Join(outside, "acc.env")
-	content := "AZDO_ORG_SERVICE_URL=https://example.invalid/org\nAZDO_PERSONAL_ACCESS_TOKEN=" + secretToken + "\nAZDO_TEST_SWEEP_KEEP_PROJECTS=kept-a,kept-b\n"
+	content := "AZDO_ORG_SERVICE_URL=https://example.invalid/org\nAZDO_PERSONAL_ACCESS_TOKEN=" + secretToken + "\nAZDO_TEST_PROJECT_POOL_SIZE=7\n"
 	if err := os.WriteFile(envFile, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}

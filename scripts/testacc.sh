@@ -17,7 +17,7 @@
 #   ALLOW_DIRTY=1 accept an uncommitted tree (the run is then not evidence for the commit).
 #   --plan        print the batches and totals; needs no credentials and no network, runs nothing.
 #
-# Anything else the tests read (the sweeper's keep-list, the project pool's size, the optional
+# Anything else the tests read (the project pool's size, the optional
 # prerequisites of individual tests) comes from the env file or the caller's environment; this script
 # defines none of it. It sets only TF_ACC=1, AZDO_TEST_RUN_TAG, and, unless already set, the project pool
 # (AZDO_TEST_PROJECT_POOL=1, AZDO_TEST_OWN_PROJECT=1).
@@ -163,7 +163,7 @@ tally_log() {
     /timeout waiting on reattach config/ { harness++ }
     /already has 1000 projects/ { cap++ }
     {
-      if (cur != "" && ($0 ~ /project pool: no standing project is free/ || $0 ~ /project pool: every standing project is leased/ || $0 ~ /project pool: no standing project could be used/ ||
+      if (cur != "" && ($0 ~ /project pool: no standing project is free/ || $0 ~ /project pool: no standing project could be used/ ||
           $0 ~ /project pool cannot serve this configuration/ || $0 ~ /project pool: leased project/ || $0 ~ /project pool: no lock/ ||
           $0 ~ /project pool: listing live projects/ || $0 ~ /project pool: waiting for a release/ ||
           $0 ~ /project pool: waiting for the standing-range lock/)) pool[cur] = 1

@@ -45,7 +45,7 @@ func TestPoolFixtureNameFilter(t *testing.T) {
 		{"test-acc-abcdefghij\n", false},
 		{"test-acc-abcde fghij", false},
 		{"test-acc-abcdefghi.", false},
-		{"AccTestabcdefghij", false}, // the sweeper's other prefix is not the pool's business
+		{"AccTestabcdefghij", false}, // another prefix is not the pool's business
 	}
 	for _, c := range cases {
 		if got := isPoolFixtureName(c.name); got != c.match {

@@ -208,13 +208,6 @@ func TestPoolWrapper_updateRefusesAProjectThePoolDidNotLease(t *testing.T) {
 	}
 }
 
-// poolProjectRouteAllowed lists the two files that still reference a route that creates or
-// deletes a project: another change removes both, and this list is then emptied.
-var poolProjectRouteAllowed = map[string]bool{
-	"shared_fixtures_project.go":              true,
-	"resource_variable_group_sharing_test.go": true,
-}
-
 // The acceptance package may not create or delete a project by a route of its own: it
 // would reach the live organisation whatever the pool does.
 func TestAcceptanceTestsHaveNoRouteToCreateOrDeleteAProject(t *testing.T) {
@@ -223,7 +216,7 @@ func TestAcceptanceTestsHaveNoRouteToCreateOrDeleteAProject(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || d.Name() == "project_pool_never_creates_test.go" || poolProjectRouteAllowed[d.Name()] {
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || d.Name() == "project_pool_never_creates_test.go" {
 			return nil
 		}
 		src, readErr := os.ReadFile(path)

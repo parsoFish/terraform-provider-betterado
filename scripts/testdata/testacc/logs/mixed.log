@@ -27,7 +27,7 @@
 --- PASS: TestAccA_pass (3.21s)
     resource_b_test.go:77: Error: unexpected status 500
 === CONT  TestAccF_pool_fail
-    project_pool.go:498: project pool: every standing project is leased
+    project_pool.go:498: project pool: no standing project is free for "test-acc-abcdefghij" (2 standing projects exist, 2 fixture-named projects are leased, configured size 2) and none was released within 10m0s
 === CONT  TestAccB_fail
     resource_b_test.go:80: step 1/2 error: Error running apply
 --- FAIL: TestAccB_fail (9.80s)
