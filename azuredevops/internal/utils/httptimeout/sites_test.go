@@ -50,8 +50,21 @@ func TestEveryClientTheProviderBuildsIsBounded(t *testing.T) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			switch v := n.(type) {
 			case *ast.CompositeLit:
-				switch typ := v.Type.(type) {
-				case *ast.SelectorExpr:
+				typ, ok := v.Type.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				x, _ := typ.X.(*ast.Ident)
+				if x == nil {
+					return true
+				}
+				if x.Name == "azuredevops" && typ.Sel.Name == "Connection" && !connectionLiteralFiles[rel] {
+					t.Errorf("%s: builds an azuredevops.Connection with no timeout: use client.newConnection", fset.Position(v.Pos()))
+				}
+				if x.Name == "http" && typ.Sel.Name == "Client" && !hasKey(v, "Timeout") {
+					t.Errorf("%s: builds an http.Client with no Timeout: use httptimeout.NewHTTPClient", fset.Position(v.Pos()))
+				}
+			case *ast.SelectorExpr:
 					x, _ := typ.X.(*ast.Ident)
 					if x != nil && x.Name == "azuredevops" && typ.Sel.Name == "Connection" && !connectionLiteralFiles[rel] {
 						t.Errorf("%s: builds an azuredevops.Connection with no timeout: use client.newConnection", fset.Position(v.Pos()))
