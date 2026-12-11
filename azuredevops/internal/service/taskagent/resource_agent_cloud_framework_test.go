@@ -97,6 +97,35 @@ func agentCloudAPI(id int) *taskagent.TaskAgentCloud {
 	}
 }
 
+// agentCloudAPIShowing is the cloud as a read answers once the update shows:
+// agentCloudAPI with every value the plan knows.
+func agentCloudAPIShowing(id int, plan agentCloudModel) *taskagent.TaskAgentCloud {
+	c := agentCloudAPI(id)
+	c.Name = agentCloudSetString(plan.Name)
+	for dst, src := range map[**string]types.String{
+		&c.AcquireAgentEndpoint: plan.AcquireAgentEndpoint, &c.ReleaseAgentEndpoint: plan.ReleaseAgentEndpoint,
+		&c.GetAgentDefinitionEndpoint: plan.GetAgentDefinitionEndpoint, &c.GetAgentRequestStatusEndpoint: plan.GetAgentRequestStatusEndpoint,
+		&c.GetAccountParallelismEndpoint: plan.GetAccountParallelismEndpoint,
+	} {
+		if v := agentCloudSetString(src); v != nil {
+			*dst = v
+		}
+	}
+	if v := agentCloudSetInt(plan.AcquisitionTimeout); v != nil {
+		c.AcquisitionTimeout = v
+	}
+	if v := agentCloudSetInt(plan.MaxParallelism); v != nil {
+		c.MaxParallelism = v
+	}
+	return c
+}
+
+// readShows makes every read answer with the cloud as the plan wants it.
+func (h agentCloudHarness) readShows(plan agentCloudModel) {
+	h.mock.EXPECT().GetAgentCloud(gomock.Any(), gomock.Any()).
+		Return(agentCloudAPIShowing(7, plan), nil).AnyTimes()
+}
+
 func (h agentCloudHarness) state(t *testing.T, m agentCloudModel) tfsdk.State {
 	t.Helper()
 	st := tfsdk.State{Schema: h.schema.Schema}
@@ -321,6 +350,7 @@ func TestUnitAgentCloud_Update_SendsChangedFieldsAndNoSecret(t *testing.T) {
 			return agentCloudAPI(7), nil
 		},
 	)
+	h.readShows(plan)
 
 	resp, got := h.update(t, plan, agentCloudStored())
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -346,6 +376,7 @@ func TestUnitAgentCloud_Update_AnUnknownEndpointIsNotSent(t *testing.T) {
 			return agentCloudAPI(7), nil
 		},
 	)
+	h.readShows(plan)
 	resp, got := h.update(t, plan, prior)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, "https://cloud.example.invalid/definitions", got.GetAgentDefinitionEndpoint.ValueString(),
@@ -547,6 +578,7 @@ func TestUnitAgentCloud_Update_SecretIsSentAloneAfterTheFields(t *testing.T) {
 				},
 			),
 		)
+		h.readShows(plan)
 		resp, got := h.update(t, plan, agentCloudStored())
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		assert.Equal(t, "a-new-secret-0123456789", got.SharedSecret.ValueString())
@@ -603,7 +635,68 @@ func TestUnitAgentCloud_Update_AValueTheServiceNeverReportedBecomesNull(t *testi
 	noParallelism := agentCloudAPI(7)
 	noParallelism.MaxParallelism = nil
 	h.mock.EXPECT().UpdateAgentCloud(gomock.Any(), gomock.Any()).Return(noParallelism, nil)
+	h.mock.EXPECT().GetAgentCloud(gomock.Any(), gomock.Any()).Return(noParallelismShowing(plan), nil).AnyTimes()
 	resp, got := h.update(t, plan, prior)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.True(t, got.MaxParallelism.IsNull())
+}
+
+func noParallelismShowing(plan agentCloudModel) *taskagent.TaskAgentCloud {
+	c := agentCloudAPIShowing(7, plan)
+	c.MaxParallelism = nil
+	return c
+}
+
+// The refresh after an update must not see the old values: the update returns
+// only once reads show what it wrote, and it waits through stale reads.
+func TestUnitAgentCloud_Update_WaitsThroughStaleReads(t *testing.T) {
+	h := newAgentCloudHarness(t)
+	h.r.settleInterval = time.Millisecond
+	h.r.settleTimeout = 2 * time.Second
+	plan := agentCloudStored()
+	plan.Name = types.StringValue("renamed")
+	plan.AcquireAgentEndpoint = types.StringValue("https://other.example.invalid/acquire")
+	h.mock.EXPECT().UpdateAgentCloud(gomock.Any(), gomock.Any()).Return(agentCloudAPIShowing(7, plan), nil)
+	stale := 3
+	reads := 0
+	h.mock.EXPECT().GetAgentCloud(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, taskagent.GetAgentCloudArgs) (*taskagent.TaskAgentCloud, error) {
+			reads++
+			if reads <= stale {
+				return agentCloudAPI(7), nil // the old name and endpoint
+			}
+			return agentCloudAPIShowing(7, plan), nil
+		},
+	).AnyTimes()
+
+	resp, got := h.update(t, plan, agentCloudStored())
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, "renamed", got.Name.ValueString())
+	assert.Greater(t, reads, stale, "the update did not return before a read showed it")
+}
+
+func TestUnitAgentCloud_Update_ReportsAReadThatNeverShowsTheUpdate(t *testing.T) {
+	h := newAgentCloudHarness(t)
+	h.r.settleInterval = time.Millisecond
+	h.r.settleTimeout = 30 * time.Millisecond
+	plan := agentCloudStored()
+	plan.Name = types.StringValue("renamed")
+	h.mock.EXPECT().UpdateAgentCloud(gomock.Any(), gomock.Any()).Return(agentCloudAPIShowing(7, plan), nil)
+	h.mock.EXPECT().GetAgentCloud(gomock.Any(), gomock.Any()).Return(agentCloudAPI(7), nil).AnyTimes()
+
+	resp, _ := h.update(t, plan, agentCloudStored())
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "name")
+}
+
+func TestUnitAgentCloud_Update_ReadErrorWhileSettlingSurfaces(t *testing.T) {
+	h := newAgentCloudHarness(t)
+	plan := agentCloudStored()
+	plan.Name = types.StringValue("renamed")
+	h.mock.EXPECT().UpdateAgentCloud(gomock.Any(), gomock.Any()).Return(agentCloudAPIShowing(7, plan), nil)
+	h.mock.EXPECT().GetAgentCloud(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
+
+	resp, _ := h.update(t, plan, agentCloudStored())
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }

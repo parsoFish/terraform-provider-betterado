@@ -43,12 +43,6 @@ func newFeatureManagementHostClientFactory(authProvider azuredevops.AuthProvider
 		if err != nil {
 			return nil, err
 		}
-		connection := &azuredevops.Connection{
-			AuthProvider:            authProvider,
-			BaseUrl:                 strings.ToLower(baseURL),
-			SuppressFedAuthRedirect: true,
-		}
-		setUserAgent(connection)
-		return featuremanagement.NewClient(ctx, connection), nil
+		return featuremanagement.NewClient(ctx, newConnection(authProvider, strings.ToLower(baseURL))), nil
 	}
 }

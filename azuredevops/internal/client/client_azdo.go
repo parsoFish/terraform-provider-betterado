@@ -124,13 +124,7 @@ func GetAzdoClient(ctx context.Context, authProvider azuredevops.AuthProvider, o
 
 	organizationURL = orgurl.NormalizeScheme(organizationURL)
 
-	connection := &azuredevops.Connection{
-		AuthProvider:            authProvider,
-		BaseUrl:                 strings.ToLower(strings.TrimRight(organizationURL, "/")),
-		SuppressFedAuthRedirect: true,
-	}
-
-	setUserAgent(connection)
+	connection := newConnection(authProvider, strings.ToLower(strings.TrimRight(organizationURL, "/")))
 
 	// Pre-compute the Basic auth header so that data sources making direct
 	// HTTP calls to VSSPS endpoints (accounts, profile) can authenticate
@@ -155,12 +149,7 @@ func GetAzdoClient(ctx context.Context, authProvider azuredevops.AuthProvider, o
 	// single org and poisons the whole provider Configure step. Location-service
 	// discovery is deferred to the first real API call (GetAccounts / GetProfile)
 	// when proper user-facing errors can be surfaced from the data source Read.
-	vsspsConnection := &azuredevops.Connection{
-		AuthProvider:            authProvider,
-		BaseUrl:                 "https://app.vssps.visualstudio.com",
-		SuppressFedAuthRedirect: true,
-	}
-	setUserAgent(vsspsConnection)
+	vsspsConnection := newConnection(authProvider, "https://app.vssps.visualstudio.com")
 
 	vssspsSdkClient := vsspsConnection.GetClientByUrl("https://app.vssps.visualstudio.com")
 	accountsClient := &accounts.ClientImpl{Client: *vssspsSdkClient}

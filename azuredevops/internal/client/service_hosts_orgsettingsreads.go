@@ -23,11 +23,6 @@ func newOrgSettingsReadsClient(authProvider azuredevops.AuthProvider, organizati
 	if err != nil {
 		return orgsettingsreads.UnavailableClient{Err: err}
 	}
-	organization := &azuredevops.Connection{
-		AuthProvider:            authProvider,
-		BaseUrl:                 strings.TrimRight(organizationURL, "/"),
-		SuppressFedAuthRedirect: true,
-	}
-	setUserAgent(organization)
+	organization := newConnection(authProvider, strings.TrimRight(organizationURL, "/"))
 	return orgsettingsreads.NewClient(audit, vssps, organization)
 }

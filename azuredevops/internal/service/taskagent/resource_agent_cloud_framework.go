@@ -39,6 +39,10 @@ type AgentCloudResource struct {
 	// stop being served; zero uses the agentCloudDelete* constants.
 	deleteInterval time.Duration
 	deleteTimeout  time.Duration
+	// settleInterval and settleTimeout bound the wait for an update to show in
+	// a read; zero uses the default pause and agentCloudSettleTimeout.
+	settleInterval time.Duration
+	settleTimeout  time.Duration
 }
 
 // NewAgentCloudResource returns a new resource.Resource for betterado_agent_cloud.
@@ -372,6 +376,15 @@ func (r *AgentCloudResource) Update(ctx context.Context, req resource.UpdateRequ
 		}
 	}
 	state := agentCloudResolveUnknowns(plan, flat)
+	// The service is eventually consistent: a refresh straight after this
+	// update can be answered by a replica that still has the old values and
+	// plan the update again. Return only once reads show what was written.
+	if agentCloudFieldsChanged(plan, prior) {
+		if err := r.waitShows(ctx, id, state); err != nil {
+			resp.Diagnostics.AddError("Error waiting for the agent cloud update", err.Error())
+			return
+		}
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -419,6 +432,54 @@ func (r *AgentCloudResource) waitGone(ctx context.Context, id int) error {
 	})
 }
 
+// waitShows reads the cloud until two reads in a row show every value the
+// state holds for the fields a write sets. The shared secret is never returned
+// and is not compared.
+func (r *AgentCloudResource) waitShows(ctx context.Context, id int, want agentCloudModel) error {
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     fmt.Sprintf("agent cloud %d to show the update", id),
+		Timeout:  retry.Or(r.settleTimeout, agentCloudSettleTimeout),
+		Interval: r.settleInterval,
+		Stable:   2,
+	}, func(ctx context.Context) (string, error) {
+		cloud, err := agentCloudGet(ctx, r.client.TaskAgentClient, id)
+		if err != nil {
+			return "", fmt.Errorf("reading agent cloud %d after the update: %w", id, err)
+		}
+		if cloud == nil {
+			return "the cloud is not served yet", nil
+		}
+		return agentCloudDifference(want, agentCloudApplyRead(want, cloud)), nil
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("agent cloud %d did not show the update %s after it was written (still different: %s)", id, timeout.Timeout, timeout.LastState)
+	})
+}
+
+// agentCloudDifference names the attributes in which got differs from want,
+// empty when they agree.
+func agentCloudDifference(want, got agentCloudModel) string {
+	var names []string
+	for _, f := range []struct {
+		name string
+		same bool
+	}{
+		{"name", want.Name.Equal(got.Name)},
+		{"acquire_agent_endpoint", want.AcquireAgentEndpoint.Equal(got.AcquireAgentEndpoint)},
+		{"release_agent_endpoint", want.ReleaseAgentEndpoint.Equal(got.ReleaseAgentEndpoint)},
+		{"get_agent_definition_endpoint", want.GetAgentDefinitionEndpoint.Equal(got.GetAgentDefinitionEndpoint)},
+		{"get_agent_request_status_endpoint", want.GetAgentRequestStatusEndpoint.Equal(got.GetAgentRequestStatusEndpoint)},
+		{"get_account_parallelism_endpoint", want.GetAccountParallelismEndpoint.Equal(got.GetAccountParallelismEndpoint)},
+		{"acquisition_timeout", want.AcquisitionTimeout.Equal(got.AcquisitionTimeout)},
+		{"max_parallelism", want.MaxParallelism.Equal(got.MaxParallelism)},
+	} {
+		if !f.same {
+			names = append(names, f.name)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
 // ImportState accepts the integer agent_cloud_id or the cloud's UUID.
 func (r *AgentCloudResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	raw := strings.TrimSpace(req.ID)
@@ -451,3 +512,8 @@ func (r *AgentCloudResource) ImportState(ctx context.Context, req resource.Impor
 
 // agentCloudDeleteTimeout bounds the wait for a deleted agent cloud to stop being served.
 const agentCloudDeleteTimeout = 2 * time.Minute
+
+// agentCloudSettleTimeout bounds the wait for an update to show in a read: the
+// same bound as the other settle waits of this package, which the service's
+// replicas have needed under load.
+const agentCloudSettleTimeout = 2 * time.Minute

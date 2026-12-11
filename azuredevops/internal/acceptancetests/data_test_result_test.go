@@ -23,6 +23,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // testResultAccBuildEnv names the optional variable holding the id of a completed
@@ -245,6 +246,44 @@ func (f *testResultAccFixture) addResult(t *testing.T) {
 		t.Fatalf("adding the test result to run %d: %v", f.runID, err)
 	}
 	f.resultID = *(*results)[0].Id
+	f.waitResultShowsBug(t)
+}
+
+// testResultAccSettleTimeout bounds the wait for the service to show a new result's
+// linked bug: the add call answers with the new id only, and the service has returned
+// the result without its bugs for a few seconds after it, under load.
+const testResultAccSettleTimeout = 2 * time.Minute
+
+// waitResultShowsBug returns once two reads of the new result, with the include list the
+// data source sends, show the bug the result links. The data source reads in a later
+// step than this write and nothing it could settle on is in its own configuration, so
+// the fixture, which made the write, is what waits.
+func (f *testResultAccFixture) waitResultShowsBug(t *testing.T) {
+	t.Helper()
+	details := testResultAccDetails
+	err := retry.UntilDiff(context.Background(), retry.Options{
+		What:    fmt.Sprintf("test result %d of run %d to show its linked bug", f.resultID, f.runID),
+		Timeout: testResultAccSettleTimeout,
+		Stable:  2,
+	}, func(ctx context.Context) (string, error) {
+		got, err := f.clients.TestClient.GetTestResultById(ctx, test.GetTestResultByIdArgs{
+			Project: &f.project, RunId: &f.runID, TestCaseResultId: &f.resultID, DetailsToInclude: &details,
+		})
+		if err != nil {
+			return "", fmt.Errorf("reading test result %d of run %d: %w", f.resultID, f.runID, err)
+		}
+		if got != nil && got.AssociatedBugs != nil {
+			for _, bug := range *got.AssociatedBugs {
+				if bug.Id != nil && *bug.Id == f.bugID {
+					return "", nil
+				}
+			}
+		}
+		return "associated bugs do not list bug " + f.bugID, nil
+	})
+	if err != nil {
+		t.Fatalf("waiting for the service to show the new result: %v", err)
+	}
 }
 
 // TestAccTestResultDataSource reads a test result created through the service and

@@ -44,12 +44,6 @@ func newLocationHostClientFactory(authProvider azuredevops.AuthProvider, organiz
 		if err != nil {
 			return nil, err
 		}
-		connection := &azuredevops.Connection{
-			AuthProvider:            authProvider,
-			BaseUrl:                 strings.ToLower(baseURL),
-			SuppressFedAuthRedirect: true,
-		}
-		setUserAgent(connection)
-		return location.NewClient(ctx, connection), nil
+		return location.NewClient(ctx, newConnection(authProvider, strings.ToLower(baseURL))), nil
 	}
 }

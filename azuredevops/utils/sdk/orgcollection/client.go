@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/httptimeout"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
@@ -116,14 +117,14 @@ type ClientImpl struct {
 	BaseURL string
 	// AuthHeader is the full Authorization header value ("Basic ...").
 	AuthHeader string
-	// HTTP is the transport; nil means http.DefaultClient.
+	// HTTP is the transport; nil means a client bounded by httptimeout.RequestTimeout.
 	HTTP *http.Client
 }
 
 // NewClient builds a Client for the organization at organizationURL
 // (https://dev.azure.com/<org>), using authHeader for authentication.
 func NewClient(organizationURL, authHeader string) Client {
-	return &ClientImpl{BaseURL: VsspsBaseURL(organizationURL), AuthHeader: authHeader}
+	return &ClientImpl{BaseURL: VsspsBaseURL(organizationURL), AuthHeader: authHeader, HTTP: httptimeout.NewHTTPClient()}
 }
 
 // VsspsBaseURL returns the organization-specific VSSPS address for an organization URL in either
@@ -181,7 +182,7 @@ func (c *ClientImpl) do(ctx context.Context, method, target, accept, bodyType st
 	}
 	httpClient := c.HTTP
 	if httpClient == nil {
-		httpClient = http.DefaultClient
+		httpClient = httptimeout.NewHTTPClient()
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {

@@ -51,6 +51,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/httptimeout"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentcapabilities"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentpackages"
@@ -277,6 +278,20 @@ type AggregatedClient struct {
 }
 
 // setUserAgent set UserAgent for http headers
+// newConnection is the only way the provider builds a connection to a service host: it
+// carries the credentials, the user agent and the per-request timeout of httptimeout, so
+// no client built from it can wait for ever on a connection that stops answering.
+func newConnection(authProvider azuredevops.AuthProvider, baseURL string) *azuredevops.Connection {
+	connection := &azuredevops.Connection{
+		AuthProvider:            authProvider,
+		BaseUrl:                 baseURL,
+		SuppressFedAuthRedirect: true,
+	}
+	setUserAgent(connection)
+	httptimeout.Apply(connection)
+	return connection
+}
+
 func setUserAgent(connection *azuredevops.Connection) {
 	providerUserAgent := fmt.Sprintf("terraform-provider-betterado/%s", version.ProviderVersion)
 	connection.UserAgent = strings.TrimSpace(fmt.Sprintf("%s %s", connection.UserAgent, providerUserAgent))
