@@ -45,7 +45,8 @@ Each says what it prevents and what checks it. Code comments cite rules 1 to 8 b
    than the plan shows (else a plan warning, or it is not done). An identifier from configuration, state or an
    import ID goes through `utils/validate` (`UUIDString`; `ParseUUIDAttribute` where parsed); `uuid.MustParse` and
    `converter.UUID` take constants only.
-   Prevents: permissions cleared silently by `replace`; a panic on a malformed ID. Check: a unit test per validator and warning.
+   Prevents: permissions cleared silently by `replace`; a panic on a malformed ID. Check: a unit test per validator and warning; the constants-only clause
+   for `uuid.MustParse` and `converter.UUID` is enforced by review, no linter checks it.
 4. **Read is the truth; no error is dropped.** Read on a gone object removes it from state, Delete on a gone object
    succeeds, every other error is returned, state is written from what the service answered. "Gone" is decided only
    by `utils.ResponseWasNotFound` (a 404, or a 400 VS800075; `ResponseWasNotFoundOrCode` adds a code a type has seen
@@ -77,6 +78,8 @@ Each says what it prevents and what checks it. Code comments cite rules 1 to 8 b
    Prevents: a copy of one poll loop in every package; five copies of one policy type; a wait that gives up sooner.
    Check: `TestConvertedWaitsKeepTheirOldBounds` (`utils/retry`); `TestRepoRule8HandWrittenGoFilesUnder800Lines`
    (`repo_rules_test.go`); each base's conformance test (`policybase_test.go`, `acl_permissions_spec_test.go`).
+    The clauses on sleep and poll loops, raw HTTP, other `terraform-plugin-sdk` imports, contexts and organisation URLs
+    are enforced by review: no linter rule or test checks them.
 9. **No project is created or deleted in the live organisation, and its other projects are never touched.**
    Project-level fixtures go in `betterado-standing-demo`; a test that needs its own project declares
    `betterado_project` and runs under the pool (`AZDO_TEST_PROJECT_POOL=1`, set by `make testacc`), which leases
@@ -97,13 +100,14 @@ Each says what it prevents and what checks it. Code comments cite rules 1 to 8 b
     Prevents: a credential in a transcript or in git history, which cannot be unpublished. Check: `.gitignore`
     (`secrets.env`, `.env`, `acc-logs/`); `testacc.sh` echoes no value; `workflow-lint` runs shellcheck.
 12. **Only the maintainer merges a pull request whose `make release-check` says it publishes.** No agent merges, tags,
-    creates a release or pushes to `main`; `## [Unreleased]` stays on top of `CHANGELOG.md` unless the pull request is
-    the release (`release` skill). Prevents: an irreversible registry release (a version cannot be changed or withdrawn).
+    creates a release or pushes to `main`. A change that is not the release puts its line under `## [Unreleased]`
+    (adding that heading above a published top heading first); only the release pull request names a version at the top
+    of `CHANGELOG.md` (`release` skill). Prevents: an irreversible registry release (a version cannot be changed or withdrawn).
     Check: last line of `make release-check` (in `make check`); `RELEASE_DRY_RUN=1 scripts/release.sh publish` rehearses.
 13. **Generated files are never hand-edited:** `docs/resources`, `docs/data-sources`, `docs/guides`, `docs/index.md`,
     `azdosdkmocks/`, `vendor/`. Change the schema, `templates/` (guides: `templates/guides/`) or `examples/` and run
     `make docs`; mocks come from `scripts/generate-mocks.sh`, vendor from `go mod vendor`.
     Prevents: `docs-check` failing and pages drifting from the schema. Check: `make docs-check`, `make deps-check`.
-14. **Stage explicit paths; never `git add -A` or `git add .`, never push to `main`.**
-    Prevents: committing a credentials file, `acc-logs/` or another session's unfinished work; an unreviewed commit
-    on `main`, which publishes if its changelog heading names a version. Check: `.gitignore`; the permission deny list.
+14. **Stage explicit paths; never `git add -A` or `git add .`.**
+    Prevents: committing a credentials file, `acc-logs/` or another session's unfinished work. Check: review of the
+    diff; `.gitignore` is a backstop only for `secrets.env`, `.env` and `acc-logs/`.

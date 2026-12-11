@@ -61,7 +61,8 @@ Prerequisite: the route and its payload are known (`explore-ado-api`). Rules 1 t
   and read the diff: between majors it may only add lines.
 - `make docs` writes `docs/resources/<name>.md` (or `docs/data-sources/`). Commit the result; never
   edit it. A page that needs prose beyond the schema descriptions gets `templates/resources/<name>.md.tmpl`.
-- A line under the top `## [` heading of `CHANGELOG.md`, in terms of what a person upgrading sees.
+- A line under `## [Unreleased]` of `CHANGELOG.md` (add that heading above the top one when the top heading is a
+  published version), in terms of what a person upgrading sees.
 
 ## 5. Check
 

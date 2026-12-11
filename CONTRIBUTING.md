@@ -7,7 +7,7 @@ upstream's issue tracker, pipelines and release process do not apply. The licenc
 ## Prerequisites
 
 - Go (the version in `.go-version`) and Terraform (`.terraform-version`; tfenv reads it).
-- `make`, `git`, and `shellcheck` (`apt install shellcheck` or `brew install shellcheck`).
+- `make`, `git`, `jq`, and `shellcheck` (`apt install jq shellcheck` or `brew install jq shellcheck`).
 - `make tools` installs every other pinned tool (golangci-lint, gofumpt, terrafmt, tfplugindocs,
   goreleaser, lefthook, actionlint, govulncheck) into `./bin`; the makefile puts `./bin` first on
   `PATH`, so local runs and CI use the same binaries. `make help` lists every target.
@@ -57,8 +57,10 @@ are in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Changelog
 
-A user-visible change adds a line under the top heading of `CHANGELOG.md`, under the `###` heading that fits.
-With `## [Unreleased]` on top, a merge publishes nothing and the line waits.
+A user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md`, under the `###` heading that fits.
+If the top heading is a published version (`## [3.0.0]` after its release), first add `## [Unreleased]` above it
+and put the line there: a line under a published version is never released. With `## [Unreleased]` on top, a
+merge publishes nothing and the line waits.
 To publish, the pull request changes the top heading to `## [X.Y.Z]` (semantic version, no date: the date
 is the release's). Changes with no user-visible effect (tests, CI, internal refactors) need no line.
 
