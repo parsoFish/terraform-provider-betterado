@@ -25,7 +25,6 @@ const (
 
 	serviceEndpointNpmSchemeToken    = "Token"
 	serviceEndpointNpmSchemeBasic    = "UsernamePassword"
-	serviceEndpointNpmDefaultDesc    = "Managed by Terraform"
 	serviceEndpointNpmMaxDescription = 1024
 )
 

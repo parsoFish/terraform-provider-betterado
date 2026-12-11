@@ -60,39 +60,8 @@ type CheckRun struct {
 	Id                    *uuid.UUID             `json:"id,omitempty"`
 }
 
-type CheckRunResult struct {
-	ResultMessage *string         `json:"resultMessage,omitempty"`
-	Status        *CheckRunStatus `json:"status,omitempty"`
-}
-
 // [Flags]
 type CheckRunStatus string
-
-type checkRunStatusValuesType struct {
-	None      CheckRunStatus
-	Queued    CheckRunStatus
-	Running   CheckRunStatus
-	Approved  CheckRunStatus
-	Rejected  CheckRunStatus
-	Canceled  CheckRunStatus
-	TimedOut  CheckRunStatus
-	Failed    CheckRunStatus
-	Completed CheckRunStatus
-	All       CheckRunStatus
-}
-
-var CheckRunStatusValues = checkRunStatusValuesType{
-	None:      "none",
-	Queued:    "queued",
-	Running:   "running",
-	Approved:  "approved",
-	Rejected:  "rejected",
-	Canceled:  "canceled",
-	TimedOut:  "timedOut",
-	Failed:    "failed",
-	Completed: "completed",
-	All:       "all",
-}
 
 type CheckSuite struct {
 	// Reference links.
@@ -169,13 +138,3 @@ var CheckIssueTypeValues = checkIssueTypeValuesType{
 }
 
 type CheckSuiteExpandParameter string
-
-type checkSuiteExpandParameterValuesType struct {
-	None      CheckSuiteExpandParameter
-	Resources CheckSuiteExpandParameter
-}
-
-var CheckSuiteExpandParameterValues = checkSuiteExpandParameterValuesType{
-	None:      "none",
-	Resources: "resources",
-}

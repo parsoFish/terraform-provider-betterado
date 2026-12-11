@@ -36,7 +36,6 @@ const (
 	// apiVersion is the preview version the routes are served under.
 	apiVersion = "7.1-preview.1"
 
-	policiesLocationID             = "d0ab077b-1b97-4f78-984c-cfe2d248fc79"
 	policyInformationLocationID    = "222af71b-7280-4a95-80e4-dcb0deeac834"
 	hierarchyQueryLocationID       = "3353e165-a11e-43aa-9d88-14f2bb09b6d9"
 	policiesDataProviderID         = "ms.vss-admin-web.organization-policies-data-provider"
