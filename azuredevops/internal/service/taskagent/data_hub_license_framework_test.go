@@ -56,7 +56,7 @@ func TestUnitHubLicenseDataSource_Read_FlattensTheCounts(t *testing.T) {
 		TotalHostedLicenseCount: converter.Int(7), TotalLicenseCount: converter.Int(8), TotalPrivateLicenseCount: converter.Int(9),
 	}}
 
-	resp := taskagent23ReadDataSource(t, hubLicenseDataSourceFixture(fake), hubLicenseConfig("Build"))
+	resp := dataSourceRead(t, hubLicenseDataSourceFixture(fake), hubLicenseConfig("Build"))
 	var got hubLicenseDataModel
 	taskagent23State(t, resp, &got)
 
@@ -85,7 +85,7 @@ func TestUnitHubLicenseDataSource_Read_PassesTheOptionalFlags(t *testing.T) {
 	cfg.IncludeEnterpriseUsersCount = types.BoolValue(true)
 	cfg.IncludeHostedAgentMinutes = types.BoolValue(false)
 
-	resp := taskagent23ReadDataSource(t, hubLicenseDataSourceFixture(fake), cfg)
+	resp := dataSourceRead(t, hubLicenseDataSourceFixture(fake), cfg)
 	var got hubLicenseDataModel
 	taskagent23State(t, resp, &got)
 
@@ -98,13 +98,13 @@ func TestUnitHubLicenseDataSource_Read_PassesTheOptionalFlags(t *testing.T) {
 
 func TestUnitHubLicenseDataSource_Read_ReturnsTheApiError(t *testing.T) {
 	fake := &taskagent23FakeUsageClient{err: errors.New("forbidden")}
-	resp := taskagent23ReadDataSource(t, hubLicenseDataSourceFixture(fake), hubLicenseConfig("Build"))
+	resp := dataSourceRead(t, hubLicenseDataSourceFixture(fake), hubLicenseConfig("Build"))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "forbidden")
 }
 
 func TestUnitHubLicenseDataSource_Read_RejectsAnEmptyAnswer(t *testing.T) {
-	resp := taskagent23ReadDataSource(t, hubLicenseDataSourceFixture(&taskagent23FakeUsageClient{}), hubLicenseConfig("Build"))
+	resp := dataSourceRead(t, hubLicenseDataSourceFixture(&taskagent23FakeUsageClient{}), hubLicenseConfig("Build"))
 	require.True(t, resp.Diagnostics.HasError())
 }
 

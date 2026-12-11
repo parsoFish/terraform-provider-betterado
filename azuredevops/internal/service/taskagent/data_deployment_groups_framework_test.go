@@ -11,7 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
@@ -36,22 +35,7 @@ func deploymentGroupsTestConfig(project string) deploymentGroupsDataModel {
 
 func deploymentGroupsTestRead(t *testing.T, mock *azdosdkmocks.MockTaskagentClient, cfg deploymentGroupsDataModel) (*datasource.ReadResponse, deploymentGroupsDataModel) {
 	t.Helper()
-	d := &DeploymentGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
-	schemaResp := datasource.SchemaResponse{}
-	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)
-
-	st := tfsdk.State{Schema: schemaResp.Schema}
-	require.False(t, st.Set(context.Background(), cfg).HasError())
-	config := tfsdk.Config{Schema: schemaResp.Schema, Raw: st.Raw}
-
-	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
-	d.Read(context.Background(), datasource.ReadRequest{Config: config}, resp)
-	var got deploymentGroupsDataModel
-	if !resp.Diagnostics.HasError() {
-		require.False(t, resp.State.Get(context.Background(), &got).HasError())
-	}
-	return resp, got
+	return dataSourceReadModel(t, &DeploymentGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}, cfg)
 }
 
 func deploymentGroupsTestItem(id int, name string, tags ...string) taskagent.DeploymentGroup {

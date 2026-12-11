@@ -12,7 +12,6 @@ import (
 	datasourceschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
@@ -70,23 +69,7 @@ func agentPackagesConfig(packageType, platform, version types.String) agentPacka
 
 func readAgentPackages(t *testing.T, fake *agentPackagesFake, cfg agentPackagesDataModel) (*datasource.ReadResponse, agentPackagesDataModel) {
 	t.Helper()
-	d := &AgentPackagesDataSource{client: &client.AggregatedClient{AgentPackagesClient: fake}}
-	schemaResp := datasource.SchemaResponse{}
-	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)
-
-	config := tfsdk.Config{Schema: schemaResp.Schema}
-	st := tfsdk.State{Schema: schemaResp.Schema}
-	require.False(t, st.Set(context.Background(), cfg).HasError())
-	config.Raw = st.Raw
-
-	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
-	d.Read(context.Background(), datasource.ReadRequest{Config: config}, resp)
-	var got agentPackagesDataModel
-	if !resp.Diagnostics.HasError() {
-		require.False(t, resp.State.Get(context.Background(), &got).HasError())
-	}
-	return resp, got
+	return dataSourceReadModel(t, &AgentPackagesDataSource{client: &client.AggregatedClient{AgentPackagesClient: fake}}, cfg)
 }
 
 func TestUnitAgentPackagesDataSource_ListsEveryPlatformByDefault(t *testing.T) {
