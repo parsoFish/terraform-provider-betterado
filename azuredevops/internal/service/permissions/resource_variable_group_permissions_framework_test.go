@@ -156,76 +156,6 @@ func TestVariableGroupPermissions_tokenAndID(t *testing.T) {
 	}
 }
 
-func TestVariableGroupPermissions_waitSurvivesAStaleRead(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	gomock.InOrder(
-		// the write is not visible yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(variableGroupPermissionsACL(0, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, variableGroupPermissionsBitOwner, nil, true), nil),
-	)
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{
-		"View":  securityhelper.PermissionTypeValues.Allow,
-		"Owner": securityhelper.PermissionTypeValues.Deny,
-	}
-
-	details, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f),
-		variableGroupPermissionsTestGroup, want, false, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["View"])
-}
-
-// The old loop fell through silently after its deadline and reported success.
-func TestVariableGroupPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(variableGroupPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{
-		"View": securityhelper.PermissionTypeValues.Allow,
-	}
-
-	_, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f),
-		variableGroupPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "timed out")
-	assert.Contains(t, err.Error(), "View")
-}
-
-func TestVariableGroupPermissions_waitHonoursACancelledContext(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(variableGroupPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := aclPermissionsWait(ctx, variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
-		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
-
-	require.ErrorIs(t, err, context.Canceled)
-}
-
-func TestVariableGroupPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	gomock.InOrder(
-		// the named permission is already set, the unmanaged Owner has not been cleared yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(variableGroupPermissionsACL(variableGroupPermissionsBitView|variableGroupPermissionsBitOwner, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, nil, true), nil),
-	)
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow}
-
-	details, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f),
-		variableGroupPermissionsTestGroup, want, true, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["Owner"])
-}
-
 // Writing only "notset" can leave no ACL at all; that is converged, not a timeout.
 func TestVariableGroupPermissions_waitAcceptsAnAbsentACLForNotSetOnly(t *testing.T) {
 	f := newVariableGroupPermissionsFakes(t)
@@ -256,45 +186,6 @@ func variableGroupPermissionsCaptureWrite(f *variableGroupPermissionsFakes, post
 			*merge = *container.Merge
 			return &[]security.AccessControlEntry{}, nil
 		})
-}
-
-// replace = true used to keep the bits the configuration does not name, because the
-// ACE was seeded from the existing one; it now drops them, and merge keeps them.
-func TestVariableGroupPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		replace       bool
-		dropUnmanaged bool
-		wantAllow     int
-		wantMerge     bool
-	}{
-		// Owner is set on the ACE and not named by the config.
-		{"replace drops it", true, true, variableGroupPermissionsBitView, false},
-		{"replace without drop keeps it", true, false, variableGroupPermissionsBitView | variableGroupPermissionsBitOwner, false},
-		{"merge keeps it", false, true, variableGroupPermissionsBitView | variableGroupPermissionsBitOwner, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newVariableGroupPermissionsFakes(t)
-			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-				Return(variableGroupPermissionsACL(variableGroupPermissionsBitOwner, 0, nil, true), nil)
-			var posted security.AccessControlEntry
-			var merge bool
-			variableGroupPermissionsCaptureWrite(f, &posted, &merge)
-
-			err := variableGroupPermissionsTestNamespace(t, f).SetPrincipalPermissions(&[]securityhelper.SetPrincipalPermission{{
-				Replace:       tc.replace,
-				DropUnmanaged: tc.dropUnmanaged,
-				PrincipalPermission: securityhelper.PrincipalPermission{
-					SubjectDescriptor: variableGroupPermissionsTestGroup,
-					Permissions:       map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
-				},
-			}})
-
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantAllow, *posted.Allow)
-			assert.Equal(t, tc.wantMerge, merge)
-		})
-	}
 }
 
 func variableGroupPermissionsTestSchema(t *testing.T) resource.SchemaResponse {

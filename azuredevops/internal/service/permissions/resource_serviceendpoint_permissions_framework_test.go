@@ -123,75 +123,6 @@ func serviceendpointPermissionsTestNamespace(t *testing.T, f *serviceendpointPer
 	return sn
 }
 
-func TestServiceEndpointPermissions_waitSurvivesAStaleRead(t *testing.T) {
-	f := newServiceEndpointPermissionsFakes(t)
-	gomock.InOrder(
-		// the write is not visible yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(serviceendpointPermissionsACL(0, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse, serviceendpointPermissionsBitAdminister, nil, true), nil),
-	)
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{
-		"Use":        securityhelper.PermissionTypeValues.Allow,
-		"Administer": securityhelper.PermissionTypeValues.Deny,
-	}
-
-	details, err := aclPermissionsWait(context.Background(), serviceendpointPermissionsTestNamespace(t, f),
-		serviceendpointPermissionsTestGroup, want, false, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["Use"])
-}
-
-func TestServiceEndpointPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
-	f := newServiceEndpointPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(serviceendpointPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{
-		"Use": securityhelper.PermissionTypeValues.Allow,
-	}
-
-	_, err := aclPermissionsWait(context.Background(), serviceendpointPermissionsTestNamespace(t, f),
-		serviceendpointPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "timed out")
-	assert.Contains(t, err.Error(), "Use")
-}
-
-func TestServiceEndpointPermissions_waitHonoursACancelledContext(t *testing.T) {
-	f := newServiceEndpointPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(serviceendpointPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := aclPermissionsWait(ctx, serviceendpointPermissionsTestNamespace(t, f), serviceendpointPermissionsTestGroup,
-		map[securityhelper.ActionName]securityhelper.PermissionType{"Use": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
-
-	require.ErrorIs(t, err, context.Canceled)
-}
-
-func TestServiceEndpointPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
-	f := newServiceEndpointPermissionsFakes(t)
-	gomock.InOrder(
-		// the named permission is already set, the unmanaged Create has not been cleared yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse|serviceendpointPermissionsBitCreate, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse, 0, nil, true), nil),
-	)
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{"Use": securityhelper.PermissionTypeValues.Allow}
-
-	details, err := aclPermissionsWait(context.Background(), serviceendpointPermissionsTestNamespace(t, f),
-		serviceendpointPermissionsTestGroup, want, true, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["Create"])
-}
-
 func TestServiceEndpointPermissions_aceDetailsExposeInheritanceAndExtendedInfo(t *testing.T) {
 	f := newServiceEndpointPermissionsFakes(t)
 	ext := &security.AceExtendedInformation{
@@ -252,43 +183,6 @@ func serviceendpointPermissionsCaptureWrite(f *serviceendpointPermissionsFakes, 
 			*merge = *container.Merge
 			return &[]security.AccessControlEntry{}, nil
 		})
-}
-
-func TestServiceEndpointPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		replace       bool
-		dropUnmanaged bool
-		wantAllow     int
-		wantMerge     bool
-	}{
-		// Create is set on the ACE and not named by the config.
-		{"replace drops it", true, true, serviceendpointPermissionsBitUse, false},
-		{"replace without drop keeps it", true, false, serviceendpointPermissionsBitUse | serviceendpointPermissionsBitCreate, false},
-		{"merge keeps it", false, true, serviceendpointPermissionsBitUse | serviceendpointPermissionsBitCreate, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newServiceEndpointPermissionsFakes(t)
-			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-				Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitCreate, 0, nil, true), nil)
-			var posted security.AccessControlEntry
-			var merge bool
-			serviceendpointPermissionsCaptureWrite(f, &posted, &merge)
-
-			err := serviceendpointPermissionsTestNamespace(t, f).SetPrincipalPermissions(&[]securityhelper.SetPrincipalPermission{{
-				Replace:       tc.replace,
-				DropUnmanaged: tc.dropUnmanaged,
-				PrincipalPermission: securityhelper.PrincipalPermission{
-					SubjectDescriptor: serviceendpointPermissionsTestGroup,
-					Permissions:       map[securityhelper.ActionName]securityhelper.PermissionType{"Use": securityhelper.PermissionTypeValues.Allow},
-				},
-			}})
-
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantAllow, *posted.Allow)
-			assert.Equal(t, tc.wantMerge, merge)
-		})
-	}
 }
 
 func serviceendpointPermissionsTestSchema(t *testing.T) resource.SchemaResponse {

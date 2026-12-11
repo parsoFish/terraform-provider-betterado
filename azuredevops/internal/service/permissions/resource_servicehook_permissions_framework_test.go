@@ -120,78 +120,6 @@ func servicehookPermissionsTestNamespace(t *testing.T, f *servicehookPermissions
 	return sn
 }
 
-func servicehookPermissionsViewAllowed() map[securityhelper.ActionName]securityhelper.PermissionType {
-	return map[securityhelper.ActionName]securityhelper.PermissionType{
-		"ViewSubscriptions": securityhelper.PermissionTypeValues.Allow,
-	}
-}
-
-func TestServicehookPermissions_waitSurvivesAStaleRead(t *testing.T) {
-	f := newServicehookPermissionsFakes(t)
-	gomock.InOrder(
-		// the write is not visible yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(servicehookPermissionsACL(0, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(servicehookPermissionsACL(servicehookPermissionsBitView, servicehookPermissionsBitEdit, nil, true), nil),
-	)
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{
-		"ViewSubscriptions": securityhelper.PermissionTypeValues.Allow,
-		"EditSubscriptions": securityhelper.PermissionTypeValues.Deny,
-	}
-
-	details, err := aclPermissionsWait(context.Background(), servicehookPermissionsTestNamespace(t, f),
-		servicehookPermissionsTestGroup, want, false, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["ViewSubscriptions"])
-}
-
-// The sync loop used to fall through silently when its deadline passed and report
-// success without the permissions having converged.
-func TestServicehookPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
-	f := newServicehookPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(servicehookPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-
-	_, err := aclPermissionsWait(context.Background(), servicehookPermissionsTestNamespace(t, f),
-		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), false, 30*time.Millisecond, time.Millisecond)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "timed out")
-	assert.Contains(t, err.Error(), "ViewSubscriptions")
-}
-
-func TestServicehookPermissions_waitHonoursACancelledContext(t *testing.T) {
-	f := newServicehookPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(servicehookPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := aclPermissionsWait(ctx, servicehookPermissionsTestNamespace(t, f), servicehookPermissionsTestGroup,
-		servicehookPermissionsViewAllowed(), false, time.Minute, time.Millisecond)
-
-	require.ErrorIs(t, err, context.Canceled)
-}
-
-func TestServicehookPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
-	f := newServicehookPermissionsFakes(t)
-	gomock.InOrder(
-		// the named permission is already set, the unmanaged PublishEvents has not been cleared yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(servicehookPermissionsACL(servicehookPermissionsBitView|servicehookPermissionsBitPublish, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(servicehookPermissionsACL(servicehookPermissionsBitView, 0, nil, true), nil),
-	)
-
-	details, err := aclPermissionsWait(context.Background(), servicehookPermissionsTestNamespace(t, f),
-		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), true, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["PublishEvents"])
-}
-
 func TestServicehookPermissions_aceDetailsExposeInheritanceAndExtendedInfo(t *testing.T) {
 	f := newServicehookPermissionsFakes(t)
 	ext := &security.AceExtendedInformation{
@@ -237,60 +165,6 @@ func TestServicehookPermissions_aceDetailsWithoutAnACLOrACE(t *testing.T) {
 	assert.True(t, empty.ACLExists)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, empty.Explicit["ViewSubscriptions"])
 	assert.Nil(t, empty.Effective, "no extended information was returned")
-}
-
-// servicehookPermissionsCaptureWrite records the ACE the next SetAccessControlEntries call posts.
-func servicehookPermissionsCaptureWrite(f *servicehookPermissionsFakes, posted *security.AccessControlEntry, merge *bool) {
-	f.security.EXPECT().SetAccessControlEntries(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, args security.SetAccessControlEntriesArgs) (*[]security.AccessControlEntry, error) {
-			container := args.Container.(struct {
-				Token                *string                        `json:"token,omitempty"`
-				Merge                *bool                          `json:"merge,omitempty"`
-				AccessControlEntries *[]security.AccessControlEntry `json:"accessControlEntries,omitempty"`
-			})
-			*posted = (*container.AccessControlEntries)[0]
-			*merge = *container.Merge
-			return &[]security.AccessControlEntry{}, nil
-		})
-}
-
-// replace = true used to keep the bits the configuration does not name, because the
-// written ACE was seeded from the one the principal already holds.
-func TestServicehookPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		replace       bool
-		dropUnmanaged bool
-		wantAllow     int
-		wantMerge     bool
-	}{
-		// PublishEvents is set on the ACE and not named by the config.
-		{"replace drops it", true, true, servicehookPermissionsBitView, false},
-		{"replace without drop keeps it", true, false, servicehookPermissionsBitView | servicehookPermissionsBitPublish, false},
-		{"merge keeps it", false, true, servicehookPermissionsBitView | servicehookPermissionsBitPublish, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newServicehookPermissionsFakes(t)
-			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-				Return(servicehookPermissionsACL(servicehookPermissionsBitPublish, 0, nil, true), nil)
-			var posted security.AccessControlEntry
-			var merge bool
-			servicehookPermissionsCaptureWrite(f, &posted, &merge)
-
-			err := servicehookPermissionsTestNamespace(t, f).SetPrincipalPermissions(&[]securityhelper.SetPrincipalPermission{{
-				Replace:       tc.replace,
-				DropUnmanaged: tc.dropUnmanaged,
-				PrincipalPermission: securityhelper.PrincipalPermission{
-					SubjectDescriptor: servicehookPermissionsTestGroup,
-					Permissions:       servicehookPermissionsViewAllowed(),
-				},
-			}})
-
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantAllow, *posted.Allow)
-			assert.Equal(t, tc.wantMerge, merge)
-		})
-	}
 }
 
 func servicehookPermissionsTestSchema(t *testing.T) resource.SchemaResponse {

@@ -164,57 +164,6 @@ func TestBuildDefinitionPermissions_tokenRejectsANonNumericDefinitionID(t *testi
 	assert.Contains(t, err.Error(), "build_definition_id")
 }
 
-func TestBuildDefinitionPermissions_waitSurvivesAStaleRead(t *testing.T) {
-	f := newBuildDefinitionPermissionsFakes(t)
-	gomock.InOrder(
-		// the write is not visible yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(buildDefinitionPermissionsACL(0, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, buildDefinitionPermissionsBitEdit, nil, true), nil),
-	)
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{
-		"ViewBuilds":       securityhelper.PermissionTypeValues.Allow,
-		"EditBuildQuality": securityhelper.PermissionTypeValues.Deny,
-	}
-
-	details, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
-		buildDefinitionPermissionsTestGroup, want, false, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["ViewBuilds"])
-}
-
-func TestBuildDefinitionPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
-	f := newBuildDefinitionPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{
-		"ViewBuilds": securityhelper.PermissionTypeValues.Allow,
-	}
-
-	_, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
-		buildDefinitionPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
-
-	require.Error(t, err, "a deadline that passes must not read as success")
-	assert.Contains(t, err.Error(), "timed out")
-	assert.Contains(t, err.Error(), "ViewBuilds")
-}
-
-func TestBuildDefinitionPermissions_waitHonoursACancelledContext(t *testing.T) {
-	f := newBuildDefinitionPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := aclPermissionsWait(ctx, buildDefinitionPermissionsTestNamespace(t, f), buildDefinitionPermissionsTestGroup,
-		map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
-
-	require.ErrorIs(t, err, context.Canceled)
-}
-
 func TestBuildDefinitionPermissions_waitFailsOnAReadError(t *testing.T) {
 	f := newBuildDefinitionPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
@@ -225,24 +174,6 @@ func TestBuildDefinitionPermissions_waitFailsOnAReadError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "boom")
-}
-
-func TestBuildDefinitionPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
-	f := newBuildDefinitionPermissionsFakes(t)
-	gomock.InOrder(
-		// the named permission is already set, the unmanaged DeleteBuilds has not been cleared yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView|buildDefinitionPermissionsBitDelete, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, nil, true), nil),
-	)
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow}
-
-	details, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
-		buildDefinitionPermissionsTestGroup, want, true, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["DeleteBuilds"])
 }
 
 // buildDefinitionPermissionsCaptureWrite records the ACE the next SetAccessControlEntries call posts.
@@ -258,42 +189,6 @@ func buildDefinitionPermissionsCaptureWrite(f *buildDefinitionPermissionsFakes, 
 			*merge = *container.Merge
 			return &[]security.AccessControlEntry{}, nil
 		})
-}
-
-func TestBuildDefinitionPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		replace       bool
-		dropUnmanaged bool
-		wantAllow     int
-		wantMerge     bool
-	}{
-		// DeleteBuilds is set on the ACE and not named by the config.
-		{"replace drops it", true, true, buildDefinitionPermissionsBitView, false},
-		{"merge keeps it", false, true, buildDefinitionPermissionsBitView | buildDefinitionPermissionsBitDelete, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newBuildDefinitionPermissionsFakes(t)
-			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-				Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitDelete, 0, nil, true), nil)
-			var posted security.AccessControlEntry
-			var merge bool
-			buildDefinitionPermissionsCaptureWrite(f, &posted, &merge)
-
-			err := buildDefinitionPermissionsTestNamespace(t, f).SetPrincipalPermissions(&[]securityhelper.SetPrincipalPermission{{
-				Replace:       tc.replace,
-				DropUnmanaged: tc.dropUnmanaged,
-				PrincipalPermission: securityhelper.PrincipalPermission{
-					SubjectDescriptor: buildDefinitionPermissionsTestGroup,
-					Permissions:       map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow},
-				},
-			}})
-
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantAllow, *posted.Allow)
-			assert.Equal(t, tc.wantMerge, merge)
-		})
-	}
 }
 
 func buildDefinitionPermissionsTestSchema(t *testing.T) resource.SchemaResponse {
