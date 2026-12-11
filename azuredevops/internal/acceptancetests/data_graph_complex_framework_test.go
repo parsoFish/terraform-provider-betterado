@@ -9,18 +9,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// TestAccGraphComplexDataSources_Framework is the top-level test that groups
-// the four framework-migrated complex graph data sources under a single test name
-// so they can all be run with:
-//
-//	go test -tags all -run TestAccGraphComplexDataSources_Framework ./azuredevops/internal/acceptancetests/
-func TestAccGraphComplexDataSources_Framework(t *testing.T) {
-	t.Run("Users", TestAccUsersDataSource_Framework_Read)
-	t.Run("Groups", TestAccGroupsDataSource_Framework_Read)
-	t.Run("User", TestAccUserDataSource_Framework_Read)
-	t.Run("ServicePrincipal", TestAccServicePrincipalDataSource_Framework_Read)
-}
-
 // TestAccUsersDataSource_Framework_Read verifies that data.betterado_users
 // returns a populated users set when filtered by origin, using the muxed provider.
 // Uses the muxed (framework) provider; idempotency re-plan must be clean.

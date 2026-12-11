@@ -8,18 +8,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// TestAccGraphSimpleDataSources_Framework is the top-level test that groups
-// the four framework-migrated graph data sources under a single test name
-// so they can all be run with:
-//
-//	go test -tags all -run TestAccGraphSimpleDataSources_Framework ./azuredevops/internal/acceptancetests/
-func TestAccGraphSimpleDataSources_Framework(t *testing.T) {
-	t.Run("Descriptor", TestAccDescriptorDataSource_Framework_Read)
-	t.Run("StorageKey", TestAccStorageKeyDataSource_Framework_Read)
-	t.Run("Group", TestAccGroupDataSource_Framework_Read)
-	t.Run("GroupMembership", TestAccGroupMembershipDataSource_Framework_Read)
-}
-
 // TestAccDescriptorDataSource_Framework_Read verifies that data.betterado_descriptor
 // populates the descriptor attribute when given a project's storage key UUID,
 // using the muxed (framework) provider. The idempotency re-plan must be clean.
