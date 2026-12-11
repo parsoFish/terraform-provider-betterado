@@ -105,6 +105,7 @@ func (d *WorkItemTagDataSource) Read(ctx context.Context, req datasource.ReadReq
 	// project listing (served by replicas that lag a write and answer
 	// inconsistently) a direct read finds a tag that was just created.
 	var ref, notFound string
+	byName := false
 	if !model.ID.IsNull() && !model.ID.IsUnknown() {
 		id, parseErr := uuid.Parse(model.ID.ValueString())
 		if parseErr != nil {
@@ -115,12 +116,23 @@ func (d *WorkItemTagDataSource) Read(ctx context.Context, req datasource.ReadReq
 	} else {
 		name := model.Name.ValueString()
 		ref, notFound = name, fmt.Sprintf("project %s has no tag named %q", project, name)
+		byName = true
 	}
 
 	tag, err := d.client.WorkItemTrackingClient.GetTag(ctx, workitemtracking.GetTagArgs{
 		Project:     &project,
 		TagIdOrName: &ref,
 	})
+	if err != nil && byName {
+		// A name travels in the path of the direct read, and the service may not
+		// resolve every name there. The listing matches any name, so a tag it
+		// shows is still found.
+		if tags, listErr := witTagList(ctx, d.client.WorkItemTrackingClient, project); listErr == nil {
+			if found := witTagFind(tags, ref); found != nil {
+				tag, err = found, nil
+			}
+		}
+	}
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Work item tag not found", notFound)
