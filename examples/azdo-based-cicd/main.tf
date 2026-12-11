@@ -4,8 +4,8 @@
 terraform {
   required_providers {
     betterado = {
-      source = "parsoFish/betterado"
-      version = ">=0.1.0"
+      source  = "parsoFish/betterado"
+      version = "~> 3.0"
     }
   }
 }
@@ -13,28 +13,27 @@ terraform {
 
 // This section creates a project
 resource "betterado_project" "project" {
-  name       = "Sample Project"
+  name               = "Sample Project"
   visibility         = "private"
   version_control    = "Git"
   work_item_template = "Agile"
 }
 
 
-// This section assigns users from AAD into a pre-existing group in AzDO
+// This section assigns a user from AAD into a pre-existing group in AzDO
 data "betterado_group" "group" {
   project_id = betterado_project.project.id
   name       = "Build Administrators"
 }
 
-resource "betterado_user_entitlement" "users" {
-  for_each             = toset(var.aad_users)
-  principal_name       = each.value
+resource "betterado_user_entitlement" "user" {
+  principal_name       = "user@example.com" # an AAD user linked to the organization
   account_license_type = "stakeholder"
 }
 
 resource "betterado_group_membership" "membership" {
   group   = data.betterado_group.group.descriptor
-  members = values(betterado_user_entitlement.users)[*].descriptor
+  members = [betterado_user_entitlement.user.descriptor]
 }
 
 
@@ -63,9 +62,9 @@ resource "betterado_variable_group" "vg" {
   allow_access = true
 
   variable {
-    name      = "key1"
-    value     = "value1"
-    is_secret = true
+    name         = "key1"
+    secret_value = "value1"
+    is_secret    = true
   }
 
   variable {
@@ -101,7 +100,7 @@ resource "betterado_serviceendpoint_azurerm" "endpoint1" {
 }
 
 resource "betterado_serviceendpoint_bitbucket" "bitbucket_account" {
-  project_id            = "vanilla-sky"
+  project_id            = betterado_project.project.id
   username              = "xxxx"
   password              = "xxxx"
   service_endpoint_name = "test-bitbucket"
