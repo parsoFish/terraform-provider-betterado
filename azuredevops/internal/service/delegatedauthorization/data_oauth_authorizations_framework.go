@@ -153,7 +153,7 @@ func (d *oauthAuthorizationsDataSource) Read(ctx context.Context, req datasource
 		return
 	}
 
-	list, diags := oauthAuthorizationsFlatten(ctx, found)
+	list, diags := oauthAuthorizationsFlatten(found)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -169,7 +169,7 @@ func (d *oauthAuthorizationsDataSource) Read(ctx context.Context, req datasource
 
 // oauthAuthorizationsFlatten maps the authorizations of the API to the list
 // attribute, ordered by authorization ID. A field the service leaves out is null.
-func oauthAuthorizationsFlatten(ctx context.Context, found []sdk.Authorization) (types.List, diag.Diagnostics) {
+func oauthAuthorizationsFlatten(found []sdk.Authorization) (types.List, diag.Diagnostics) {
 	sorted := append([]sdk.Authorization(nil), found...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		return oauthAuthorizationsUUIDText(sorted[i].AuthorizationId) < oauthAuthorizationsUUIDText(sorted[j].AuthorizationId)

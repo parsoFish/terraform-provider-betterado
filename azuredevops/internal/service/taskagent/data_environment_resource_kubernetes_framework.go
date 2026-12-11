@@ -68,7 +68,7 @@ func (d *EnvironmentResourceKubernetesDataSource) Schema(_ context.Context, _ da
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator("project_id")},
+				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator()},
 			},
 			"environment_id": schema.Int64Attribute{
 				Required:    true,

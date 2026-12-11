@@ -98,7 +98,7 @@ func (r *EnvironmentResourceKubernetes) Schema(_ context.Context, _ resource.Sch
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator("project_id")},
+				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -113,7 +113,7 @@ func (r *EnvironmentResourceKubernetes) Schema(_ context.Context, _ resource.Sch
 			"service_endpoint_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the service endpoint (Kubernetes service connection).",
-				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator("service_endpoint_id")},
+				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -441,7 +441,7 @@ func parseEnvironmentResourceKubernetesImportID(id string) (string, int, int, er
 }
 
 // environmentResourceKubernetesUUIDValidator rejects a value that is not a UUID.
-func environmentResourceKubernetesUUIDValidator(attrName string) validator.String {
+func environmentResourceKubernetesUUIDValidator() validator.String {
 	return validate.UUIDStringCanonical()
 }
 

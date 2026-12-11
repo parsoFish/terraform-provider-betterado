@@ -125,7 +125,7 @@ func (r *PipelinePermissionsResource) ModifyPlan(ctx context.Context, req resour
 	if resp.Diagnostics.HasError() || !pipelinePermissionsPlanTargetKnown(plan) {
 		return
 	}
-	planned, d := pipelinePermissionsPlannedOf(ctx, &plan)
+	planned, d := pipelinePermissionsPlannedOf(&plan)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -161,7 +161,7 @@ func pipelinePermissionsPlanTargetKnown(m pipelinePermissionsModel) bool {
 
 // pipelinePermissionsPlannedOf reads what the plan knows of the wanted authorisation: the pipeline ids that
 // are known, whether some are not, and the all-pipelines flag when it is known.
-func pipelinePermissionsPlannedOf(ctx context.Context, m *pipelinePermissionsModel) (pipelinePermissionsPlanned, diag.Diagnostics) {
+func pipelinePermissionsPlannedOf(m *pipelinePermissionsModel) (pipelinePermissionsPlanned, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	out := pipelinePermissionsPlanned{FlagKnown: !m.AllPipelines.IsUnknown() && !m.AllPipelines.IsNull()}
 	out.Set.AllPipelines = out.FlagKnown && m.AllPipelines.ValueBool()

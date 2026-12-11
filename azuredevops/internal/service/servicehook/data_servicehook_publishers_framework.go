@@ -143,7 +143,7 @@ func publishersListAll(ctx context.Context, c *client.AggregatedClient, ids []st
 	seen := map[string]struct{}{}
 	var out []servicehooks.Publisher
 	for _, host := range hosts {
-		found, err := publishersOf(ctx, c, host.client, ids, inputs)
+		found, err := publishersOf(ctx, host.client, ids, inputs)
 		if err != nil {
 			return nil, fmt.Errorf("reading the publishers of the %s host: %w", host.name, err)
 		}
@@ -162,7 +162,7 @@ func publishersListAll(ctx context.Context, c *client.AggregatedClient, ids []st
 	return out, nil
 }
 
-func publishersOf(ctx context.Context, c *client.AggregatedClient, hooks servicehooks.Client, ids []string, inputs map[string]string) ([]servicehooks.Publisher, error) {
+func publishersOf(ctx context.Context, hooks servicehooks.Client, ids []string, inputs map[string]string) ([]servicehooks.Publisher, error) {
 	if len(ids) == 0 && len(inputs) == 0 {
 		listed, err := hooks.ListPublishers(ctx, servicehooks.ListPublishersArgs{})
 		if err != nil {

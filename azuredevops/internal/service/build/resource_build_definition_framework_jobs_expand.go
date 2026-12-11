@@ -55,8 +55,8 @@ func bdFwExpandJob(ctx context.Context, j buildDefinitionJobModel) (map[string]i
 		"refName":                   j.RefName.ValueString(),
 		"condition":                 bdFwStringOr(j.Condition, defaultJobCondition),
 		"jobAuthorizationScope":     bdFwStringOr(j.JobAuthorizationScope, string(build.BuildAuthorizationScopeValues.ProjectCollection)),
-		"jobTimeoutInMinutes":       bdFwIntOr(j.JobTimeoutInMinutes, 0),
-		"jobCancelTimeoutInMinutes": bdFwIntOr(j.JobCancelTimeoutInMinutes, 0),
+		"jobTimeoutInMinutes":       bdFwInt(j.JobTimeoutInMinutes),
+		"jobCancelTimeoutInMinutes": bdFwInt(j.JobCancelTimeoutInMinutes),
 	}
 
 	deps, err := bdFwExpandJobDependencies(ctx, j.Dependencies)
@@ -290,8 +290,8 @@ func bdFwExpandJobSteps(ctx context.Context, list types.List) ([]interface{}, er
 			"enabled":                 !bdFwKnown(s.Enabled) || s.Enabled.ValueBool(),
 			"alwaysRun":               bdFwKnown(s.AlwaysRun) && s.AlwaysRun.ValueBool(),
 			"continueOnError":         bdFwKnown(s.ContinueOnError) && s.ContinueOnError.ValueBool(),
-			"timeoutInMinutes":        bdFwIntOr(s.TimeoutInMinutes, 0),
-			"retryCountOnTaskFailure": bdFwIntOr(s.RetryCountOnTaskFailure, 0),
+			"timeoutInMinutes":        bdFwInt(s.TimeoutInMinutes),
+			"retryCountOnTaskFailure": bdFwInt(s.RetryCountOnTaskFailure),
 			"environment":             environment,
 			"inputs":                  inputs,
 		}
@@ -323,9 +323,9 @@ func bdFwStringOr(v types.String, fallback string) string {
 	return fallback
 }
 
-func bdFwIntOr(v types.Int64, fallback int) int {
+func bdFwInt(v types.Int64) int {
 	if bdFwKnown(v) {
 		return int(v.ValueInt64())
 	}
-	return fallback
+	return 0
 }

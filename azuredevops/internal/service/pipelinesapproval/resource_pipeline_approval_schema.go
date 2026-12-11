@@ -44,7 +44,7 @@ func (pipelineApprovalRFC3339Validator) ValidateString(_ context.Context, req va
 	}
 }
 
-func pipelineApprovalUUIDValidator(what string) validator.String {
+func pipelineApprovalUUIDValidator() validator.String {
 	return validate.UUIDStringCanonical()
 }
 
@@ -121,7 +121,7 @@ func pipelineApprovalResourceSchema() schema.Schema {
 				Required:            true,
 				MarkdownDescription: "UUID of the approval to decide. Changing this forces a new resource.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:          []validator.String{pipelineApprovalUUIDValidator("approval_id")},
+				Validators:          []validator.String{pipelineApprovalUUIDValidator()},
 			},
 			"status": schema.StringAttribute{
 				Required: true,
@@ -147,13 +147,13 @@ func pipelineApprovalResourceSchema() schema.Schema {
 				Optional: true,
 				MarkdownDescription: "ID of the identity (a user or a group) to reassign the approval to. " +
 					"Requires `status = \"pending\"`: a reassignment is not a decision. The service allows it once per approval.",
-				Validators: []validator.String{pipelineApprovalUUIDValidator("reassign_to")},
+				Validators: []validator.String{pipelineApprovalUUIDValidator()},
 			},
 			"assigned_approver": schema.StringAttribute{
 				Optional: true,
 				MarkdownDescription: "ID of the assigned approver whose step the decision is for; " +
 					"set it when the calling identity acts through a group the step is assigned to.",
-				Validators: []validator.String{pipelineApprovalUUIDValidator("assigned_approver")},
+				Validators: []validator.String{pipelineApprovalUUIDValidator()},
 			},
 			"created_on":             pipelineApprovalResourceComputedString("When the approval was created (RFC 3339)."),
 			"last_modified_on":       pipelineApprovalResourceComputedString("When the approval was last modified (RFC 3339)."),
