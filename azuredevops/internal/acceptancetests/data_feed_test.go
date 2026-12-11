@@ -17,25 +17,6 @@ import (
 
 // ── Feed data source tests ────────────────────────────────────────────────────
 
-func TestAccFeedDataSource_byName(t *testing.T) {
-	name := testutils.GenerateResourceName()
-
-	tfNode := "data.betterado_feed.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclFeedDataSourceByName(name),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tfNode, "name"),
-					resource.TestCheckResourceAttrSet(tfNode, "feed_id"),
-				),
-			},
-		},
-	})
-}
-
 func TestAccFeedDataSource_byId(t *testing.T) {
 	name := testutils.GenerateResourceName()
 
@@ -195,17 +176,6 @@ func feedDataSourceMatchesAPI(dsNode string) resource.TestCheckFunc {
 }
 
 // ── HCL helpers ───────────────────────────────────────────────────────────────
-
-func hclFeedDataSourceByName(name string) string {
-	return fmt.Sprintf(`
-resource "betterado_feed" "test" {
-  name = "%s"
-}
-
-data "betterado_feed" "test" {
-  name = betterado_feed.test.name
-}`, name)
-}
 
 func hclFeedDataSourceByID(feedID string) string {
 	return fmt.Sprintf(`

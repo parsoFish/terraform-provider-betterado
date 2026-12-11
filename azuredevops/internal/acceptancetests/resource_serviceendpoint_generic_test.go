@@ -10,47 +10,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// TestAccServiceEndpointGeneric_basic verifies the framework-migrated
-// betterado_serviceendpoint_generic resource end-to-end:
-//
-//  1. apply — creates a Generic service endpoint in the pre-existing shared project
-//  2. read-back — asserts name, url, project_id
-//  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
-//  4. destroy — endpoint is removed cleanly
-//
-// Uses SharedFixtureProjectName (betterado-standing-demo) so no new ADO project
-// is created — the org is at the 1000-project cap; project creates would fail.
-func TestAccServiceEndpointGeneric_basic(t *testing.T) {
-	serviceEndpointName := testutils.GenerateResourceName()
-
-	resourceType := "betterado_serviceendpoint_generic"
-	tfSvcEpNode := resourceType + ".test"
-
-	config := hclSvcEndpointGenericBasic(serviceEndpointName)
-
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
-		Steps: []resource.TestStep{
-			{
-				Config: config,
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "server_url", "https://some-server.example.com"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
-				),
-			},
-			{
-				// idempotency: re-plan must produce no diff
-				Config:             config,
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-		},
-	})
-}
-
 // TestAccServiceEndpointGeneric_importAndDataSource covers import and the
 // betterado_serviceendpoint_generic data source: apply with non-default values,
 // idempotency, an update, the data source by ID and by name, then import by
@@ -129,22 +88,6 @@ func TestAccServiceEndpointGeneric_importAndDataSource(t *testing.T) {
 			},
 		},
 	})
-}
-
-// hclSvcEndpointGenericBasic returns HCL for a minimal Generic service endpoint
-// using the pre-existing shared project (looked up by name via data source).
-func hclSvcEndpointGenericBasic(serviceEndpointName string) string {
-	return fmt.Sprintf(`
-data "betterado_project" "test" {
-  name = %[2]q
-}
-
-resource "betterado_serviceendpoint_generic" "test" {
-  project_id            = data.betterado_project.test.id
-  service_endpoint_name = %[1]q
-  server_url            = "https://some-server.example.com"
-}
-`, serviceEndpointName, SharedFixtureProjectName)
 }
 
 // hclSvcEndpointGenericComplete returns HCL for a Generic service endpoint with
