@@ -1,24 +1,18 @@
 # Security Policy
 
-## Reporting a Vulnerability
+## Supported versions
 
-If you believe you have found a security vulnerability in `betterado`, please
-report it privately rather than opening a public issue.
+Only the latest release of `betterado` receives security fixes.
 
-- Preferred: open a [private security advisory](https://github.com/parsoFish/terraform-provider-betterado/security/advisories/new)
-  on the repository.
-- Include a description of the issue, the affected resource(s) or data source(s),
-  and step-by-step instructions to reproduce.
+## Reporting a vulnerability
 
-You will receive an acknowledgement once the report is triaged. Please allow a
-reasonable amount of time for the issue to be addressed before any public
-disclosure. This project follows the principle of
-[Coordinated Vulnerability Disclosure](https://en.wikipedia.org/wiki/Coordinated_vulnerability_disclosure).
+Report privately, not in a public issue: open the repository's **Security** tab, choose
+**Report a vulnerability** (GitHub private vulnerability reporting), and include a description, the
+affected resource or data source, and steps to reproduce. Reports are acknowledged once triaged; please
+allow reasonable time for a fix before any public disclosure.
 
 ## Scope
 
-`betterado` authenticates to the Azure DevOps REST API using a Personal Access
-Token (or service-principal / OIDC / managed-identity credentials). Report issues
-in the provider here. Vulnerabilities in **Azure DevOps itself** should be reported
-to Microsoft via the [Microsoft Security Response Center](https://msrc.microsoft.com/),
-not to this repository.
+`betterado` authenticates to the Azure DevOps REST API with a personal access token, a service principal,
+OIDC or a managed identity. Report issues in the provider here. Vulnerabilities in Azure DevOps itself
+belong with the [Microsoft Security Response Center](https://msrc.microsoft.com/), not this repository.
