@@ -138,11 +138,6 @@ func deliveryPlanTestRaw(t *testing.T, m deliveryPlanModel) tftypes.Value {
 	return plan.Raw
 }
 
-func deliveryPlanTestNullRaw(t *testing.T) tftypes.Value {
-	_, typ := deliveryPlanTestSchemaType(t)
-	return tftypes.NewValue(typ, nil)
-}
-
 // deliveryPlanTestAPIFields is the card settings the service holds: it derives
 // core_fields from the show_* flags.
 func deliveryPlanTestAPIFields(showID bool, format azwork.IdentityDisplayFormat) *azwork.CardFieldSettings {

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -38,14 +37,6 @@ func releaseSettingsTestPolicy(days, releases int, retain bool) *releaseapi.Envi
 		ReleasesToKeep: releaseSettingsTestInt(releases),
 		RetainBuild:    releaseSettingsTestBool(retain),
 	}
-}
-
-func releaseSettingsTestPolicyObject(days, releases int64, retain bool) types.Object {
-	return types.ObjectValueMust(releaseSettingsPolicyAttrTypes, map[string]attr.Value{
-		"days_to_keep":     types.Int64Value(days),
-		"releases_to_keep": types.Int64Value(releases),
-		"retain_build":     types.BoolValue(retain),
-	})
 }
 
 // releaseSettingsTestModel sets retain_build of the default policy, the one
