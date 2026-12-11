@@ -80,14 +80,20 @@ Each says what it prevents and what checks it. Code comments cite rules 1 to 8 b
    (`repo_rules_test.go`); each base's conformance test (`policybase_test.go`, `acl_permissions_spec_test.go`).
     The clauses on sleep and poll loops, raw HTTP, other `terraform-plugin-sdk` imports, contexts and organisation URLs
     are enforced by review: no linter rule or test checks them.
-9. **No project is created or deleted in the live organisation, and its other projects are never touched.**
+9. **No project is created or deleted in the live organisation, and a project the pool did not lease is never renamed or deleted.**
    Project-level fixtures go in `betterado-standing-demo`; a test that needs its own project declares
-   `betterado_project` and runs under the pool (`AZDO_TEST_PROJECT_POOL=1`, set by `make testacc`), which leases
-   and returns `betterado-acc-pool-NN` by rename. Never run the sweeper (`go test -sweep`) or call a delete route.
-   Other projects are never read, listed, probed or named in code, docs, commits or output.
+   `betterado_project` (Git, Agile, a name from `testutils.GenerateResourceName()`) and runs under the pool
+   (`AZDO_TEST_PROJECT_POOL=1`, set by `make testacc`), which leases `betterado-acc-pool-NN` by rename and returns
+   it by rename. A test that needs a project the pool cannot lease (Tfvc, another template, real creation) skips
+   under the pool. Never run the sweeper (`go test -sweep`) or call a delete route. The pool lists the
+   organisation's project names to find its own and filters them in memory; no other project is fetched, changed
+   or named, in code, docs, commits or output.
    Prevents: destroying real work; a deleted project counts against the project limit for 28 days and cannot be
    purged, and the organisation is at that limit, so every later project create would fail.
-   Check: `testutils/project_pool.go`; `scripts/testacc.sh` calls no delete route; `ResolveFixtureProjectID` fails loudly.
+   Check: `testutils/project_pool_never_creates_test.go` (the pool's API has no method that creates, restores or
+   deletes; a plan it cannot serve and the delete of a project it did not lease fail without a call; no acceptance
+   file references `QueueCreateProject` or `QueueDeleteProject`); `scripts/testacc.sh` calls no create or delete
+   route; `ResolveFixtureProjectID` fails loudly.
 10. **Live writes stay restorable.** A test changes an organisation-wide setting only if it records the prior value
     and puts it back; anything that adds a user, group or licence or touches billing skips unless its opt-in
     variable is set (the `acceptance-test` skill lists them). A probe by hand is a GET.

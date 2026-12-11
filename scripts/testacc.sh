@@ -22,9 +22,14 @@
 # defines none of it. It sets only TF_ACC=1, AZDO_TEST_RUN_TAG, and, unless already set, the project pool
 # (AZDO_TEST_PROJECT_POOL=1, AZDO_TEST_OWN_PROJECT=1).
 #
-# No test run creates or deletes a project. This script never calls a delete route: after the batches it
-# returns the pool projects leased under its tag (TestAccProjectPoolRelease, by rename) and lists whatever
-# still carries the tag (a GET).
+# With the pool on, no code path of a test run creates, restores or deletes a project: the provider the
+# tests serve leases a standing project by rename and returns it by rename, and fails where it cannot (a
+# test that needs a real project create, or a Tfvc or non-Agile project, skips under the pool). This
+# script calls no create or delete route: after the batches it returns the pool projects leased under its
+# tag (TestAccProjectPoolRelease, by rename) and lists the organisation's project names once (a GET) to
+# report whatever still carries the tag; the list is filtered by that tag in memory and no other name is
+# printed. The pool is off only when the caller sets AZDO_TEST_PROJECT_POOL to empty: that is for an
+# organisation that is not the live one.
 #
 # There is no retry of any kind: a test that fails once is reported as failed.
 #
@@ -158,9 +163,8 @@ tally_log() {
     /timeout waiting on reattach config/ { harness++ }
     /already has 1000 projects/ { cap++ }
     {
-      if (cur != "" && ($0 ~ /project pool: no project could be restored/ || $0 ~ /project pool: listing deleted projects/ ||
-          $0 ~ /project pool: could not soft-delete restored project/ || $0 ~ /project pool: restored project/ ||
-          $0 ~ /project pool: every standing project is leased/ || $0 ~ /project pool: no lock/ ||
+      if (cur != "" && ($0 ~ /project pool: no standing project is free/ || $0 ~ /project pool: every standing project is leased/ || $0 ~ /project pool: no standing project could be used/ ||
+          $0 ~ /project pool cannot serve this configuration/ || $0 ~ /project pool: leased project/ || $0 ~ /project pool: no lock/ ||
           $0 ~ /project pool: listing live projects/ || $0 ~ /project pool: waiting for a release/ ||
           $0 ~ /project pool: waiting for the standing-range lock/)) pool[cur] = 1
     }
@@ -240,11 +244,12 @@ summarize() {
       for (b in pool) {
         print ""
         print "PROJECT POOL fixture trouble in " b " for:" pool[b]
-        print "  The pool could not serve those tests a project (all leased, or its lock or the service was slow): a fixture problem, not the code under test."
+        print "  The pool could not serve those tests a project (none free, or a configuration it cannot lease, or its lock or the service was slow): a fixture problem, not the code under test."
+        print "  The pool never creates or restores a project: enlarge the standing range (betterado-acc-pool-NN) by hand, or skip the test under the pool."
       }
       for (b in cap) {
         print ""
-        print "ORG PROJECT CAP in " b " (" cap[b] " place(s)): the organisation is at its project limit and refused a create. A test that needs a real project create (or a pool the run switched off) cannot pass until space is freed."
+        print "ORG PROJECT CAP in " b " (" cap[b] " place(s)): the organisation is at its project limit and refused a create. Nothing the pool does creates a project, so a create came from a run with the pool switched off: it must not be pointed at the live organisation."
       }
     }' "$1"
 }
@@ -264,9 +269,10 @@ load_env() {
 acc_env() {
   load_env
   export TF_ACC=1 AZDO_TEST_RUN_TAG="$TAG"
-  # The project pool is on for every run: the organisation's project limit makes real creates unsafe.
+  # The project pool is on for every run: it leases standing projects by rename, so a run never creates or
+  # deletes a project in the live organisation.
   export AZDO_TEST_PROJECT_POOL="${AZDO_TEST_PROJECT_POOL-1}"
-  # Tests that need a project of their own skip unless this is set; with the pool they can have one.
+  # Tests that need a project of their own skip unless this is set; with the pool they lease one.
   if [ -n "$AZDO_TEST_PROJECT_POOL" ]; then export AZDO_TEST_OWN_PROJECT="${AZDO_TEST_OWN_PROJECT-1}"; fi
 }
 
@@ -278,7 +284,7 @@ acc_exec() {
 }
 
 # The projects of the organisation as JSON on stdout (a GET; the token goes through curl's config on
-# stdin, never on a command line).
+# stdin, never on a command line). Callers filter it by the run tag in memory and print only those names.
 projects_json() {
   (
     load_env

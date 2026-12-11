@@ -46,12 +46,23 @@ func TestAccThing_basic(t *testing.T) {
 - Project-level fixtures go in `betterado-standing-demo`: `SharedFixtureProjectID(t)` or
   `ResolveFixtureProjectID(t)` give its ID, and both fail loudly rather than substitute another project.
   `SharedReleaseFixture(t)` builds a release definition with its prerequisites in it and tears down what it made.
-- A test that needs its own project declares `resource "betterado_project"`. `make testacc` sets
-  `AZDO_TEST_PROJECT_POOL=1`, so the provider leases `betterado-acc-pool-NN` instead of creating one and gives
-  it back by rename (`testutils/project_pool.go` describes it). A leased project is not pristine: assert only on
-  what the test made. The tests of `betterado_project` itself use `GetProviderFactoriesNoPool()` and skip with
-  `testutils.PoolSkipMessage` under the pool.
-- Never write to, list or name any other project of the organisation.
+- A test that needs its own project declares `resource "betterado_project"` with Git and Agile (both may be left
+  unset) and a name from `testutils.GenerateResourceName()`. `make testacc` sets `AZDO_TEST_PROJECT_POOL=1`, so the
+  provider leases `betterado-acc-pool-NN` instead of creating one and gives it back by rename
+  (`testutils/project_pool.go` describes it). With the pool on, nothing creates, restores or deletes a project:
+  with no standing project free a lease waits, then fails, and the maintainer enlarges the range by hand. A leased
+  project is not pristine: assert only on what the test made. A project the pool did not lease (an imported
+  `betterado-standing-demo`) is never renamed or deleted by the provider the tests serve: its Update and Delete are
+  refused with an error and no call.
+- A test whose project the pool cannot lease (version_control Tfvc, a work item template other than Agile, a name
+  that is not a generated one) calls `testutils.SkipIfProjectPoolCannotServe(t, "<what it needs>")` first, and its
+  parity row says "not live-verified" with the reason.
+- The `TestAccProject_*` tests and `TestAccWorkitemtrackingprocessProcess_Projects` prove real project creation.
+  They skip under the pool (`testutils.SkipIfProjectPoolEnabled`) and run only with the pool off
+  (`AZDO_TEST_PROJECT_POOL=` empty), in an organisation that is not the live one, because the real provider then
+  creates and deletes projects. Never run them against the live organisation.
+- Never write to, fetch or name any other project of the organisation; the pool lists project names only to find
+  its own and filters them in memory.
 
 ## Opt-in and restorable (rule 10)
 
