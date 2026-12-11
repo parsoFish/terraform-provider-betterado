@@ -1,3 +1,5 @@
+//go:build all || resource_repository_policy_author_email_pattern || data_repository_policy_author_email_pattern || resource_repository_policy_file_path_pattern || data_repository_policy_file_path_pattern || resource_repository_policy_reserved_names || resource_repository_policy_max_file_size || resource_repository_policy_max_path_length || resource_repository_policy_case_enforcement
+
 package acceptancetests
 
 import "fmt"
