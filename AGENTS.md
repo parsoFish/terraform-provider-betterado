@@ -1,183 +1,109 @@
-# terraform-provider-betterado
+# betterado (terraform-provider-betterado)
 
-A GitHub fork of `microsoft/terraform-provider-azuredevops` whose north star is a
-resource or data source for everything in Azure DevOps that can be managed
-declaratively, including what Microsoft never released (classic release
-pipelines, task groups). Pure terraform-plugin-framework provider (protocol 6, no
-mux). Module: `github.com/parsoFish/terraform-provider-betterado`. Prefix: `betterado_`.
+A fork of `microsoft/terraform-provider-azuredevops`, published as `parsoFish/betterado` (prefix `betterado_`): a
+resource or data source for everything in Azure DevOps that can be managed declaratively. Go, pure
+terraform-plugin-framework (protocol 6), vendored, the SDK forked in `third_party/azure-devops-go-api/`.
+`CONTRIBUTING.md` has the contributor workflow (changelog, commits).
 
-## Build, test, lint — exact commands
+## Commands (`make help` lists them all; targets install the pinned tools they need into `./bin`)
 
-```bash
-# Test ONLY the package you are changing while you work; `make test` below is the one whole-tree run.
-go test -tags all -count=1 ./azuredevops/internal/service/release/...
-# Compile the provider entry point to verify it builds (fast):
-go build -mod=vendor .
-# Auto-formatters — run before the CI gate:
-make fmt          # gofmt -s -w
-make terrafmt     # terrafmt fmt on HCL in tests + examples
-# CI-equivalent gate (offline, no TF_ACC):
-make test && golangci-lint run ./azuredevops/... && make terrafmt-check
-# Live acceptance (requires creds — see below):
-TF_ACC=1 go test -tags all -run TestAcc<Name> ./azuredevops/internal/acceptancetests/...
-```
+- `make test`: while working. Offline unit tests, no network or credentials; `PKG=./azuredevops/internal/service/git/...` narrows it.
+- `make check`: before every push. Exactly what pull request CI runs (`fmt-check lint test deps-check docs-check
+  examples-check release-check workflow-lint`), stopping at the first failure.
+- `make testacc`: once, when the work closes. The whole live suite; `make testacc ARGS=--plan` lists the batches without
+  credentials, `RUN='^TestAccX_'` scopes it. Needs a clean committed tree; the `acceptance-test` skill has the rest.
+- Fixers: `make fmt` (fmt-check), `make docs` (docs-check), `go mod tidy && go mod vendor` (deps-check). `make hooks`
+  installs the pre-commit formatting hook: the person runs it. A `go test` by hand needs `-tags all`, or most
+  build-tagged test files are skipped silently.
 
-Live credentials come from `secrets.env` (gitignored):
-`AZDO_ORG_SERVICE_URL`, `AZDO_PERSONAL_ACCESS_TOKEN`, `TF_ACC=1`. Never print or commit it.
+## Where things live
 
-## Quality gate
+- `azuredevops/internal/provider/`: registration (`framework_provider_resources.go`, `framework_provider_datasources.go`),
+  registration tests, the schema contract with its baseline `testdata/schema_baseline.txt`.
+- `azuredevops/internal/service/<area>/`: one package per API area (types and unit tests);
+  `azuredevops/internal/utils/` (`retry`, `adoption`, `validate`, `orgurl`, `statemove`, `upgradetest`);
+  `azuredevops/utils/sdk/<area>/`: small clients for routes the SDK lacks.
+- `azuredevops/internal/acceptancetests/` (+ `testutils/`): live tests, run only through `make testacc`.
+- `docs/`: generated pages (`resources/`, `data-sources/`, `guides/`, `index.md`) beside `RELEASING.md` and the
+  `<area>-parity.md` records; `templates/` and `examples/` feed the generator. `scripts/`: what the make targets run.
+  `.claude/skills/`: `add-resource`, `acceptance-test`, `explore-ado-api`, `release`.
 
-1. **CI (offline):** `unit-test.yml` (`make test`: every unit test with `-tags all`, the
-   acceptance package vetted so it must compile), `golint.yml` (`golangci-lint run ./azuredevops/...`,
-   whole tree, no build tags, no `--new-from-rev`), `terrafmt.yml`, `depscheck.yml` (`go mod tidy` +
-   `go mod vendor` leave the tree unchanged). Test files carry `//go:build all || <area>`: a helper
-   used only by tagged tests is reported `unused` unless its file carries its callers' tags.
-2. **Live acceptance (`TF_ACC=1`):** scoped to the `TestAcc*` names you added or changed.
-   Without credentials acceptance tests skip and report ok: that is not a pass.
+## Rules
 
-## Provider rules
+Each says what it prevents and what checks it. Code comments cite rules 1 to 8 by number: append, never renumber.
 
-Eight rules. Each says what it prevents (all of it happened here) and how it is checked.
-Grounded in HashiCorp's provider design principles, versioning, deprecation, sensitive
-state and testing pages (`developer.hashicorp.com/terraform/plugin`).
-
-1. **One type per object, served only once it has run.** A resource is one object a person
-   declares; no second type manages or reads the same object. A type whose acceptance test has
-   never run against a live organisation is not served: it is run live first, or removed.
-   *Prevents:* two types for one installed extension; types built on routes nobody observed.
-   *Check:* `framework_provider_removed_types_test.go`, `served_counts_test.go`; at review, name the existing type that covers the object.
-2. **Schema shape is a contract.** Between major versions nothing is removed, renamed, retyped
-   or newly required. Deprecate (`DeprecationMessage`) in a minor, remove in the next major. New
-   schemas use nested attributes; an existing one keeps its shape. A change old state cannot
-   decode ships with a state upgrader and a test from the old state.
-   *Prevents:* 2.0.0 turned documented blocks into attributes and 3.0.0 had to break users again.
-   *Check:* `TestFrameworkProvider_SchemaContract` (baseline in `provider/testdata/`; a failure prints the one regenerate command).
-3. **The plan tells the truth.** Invalid input is rejected at plan time by a validator. Anything
-   an apply changes beyond what the plan shows is a plan warning, or is not done. Bad input
-   never panics: an identifier from configuration, state or an import id goes through
-   `utils/validate` (`UUIDString` at plan time, `ParseUUIDAttribute` where a value is parsed);
-   `uuid.MustParse` and `converter.UUID` take compile-time constants only.
-   *Prevents:* permissions cleared silently by `replace`; a crash on a project name.
-   *Check:* a unit test per validator and per warning.
-4. **Read is the truth; no error is dropped.** Read on a 404 removes the resource from state and
-   Delete on a 404 succeeds. Every error and diagnostic is returned. State is written from what
-   the service answered. "Gone" is decided by one set of helpers, `utils.ResponseWasNotFound`
-   (a 404, or a 400 VS800075 for a missing project, and nothing else), `ResponseWasNotFoundOrCode`
-   (a type opts in a further code it has seen the service answer for a deleted object),
-   `ResponseWasStatusCode`, `ResponseWasTypeKey` and `ResponseWasTransient`; they read the SDK's
-   error by value and by pointer, wrapped or not. A 400 about a missing permission is an error.
-   Waiting for a write to settle uses `utils/retry` (see rule 8), not a new loop.
-   *Prevents:* a swallowed read error on import; a hundred private wait functions; a permission
-   error treated as "gone" and the resource dropped from state.
-   *Check:* `errcheck` (blank assignments included) and `nilerr` in `.golangci.yml`;
-   `utils/HttpResponse_test.go` and `HttpResponse_forms_test.go` for the helpers.
-5. **Secrets are marked and never read back.** An attribute that holds a credential is
-   `Sensitive`; no data source returns a secret value.
-   *Prevents:* a token and a kubeconfig printed in plans since 2.0.2.
-   *Check:* `framework_provider_sensitive_test.go` and `framework_provider_secret_names_test.go` (every type; exceptions carry a reason).
-6. **Settings that always exist are adopted and put back.** A resource over an object the service
-   always has adopts it on create and, on destroy, restores the value recorded at adoption. Its
-   description says both in its first sentences. The one implementation is `utils/adoption`:
-   Create records the live value in private state and saves it before any step that can fail;
-   Delete puts it back and reads it back. An imported resource has no record: Delete leaves the
-   value and warns. A setting with no read route says so in its description.
-   *Prevents:* four different destroy behaviours across the settings resources.
-   *Check:* `utils/adoption` unit tests; the acceptance test's destroy check reads the prior value back.
-7. **Verified means it ran.** An acceptance test applies, reads back through the API, re-plans
-   empty, updates, imports with `ImportStateVerify`, and destroys. A test that cannot run skips
-   naming what it needs, and the item is recorded "not live-verified", never "verified".
-   *Prevents:* a pull request check that skipped 742 of 750 unit test files; resources with no import.
-   *Check:* `make test`; the test's shape at review. For the records:
-   `TestParityRecordsCiteOnlyTestsThatExist`, `TestParityRecordsNameOnlyServedTypes` and
-   `TestParityRecordCountsAddUp` (`azuredevops/internal/provider/records_parity_test.go`).
-8. **One way to do each thing.** The vendored SDK client first; a small client under
-   `azuredevops/utils/sdk/<area>/` only for a route it lacks; no raw HTTP in a resource.
-   - Waiting: `azuredevops/internal/utils/retry` is the only wait, poll or settle (`Until`,
-     `UntilValue`, `UntilDiff`, `UntilGone`, `UntilState`, `UntilAgree`, `Retry`, `Once`; a typed
-     `TimeoutError` names what was waited for). A bound longer than its 60 s default is a named
-     constant, pinned by `TestConvertedWaitsKeepTheirOldBounds`; a wait never shortens one.
-     No `time.Sleep` or `time.After` loop, no `StateChangeConf`.
-   - Request context: every API call uses the context of the Create, Read, Update, Delete or data
-     source call it serves. The client holds no context; cleanup after a failed create uses
-     `utils.CleanupContext` (not cancelled, 30 s bound).
-   - Organisation URL: `utils/orgurl` is the only parser (`https://dev.azure.com/<org>` and
-     `https://<org>.visualstudio.com`, and the sub-hosts derived from either).
-   - Families of types are one specification-driven base each, and a new member is a spec, not a
-     copy: service hooks (`service/servicehook`, `consumerActionSpec`), branch and repository
-     policies (`service/policy/policybase`, `Spec`), ACL permissions
-     (`service/permissions`, `aclPermissionsSpec`) and the scoped permissions beside them
-     (`scoped_permissions_*`), typed service endpoints (`service/serviceendpoint`,
-     `endpointSpec` behind one envelope; `generic_v2` stays on its own implementation and its
-     file says why).
-   Docs pages are generated (`make docs`), never hand-edited. Every example validates alone.
-   Hand-written Go files stay under 800 lines; files carrying the generated-code header
-   (`// Code generated ... DO NOT EDIT.`, such as the MockGen mocks in `azdosdkmocks/`) are exempt.
-   *Prevents:* copies of one poll loop in every package; five copies of one policy type;
-   examples that did not match the schema.
-   *Check:* `make docs` leaves the tree unchanged; `make examples-check` validates every served type's example folder alone; `TestRepoRule8HandWrittenGoFilesUnder800Lines` (`repo_rules_test.go`, run by `make test`) lists every non-generated `.go` file over 800 lines;
-   `TestConvertedWaitsKeepTheirOldBounds` (`utils/retry`); each base's own conformance and
-   cancellation tests (`policybase_test.go`, `acl_permissions_spec_test.go`,
-   `typed_conformance_framework_test.go`, `permissions_cancellation_test.go`).
-
-## Conventions
-
-### Implementation pattern
-- A type in a family (service hook, policy, permissions, typed service endpoint) is a spec for
-  its base (rule 8): add the spec, its registration and its tests, not a new CRUD implementation.
-- Any other type: files in `azuredevops/internal/service/<area>/`: `resource_<name>_framework.go`
-  (`NewXResource() resource.Resource`), `data_<name>_framework.go`; large ones split into
-  `_schema`, `_model`, `_flatten`, `_expand`, `_validators`. `expand*` maps model to API struct,
-  `flatten*` the reverse. Small example: `service/release/resource_release_folder_framework.go`.
-- Register the constructor in `resources()` (`framework_provider_resources.go`) or `dataSources()`
-  (`framework_provider_datasources.go`) of `azuredevops/internal/provider/`, add a registration
-  test in a new `framework_provider_<area>_<nn>_test.go`, and
-  `examples/resources/betterado_<name>/resource.tf` (a data source: `examples/data-sources/`).
-- A schema change regenerates `provider/testdata/schema_baseline.txt` (the test prints the command)
-  and, between majors, may only add. A type that replaces another carries its state with a
-  `moved` block and a state mover (`utils/statemove`; see `betterado_extension`).
-- The SDK is a fork in `third_party/azure-devops-go-api/azuredevops/v7` (`replace` in `go.mod`).
-  `vendor/` holds a byte-identical copy: after editing the fork run `go mod vendor`, commit both.
-- Nothing imports `terraform-plugin-sdk/v2` (it stays in `go.mod` only as an indirect
-  requirement of `terraform-plugin-testing`); waits use `azuredevops/internal/utils/retry`.
-- An upgrade-sensitive change is tested from 2.0.2-shaped state with `utils/upgradetest`.
-
-### Fixtures and the live organisation
-- Fixtures use **non-default** values for every field and generated names
-  (`testutils.GenerateResourceName()`); serve the provider with `testutils.GetProviderFactories()`.
-- **No test creates or deletes a project.** Project-level fixtures go in the shared project
-  `betterado-standing-demo` (`SharedFixtureProjectID`, `ResolveFixtureProjectID`). A test that
-  needs its own project declares `betterado_project` and runs with `AZDO_TEST_PROJECT_POOL=1`:
-  it leases one of `betterado-acc-pool-01..NN` and releases it by renaming it back
-  (`testutils/project_pool.go`). A leased project is not pristine: assert only on what the test made.
-- Other projects of the organisation are never read, written, or named in anything committed.
-- **Restorable only:** a test may change an organisation-wide setting only if it records the
-  prior value and puts it back. No test adds a user, a group or a licence, or touches billing;
-  such tests skip unless their opt-in variable is set (`AZDO_TEST_AAD_USER_EMAIL`,
-  `AZDO_TEST_AAD_GROUP_ID`, `AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID`,
-  `AZDO_TEST_TESTPLAN_LICENCE`, `AZDO_TEST_ADVSEC_BILLING_OK`). Copy that `t.Skip`.
-- Pool variables and maintenance tests (`TestAccProjectPoolRelease`, `TestAccProjectPoolStatus`,
-  `make sweep`) are described at the top of `testutils/project_pool.go`.
-
-### Commits and releases
-- Conventional commits (`feat(scope): …`, `fix(scope): …`); history stays intact, no resets.
-- Each user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md`, in terms of
-  what a person upgrading sees or must do; run `make docs` when a schema changes.
-- **A change to `PROVIDER_VERSION.txt` publishes** when it reaches `main`. Only the release pull
-  request changes it, and only the maintainer merges that. See `docs/RELEASING.md`.
-
-## Key technical note
-
-Two API hosts: core operations use `dev.azure.com`, release operations
-`vsrm.dev.azure.com`; the SDK routes by client type. Quirks of one API (the release
-definition's stale-revision 400, computed artifact keys) are documented where the code handles them.
-
-## Layout
-
-- `azuredevops/internal/{provider,service/<area>,client,acceptancetests}`,
-  `azuredevops/utils/sdk/<area>/`, `third_party/azure-devops-go-api/` (SDK fork).
-- `docs/`: generated registry pages (`resources/`, `data-sources/`), hand-written `guides/`,
-  `gap-registry.md` (coverage per area, blocked and removed items), `<area>-parity.md` records.
-  `examples/`: the HCL the pages embed. `demo/standing/`: a whole-surface demo against the
-  standing project. `roadmap.md`: what is next.
-- `.forge/skills/`: recipes for recurring jobs (scaffold a resource, explore an API, write an
-  acceptance test, regenerate docs).
+1. **One type per object, served only once its route has been seen to work.** No second type manages an object a
+   type covers; a type is served only if its acceptance test ran live or its parity record says "not live-verified".
+   Prevents: two types for one installed extension; types built on routes nobody observed. Check:
+   `framework_provider_removed_types_test.go`; `served_counts_test.go` (raise its counts when adding).
+2. **Schema shape is a contract.** Between major versions nothing is removed, renamed, retyped or newly required:
+   deprecate (`DeprecationMessage`) in a minor, remove in the next major. A change old state cannot decode ships a
+   state upgrader and a test from the old state (`utils/upgradetest`).
+   Prevents: an upgrade that breaks existing configurations (2.0.0 turned blocks into attributes). Check:
+   `TestFrameworkProvider_SchemaContract` vs `azuredevops/internal/provider/testdata/schema_baseline.txt` (prints the fix).
+3. **The plan tells the truth.** Invalid input is rejected at plan time by a validator; an apply never changes more
+   than the plan shows (else a plan warning, or it is not done). An identifier from configuration, state or an
+   import ID goes through `utils/validate` (`UUIDString`; `ParseUUIDAttribute` where parsed); `uuid.MustParse` and
+   `converter.UUID` take constants only.
+   Prevents: permissions cleared silently by `replace`; a panic on a malformed ID. Check: a unit test per validator and warning.
+4. **Read is the truth; no error is dropped.** Read on a gone object removes it from state, Delete on a gone object
+   succeeds, every other error is returned, state is written from what the service answered. "Gone" is decided only
+   by `utils.ResponseWasNotFound` (a 404, or a 400 VS800075; `ResponseWasNotFoundOrCode` adds a code a type has seen
+   for a deleted object); a 400 about a missing permission is an error.
+   Prevents: a swallowed read error on import; a live resource dropped from state on a permission error.
+   Check: `errcheck` (blanks too) and `nilerr` in `.golangci.yml`; `utils/HttpResponse_test.go`.
+5. **Secrets are marked and never read back.** An attribute holding a credential is `Sensitive`; no data source
+   returns a secret value.
+   Prevents: a token and a kubeconfig printed in plans (2.0.2). Check: `framework_provider_sensitive_test.go`,
+   `framework_provider_secret_names_test.go` (every type).
+6. **Settings that always exist are adopted and put back.** Such a resource records the live value in private state
+   at create (saved before any step that can fail) and, at destroy, restores it and reads it back, only through
+   `utils/adoption`; an imported resource has no record, so destroy leaves the value and warns. Its description
+   says so in the first sentences.
+   Prevents: a destroy that silently leaves an organisation setting changed (there were four behaviours).
+   Check: `utils/adoption` unit tests; the acceptance test reads the prior value back after destroy.
+7. **Verified means it ran.** An acceptance test applies, reads back through the API, re-plans empty, updates, imports
+   with `ImportStateVerify` and destroys; one that cannot run skips naming what it needs, and the item is recorded
+   "not live-verified", never "verified".
+   Prevents: a claim of live behaviour nobody observed; resources with no import. Check: `TestParityRecordsCiteOnlyTestsThatExist`,
+   `TestParityRecordsNameOnlyServedTypes`, `TestParityRecordCountsAddUp` (`provider/records_parity_test.go`).
+8. **One way to do each thing.** The vendored SDK client first, a small client in `azuredevops/utils/sdk/<area>/` only
+   for a route it lacks, no raw HTTP in a resource. Waiting only through `azuredevops/internal/utils/retry` (`Until*`,
+   `Retry`; a bound above its 60 s default is a named constant and never shortened; no hand-rolled sleep or poll loop;
+   nothing imports `terraform-plugin-sdk/v2`). Every API call uses the context of the call it serves; cleanup after a
+   failed create uses `utils.CleanupContext`. Organisation URLs are parsed only by `utils/orgurl`. Service hooks,
+   policies (`policybase`), ACL permissions and typed service endpoints are each one specification-driven base: a new
+   member is a spec, not a copy (`add-resource`). Hand-written Go files stay under 800 lines.
+   Prevents: a copy of one poll loop in every package; five copies of one policy type; a wait that gives up sooner.
+   Check: `TestConvertedWaitsKeepTheirOldBounds` (`utils/retry`); `TestRepoRule8HandWrittenGoFilesUnder800Lines`
+   (`repo_rules_test.go`); each base's conformance test (`policybase_test.go`, `acl_permissions_spec_test.go`).
+9. **No project is created or deleted in the live organisation, and its other projects are never touched.**
+   Project-level fixtures go in `betterado-standing-demo`; a test that needs its own project declares
+   `betterado_project` and runs under the pool (`AZDO_TEST_PROJECT_POOL=1`, set by `make testacc`), which leases
+   and returns `betterado-acc-pool-NN` by rename. Never run the sweeper (`go test -sweep`) or call a delete route.
+   Other projects are never read, listed, probed or named in code, docs, commits or output.
+   Prevents: destroying real work; a deleted project counts against the project limit for 28 days and cannot be
+   purged, and the organisation is at that limit, so every later project create would fail.
+   Check: `testutils/project_pool.go`; `scripts/testacc.sh` calls no delete route; `ResolveFixtureProjectID` fails loudly.
+10. **Live writes stay restorable.** A test changes an organisation-wide setting only if it records the prior value
+    and puts it back; anything that adds a user, group or licence or touches billing skips unless its opt-in
+    variable is set (the `acceptance-test` skill lists them). A probe by hand is a GET.
+    Prevents: spent seats, added members and changed settings in the real organisation with no way back.
+    Check: `userEntitlementOptIn` (`resource_user_entitlement_test.go`); `utils/adoption`.
+11. **`secrets.env` is never read, printed, grepped, sourced or committed, nor is any `.env`; no credential goes on a
+    command line.** `scripts/testacc.sh` (and the test harness it starts) alone read it, from `./secrets.env` or
+    `ACC_ENV_FILE`; a probe uses the token the maintainer exported, and if it is absent, say so and stop. Nothing
+    specific to a person or machine is committed either: home paths, e-mail addresses, the organisation's name or URL.
+    Prevents: a credential in a transcript or in git history, which cannot be unpublished. Check: `.gitignore`
+    (`secrets.env`, `.env`, `acc-logs/`); `testacc.sh` echoes no value; `workflow-lint` runs shellcheck.
+12. **Only the maintainer merges a pull request whose `make release-check` says it publishes.** No agent merges, tags,
+    creates a release or pushes to `main`; `## [Unreleased]` stays on top of `CHANGELOG.md` unless the pull request is
+    the release (`release` skill). Prevents: an irreversible registry release (a version cannot be changed or withdrawn).
+    Check: last line of `make release-check` (in `make check`); `RELEASE_DRY_RUN=1 scripts/release.sh publish` rehearses.
+13. **Generated files are never hand-edited:** `docs/resources`, `docs/data-sources`, `docs/guides`, `docs/index.md`,
+    `azdosdkmocks/`, `vendor/`. Change the schema, `templates/` (guides: `templates/guides/`) or `examples/` and run
+    `make docs`; mocks come from `scripts/generate-mocks.sh`, vendor from `go mod vendor`.
+    Prevents: `docs-check` failing and pages drifting from the schema. Check: `make docs-check`, `make deps-check`.
+14. **Stage explicit paths; never `git add -A` or `git add .`, never push to `main`.**
+    Prevents: committing a credentials file, `acc-logs/` or another session's unfinished work; an unreviewed commit
+    on `main`, which publishes if its changelog heading names a version. Check: `.gitignore`; the permission deny list.
