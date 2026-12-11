@@ -173,7 +173,6 @@ func notificationSubscriptionTemplatesStringList(in *[]string) []types.String {
 	return out
 }
 
-
 type notificationSubscriptionTemplatesCriteriaClause struct {
 	LogicalOperator string `json:"logicalOperator"`
 	FieldName       string `json:"fieldName"`
