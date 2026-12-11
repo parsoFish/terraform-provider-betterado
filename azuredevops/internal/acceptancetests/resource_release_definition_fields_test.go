@@ -22,17 +22,17 @@ import (
 // The individual tests (TestAccReleaseDefinition_environmentConfig and
 // TestAccReleaseDefinition_triggerEnhancements) prove each field works in
 // isolation; this test proves the fields work TOGETHER — no perpetual drift
-// occurs when all options are combined (AC2).
+// occurs when all options are combined.
 //
 // Uses SharedReleaseFixture for project + build definition (no inline
 // betterado_project). A runOnServer phase is used so no real agent queue is
 // required. Pre/post approvals and retention_policy satisfy VS402877/VS402982.
 //
-// AC1: test passes live (TF_ACC=1), all new-field assertions succeed, idempotency
+// test passes live (TF_ACC=1), all new-field assertions succeed, idempotency
 //
 //	step (PlanOnly: true, ExpectNonEmptyPlan: false) produces no diff.
 //
-// AC2: assertions cover field interactions not duplicated verbatim from the
+// assertions cover field interactions not duplicated verbatim from the
 //
 //	individual isolation tests.
 func TestAccReleaseDefinition_completeWithNewFields(t *testing.T) {

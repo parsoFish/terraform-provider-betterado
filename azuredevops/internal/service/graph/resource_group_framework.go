@@ -488,7 +488,7 @@ func (r *GroupResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
-			// already deleted -- treat as success per AC3
+			// already deleted -- treat as success
 			return
 		}
 		resp.Diagnostics.AddError("Failed to delete group", err.Error())

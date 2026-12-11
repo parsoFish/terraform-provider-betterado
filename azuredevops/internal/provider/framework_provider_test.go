@@ -487,7 +487,7 @@ func TestFrameworkConfigure_NoCredential(t *testing.T) {
 	require.True(t, configResp.Diagnostics.HasError(),
 		"Configure() must report an error when no credential is available")
 
-	// AC7: exactly one error; its detail must reference the available auth methods.
+	// exactly one error; its detail must reference the available auth methods.
 	var errs []string
 	for _, d := range configResp.Diagnostics.Errors() {
 		errs = append(errs, d.Summary())

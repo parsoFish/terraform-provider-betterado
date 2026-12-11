@@ -17,7 +17,7 @@ import (
 
 // dataTest08TestPlansWriteEnv names the opt-in variable for tests that need a test plan:
 // creating one needs a Basic + Test Plans licence (or the test write scope) on the
-// credential, which the shared campaign credential does not have.
+// credential, which the shared live-test credential does not have.
 const dataTest08TestPlansWriteEnv = "AZDO_TEST_TESTPLANS_WRITE"
 
 func dataTest08SkipWithoutTestPlansWrite(t *testing.T) {

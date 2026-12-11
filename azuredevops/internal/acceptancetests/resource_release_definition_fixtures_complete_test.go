@@ -109,7 +109,7 @@ resource "betterado_release_definition" "test" {
     # stage, else create fails with VS402877 ("Pre-approvals or post-approvals
     # … are empty"). The exhaustive _complete test always carried both; the
     # minimal fixtures carried only pre and were never live-run (only _complete
-    # was INIT-1's merge gate), so the gap surfaced when every test was finally
+    # was run live), so the gap surfaced when every test was finally
     # run with TF_ACC.
     post_deploy_approval = [{
       approver = [{
@@ -124,20 +124,20 @@ resource "betterado_release_definition" "test" {
 }
 
 // hclReleaseDefinitionComplete creates an exhaustive release definition that sets a NON-DEFAULT
-// value for EVERY option of betterado_release_definition. This is the standing acceptance test
-// merge gate as described in WI-8.
+// value for EVERY option of betterado_release_definition. This is the standing
+// acceptance test of the full option set.
 //
 // Features exercised:
 //   - real agent queue (resolved via data source, not 0)
-//   - agent_specification set to "ubuntu-22.04" (non-default; AC2/WI-9)
+//   - agent_specification set to "ubuntu-22.04" (non-default)
 //   - demands on the agent phase
 //   - skip_artifacts_download = true, enable_access_token = true
 //   - multiConfiguration parallel_execution with multipliers
 //   - runOnServer agentless phase with a Delay workflow task
 //   - pre/post approvals with full approval_options
 //   - pre/post deployment gates with a real ServerGate task (queryWorkItems) referencing the
-//     shared fixture's work item query (AC3/WI-9: non-empty queryId)
-//   - cd_artifact_trigger + schedule_trigger with NO branch_filter (AC1/WI-9)
+//     shared fixture's work item query (non-empty queryId)
+//   - cd_artifact_trigger + schedule_trigger with NO branch_filter
 //   - non-default retention_policy
 //   - non-default environment_options and execution_policy
 //   - definition-level + environment-level variables

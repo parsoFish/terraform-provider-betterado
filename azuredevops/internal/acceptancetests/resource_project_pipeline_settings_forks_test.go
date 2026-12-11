@@ -21,7 +21,7 @@ type projectPipelineSettingsForksAttr struct {
 	apiKey    string
 }
 
-// projectPipelineSettingsGitHubScopeAttr is the one setting of this group the campaign
+// projectPipelineSettingsGitHubScopeAttr is the one setting of this group the live test
 // organisation lets a private project change.
 var projectPipelineSettingsGitHubScopeAttr = projectPipelineSettingsForksAttr{
 	"enforce_referenced_github_repo_scoped_token", "enforceReferencedGitHubRepoScopedToken",
@@ -116,7 +116,7 @@ func projectPipelineSettingsForksRun(t *testing.T, attrs []projectPipelineSettin
 	}
 	testutils.PreCheck(t, nil)
 	if gateEnv != "" && os.Getenv(gateEnv) == "" {
-		t.Skipf("%s not set: needs a project where the fork protections can be changed (the campaign organisation's private projects ignore them)", gateEnv)
+		t.Skipf("%s not set: needs a project where the fork protections can be changed (the live test organisation's private projects ignore them)", gateEnv)
 	}
 	projectID := ResolveFixtureProjectID(t)
 	tfNode := "betterado_project_pipeline_settings.test"
@@ -192,7 +192,7 @@ func TestAccProjectPipelineSettings_githubRepoScopedToken(t *testing.T) {
 }
 
 // TestAccProjectPipelineSettings_forkSettings sets every fork, pull-request and failure
-// analysis setting to the opposite of the project's value. Gated: the campaign
+// analysis setting to the opposite of the project's value. Gated: the live test
 // organisation's private projects ignore these settings.
 func TestAccProjectPipelineSettings_forkSettings(t *testing.T) {
 	projectPipelineSettingsForksRun(t, projectPipelineSettingsForksAttrs, projectPipelineSettingsForksProtectionEnv)

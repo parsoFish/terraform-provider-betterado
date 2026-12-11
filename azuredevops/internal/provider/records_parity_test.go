@@ -39,7 +39,7 @@ const (
 
 // recordsSkippedDirs are not searched for tests: dependencies and tool state.
 var recordsSkippedDirs = map[string]bool{
-	"vendor": true, ".git": true, "node_modules": true, ".terraform": true, ".forge": true,
+	"vendor": true, ".git": true, "node_modules": true, ".terraform": true,
 }
 
 var (

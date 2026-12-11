@@ -10,7 +10,7 @@ import (
 
 // TestAccReleaseDefinition_environmentConfig verifies that environment_trigger, schedule, and
 // properties blocks are correctly persisted to ADO and read back without drift.
-// A PlanOnly step with ExpectNonEmptyPlan:false confirms idempotency (AC1/WI-2).
+// A PlanOnly step with ExpectNonEmptyPlan:false confirms idempotency.
 func TestAccReleaseDefinition_environmentConfig(t *testing.T) {
 	fixture := SharedReleaseFixture(t)
 	name := testutils.GenerateResourceName()
@@ -38,7 +38,7 @@ func TestAccReleaseDefinition_environmentConfig(t *testing.T) {
 				),
 			},
 			{
-				// Idempotency: no perpetual diff (AC1/WI-2)
+				// Idempotency: no perpetual diff
 				Config:             hclReleaseDefinitionEnvironmentConfig(name, fixture),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
@@ -48,7 +48,7 @@ func TestAccReleaseDefinition_environmentConfig(t *testing.T) {
 }
 
 // hclReleaseDefinitionEnvironmentConfig returns HCL for a betterado_release_definition that
-// exercises environment_trigger, schedule, and properties blocks (WI-2).
+// exercises environment_trigger, schedule, and properties blocks.
 // Uses fixture.ProjectID (no inline betterado_project) to keep the test focused on the
 // new environment-level blocks rather than project lifecycle.
 func hclReleaseDefinitionEnvironmentConfig(name string, fixture SharedFixtureResult) string {

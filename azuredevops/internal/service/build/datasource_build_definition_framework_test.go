@@ -15,7 +15,7 @@ import (
 // TestBuildDefinitionDataSourceFramework_Schema calls Schema() on the framework data source and
 // asserts that the schema declares all required attributes with no error diagnostics.
 //
-// This is the quality-gate test; the gate command is:
+// The test is run with:
 //
 //	go test -tags all -run TestBuildDefinitionDataSourceFramework_Schema ./azuredevops/internal/service/build/...
 func TestBuildDefinitionDataSourceFramework_Schema(t *testing.T) {
@@ -33,7 +33,7 @@ func TestBuildDefinitionDataSourceFramework_Schema(t *testing.T) {
 
 	attrs := schemaResp.Schema.Attributes
 
-	// AC1: project_id (Required), name (Required), path (Optional), revision (Computed),
+	// project_id (Required), name (Required), path (Optional), revision (Computed),
 	// repository (Computed), ci_trigger (Computed), pull_request_trigger (Computed),
 	// variable (Computed), agent_pool_name (Computed), agent_specification (Computed),
 	// job_authorization_scope (Computed), queue_status (Computed), schedules (Computed).

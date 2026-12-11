@@ -14,8 +14,8 @@ import (
 // is applied in-place (no destroy/recreate), both stages survive, description
 // is updated, and the ADO API-level revision increments by at least 1.
 //
-// AC1: two stages survive the update; description is updated in-place.
-// AC2: API revision after update > API revision before update (update-in-place, not ForceNew).
+// two stages survive the update; description is updated in-place.
+// API revision after update > API revision before update (update-in-place, not ForceNew).
 func TestAccReleaseDefinition_updateAddEnvironment(t *testing.T) {
 	fixture := SharedReleaseFixture(t)
 	name := testutils.GenerateResourceName()
@@ -49,7 +49,7 @@ func TestAccReleaseDefinition_updateAddEnvironment(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "stages.#", "2"),
 					resource.TestCheckResourceAttr(tfNode, "description", "updated-description"),
 					resource.TestCheckResourceAttrSet(tfNode, "revision"),
-					// AC2: API revision must have incremented (proving update-in-place).
+					// API revision must have incremented (proving update-in-place).
 					checkReleaseDefinitionRevisionIncremented(&revisionBeforeUpdate),
 				),
 			},

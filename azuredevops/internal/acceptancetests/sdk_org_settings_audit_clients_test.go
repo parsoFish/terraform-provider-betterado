@@ -26,7 +26,7 @@ func orgSettingsAuditSDKConnection(t *testing.T) *azuredevops.Connection {
 }
 
 // TestAccOrgSettingsAuditSDK_ReadRoutes calls the read routes of the SDK
-// clients the org-settings-audit lane adds, against the live organisation. It
+// clients for organisation settings and audit, against the live organisation. It
 // only reads: every write route of these clients governs how people or tokens
 // get in, or what the organisation is called, and is covered by unit tests
 // against a fake. It asserts that values are set, never what a person or the

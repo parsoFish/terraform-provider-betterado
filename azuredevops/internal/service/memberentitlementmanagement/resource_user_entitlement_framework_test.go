@@ -53,7 +53,7 @@ func buildUEConfig(t *testing.T, attrOverrides map[string]tftypes.Value) tfsdk.C
 	}
 }
 
-// TestUserEntitlementResource_ConfigValidators_PrincipalNameExclusive verifies AC2:
+// TestUserEntitlementResource_ConfigValidators_PrincipalNameExclusive verifies that
 // setting both principal_name and origin_id produces a diagnostic error.
 func TestUserEntitlementResource_ConfigValidators_PrincipalNameExclusive(t *testing.T) {
 	r := NewUserEntitlementResource()
@@ -75,7 +75,7 @@ func TestUserEntitlementResource_ConfigValidators_PrincipalNameExclusive(t *test
 	require.True(t, resp.Diagnostics.HasError(), "expected error when both principal_name and origin_id are set")
 }
 
-// TestUserEntitlementResource_ConfigValidators_RequiresAtLeastOne verifies AC2:
+// TestUserEntitlementResource_ConfigValidators_RequiresAtLeastOne verifies that
 // setting neither principal_name nor origin_id produces a diagnostic error.
 func TestUserEntitlementResource_ConfigValidators_RequiresAtLeastOne(t *testing.T) {
 	r := NewUserEntitlementResource()
@@ -92,7 +92,7 @@ func TestUserEntitlementResource_ConfigValidators_RequiresAtLeastOne(t *testing.
 	require.True(t, resp.Diagnostics.HasError(), "expected error when neither principal_name nor origin_id is set")
 }
 
-// TestUserEntitlementResource_ConfigValidators_OriginRequiredTogether verifies AC2:
+// TestUserEntitlementResource_ConfigValidators_OriginRequiredTogether verifies that
 // setting origin without origin_id produces a diagnostic error.
 func TestUserEntitlementResource_ConfigValidators_OriginRequiredTogether(t *testing.T) {
 	r := NewUserEntitlementResource()
@@ -111,7 +111,7 @@ func TestUserEntitlementResource_ConfigValidators_OriginRequiredTogether(t *test
 	require.True(t, resp.Diagnostics.HasError(), "expected error when origin is set without origin_id")
 }
 
-// TestUserEntitlementResource_ConfigValidators_ValidPrincipalName verifies AC2:
+// TestUserEntitlementResource_ConfigValidators_ValidPrincipalName verifies that
 // a valid config with only principal_name passes validation.
 func TestUserEntitlementResource_ConfigValidators_ValidPrincipalName(t *testing.T) {
 	r := NewUserEntitlementResource()
@@ -130,7 +130,7 @@ func TestUserEntitlementResource_ConfigValidators_ValidPrincipalName(t *testing.
 	assert.False(t, resp.Diagnostics.HasError(), "expected no error for valid principal_name-only config")
 }
 
-// TestUserEntitlementResource_Schema_Defaults verifies AC3:
+// TestUserEntitlementResource_Schema_Defaults verifies that
 // account_license_type and licensing_source have schema-level descriptions
 // mentioning their default values, confirming the Default is wired.
 func TestUserEntitlementResource_Schema_Defaults(t *testing.T) {
@@ -182,7 +182,7 @@ func TestUserEntitlementResource_ConfiguredLicenceSpellingIsPlannedAsConfigured(
 	}
 }
 
-// TestUserEntitlementResource_FlattenNormalisesCase verifies AC4:
+// TestUserEntitlementResource_FlattenNormalisesCase verifies that
 // flattenUserEntitlementFramework writes lower-case for AccountLicenseType
 // and LicensingSource regardless of what the API returns.
 func TestUserEntitlementResource_FlattenNormalisesCase(t *testing.T) {

@@ -4,11 +4,11 @@ import (
 	"fmt"
 )
 
-// ─── AC1/WI-6: array-syntax fixture ──────────────────────────────────────────
+// ─── array-syntax fixture ──────────────────────────────────────────
 
 // hclReleaseDefinitionBasicArraySyntax creates a minimal release definition using
 // HCL attribute-assignment (array) syntax for stages and artifact. This is the
-// primary fixture for TestAccReleaseDefinition_basic / AC1 / WI-6.
+// primary fixture for TestAccReleaseDefinition_basic.
 //
 // Requirements met:
 //   - stages = [{ ... }]  (array syntax, not block syntax)
@@ -69,12 +69,12 @@ resource "betterado_release_definition" "test" {
 `, name, fixture.ProjectID, fixture.BuildDefinitionID)
 }
 
-// ─── AC2/WI-6: partial-stages fixture ────────────────────────────────────────
+// ─── partial-stages fixture ────────────────────────────────────────
 
 // hclReleaseDefinitionPartialStages creates a release definition with minimal
 // deploy_phase (no workflow_task, no approval/gate blocks beyond the mandatory
 // pre/post approvals + retention_policy) to verify idempotency when optional
-// fields are omitted (AC2/WI-6).
+// fields are omitted.
 func hclReleaseDefinitionPartialStages(name string, fixture SharedFixtureResult) string {
 	return fmt.Sprintf(`
 resource "betterado_release_definition" "test" {
@@ -127,11 +127,11 @@ resource "betterado_release_definition" "test" {
 `, name, fixture.ProjectID, fixture.BuildDefinitionID)
 }
 
-// ─── AC3/WI-6: partial-variables fixture ─────────────────────────────────────
+// ─── partial-variables fixture ─────────────────────────────────────
 
 // hclReleaseDefinitionPartialVariables creates a release definition with a
 // definition-level variable that omits is_secret and allow_override, verifying
-// idempotency when optional variable attributes are absent (AC3/WI-6).
+// idempotency when optional variable attributes are absent.
 // Uses the framework map syntax (variables = { key = { value = "..." } }).
 func hclReleaseDefinitionPartialVariables(name string, fixture SharedFixtureResult) string {
 	return fmt.Sprintf(`

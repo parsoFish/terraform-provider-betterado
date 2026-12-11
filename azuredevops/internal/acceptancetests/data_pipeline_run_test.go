@@ -20,7 +20,7 @@ import (
 // TestAccDataPipelineRun creates a pipeline, triggers a run and waits for it to
 // complete, then reads the run back via the betterado_pipeline_run data source.
 //
-// AC1: data source reads state, result, created_date; ExpectNonEmptyPlan:false;
+// data source reads state, result, created_date; ExpectNonEmptyPlan:false;
 //
 //	destroy step leaves the run record in ADO (runs are immutable — no CheckDestroy).
 func TestAccDataPipelineRun(t *testing.T) {
@@ -82,7 +82,7 @@ func TestAccDataPipelineRun(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfDataNode, "created_date"),
 				),
 			},
-			// Step 3: idempotency — ExpectNonEmptyPlan:false (AC1).
+			// Step 3: idempotency — ExpectNonEmptyPlan:false.
 			{
 				ConfigFile:         hclDataSourceConfigFile,
 				PlanOnly:           true,

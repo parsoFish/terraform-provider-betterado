@@ -9,9 +9,9 @@ import (
 
 // loadSecretsEnv makes the live acceptance tests self-sufficient for credentials:
 // it walks up from the working directory to find a `secrets.env` file at the repo
-// root (the first-class forge live-validation pattern) and loads its KEY=VALUE
+// root (the live-validation credentials file) and loads its KEY=VALUE
 // pairs into the process environment. This means the tests do NOT depend on the
-// exact env the runner (forge, CI, a shell) happens to inject — they provision
+// exact env the runner (CI, a shell) happens to inject — they provision
 // their own creds from the project's secrets.env.
 //
 // Precedence: an already-exported env var WINS (a shell/CI that set the var is

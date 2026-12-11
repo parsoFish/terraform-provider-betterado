@@ -59,7 +59,7 @@ func TestAccFeedDataSource_byId(t *testing.T) {
 
 // TestAccFeedDataSourceFramework_byName verifies data.betterado_feed (framework
 // path) when configured with a feed name pointing to an existing org-scoped feed.
-// AC1: name, feed_id, and id are set; idempotency re-plan produces no diff.
+// name, feed_id, and id are set; idempotency re-plan produces no diff.
 func TestAccFeedDataSourceFramework_byName(t *testing.T) {
 	feedName := testutils.GenerateResourceName()
 	dsNode := "data.betterado_feed.test"
@@ -76,7 +76,7 @@ func TestAccFeedDataSourceFramework_byName(t *testing.T) {
 					resource.TestCheckResourceAttrSet(dsNode, "id"),
 				),
 			},
-			// AC1: idempotency — no perpetual diff.
+			// idempotency — no perpetual diff.
 			{
 				Config:             hclFeedDataSourceFrameworkByName(feedName),
 				PlanOnly:           true,
@@ -89,7 +89,7 @@ func TestAccFeedDataSourceFramework_byName(t *testing.T) {
 // TestAccFeedDataSourceFramework_byId verifies data.betterado_feed (framework
 // path) when configured with a feed_id (UUID) pointing to an existing
 // project-scoped feed.
-// AC2: name, feed_id, project_id, and id are set; idempotency re-plan produces no diff.
+// name, feed_id, project_id, and id are set; idempotency re-plan produces no diff.
 func TestAccFeedDataSourceFramework_byId(t *testing.T) {
 	feedName := testutils.GenerateResourceName()
 	dsNode := "data.betterado_feed.test"
@@ -123,7 +123,7 @@ func TestAccFeedDataSourceFramework_byId(t *testing.T) {
 					feedDataSourceMatchesAPI(dsNode),
 				),
 			},
-			// AC2: idempotency — no perpetual diff.
+			// idempotency — no perpetual diff.
 			{
 				Config:             hclFeedDataSourceFrameworkByID(feedName),
 				PlanOnly:           true,

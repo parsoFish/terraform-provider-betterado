@@ -21,7 +21,7 @@ import (
 // If az CLI cannot mint ADO-audience tokens (wrong tenant, not logged in, etc.)
 // the test skips immediately and documents the fallback path.
 func TestAccAuthParity_CLIPath(t *testing.T) {
-	// AC1: skip without TF_ACC — hollow gate pattern.
+	// skip without TF_ACC.
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live auth-parity acceptance test")
 	}
@@ -37,7 +37,7 @@ func TestAccAuthParity_CLIPath(t *testing.T) {
 			"probe error: %v", err)
 	}
 
-	// AC5: use t.Setenv instead of os.Unsetenv so AZDO_PERSONAL_ACCESS_TOKEN is
+	// use t.Setenv instead of os.Unsetenv so AZDO_PERSONAL_ACCESS_TOKEN is
 	// automatically restored after this test, preventing PAT-based tests running
 	// in the same process from seeing a missing token.
 	// MUST happen BEFORE provider init so the CLI auth path is exercised.

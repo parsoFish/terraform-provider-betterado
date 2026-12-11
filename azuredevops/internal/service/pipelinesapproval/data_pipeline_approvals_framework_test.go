@@ -30,7 +30,7 @@ func TestPipelineApprovalsDataSource_Metadata(t *testing.T) {
 }
 
 // TestPipelineApprovalsDataSource_Schema verifies that the schema has the
-// required and computed attributes expected by AC1 and AC2:
+// required and computed attributes expected:
 //   - id:              computed
 //   - project_id:      required
 //   - pipeline_run_id: optional

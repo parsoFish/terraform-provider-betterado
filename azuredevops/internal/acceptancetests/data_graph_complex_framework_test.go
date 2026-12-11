@@ -11,7 +11,7 @@ import (
 
 // TestAccGraphComplexDataSources_Framework is the top-level test that groups
 // the four framework-migrated complex graph data sources under a single test name
-// so the WI-5 quality gate can run them all with:
+// so they can all be run with:
 //
 //	go test -tags all -run TestAccGraphComplexDataSources_Framework ./azuredevops/internal/acceptancetests/
 func TestAccGraphComplexDataSources_Framework(t *testing.T) {

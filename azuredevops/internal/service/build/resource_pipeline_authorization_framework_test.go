@@ -14,7 +14,7 @@ import (
 // TestPipelineAuthorizationFramework_Schema calls Schema() on the framework resource and
 // asserts that the schema declares all required attributes with no error diagnostics.
 //
-// This is the quality-gate test; the gate command is:
+// The test is run with:
 //
 //	go test -tags all -run TestPipelineAuthorizationFramework_Schema ./azuredevops/internal/service/build/...
 func TestPipelineAuthorizationFramework_Schema(t *testing.T) {
@@ -32,7 +32,7 @@ func TestPipelineAuthorizationFramework_Schema(t *testing.T) {
 
 	attrs := schemaResp.Schema.Attributes
 
-	// AC1: pipeline_authorization schema declares project_id, pipeline_project_id,
+	// pipeline_authorization schema declares project_id, pipeline_project_id,
 	// resource_id, type, pipeline_id.
 	requiredAttrs := []string{
 		"project_id",

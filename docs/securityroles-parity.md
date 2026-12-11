@@ -7,7 +7,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 | implemented | 34 |
 | implemented, not live-verified | 2 |
 | not a gap | 1 |
-| ruled out of scope by the operator (2026-12-04) | 1 |
+| out of scope | 1 |
 
 "Implemented, not live-verified" means the code and offline unit tests exist and the acceptance test skips because this organisation lacks its prerequisite; the prerequisite is named in the detail column.
 
@@ -55,7 +55,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 
 ## Ruled out of scope
 
-Each row is outside declarative management for the reason given; the classes were ruled by the operator on 2026-12-04.
+Each row is outside declarative management for the reason given; the classes are listed in the gap registry.
 
 | ID | Target | API reference | Class | Reason |
 |---|---|---|---|---|

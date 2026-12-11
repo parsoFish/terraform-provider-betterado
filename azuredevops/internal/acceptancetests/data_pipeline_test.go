@@ -47,7 +47,7 @@ func TestAccDataPipeline_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfAtVersionNode, "name", tfResNode, "name"),
 				),
 			},
-			// Step 2: idempotency — no perpetual diff (AC3 ExpectNonEmptyPlan:false)
+			// Step 2: idempotency — no perpetual diff (ExpectNonEmptyPlan:false)
 			{
 				Config:             hclDataPipelineBasic(name),
 				PlanOnly:           true,

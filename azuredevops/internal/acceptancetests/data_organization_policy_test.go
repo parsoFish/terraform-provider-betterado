@@ -15,7 +15,7 @@ import (
 
 const (
 	// organizationPolicyDataPolicy is listed on the organization settings page of every
-	// Azure DevOps Services organization the campaign tests against.
+	// Azure DevOps Services organization.
 	organizationPolicyDataPolicy = "Policy.AllowAnonymousAccess"
 )
 

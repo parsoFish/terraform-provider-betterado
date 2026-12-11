@@ -18,7 +18,7 @@ import (
 // TestBuildDefinitionFramework_Schema calls Schema() on the framework resource and
 // asserts that the schema declares all required attributes with no error diagnostics.
 //
-// This is the quality-gate test; the gate command is:
+// The test is run with:
 //
 //	go test -tags all -run TestBuildDefinitionFramework_Schema ./azuredevops/internal/service/build/...
 func TestBuildDefinitionFramework_Schema(t *testing.T) {
@@ -36,7 +36,7 @@ func TestBuildDefinitionFramework_Schema(t *testing.T) {
 
 	attrs := schemaResp.Schema.Attributes
 
-	// Top-level required attributes per AC1 and AC2.
+	// Top-level required attributes.
 	requiredAttrs := []string{
 		"name",
 		"project_id",
@@ -67,13 +67,13 @@ func TestBuildDefinitionFramework_Schema(t *testing.T) {
 		assert.False(t, isAttr, "%q must not also be an attribute", blockName)
 	}
 
-	// AC1: ci_trigger must have override sub-block.
+	// ci_trigger must have override sub-block.
 	ciList, ok := blocks["ci_trigger"].(schema.ListNestedBlock)
 	require.True(t, ok, "ci_trigger must be a ListNestedBlock")
 	_, hasOverride := ciList.NestedObject.Blocks["override"]
 	assert.True(t, hasOverride, "ci_trigger must have override sub-block")
 
-	// AC1: pull_request_trigger must have override and forks (Required) sub-blocks.
+	// pull_request_trigger must have override and forks (Required) sub-blocks.
 	prList, ok := blocks["pull_request_trigger"].(schema.ListNestedBlock)
 	require.True(t, ok, "pull_request_trigger must be a ListNestedBlock")
 	forks, hasForks := prList.NestedObject.Blocks["forks"]
@@ -84,7 +84,7 @@ func TestBuildDefinitionFramework_Schema(t *testing.T) {
 	_, hasOverridePR := prList.NestedObject.Blocks["override"]
 	assert.True(t, hasOverridePR, "pull_request_trigger must have override sub-block")
 
-	// AC3: validators must be present on key attributes.
+	// validators must be present on key attributes.
 	// name must have at least one validator (StringIsNotWhiteSpace parity).
 	nameAttr, ok := attrs["name"]
 	require.True(t, ok, "schema must have name attribute")
@@ -149,11 +149,11 @@ func TestBuildFolderFramework_PathValidator(t *testing.T) {
 	require.True(t, ok, "schema must have path attribute")
 	pathStr, ok := pathAttr.(schema.StringAttribute)
 	require.True(t, ok, "path must be StringAttribute")
-	assert.NotEmpty(t, pathStr.Validators, "path attribute must have validators (path format parity for AC3)")
+	assert.NotEmpty(t, pathStr.Validators, "path attribute must have validators (path format parity)")
 }
 
 // TestBuildDefinitionFramework_FlattenCITrigger_UseYAML verifies that
-// flattenTriggersIntoModel correctly parses a use_yaml CI trigger (AC1).
+// flattenTriggersIntoModel correctly parses a use_yaml CI trigger.
 func TestBuildDefinitionFramework_FlattenCITrigger_UseYAML(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -178,7 +178,7 @@ func TestBuildDefinitionFramework_FlattenCITrigger_UseYAML(t *testing.T) {
 }
 
 // TestBuildDefinitionFramework_FlattenCITrigger_Override verifies that
-// flattenTriggersIntoModel correctly parses a CI trigger with override block (AC1).
+// flattenTriggersIntoModel correctly parses a CI trigger with override block.
 func TestBuildDefinitionFramework_FlattenCITrigger_Override(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -208,7 +208,7 @@ func TestBuildDefinitionFramework_FlattenCITrigger_Override(t *testing.T) {
 }
 
 // TestBuildDefinitionFramework_FlattenPRTrigger verifies that
-// flattenTriggersIntoModel correctly parses a pull_request trigger (AC1).
+// flattenTriggersIntoModel correctly parses a pull_request trigger.
 func TestBuildDefinitionFramework_FlattenPRTrigger(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -242,7 +242,7 @@ func TestBuildDefinitionFramework_FlattenPRTrigger(t *testing.T) {
 }
 
 // TestBuildDefinitionFramework_FlattenFilters verifies bdFwFlattenFilters correctly
-// splits +/- prefixed branch/path strings (AC1 helper).
+// splits +/- prefixed branch/path strings.
 func TestBuildDefinitionFramework_FlattenFilters(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -262,7 +262,7 @@ func TestBuildDefinitionFramework_FlattenFilters(t *testing.T) {
 }
 
 // TestBuildDefinitionFramework_ValidateConfig_Conflict verifies that ValidateConfig
-// raises an error when both github_enterprise_url and url are set (AC3).
+// raises an error when both github_enterprise_url and url are set.
 func TestBuildDefinitionFramework_ValidateConfig_Conflict(t *testing.T) {
 	t.Parallel()
 
@@ -271,11 +271,11 @@ func TestBuildDefinitionFramework_ValidateConfig_Conflict(t *testing.T) {
 	// ResourceWithValidateConfig interface, which proves it is wired to the framework.
 	r := NewBuildDefinitionResource()
 	_, ok := r.(resource.ResourceWithValidateConfig)
-	assert.True(t, ok, "BuildDefinitionResource must implement resource.ResourceWithValidateConfig (AC3)")
+	assert.True(t, ok, "BuildDefinitionResource must implement resource.ResourceWithValidateConfig")
 }
 
 // TestBuildDefinitionFramework_SkipFirstRunDefault verifies that skip_first_run
-// schema attribute has a default of true (UWI-6: as in provider 2.0.2, an absent features block
+// schema attribute has a default of true (as in provider 2.0.2, an absent features block
 // means no auto-run, so default must be true/skip).
 func TestBuildDefinitionFramework_SkipFirstRunDefault(t *testing.T) {
 	t.Parallel()
@@ -298,5 +298,5 @@ func TestBuildDefinitionFramework_SkipFirstRunDefault(t *testing.T) {
 	var boolResp defaults.BoolResponse
 	sfBool.Default.DefaultBool(ctx, defaults.BoolRequest{}, &boolResp)
 	assert.True(t, boolResp.PlanValue.ValueBool(),
-		"skip_first_run default must be true so Create() does NOT trigger a live RunPipeline call (UWI-6, behaviour of provider 2.0.2)")
+		"skip_first_run default must be true so Create() does NOT trigger a live RunPipeline call (behaviour of provider 2.0.2)")
 }

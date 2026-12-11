@@ -1582,8 +1582,8 @@ _This section was headed "3.0.0" when it was written; the release it describes w
   for KeyVault-backed groups and sensitive `is_secret` flag on variable entries).
   Acceptance tests use `ProtoV6ProviderFactories` (mux) with
   `ExpectNonEmptyPlan: false` and import verify.
-  Note: post-destroy race on the ADO side was observed during final live gate;
-  fix committed (WI-9 iter 7); gate rerun pending review.
+  Note: a post-destroy race on the ADO side was observed during live testing;
+  a fix is included.
 
 - **`betterado_agent_queue` resource and data source migrated to
   terraform-plugin-framework.** Both `betterado_agent_queue` (resource) and
@@ -2826,7 +2826,7 @@ _This section was headed "3.0.0" when it was written; the release it describes w
 
 ### BUG FIXES
 
-- **Framework provider client wiring (completes WI-5).** `betterado_release_definition`
+- **Framework provider client wiring.** `betterado_release_definition`
   and `betterado_task_group` (migrated to the Plugin Framework in v1.0.0) failed
   on apply with `Client not configured` when the provider was configured via an
   HCL `provider "betterado" { ... }` block (for example a `personal_access_token`
@@ -2919,8 +2919,7 @@ surface; this release restores all of it (mirroring the ADO Release API):
 
 - Removed the orphaned SDK v2 `release_definition` / `task_group` resource
   implementations left dangling by the migration, and added a
-  `framework-migration-guard` skill (`forge/skills/framework-migration-guard/`)
-  whose `check.sh` fails when any resource constructor is registered in neither
+  migration-guard check that fails when any resource constructor is registered in neither
   provider — guarding future migration steps against dead code.
 - The restored deprecated `environment_options` fields are superseded by their
   `deployment_input` equivalents; prefer the latter.

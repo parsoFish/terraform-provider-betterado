@@ -17,7 +17,7 @@ import (
 )
 
 // variableGroupProjectShareOptInEnv names the opt-in for the share test: the live organisation used
-// for the campaign answers "Sharing of variable group is not allowed" to a share request, so the
+// for live tests answers "Sharing of variable group is not allowed" to a share request, so the
 // scenario can only run against an organisation where sharing variable groups is permitted.
 const variableGroupProjectShareOptInEnv = "AZDO_TEST_VARIABLE_GROUP_SHARING"
 

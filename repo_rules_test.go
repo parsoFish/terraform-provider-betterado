@@ -25,7 +25,6 @@ var repoRulesSkippedDirs = map[string]bool{
 	".git":         true,
 	"node_modules": true,
 	".terraform":   true,
-	".forge":       true,
 }
 
 // repoRulesGoFileLines returns the line count of a Go file and whether it carries the

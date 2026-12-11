@@ -103,8 +103,8 @@ func membershipGetDirectClient() (*client.AggregatedClient, error) {
 // TestAccGroupMembership_Framework exercises betterado_group_membership via the muxed
 // (terraform-plugin-framework) provider path.
 //
-// AC1: overwrite mode — create with a member, idempotency re-plan shows no changes.
-// AC3: update from overwrite → add mode — exercises the update path; idempotency re-plan is clean.
+// overwrite mode — create with a member, idempotency re-plan shows no changes.
+// update from overwrite → add mode — exercises the update path; idempotency re-plan is clean.
 // Import: the add-mode resource is imported by the group descriptor and matches the applied state.
 func TestAccGroupMembership_Framework(t *testing.T) {
 	groupName := testutils.GenerateResourceName()
@@ -126,13 +126,13 @@ func TestAccGroupMembership_Framework(t *testing.T) {
 					checkGroupMembershipContainsMember(tfNode, "betterado_group.member"),
 				),
 			},
-			// Step 2: Idempotency — re-plan must show no changes (AC1).
+			// Step 2: Idempotency — re-plan must show no changes.
 			{
 				Config:             hclGroupMembershipFrameworkOverwrite(groupName, memberGroupName),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Step 3: Update mode from overwrite→add (AC3); idempotency must remain clean.
+			// Step 3: Update mode from overwrite→add; idempotency must remain clean.
 			{
 				Config: hclGroupMembershipFrameworkAdd(groupName, memberGroupName),
 				Check: resource.ComposeTestCheckFunc(
@@ -140,7 +140,7 @@ func TestAccGroupMembership_Framework(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "members.#", "1"),
 				),
 			},
-			// Step 4: Idempotency after mode update (AC3).
+			// Step 4: Idempotency after mode update.
 			{
 				Config:             hclGroupMembershipFrameworkAdd(groupName, memberGroupName),
 				PlanOnly:           true,
@@ -257,7 +257,7 @@ resource "betterado_group_membership" "test" {
 }
 
 // hclGroupMembershipFrameworkAdd is the same configuration but with mode=add,
-// exercising the mode-change update path (AC3).
+// exercising the mode-change update path.
 func hclGroupMembershipFrameworkAdd(groupName, memberGroupName string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "shared" {

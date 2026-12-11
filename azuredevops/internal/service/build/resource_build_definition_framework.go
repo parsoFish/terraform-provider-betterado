@@ -219,7 +219,7 @@ func (r *BuildDefinitionResource) ValidateConfig(ctx context.Context, req resour
 		resp.Diagnostics.Append(r.validateProcessShape(ctx, req, jobs)...)
 	}
 
-	// AC3: repository.github_enterprise_url and repository.url are mutually exclusive.
+	// repository.github_enterprise_url and repository.url are mutually exclusive.
 	// Fetch both values from the nested repository block.
 	var gheURL types.String
 	gheURLDiag := req.Config.GetAttribute(ctx, path.Root("repository").AtListIndex(0).AtName("github_enterprise_url"), &gheURL)

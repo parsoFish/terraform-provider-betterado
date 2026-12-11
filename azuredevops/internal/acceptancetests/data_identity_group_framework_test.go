@@ -13,8 +13,8 @@ import (
 )
 
 // TestAccIdentityDataSources_Framework is the top-level test that groups the three
-// framework-migrated identity data sources under a single test name so the WI-6
-// quality gate can run them all with:
+// framework-migrated identity data sources under a single test name so they
+// can all be run with:
 //
 //	go test -tags all -run TestAccIdentityDataSources_Framework ./azuredevops/internal/acceptancetests/
 func TestAccIdentityDataSources_Framework(t *testing.T) {

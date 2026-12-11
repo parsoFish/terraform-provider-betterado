@@ -7,7 +7,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 | implemented | 88 |
 | implemented, not live-verified | 97 |
 | not a gap | 1 |
-| ruled out of scope by the operator (2026-12-04) | 195 |
+| out of scope | 195 |
 
 "Implemented, not live-verified" means the code and offline unit tests exist and the acceptance test skips because this organisation lacks its prerequisite; the prerequisite is named in the detail column.
 
@@ -204,7 +204,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 
 ## Ruled out of scope
 
-Each row is outside declarative management for the reason given; the classes were ruled by the operator on 2026-12-04.
+Each row is outside declarative management for the reason given; the classes are listed in the gap registry.
 
 | ID | Target | API reference | Class | Reason |
 |---|---|---|---|---|
@@ -220,7 +220,7 @@ Each row is outside declarative management for the reason given; the classes wer
 | test-095 | `none` | testplan.CloneTestCase; POST {project}/_apis/testplan/TestCases/CloneTestCaseOperation | imperative or runtime operation with no desired state | Clone is a queued one-shot job with an operation id and status polling, no desired state. |
 | test-096 | `none` | testplan.GetTestCaseCloneInformation; GET {project}/_apis/testplan/TestCases/CloneTestCaseOperation/{cloneOperationId} | imperative or runtime operation with no desired state | Clone is a queued one-shot job with an operation id and status polling, no desired state. |
 | test-132 | `betterado_test_run (data source)` | test.TestRun.Url (REST self url) | REST navigation metadata | REST self url of the run. |
-| test-137 | `betterado_test_run` | test.CreateTestRun / UpdateTestRun / DeleteTestRun; POST/PATCH/DELETE {project}/_apis/test/Runs | imperative or runtime operation with no desired state | A test run is the record of an execution created by a CI task; create/update/delete mutate execution evidence with no desired state (flagged for operator ruling because the API is full CRUD). |
+| test-137 | `betterado_test_run` | test.CreateTestRun / UpdateTestRun / DeleteTestRun; POST/PATCH/DELETE {project}/_apis/test/Runs | imperative or runtime operation with no desired state | A test run is the record of an execution created by a CI task; create/update/delete mutate execution evidence with no desired state (flagged as a decision still open because the API is full CRUD). |
 | test-138 | `betterado_test_run` | test.GetTestRunStatistics; GET {project}/_apis/test/Runs/{runId}/Statistics | imperative or runtime operation with no desired state | Statistics query over a run; the same numbers are tracked as the run_statistics computed field. |
 | test-181 | `betterado_test_result (data source)` | test.TestCaseResult.Url (REST self url) | REST navigation metadata | REST self url. |
 | test-184 | `betterado_test_result` | test.AddTestResultsToTestRun / UpdateTestResults; POST/PATCH {project}/_apis/test/Runs/{runId}/Results | imperative or runtime operation with no desired state | Results are write-once execution records published by a runner; creating them from configuration would inject synthetic evidence. |
@@ -361,7 +361,7 @@ Each row is outside declarative management for the reason given; the classes wer
 | test-342 | `none` | vstmr census testresults/pipelinedebugger {project}/_apis/testresults/pipelinedebugger/completeanalysisjob (max api 7.2, id f7ab15e9-ad84-5c30-b151-6e4c9f807b16) | internal platform or per-user preference surface | Pipeline debugger (AI-assisted failure analysis) job plumbing. |
 | test-343 | `none` | vstmr census testresults/runs {project}/_apis/testresults/{resource}/{runId} (max api 7.2, id 364538f9-8062-4ce0-b024-75a0fb463f0d) | imperative or runtime operation with no desired state | Same runtime object as the dev Test route of the same name (run, result, work item link, message log); the readable fields are already itemised on the test_run and test_result data sources and the writes are runner operations. |
 | test-344 | `none` | vstmr census testresults/workitems {project}/_apis/testresults/runs/{runId}/results/{testCaseResultId}/{resource} (max api 7.2, id 3d032fd6-e7a0-468b-b105-75d206f99aad) | imperative or runtime operation with no desired state | Same runtime object as the dev Test route of the same name (run, result, work item link, message log); the readable fields are already itemised on the test_run and test_result data sources and the writes are runner operations. |
-| test-345 | `none` | vstmr census testresults/testagent _apis/testresults/testagent/token (max api 7.2, id d6e1a4b7-3c92-4f08-a5d1-7b8e9f0c2d34) | credential minting | Mints a token for the test agent service; flagged for an operator ruling. |
+| test-345 | `none` | vstmr census testresults/testagent _apis/testresults/testagent/token (max api 7.2, id d6e1a4b7-3c92-4f08-a5d1-7b8e9f0c2d34) | credential minting | Mints a token for the test agent service; flagged as a decision still open. |
 | test-346 | `none` | vstmr census testresults/pipelinedebugger {project}/_apis/testresults/pipelinedebugger/pullrequest/build/{buildId} (max api 7.2, id a8bc26fa-be95-4d41-c262-7f5daf918c27) | internal platform or per-user preference surface | Pipeline debugger (AI-assisted failure analysis) job plumbing. |
 | test-347 | `none` | vstmr census testresults/codecoverage {project}/_apis/testresults/{resource} (max api 7.2, id 9b3e1ece-c6ab-4fbb-8167-8a32a0c92216) | imperative or runtime operation with no desired state | Code coverage statistics or file download computed by a build; metrics query. |
 | test-348 | `none` | vstmr census testresults/attachments {project}/_apis/testresults/runs/{runId}/results/{testCaseResultId}/{resource}/{attachmentId} (max api 7.2, id 2a632e97-e014-4275-978f-8e5c4906d4b3) | imperative or runtime operation with no desired state | Attachment content download (binary). |

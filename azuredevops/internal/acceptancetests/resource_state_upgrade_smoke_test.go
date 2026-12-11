@@ -21,9 +21,9 @@ import (
 // TestAccTaskGroupStateUpgradeSmoke is a live TF_ACC smoke test proving that the
 // framework provider (v1.0.0, schema_version 1, with StateUpgraders wired) can
 // create a betterado_task_group, read it back cleanly, and produce an idempotent
-// plan — satisfying AC-5 (WI-5) of the framework-state-upgraders initiative.
+// plan after the move to the framework provider.
 //
-// Test design (aligned with WI-5 "Practical note on old state simulation"):
+// Test design:
 //   - Pre-step: resolve an existing ADO project via Go API (avoids creating a new
 //     project, which would fail when the org is at the 1000-project limit).
 //   - Step 1: apply HCL with non-default values → assert read-back attrs.
@@ -31,7 +31,7 @@ import (
 //
 // The framework's UpgradeState wiring is exercised automatically by Terraform whenever
 // it encounters a state at schema_version 0; a two-step create+plan test over the
-// framework binary is the accepted conforming approach per WI-5.
+// framework binary is the accepted approach.
 func TestAccTaskGroupStateUpgradeSmoke(t *testing.T) {
 	testutils.PreCheck(t, nil)
 

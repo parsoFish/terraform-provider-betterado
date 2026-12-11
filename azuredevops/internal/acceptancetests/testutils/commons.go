@@ -57,7 +57,7 @@ func GetDirectClient() (*client.AggregatedClient, error) {
 
 // GetMuxProviderFactories returns a ProtoV6ProviderFactories map that serves the
 // pure framework provider. The mux layer has been removed as part of the
-// mux-free cutover (WI-4); all resources are now served by the framework provider.
+// mux-free cutover; all resources are now served by the framework provider.
 // It is GetProviderFactories under its older name, project pool included.
 func GetMuxProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
 	return GetProviderFactories()
@@ -76,9 +76,9 @@ func ComputeProjectQualifiedResourceImportID(resourceNode string) resource.Impor
 }
 
 // PreCheck checks that the requisite environment variables are set. It first
-// loads the project's secrets.env (the first-class forge live-validation creds
+// loads the project's secrets.env (the live-validation credentials
 // file) so the tests are self-sufficient — they do not depend on the exact env
-// the runner (forge / CI / shell) injects. Already-exported vars still win.
+// the runner (CI / shell) injects. Already-exported vars still win.
 func PreCheck(t *testing.T, additionalEnvVars *[]string) {
 	loadSecretsEnv()
 

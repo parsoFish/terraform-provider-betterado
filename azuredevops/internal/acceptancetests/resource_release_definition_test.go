@@ -11,17 +11,17 @@ import (
 // TestAccReleaseDefinition_basic tests creating, importing, and destroying a release definition
 // with array syntax HCL and a Build artifact with definition_reference.
 //
-// AC1/WI-6: uses array syntax for stages and artifact, UUID-prefixed name, non-default stage
+// uses array syntax for stages and artifact, UUID-prefixed name, non-default stage
 // name "Production", deploy_phase with rank=1, one artifact with definition_reference,
 // idempotency step (ExpectNonEmptyPlan:false), CheckDestroy via API 404.
-// AC2/WI-6: partial-stages step (omitting workflow_task + all approval/gate blocks) produces no
-// perpetual diff. AC3/WI-6: partial-variables step (omitting is_secret/allow_override) produces
-// no perpetual diff. AC4/WI-6: artifact with minimal definition_reference keys — ADO-added keys
+// partial-stages step (omitting workflow_task + all approval/gate blocks) produces no
+// perpetual diff. partial-variables step (omitting is_secret/allow_override) produces
+// no perpetual diff. artifact with minimal definition_reference keys — ADO-added keys
 // are filtered.
 func TestAccReleaseDefinition_basic(t *testing.T) {
 	fixture := SharedReleaseFixture(t)
 
-	// UUID-prefixed name (AC1): first 8 chars of a new UUID + random suffix.
+	// UUID-prefixed name: first 8 chars of a new UUID + random suffix.
 	name := uuid.New().String()[:8] + "-" + testutils.GenerateResourceName()
 	tfNode := "betterado_release_definition.test"
 
@@ -30,7 +30,7 @@ func TestAccReleaseDefinition_basic(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
 		CheckDestroy:             checkReleaseDefinitionDestroyed,
 		Steps: []resource.TestStep{
-			// Step 1: apply array-syntax HCL with artifact + definition_reference (AC1/AC4).
+			// Step 1: apply array-syntax HCL with artifact + definition_reference.
 			{
 				Config: hclReleaseDefinitionBasicArraySyntax(name, fixture),
 				Check: resource.ComposeTestCheckFunc(
@@ -54,13 +54,13 @@ func TestAccReleaseDefinition_basic(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
-			// Step 3: idempotency — re-plan after apply+import must produce no diff (AC1/WI-6).
+			// Step 3: idempotency — re-plan after apply+import must produce no diff.
 			{
 				Config:             hclReleaseDefinitionBasicArraySyntax(name, fixture),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Step 4: partial-stages — omit workflow_task + all approval/gate blocks (AC2/WI-6).
+			// Step 4: partial-stages — omit workflow_task + all approval/gate blocks.
 			{
 				Config: hclReleaseDefinitionPartialStages(name, fixture),
 				Check: resource.ComposeTestCheckFunc(
@@ -71,20 +71,20 @@ func TestAccReleaseDefinition_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "stages.0.deploy_phase.0.rank", "1"),
 				),
 			},
-			// Step 5: idempotency for partial-stages — must produce no diff (AC2/WI-6).
+			// Step 5: idempotency for partial-stages — must produce no diff.
 			{
 				Config:             hclReleaseDefinitionPartialStages(name, fixture),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Step 6: partial-variables — omit is_secret + allow_override (AC3/WI-6).
+			// Step 6: partial-variables — omit is_secret + allow_override.
 			{
 				Config: hclReleaseDefinitionPartialVariables(name, fixture),
 				Check: resource.ComposeTestCheckFunc(
 					checkReleaseDefinitionExists(name),
 				),
 			},
-			// Step 7: idempotency for partial-variables — must produce no diff (AC3/WI-6).
+			// Step 7: idempotency for partial-variables — must produce no diff.
 			{
 				Config:             hclReleaseDefinitionPartialVariables(name, fixture),
 				PlanOnly:           true,
@@ -102,9 +102,9 @@ func TestAccReleaseDefinition_basic(t *testing.T) {
 // ComputeProjectQualifiedResourceImportID; ImportStateVerify: true confirms all state attributes match.
 // Step 3 (Idempotency): PlanOnly: true confirms no perpetual diff after import.
 //
-// AC1: dedicated import test passes live (TF_ACC=1), imported state matches created state
+// dedicated import test passes live (TF_ACC=1), imported state matches created state
 // (ImportStateVerify: true), re-plan produces no diff.
-// AC2: import step uses ComputeProjectQualifiedResourceImportID (tfhelper.ImportProjectQualifiedResource
+// import step uses ComputeProjectQualifiedResourceImportID (tfhelper.ImportProjectQualifiedResource
 // is the wired importer), all attributes match after import with no RequiredDuringImport errors.
 func TestAccReleaseDefinition_import(t *testing.T) {
 	fixture := SharedReleaseFixture(t)

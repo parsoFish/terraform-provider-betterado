@@ -81,7 +81,7 @@ func checkReleaseDefinitionQueueSet() resource.TestCheckFunc {
 
 // checkReleaseDefinitionAgentSpecification verifies that agentSpecification.identifier
 // persisted in the ADO API response for the first deploy phase of the first environment.
-// This is the API-level verification for AC2/WI-9.
+// This is the API-level verification of the agent specification.
 func checkReleaseDefinitionAgentSpecification(expectedIdentifier string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		def, err := getReleaseDefinitionFromState(s)

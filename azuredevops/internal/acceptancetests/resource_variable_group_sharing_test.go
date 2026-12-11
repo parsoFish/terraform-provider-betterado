@@ -88,8 +88,8 @@ func createScratchProject(t *testing.T, clients *client.AggregatedClient) uuid.U
 	return *created.Id
 }
 
-// sharingOptInEnv names the opt-in for the sharing test: the live organisation used for the
-// campaign answers "Sharing of variable group is not allowed" to a share request, so the
+// sharingOptInEnv names the opt-in for the sharing test: the live organisation used for
+// live tests answers "Sharing of variable group is not allowed" to a share request, so the
 // scenario can only run against an organisation where variable group sharing is permitted.
 const sharingOptInEnv = "AZDO_TEST_VARIABLE_GROUP_SHARING"
 
