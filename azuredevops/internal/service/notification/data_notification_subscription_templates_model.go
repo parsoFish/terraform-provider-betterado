@@ -173,18 +173,6 @@ func notificationSubscriptionTemplatesStringList(in *[]string) []types.String {
 	return out
 }
 
-// notificationSubscriptionTemplatesDataString renders one free-form InputValue.Data entry as a
-// string: strings verbatim, anything else as its JSON encoding.
-func notificationSubscriptionTemplatesDataString(v interface{}) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprintf("%v", v)
-	}
-	return string(b)
-}
 
 type notificationSubscriptionTemplatesCriteriaClause struct {
 	LogicalOperator string `json:"logicalOperator"`
