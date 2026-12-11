@@ -311,26 +311,9 @@ type gatesOptionsModel struct {
 	MinimumSuccessDuration types.Int64 `tfsdk:"minimum_success_duration"`
 }
 
-// gateTaskModel maps to a single gate task (releaseapi.WorkflowTask inside a gate).
-// Mirrors workflowTaskModel but uses version_spec + display_name to match the
-// workflow_task block, plus definition_type from the API.
-type gateTaskModel struct {
-	TaskID                  types.String `tfsdk:"task_id"`
-	DisplayName             types.String `tfsdk:"display_name"`
-	VersionSpec             types.String `tfsdk:"version_spec"`
-	Enabled                 types.Bool   `tfsdk:"enabled"`
-	AlwaysRun               types.Bool   `tfsdk:"always_run"`
-	Condition               types.String `tfsdk:"condition"`
-	TimeoutInMinutes        types.Int64  `tfsdk:"timeout_in_minutes"`
-	RetryCountOnTaskFailure types.Int64  `tfsdk:"retry_count_on_task_failure"`
-	Inputs                  types.Map    `tfsdk:"inputs"`
-	DefinitionType          types.String `tfsdk:"definition_type"`
-	ContinueOnError         types.Bool   `tfsdk:"continue_on_error"`
-	CheckConfig             types.Object `tfsdk:"check_config"`
-	RefName                 types.String `tfsdk:"ref_name"`
-	Environment             types.Map    `tfsdk:"environment"`
-	OverrideInputs          types.Map    `tfsdk:"override_inputs"`
-}
+// gateTaskModel is the workflow task model: a gate task has the same fields
+// and tfsdk tags, so one struct keeps the two from drifting.
+type gateTaskModel = workflowTaskModel
 
 // gateModel maps to releaseapi.ReleaseDefinitionGate.
 type gateModel struct {

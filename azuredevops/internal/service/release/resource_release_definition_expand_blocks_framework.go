@@ -179,7 +179,7 @@ func expandDeploymentGatesFramework(ctx context.Context, list types.List) (*rele
 			if !g.Task.IsNull() && !g.Task.IsUnknown() {
 				var taskModels []gateTaskModel
 				if d := g.Task.ElementsAs(ctx, &taskModels, false); !d.HasError() && len(taskModels) > 0 {
-					wfTasks, err := expandGateTasksFramework(ctx, taskModels)
+					wfTasks, err := expandWorkflowTasksFramework(ctx, taskModels)
 					if err != nil {
 						return nil, fmt.Errorf("gate task: %w", err)
 					}

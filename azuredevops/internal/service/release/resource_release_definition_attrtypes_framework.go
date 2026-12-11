@@ -111,24 +111,9 @@ var workflowTaskAttrTypes = map[string]attr.Type{
 	"override_inputs":             releaseDefinitionTaskStringMapType,
 }
 
-// gateTaskAttrTypes mirrors workflowTaskAttrTypes — gate tasks share the same API shape.
-var gateTaskAttrTypes = map[string]attr.Type{
-	"task_id":                     types.StringType,
-	"display_name":                types.StringType,
-	"version_spec":                types.StringType,
-	"enabled":                     types.BoolType,
-	"always_run":                  types.BoolType,
-	"condition":                   types.StringType,
-	"timeout_in_minutes":          types.Int64Type,
-	"retry_count_on_task_failure": types.Int64Type,
-	"inputs":                      types.MapType{ElemType: types.StringType},
-	"definition_type":             types.StringType,
-	"continue_on_error":           types.BoolType,
-	"check_config":                types.ObjectType{AttrTypes: releaseDefinitionCheckConfigAttrTypes},
-	"ref_name":                    types.StringType,
-	"environment":                 releaseDefinitionTaskStringMapType,
-	"override_inputs":             releaseDefinitionTaskStringMapType,
-}
+// gateTaskAttrTypes is the same object as workflowTaskAttrTypes: gate tasks share the
+// workflow task shape, so one table keeps the two from drifting.
+var gateTaskAttrTypes = workflowTaskAttrTypes
 
 var gateAttrTypes = map[string]attr.Type{
 	"task":         types.ListType{ElemType: types.ObjectType{AttrTypes: gateTaskAttrTypes}},
