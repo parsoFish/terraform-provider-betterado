@@ -129,16 +129,7 @@ resource "betterado_pipeline" "test" {
 	})
 }
 
-// hclPipelineBasic returns a minimal Terraform config that creates a
-// betterado_pipeline in the standing shared fixture project (no new project
-// is created — the org sits at the 1000-project cap).
-// The pipeline references the default git repo of betterado-standing-demo
-// which always contains an azure-pipelines.yml file.
-func hclPipelineBasic(name string) string {
-	return hclPipelineWithName(name, `\tf-acc`)
-}
-
-// hclPipelineWithName is hclPipelineBasic with the pipeline's folder chosen by the caller and
+// hclPipelineWithName returns a betterado_pipeline config with the pipeline's folder chosen by the caller and
 // the repository type and path stated.
 func hclPipelineWithName(name, folder string) string {
 	return fmt.Sprintf(`

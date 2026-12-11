@@ -339,24 +339,6 @@ func TestAccWikiResource_validation(t *testing.T) {
 	})
 }
 
-// checkWikiDestroyed is the CheckDestroy used by resource_wiki_page_test.go. It uses the shared
-// check client (testutils.GetCheckClient) rather than building a direct client.
-func checkWikiDestroyed(resourceType string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		for _, res := range s.RootModule().Resources {
-			if res.Type != resourceType {
-				continue
-			}
-			clients := testutils.GetCheckClient()
-			_, err := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{WikiIdentifier: converter.String(res.Primary.ID)})
-			if err == nil {
-				return fmt.Errorf("found wiki that should have been deleted")
-			}
-		}
-		return nil
-	}
-}
-
 func checkWikiDestroyedFramework(s *terraform.State) error {
 	clients, err := getWikiDirectClient()
 	if err != nil {

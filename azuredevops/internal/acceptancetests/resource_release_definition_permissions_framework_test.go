@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/datahelper"
 )
@@ -147,16 +146,4 @@ resource "betterado_release_definition_permissions" "fw_permissions" {
   }
 }
 `, fixture.ProjectID, releaseName, rootPermissions)
-}
-
-// checkReleaseDefinitionFrameworkPermissionsDestroyed verifies that the release
-// definition created during the test has been cleaned up (uses getDirectClient
-// so it works with the mux provider path).
-func checkReleaseDefinitionFrameworkPermissionsDestroyed(s *terraform.State) error {
-	for _, res := range s.RootModule().Resources {
-		if res.Type == "betterado_release_definition" {
-			return checkReleaseDefinitionDestroyed(s)
-		}
-	}
-	return nil
 }

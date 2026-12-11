@@ -86,7 +86,7 @@ func resolveProjectPermissionsFixtureProject(t *testing.T) string {
 		t.Fatalf("resolveProjectPermissionsFixtureProject: GetAzdoClient: %v", err)
 	}
 
-		if existing, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
+	if existing, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 		ProjectId: converter.String(SharedFixtureProjectName),
 	}); err == nil && existing != nil && existing.Id != nil {
 		return existing.Id.String()

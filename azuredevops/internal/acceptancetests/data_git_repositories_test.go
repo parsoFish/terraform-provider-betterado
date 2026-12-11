@@ -217,14 +217,3 @@ data "betterado_git_repositories" "all" {
 }
 `, SharedFixtureProjectName)
 }
-
-// TestAccTfsGitRepositories_DataSource_Basic — legacy tests, skipped.
-// It created new projects (problematic at the org's 1000-project cap). Replaced by
-// TestAccDataSourceGitRepositories.
-func TestAccTfsGitRepositories_DataSource_Basic(t *testing.T) {
-	t.Skip("Legacy test creates projects; use TestAccDataSourceGitRepositories instead")
-}
-
-func TestAccTfsGitRepositories_DataSource_all(t *testing.T) {
-	t.Skip("Legacy test creates projects; use TestAccDataSourceGitRepositories_All instead")
-}

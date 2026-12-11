@@ -3,14 +3,10 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -169,35 +165,4 @@ resource "betterado_serviceendpoint_dockerregistry" "test" {
   registry_type         = "DockerHub"
 }
 `, serviceEndpointName, description, SharedFixtureProjectName)
-}
-
-// checkServiceEndpointDockerRegistryDestroyed verifies all dockerregistry service endpoints in
-// the state have been deleted. Uses getDirectClient: the provider the test harness
-// starts runs in another process.
-func checkServiceEndpointDockerRegistryDestroyed(resourceType string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("checkServiceEndpointDockerRegistryDestroyed: build client: %w", err)
-		}
-		for _, res := range s.RootModule().Resources {
-			if res.Type != resourceType {
-				continue
-			}
-			id, err := uuid.Parse(res.Primary.ID)
-			if err != nil {
-				return fmt.Errorf("invalid service endpoint ID %q: %w", res.Primary.ID, err)
-			}
-			projectID := res.Primary.Attributes["project_id"]
-			ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
-				serviceendpoint.GetServiceEndpointDetailsArgs{
-					EndpointId: &id,
-					Project:    &projectID,
-				})
-			if err == nil && ep != nil && ep.Id != nil {
-				return fmt.Errorf("service endpoint %s still exists after destroy", id)
-			}
-		}
-		return nil
-	}
 }
