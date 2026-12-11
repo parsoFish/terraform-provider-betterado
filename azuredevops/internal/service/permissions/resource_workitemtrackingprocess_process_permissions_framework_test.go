@@ -13,9 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -42,16 +40,6 @@ type workitemtrackingprocessPermissionsModel struct {
 	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
 	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
-}
-
-type workitemtrackingprocessPermissionsDataModel struct {
-	ID                   types.String `tfsdk:"id"`
-	ProcessID            types.String `tfsdk:"process_id"`
-	Principal            types.String `tfsdk:"principal"`
-	Permissions          types.Map    `tfsdk:"permissions"`
-	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
-	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
-	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
 }
 
 const (
@@ -444,35 +432,6 @@ func witProcessPermissionsImport(t *testing.T, r resource.Resource, id string) r
 	return resp
 }
 
-func TestWitProcessPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
-	f := newWitProcessPermissionsFakes(t, witProcessPermissionsParent())
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(witProcessPermissionsBitEdit),
-		EffectiveDeny:  converter.Int(witProcessPermissionsBitDelete),
-		InheritedAllow: converter.Int(0),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit, witProcessPermissionsBitDelete, ext, true), nil).AnyTimes()
-	r := witProcessPermissionsTestResource(t, f.client)
-	token := "$PROCESS:" + witProcessPermissionsTestParent + ":" + witProcessPermissionsTestProcess + ":"
-
-	resp := witProcessPermissionsImport(t, r, token+"/"+witProcessPermissionsTestGroup)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model workitemtrackingprocessPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, witProcessPermissionsTestProcess, model.ProcessID.ValueString())
-	assert.Equal(t, witProcessPermissionsTestGroup, model.Principal.ValueString())
-	assert.True(t, model.Replace.ValueBool())
-	perms := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &perms, false).HasError())
-	assert.Equal(t, map[string]string{"Edit": "allow", "Delete": "deny"}, perms, "not set permissions are not adopted")
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Len(t, model.EffectivePermissions.Elements(), 3)
-	assert.Len(t, model.InheritedPermissions.Elements(), 3)
-}
-
 func TestWitProcessPermissions_importRejectsAMalformedIDOrATokenOfAnotherShape(t *testing.T) {
 	// The process inherits from a parent, so a token without the parent is not its token.
 	r := witProcessPermissionsTestResource(t, newWitProcessPermissionsFakes(t, witProcessPermissionsParent()).client)
@@ -498,71 +457,6 @@ func TestWitProcessPermissions_importOfAMissingProcessIsAnError(t *testing.T) {
 	resp := witProcessPermissionsImport(t, witProcessPermissionsTestResource(t, c),
 		"$PROCESS:"+witProcessPermissionsTestProcess+":/"+witProcessPermissionsTestGroup)
 	assert.True(t, resp.Diagnostics.HasError())
-}
-
-func TestWitProcessPermissions_permissionValuesAreCaseInsensitiveAndChecked(t *testing.T) {
-	sch := witProcessPermissionsTestSchema(t).Schema
-	vals := sch.Attributes["permissions"].(interface{ MapValidators() []validator.Map }).MapValidators()
-	require.NotEmpty(t, vals)
-
-	run := func(values map[string]attr.Value) bool {
-		m := types.MapValueMust(types.StringType, values)
-		failed := false
-		for _, v := range vals {
-			resp := validator.MapResponse{}
-			v.ValidateMap(context.Background(), validator.MapRequest{
-				Path: path.Root("permissions"), PathExpression: path.MatchRoot("permissions"), ConfigValue: m,
-			}, &resp)
-			failed = failed || resp.Diagnostics.HasError()
-		}
-		return failed
-	}
-
-	assert.False(t, run(map[string]attr.Value{"A": types.StringValue("Allow"), "B": types.StringValue("DENY"), "C": types.StringValue("NotSet")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("maybe")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("")}))
-}
-
-func TestWitProcessPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing.T) {
-	f := newWitProcessPermissionsFakes(t, witProcessPermissionsParent())
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(witProcessPermissionsBitEdit | witProcessPermissionsBitCreate),
-		EffectiveDeny:  converter.Int(0),
-		InheritedAllow: converter.Int(witProcessPermissionsBitCreate),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit, 0, ext, true), nil).AnyTimes()
-
-	ds := NewWorkItemTrackingProcessPermissionsDataSource()
-	var cfgResp datasource.ConfigureResponse
-	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: f.client}, &cfgResp)
-	require.False(t, cfgResp.Diagnostics.HasError())
-	var schResp datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schResp)
-	sch := schResp.Schema
-	raw := map[string]tftypes.Value{}
-	for name, a := range sch.Attributes {
-		raw[name] = tftypes.NewValue(a.GetType().TerraformType(context.Background()), nil)
-	}
-	raw["process_id"] = tftypes.NewValue(tftypes.String, witProcessPermissionsTestProcess)
-	raw["principal"] = tftypes.NewValue(tftypes.String, witProcessPermissionsTestGroup)
-	objType := sch.Type().TerraformType(context.Background())
-
-	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(objType, nil)}}
-	ds.Read(context.Background(), datasource.ReadRequest{
-		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
-	}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model workitemtrackingprocessPermissionsDataModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, "$PROCESS:"+witProcessPermissionsTestParent+":"+witProcessPermissionsTestProcess+":/"+witProcessPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("allow"), model.Permissions.Elements()["Edit"])
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["Create"])
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["Create"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["Create"])
 }
 
 func TestWitProcessPermissionsDataSource_aMissingProcessIsAnError(t *testing.T) {

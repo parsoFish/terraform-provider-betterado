@@ -11,10 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -42,17 +40,6 @@ type buildDefinitionPermissionsModel struct {
 	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
 	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
-}
-
-type buildDefinitionPermissionsDataModel struct {
-	ID                   types.String `tfsdk:"id"`
-	ProjectID            types.String `tfsdk:"project_id"`
-	BuildDefinitionID    types.String `tfsdk:"build_definition_id"`
-	Principal            types.String `tfsdk:"principal"`
-	Permissions          types.Map    `tfsdk:"permissions"`
-	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
-	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
-	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
 }
 
 const (
@@ -230,45 +217,6 @@ func buildDefinitionPermissionsTestState(t *testing.T, perms map[string]string) 
 	return state
 }
 
-func TestBuildDefinitionPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
-	f := newBuildDefinitionPermissionsFakes(t)
-	f.definitionAt(`\dir1\dir2`)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(buildDefinitionPermissionsBitView),
-		EffectiveDeny:  converter.Int(buildDefinitionPermissionsBitEdit),
-		InheritedAllow: converter.Int(0),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, buildDefinitionPermissionsBitEdit, ext, true), nil).AnyTimes()
-	r := buildDefinitionPermissionsTestResource(t, f.client)
-	sch := buildDefinitionPermissionsTestSchema(t)
-
-	resp := resource.ImportStateResponse{State: tfsdk.State{
-		Schema: sch.Schema,
-		Raw:    tftypes.NewValue(sch.Schema.Type().TerraformType(context.Background()), nil),
-	}}
-	r.(resource.ResourceWithImportState).ImportState(context.Background(), resource.ImportStateRequest{
-		ID: buildDefinitionPermissionsTestProject + "/dir1/dir2/42/" + buildDefinitionPermissionsTestGroup,
-	}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model buildDefinitionPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, buildDefinitionPermissionsTestProject+"/dir1/dir2/42/"+buildDefinitionPermissionsTestGroup, model.ID.ValueString())
-	assert.Equal(t, buildDefinitionPermissionsTestProject, model.ProjectID.ValueString())
-	assert.Equal(t, "42", model.BuildDefinitionID.ValueString())
-	assert.Equal(t, buildDefinitionPermissionsTestGroup, model.Principal.ValueString())
-	assert.True(t, model.Replace.ValueBool())
-
-	perms := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &perms, false).HasError())
-	assert.Equal(t, map[string]string{"ViewBuilds": "allow", "EditBuildQuality": "deny"}, perms, "not set permissions are not adopted")
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Len(t, model.EffectivePermissions.Elements(), 3)
-	assert.Len(t, model.InheritedPermissions.Elements(), 3)
-}
-
 func TestBuildDefinitionPermissions_importRejectsAMalformedID(t *testing.T) {
 	r := buildDefinitionPermissionsTestResource(t, newBuildDefinitionPermissionsFakes(t).client)
 	sch := buildDefinitionPermissionsTestSchema(t)
@@ -287,22 +235,6 @@ func TestBuildDefinitionPermissions_importRejectsAMalformedID(t *testing.T) {
 		r.(resource.ResourceWithImportState).ImportState(context.Background(), resource.ImportStateRequest{ID: id}, &resp)
 		assert.True(t, resp.Diagnostics.HasError(), "id %q", id)
 	}
-}
-
-func TestBuildDefinitionPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
-	details := &securityhelper.PrincipalACEDetails{
-		ACLExists: true,
-		Explicit: map[securityhelper.ActionName]securityhelper.PermissionType{
-			"ViewBuilds": "allow", "EditBuildQuality": "deny", "DeleteBuilds": "notset",
-		},
-	}
-	got := aclPermissionsManaged(details,
-		map[string]string{"ViewBuilds": "Allow", "EditBuildQuality": "allow", "Gone": "deny"})
-
-	assert.Equal(t, map[string]string{
-		"ViewBuilds":       "Allow", // same value, configured case kept
-		"EditBuildQuality": "deny",  // the service differs: drift is shown
-	}, got)
 }
 
 func TestBuildDefinitionPermissions_readRemovesTheResourceWhenTheDefinitionIsGone(t *testing.T) {
@@ -434,76 +366,6 @@ func TestBuildDefinitionPermissions_createWaitsForTheWriteAndFillsComputedValues
 	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["ViewBuilds"], "computed values come from the converged read")
 	assert.Equal(t, buildDefinitionPermissionsBitView, *posted.Allow)
 	assert.False(t, merge, "replace = true posts merge = false")
-}
-
-func buildDefinitionPermissionsRunValidators(t *testing.T, vals []validator.Map, values map[string]attr.Value) bool {
-	t.Helper()
-	m := types.MapValueMust(types.StringType, values)
-	failed := false
-	for _, v := range vals {
-		resp := validator.MapResponse{}
-		v.ValidateMap(context.Background(), validator.MapRequest{
-			Path: path.Root("permissions"), PathExpression: path.MatchRoot("permissions"), ConfigValue: m,
-		}, &resp)
-		failed = failed || resp.Diagnostics.HasError()
-	}
-	return failed
-}
-
-func TestBuildDefinitionPermissions_permissionValuesAreCaseInsensitiveAndChecked(t *testing.T) {
-	sch := buildDefinitionPermissionsTestSchema(t).Schema
-	vals := sch.Attributes["permissions"].(interface{ MapValidators() []validator.Map }).MapValidators()
-	require.NotEmpty(t, vals)
-
-	assert.False(t, buildDefinitionPermissionsRunValidators(t, vals, map[string]attr.Value{
-		"A": types.StringValue("Allow"), "B": types.StringValue("DENY"), "C": types.StringValue("NotSet"),
-	}))
-	assert.True(t, buildDefinitionPermissionsRunValidators(t, vals, map[string]attr.Value{"A": types.StringValue("maybe")}))
-	assert.True(t, buildDefinitionPermissionsRunValidators(t, vals, map[string]attr.Value{"A": types.StringValue("")}))
-}
-
-func TestBuildDefinitionPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing.T) {
-	f := newBuildDefinitionPermissionsFakes(t)
-	f.definitionAt(`\dir1`)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(buildDefinitionPermissionsBitView | buildDefinitionPermissionsBitDelete),
-		EffectiveDeny:  converter.Int(0),
-		InheritedAllow: converter.Int(buildDefinitionPermissionsBitDelete),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, ext, true), nil).AnyTimes()
-
-	ds := NewBuildDefinitionPermissionsDataSource()
-	var cfgResp datasource.ConfigureResponse
-	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: f.client}, &cfgResp)
-	require.False(t, cfgResp.Diagnostics.HasError())
-	var schResp datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schResp)
-	sch := schResp.Schema
-	raw := map[string]tftypes.Value{}
-	for name, a := range sch.Attributes {
-		raw[name] = tftypes.NewValue(a.GetType().TerraformType(context.Background()), nil)
-	}
-	raw["project_id"] = tftypes.NewValue(tftypes.String, buildDefinitionPermissionsTestProject)
-	raw["build_definition_id"] = tftypes.NewValue(tftypes.String, "42")
-	raw["principal"] = tftypes.NewValue(tftypes.String, buildDefinitionPermissionsTestGroup)
-	objType := sch.Type().TerraformType(context.Background())
-
-	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(objType, nil)}}
-	ds.Read(context.Background(), datasource.ReadRequest{
-		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
-	}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model buildDefinitionPermissionsDataModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, buildDefinitionPermissionsTestProject+"/dir1/42/"+buildDefinitionPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("allow"), model.Permissions.Elements()["ViewBuilds"])
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["DeleteBuilds"])
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["DeleteBuilds"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["DeleteBuilds"])
 }
 
 func TestBuildDefinitionPermissionsDataSource_reportsAMissingDefinition(t *testing.T) {

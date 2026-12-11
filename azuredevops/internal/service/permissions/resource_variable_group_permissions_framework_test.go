@@ -12,9 +12,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -385,39 +383,6 @@ func variableGroupPermissionsEmptyImportResponse(t *testing.T) resource.ImportSt
 	}}
 }
 
-func TestVariableGroupPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(variableGroupPermissionsBitView),
-		EffectiveDeny:  converter.Int(variableGroupPermissionsBitUse),
-		InheritedAllow: converter.Int(0),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, variableGroupPermissionsBitUse, ext, true), nil).AnyTimes()
-	r := variableGroupPermissionsTestResource(t, f.client)
-
-	resp := variableGroupPermissionsEmptyImportResponse(t)
-	r.(resource.ResourceWithImportState).ImportState(context.Background(),
-		resource.ImportStateRequest{ID: variableGroupPermissionsTestToken + "/" + variableGroupPermissionsTestGroup}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model variableGroupPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, variableGroupPermissionsTestProject, model.ProjectID.ValueString())
-	assert.Equal(t, variableGroupPermissionsTestVG, model.VariableGroupID.ValueString())
-	assert.Equal(t, variableGroupPermissionsTestGroup, model.Principal.ValueString())
-	assert.Equal(t, variableGroupPermissionsTestToken+"/"+variableGroupPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.Replace.ValueBool())
-
-	perms := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &perms, false).HasError())
-	assert.Equal(t, map[string]string{"View": "allow", "Use": "deny"}, perms, "not set permissions are not adopted")
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Len(t, model.EffectivePermissions.Elements(), 3)
-	assert.Len(t, model.InheritedPermissions.Elements(), 3)
-}
-
 func TestVariableGroupPermissions_importRejectsAMalformedIDOrAMissingACL(t *testing.T) {
 	f := newVariableGroupPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
@@ -433,45 +398,6 @@ func TestVariableGroupPermissions_importRejectsAMalformedIDOrAMissingACL(t *test
 		r.(resource.ResourceWithImportState).ImportState(context.Background(), resource.ImportStateRequest{ID: id}, &resp)
 		assert.True(t, resp.Diagnostics.HasError(), "id %q", id)
 	}
-}
-
-func TestVariableGroupPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
-	details := &securityhelper.PrincipalACEDetails{
-		ACLExists: true,
-		Explicit: map[securityhelper.ActionName]securityhelper.PermissionType{
-			"View": "allow", "Use": "deny", "Owner": "notset",
-		},
-	}
-	got := aclPermissionsManaged(details,
-		map[string]string{"View": "Allow", "Use": "allow", "Gone": "deny"})
-
-	assert.Equal(t, map[string]string{
-		"View": "Allow", // same value, configured case kept
-		"Use":  "deny",  // the service differs: drift is shown
-	}, got)
-}
-
-func TestVariableGroupPermissions_permissionValuesAreCaseInsensitiveAndChecked(t *testing.T) {
-	sch := variableGroupPermissionsTestSchema(t).Schema
-	vals := sch.Attributes["permissions"].(interface{ MapValidators() []validator.Map }).MapValidators()
-	require.NotEmpty(t, vals)
-
-	run := func(values map[string]attr.Value) bool {
-		m := types.MapValueMust(types.StringType, values)
-		failed := false
-		for _, v := range vals {
-			resp := validator.MapResponse{}
-			v.ValidateMap(context.Background(), validator.MapRequest{
-				Path: path.Root("permissions"), PathExpression: path.MatchRoot("permissions"), ConfigValue: m,
-			}, &resp)
-			failed = failed || resp.Diagnostics.HasError()
-		}
-		return failed
-	}
-
-	assert.False(t, run(map[string]attr.Value{"A": types.StringValue("Allow"), "B": types.StringValue("DENY"), "C": types.StringValue("NotSet")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("maybe")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("")}))
 }
 
 func variableGroupPermissionsTestDataRead(t *testing.T, c *client.AggregatedClient) datasource.ReadResponse {
@@ -497,30 +423,6 @@ func variableGroupPermissionsTestDataRead(t *testing.T, c *client.AggregatedClie
 		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
 	}, &resp)
 	return resp
-}
-
-func TestVariableGroupPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(variableGroupPermissionsBitView | variableGroupPermissionsBitOwner),
-		EffectiveDeny:  converter.Int(0),
-		InheritedAllow: converter.Int(variableGroupPermissionsBitOwner),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, ext, true), nil).AnyTimes()
-
-	resp := variableGroupPermissionsTestDataRead(t, f.client)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model variableGroupPermissionsDataModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, variableGroupPermissionsTestToken+"/"+variableGroupPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("allow"), model.Permissions.Elements()["View"])
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["Owner"])
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["Owner"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["Owner"])
 }
 
 func TestVariableGroupPermissionsDataSource_aTokenWithoutACLIsAllNotSet(t *testing.T) {

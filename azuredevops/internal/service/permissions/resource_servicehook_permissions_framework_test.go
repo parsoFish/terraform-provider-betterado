@@ -9,11 +9,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -195,36 +192,6 @@ func servicehookPermissionsImport(t *testing.T, r resource.Resource, id string) 
 	return resp
 }
 
-func TestServicehookPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
-	f := newServicehookPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(servicehookPermissionsBitView),
-		EffectiveDeny:  converter.Int(servicehookPermissionsBitEdit),
-		InheritedAllow: converter.Int(0),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(servicehookPermissionsACL(servicehookPermissionsBitView, servicehookPermissionsBitEdit, ext, true), nil).AnyTimes()
-	r := servicehookPermissionsTestResource(t, f.client)
-
-	resp := servicehookPermissionsImport(t, r, servicehookPermissionsToken(servicehookPermissionsTestProject)+"/"+servicehookPermissionsTestGroup)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model servicehookPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, "PublisherSecurity/"+servicehookPermissionsTestProject+"/"+servicehookPermissionsTestGroup, model.ID.ValueString())
-	assert.Equal(t, servicehookPermissionsTestProject, model.ProjectID.ValueString())
-	assert.Equal(t, servicehookPermissionsTestGroup, model.Principal.ValueString())
-	assert.True(t, model.Replace.ValueBool())
-
-	perms := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &perms, false).HasError())
-	assert.Equal(t, map[string]string{"ViewSubscriptions": "allow", "EditSubscriptions": "deny"}, perms, "not set permissions are not adopted")
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Len(t, model.EffectivePermissions.Elements(), 3)
-	assert.Len(t, model.InheritedPermissions.Elements(), 3)
-}
-
 func TestServicehookPermissions_importOfTheOrganisationToken(t *testing.T) {
 	f := newServicehookPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
@@ -278,46 +245,6 @@ func TestServicehookPermissions_parseIDSplitsAtTheLastSlash(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, project)
 	assert.Equal(t, servicehookPermissionsTestGroup, principal)
-}
-
-// "Allow" in configuration and "allow" from the service are the same permission.
-func TestServicehookPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
-	details := &securityhelper.PrincipalACEDetails{
-		ACLExists: true,
-		Explicit: map[securityhelper.ActionName]securityhelper.PermissionType{
-			"ViewSubscriptions": "allow", "EditSubscriptions": "deny", "PublishEvents": "notset",
-		},
-	}
-	got := aclPermissionsManaged(details,
-		map[string]string{"ViewSubscriptions": "Allow", "EditSubscriptions": "allow", "Gone": "deny"})
-
-	assert.Equal(t, map[string]string{
-		"ViewSubscriptions": "Allow", // same value, configured case kept
-		"EditSubscriptions": "deny",  // the service differs: drift is shown
-	}, got)
-}
-
-func TestServicehookPermissions_permissionValuesAreCaseInsensitiveAndChecked(t *testing.T) {
-	sch := servicehookPermissionsTestSchema(t).Schema
-	vals := sch.Attributes["permissions"].(interface{ MapValidators() []validator.Map }).MapValidators()
-	require.NotEmpty(t, vals)
-
-	run := func(values map[string]attr.Value) bool {
-		m := types.MapValueMust(types.StringType, values)
-		failed := false
-		for _, v := range vals {
-			resp := validator.MapResponse{}
-			v.ValidateMap(context.Background(), validator.MapRequest{
-				Path: path.Root("permissions"), PathExpression: path.MatchRoot("permissions"), ConfigValue: m,
-			}, &resp)
-			failed = failed || resp.Diagnostics.HasError()
-		}
-		return failed
-	}
-
-	assert.False(t, run(map[string]attr.Value{"A": types.StringValue("Allow"), "B": types.StringValue("DENY"), "C": types.StringValue("NotSet")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("maybe")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("")}))
 }
 
 // servicehookPermissionsPlan builds a resource plan or state value.
@@ -404,48 +331,6 @@ func TestServicehookPermissions_readReportsOtherErrors(t *testing.T) {
 
 	assert.True(t, resp.Diagnostics.HasError())
 	assert.False(t, resp.State.Raw.IsNull(), "an error is not a deletion")
-}
-
-func TestServicehookPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing.T) {
-	f := newServicehookPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(servicehookPermissionsBitView | servicehookPermissionsBitPublish),
-		EffectiveDeny:  converter.Int(0),
-		InheritedAllow: converter.Int(servicehookPermissionsBitPublish),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(servicehookPermissionsACL(servicehookPermissionsBitView, 0, ext, true), nil).AnyTimes()
-
-	ds := NewServiceHookPermissionsDataSource()
-	var cfgResp datasource.ConfigureResponse
-	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: f.client}, &cfgResp)
-	require.False(t, cfgResp.Diagnostics.HasError())
-	var schResp datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schResp)
-	sch := schResp.Schema
-	raw := map[string]tftypes.Value{}
-	for name, a := range sch.Attributes {
-		raw[name] = tftypes.NewValue(a.GetType().TerraformType(context.Background()), nil)
-	}
-	raw["project_id"] = tftypes.NewValue(tftypes.String, servicehookPermissionsTestProject)
-	raw["principal"] = tftypes.NewValue(tftypes.String, servicehookPermissionsTestGroup)
-	objType := sch.Type().TerraformType(context.Background())
-
-	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(objType, nil)}}
-	ds.Read(context.Background(), datasource.ReadRequest{
-		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
-	}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model servicehookPermissionsDataModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, "PublisherSecurity/"+servicehookPermissionsTestProject+"/"+servicehookPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("allow"), model.Permissions.Elements()["ViewSubscriptions"])
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["PublishEvents"])
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["PublishEvents"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["PublishEvents"])
 }
 
 func TestServicehookPermissionsDataSource_withoutAProjectReadsTheOrganisationToken(t *testing.T) {

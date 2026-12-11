@@ -13,9 +13,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -25,7 +23,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,17 +40,6 @@ type buildFolderPermissionsModel struct {
 	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
 	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
-}
-
-type buildFolderPermissionsDataModel struct {
-	ID                   types.String `tfsdk:"id"`
-	ProjectID            types.String `tfsdk:"project_id"`
-	Path                 types.String `tfsdk:"path"`
-	Principal            types.String `tfsdk:"principal"`
-	Permissions          types.Map    `tfsdk:"permissions"`
-	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
-	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
-	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
 }
 
 const (
@@ -390,44 +376,6 @@ func TestBuildFolderPermissions_applyFailsWhenTheFolderDoesNotExist(t *testing.T
 	require.ErrorIs(t, err, errBuildFolderPermissionsFolderGone)
 }
 
-func TestBuildFolderPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
-	f := newBuildFolderPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(buildFolderPermissionsBitView),
-		EffectiveDeny:  converter.Int(buildFolderPermissionsBitQueue),
-		InheritedAllow: converter.Int(0),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\a\b`), nil)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, buildFolderPermissionsBitQueue, ext, true), nil).AnyTimes()
-	r := buildFolderPermissionsTestResource(t, f.client)
-	sch := buildFolderPermissionsTestSchema(t)
-
-	resp := resource.ImportStateResponse{State: tfsdk.State{
-		Schema: sch.Schema,
-		Raw:    tftypes.NewValue(sch.Schema.Type().TerraformType(context.Background()), nil),
-	}}
-	r.(resource.ResourceWithImportState).ImportState(context.Background(),
-		resource.ImportStateRequest{ID: buildFolderPermissionsTestProject + "/a/b/" + buildFolderPermissionsTestGroup}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model buildFolderPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, buildFolderPermissionsTestProject, model.ProjectID.ValueString())
-	assert.Equal(t, `\a\b`, model.Path.ValueString())
-	assert.Equal(t, buildFolderPermissionsTestGroup, model.Principal.ValueString())
-	assert.Equal(t, buildFolderPermissionsTestProject+"/a/b/"+buildFolderPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.Replace.ValueBool())
-
-	perms := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &perms, false).HasError())
-	assert.Equal(t, map[string]string{"ViewBuilds": "allow", "QueueBuilds": "deny"}, perms, "not set permissions are not adopted")
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Len(t, model.EffectivePermissions.Elements(), 3)
-	assert.Len(t, model.InheritedPermissions.Elements(), 3)
-}
-
 func TestBuildFolderPermissions_importRejectsAMalformedIDOrAMissingFolder(t *testing.T) {
 	f := newBuildFolderPermissionsFakes(t)
 	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(), nil)
@@ -441,89 +389,6 @@ func TestBuildFolderPermissions_importRejectsAMalformedIDOrAMissingFolder(t *tes
 		r.(resource.ResourceWithImportState).ImportState(context.Background(), resource.ImportStateRequest{ID: id}, &resp)
 		assert.True(t, resp.Diagnostics.HasError(), "id %q", id)
 	}
-}
-
-func TestBuildFolderPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
-	details := &securityhelper.PrincipalACEDetails{
-		ACLExists: true,
-		Explicit: map[securityhelper.ActionName]securityhelper.PermissionType{
-			"ViewBuilds": "allow", "QueueBuilds": "deny", "DeleteBuilds": "notset",
-		},
-	}
-	got := aclPermissionsManaged(details,
-		map[string]string{"ViewBuilds": "Allow", "QueueBuilds": "allow", "Gone": "deny"})
-
-	assert.Equal(t, map[string]string{
-		"ViewBuilds":  "Allow", // same value, configured case kept
-		"QueueBuilds": "deny",  // the service differs: drift is shown
-	}, got)
-}
-
-func TestBuildFolderPermissions_permissionValuesAreCaseInsensitiveAndChecked(t *testing.T) {
-	sch := buildFolderPermissionsTestSchema(t).Schema
-	vals := sch.Attributes["permissions"].(interface{ MapValidators() []validator.Map }).MapValidators()
-	require.NotEmpty(t, vals)
-
-	run := func(values map[string]attr.Value) bool {
-		m := types.MapValueMust(types.StringType, values)
-		failed := false
-		for _, v := range vals {
-			resp := validator.MapResponse{}
-			v.ValidateMap(context.Background(), validator.MapRequest{
-				Path: path.Root("permissions"), PathExpression: path.MatchRoot("permissions"), ConfigValue: m,
-			}, &resp)
-			failed = failed || resp.Diagnostics.HasError()
-		}
-		return failed
-	}
-
-	assert.False(t, run(map[string]attr.Value{"A": types.StringValue("Allow"), "B": types.StringValue("DENY"), "C": types.StringValue("NotSet")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("maybe")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("")}))
-}
-
-func TestBuildFolderPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing.T) {
-	f := newBuildFolderPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(buildFolderPermissionsBitView | buildFolderPermissionsBitDelete),
-		EffectiveDeny:  converter.Int(0),
-		InheritedAllow: converter.Int(buildFolderPermissionsBitDelete),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\dir1`), nil)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, 0, ext, true), nil).AnyTimes()
-
-	ds := NewBuildFolderPermissionsDataSource()
-	var cfgResp datasource.ConfigureResponse
-	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: f.client}, &cfgResp)
-	require.False(t, cfgResp.Diagnostics.HasError())
-	var schResp datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schResp)
-	sch := schResp.Schema
-	raw := map[string]tftypes.Value{}
-	for name, a := range sch.Attributes {
-		raw[name] = tftypes.NewValue(a.GetType().TerraformType(context.Background()), nil)
-	}
-	raw["project_id"] = tftypes.NewValue(tftypes.String, buildFolderPermissionsTestProject)
-	raw["path"] = tftypes.NewValue(tftypes.String, `\dir1`)
-	raw["principal"] = tftypes.NewValue(tftypes.String, buildFolderPermissionsTestGroup)
-	objType := sch.Type().TerraformType(context.Background())
-
-	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(objType, nil)}}
-	ds.Read(context.Background(), datasource.ReadRequest{
-		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
-	}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model buildFolderPermissionsDataModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, buildFolderPermissionsTestProject+"/dir1/"+buildFolderPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("allow"), model.Permissions.Elements()["ViewBuilds"])
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["DeleteBuilds"])
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["DeleteBuilds"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["DeleteBuilds"])
 }
 
 func TestBuildFolderPermissionsDataSource_failsForAMissingFolder(t *testing.T) {

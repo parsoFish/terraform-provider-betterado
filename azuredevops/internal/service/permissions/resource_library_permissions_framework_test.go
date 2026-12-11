@@ -12,9 +12,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -369,38 +367,6 @@ func libraryPermissionsEmptyImportResponse(t *testing.T) resource.ImportStateRes
 	}}
 }
 
-func TestLibraryPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
-	f := newLibraryPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(libraryPermissionsBitView),
-		EffectiveDeny:  converter.Int(libraryPermissionsBitUse),
-		InheritedAllow: converter.Int(0),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView, libraryPermissionsBitUse, ext, true), nil).AnyTimes()
-	r := libraryPermissionsTestResource(t, f.client)
-
-	resp := libraryPermissionsEmptyImportResponse(t)
-	r.(resource.ResourceWithImportState).ImportState(context.Background(),
-		resource.ImportStateRequest{ID: "Library/" + libraryPermissionsTestProject + "/" + libraryPermissionsTestGroup}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model libraryPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, libraryPermissionsTestProject, model.ProjectID.ValueString())
-	assert.Equal(t, libraryPermissionsTestGroup, model.Principal.ValueString())
-	assert.Equal(t, "Library/"+libraryPermissionsTestProject+"/"+libraryPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.Replace.ValueBool())
-
-	perms := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &perms, false).HasError())
-	assert.Equal(t, map[string]string{"View": "allow", "Use": "deny"}, perms, "not set permissions are not adopted")
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Len(t, model.EffectivePermissions.Elements(), 3)
-	assert.Len(t, model.InheritedPermissions.Elements(), 3)
-}
-
 func TestLibraryPermissions_importRejectsAMalformedIDOrAMissingACL(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
@@ -415,45 +381,6 @@ func TestLibraryPermissions_importRejectsAMalformedIDOrAMissingACL(t *testing.T)
 		r.(resource.ResourceWithImportState).ImportState(context.Background(), resource.ImportStateRequest{ID: id}, &resp)
 		assert.True(t, resp.Diagnostics.HasError(), "id %q", id)
 	}
-}
-
-func TestLibraryPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
-	details := &securityhelper.PrincipalACEDetails{
-		ACLExists: true,
-		Explicit: map[securityhelper.ActionName]securityhelper.PermissionType{
-			"View": "allow", "Use": "deny", "Owner": "notset",
-		},
-	}
-	got := aclPermissionsManaged(details,
-		map[string]string{"View": "Allow", "Use": "allow", "Gone": "deny"})
-
-	assert.Equal(t, map[string]string{
-		"View": "Allow", // same value, configured case kept
-		"Use":  "deny",  // the service differs: drift is shown
-	}, got)
-}
-
-func TestLibraryPermissions_permissionValuesAreCaseInsensitiveAndChecked(t *testing.T) {
-	sch := libraryPermissionsTestSchema(t).Schema
-	vals := sch.Attributes["permissions"].(interface{ MapValidators() []validator.Map }).MapValidators()
-	require.NotEmpty(t, vals)
-
-	run := func(values map[string]attr.Value) bool {
-		m := types.MapValueMust(types.StringType, values)
-		failed := false
-		for _, v := range vals {
-			resp := validator.MapResponse{}
-			v.ValidateMap(context.Background(), validator.MapRequest{
-				Path: path.Root("permissions"), PathExpression: path.MatchRoot("permissions"), ConfigValue: m,
-			}, &resp)
-			failed = failed || resp.Diagnostics.HasError()
-		}
-		return failed
-	}
-
-	assert.False(t, run(map[string]attr.Value{"A": types.StringValue("Allow"), "B": types.StringValue("DENY"), "C": types.StringValue("NotSet")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("maybe")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("")}))
 }
 
 func libraryPermissionsTestDataRead(t *testing.T, c *client.AggregatedClient) datasource.ReadResponse {
@@ -478,30 +405,6 @@ func libraryPermissionsTestDataRead(t *testing.T, c *client.AggregatedClient) da
 		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
 	}, &resp)
 	return resp
-}
-
-func TestLibraryPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing.T) {
-	f := newLibraryPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(libraryPermissionsBitView | libraryPermissionsBitOwner),
-		EffectiveDeny:  converter.Int(0),
-		InheritedAllow: converter.Int(libraryPermissionsBitOwner),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, true), nil).AnyTimes()
-
-	resp := libraryPermissionsTestDataRead(t, f.client)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model libraryPermissionsDataModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, "Library/"+libraryPermissionsTestProject+"/"+libraryPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("allow"), model.Permissions.Elements()["View"])
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["Owner"])
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["Owner"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["Owner"])
 }
 
 func TestLibraryPermissionsDataSource_aTokenWithoutACLIsAllNotSet(t *testing.T) {

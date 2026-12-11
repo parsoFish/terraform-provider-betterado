@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
@@ -40,9 +41,11 @@ const (
 // aclFamilyCase is one permissions type: its spec, the scope its token is built from, how the
 // clients behind its token lookup are faked and the import ID of its token.
 type aclFamilyCase struct {
-	name  string
-	spec  aclPermissionsSpec
-	scope map[string]string
+	name string
+	spec aclPermissionsSpec
+	// dataSource is the type's constructor of its data source.
+	dataSource func() datasource.DataSource
+	scope      map[string]string
 	// wire adds the fakes of the lookups the token is derived from to the client.
 	wire func(t *testing.T, c *client.AggregatedClient)
 	// importToken is the token part of an import ID, idToken the one of the ID after the import
@@ -78,17 +81,17 @@ func aclFamilyCases(t *testing.T) []aclFamilyCase {
 	parent := aclFamilyUUID(aclFamilyParent)
 	return []aclFamilyCase{
 		{
-			name: "area", spec: areaPermissionsSpec(), scope: map[string]string{"project_id": aclFamilyProject, "path": ""},
+			name: "area", spec: areaPermissionsSpec(), dataSource: NewAreaPermissionsDataSource, scope: map[string]string{"project_id": aclFamilyProject, "path": ""},
 			wire: wireClassification, importToken: aclFamilyProject, idToken: "vstfs:///Classification/Node/" + aclFamilyRootNode,
 			importScope: project,
 		},
 		{
-			name: "iteration", spec: iterationPermissionsSpec(), scope: map[string]string{"project_id": aclFamilyProject, "path": ""},
+			name: "iteration", spec: iterationPermissionsSpec(), dataSource: NewIterationPermissionsDataSource, scope: map[string]string{"project_id": aclFamilyProject, "path": ""},
 			wire: wireClassification, importToken: aclFamilyProject, idToken: "vstfs:///Classification/Node/" + aclFamilyRootNode,
 			importScope: project,
 		},
 		{
-			name: "build_definition", spec: buildDefinitionPermissionsSpec(),
+			name: "build_definition", spec: buildDefinitionPermissionsSpec(), dataSource: NewBuildDefinitionPermissionsDataSource,
 			scope: map[string]string{"project_id": aclFamilyProject, "build_definition_id": "42"},
 			wire: func(t *testing.T, c *client.AggregatedClient) {
 				bld := azdosdkmocks.NewMockBuildClient(gomock.NewController(t))
@@ -100,7 +103,7 @@ func aclFamilyCases(t *testing.T) []aclFamilyCase {
 			importScope: map[string]string{"project_id": aclFamilyProject, "build_definition_id": "42"},
 		},
 		{
-			name: "build_folder", spec: buildFolderPermissionsSpec(),
+			name: "build_folder", spec: buildFolderPermissionsSpec(), dataSource: NewBuildFolderPermissionsDataSource,
 			scope: map[string]string{"project_id": aclFamilyProject, "path": `\a\b`},
 			wire: func(t *testing.T, c *client.AggregatedClient) {
 				bld := azdosdkmocks.NewMockBuildClient(gomock.NewController(t))
@@ -112,33 +115,33 @@ func aclFamilyCases(t *testing.T) []aclFamilyCase {
 			importScope: map[string]string{"project_id": aclFamilyProject},
 		},
 		{
-			name: "git", spec: gitPermissionsSpec(),
+			name: "git", spec: gitPermissionsSpec(), dataSource: NewGitPermissionsDataSource,
 			scope:       map[string]string{"project_id": aclFamilyProject, "repository_id": aclFamilyEndpoint, "branch_name": "feature/x"},
 			importToken: gitToken,
 			importScope: map[string]string{"project_id": aclFamilyProject, "repository_id": aclFamilyEndpoint},
 		},
 		{
-			name: "library", spec: libraryPermissionsSpec(), scope: project,
+			name: "library", spec: libraryPermissionsSpec(), dataSource: NewLibraryPermissionsDataSource, scope: project,
 			importToken: "Library/" + aclFamilyProject, importScope: project,
 		},
 		{
-			name: "serviceendpoint", spec: serviceendpointPermissionsSpec(),
+			name: "serviceendpoint", spec: serviceendpointPermissionsSpec(), dataSource: NewServiceEndpointPermissionsDataSource,
 			scope:       map[string]string{"project_id": aclFamilyProject, "serviceendpoint_id": aclFamilyEndpoint},
 			importToken: buildServiceEndpointPermissionsToken(aclFamilyProject, aclFamilyEndpoint),
 			importScope: map[string]string{"project_id": aclFamilyProject, "serviceendpoint_id": aclFamilyEndpoint},
 		},
 		{
-			name: "servicehook", spec: servicehookPermissionsSpec(), scope: project,
+			name: "servicehook", spec: servicehookPermissionsSpec(), dataSource: NewServiceHookPermissionsDataSource, scope: project,
 			importToken: servicehookPermissionsToken(aclFamilyProject), importScope: project,
 		},
 		{
-			name: "variable_group", spec: variableGroupPermissionsSpec(),
+			name: "variable_group", spec: variableGroupPermissionsSpec(), dataSource: NewVariableGroupPermissionsDataSource,
 			scope:       map[string]string{"project_id": aclFamilyProject, "variable_group_id": "42"},
 			importToken: "Library/" + aclFamilyProject + "/VariableGroup/42",
 			importScope: map[string]string{"project_id": aclFamilyProject, "variable_group_id": "42"},
 		},
 		{
-			name: "workitemtrackingprocess_process", spec: witProcessPermissionsSpec(),
+			name: "workitemtrackingprocess_process", spec: witProcessPermissionsSpec(), dataSource: NewWorkItemTrackingProcessPermissionsDataSource,
 			scope: map[string]string{"process_id": aclFamilyProcess},
 			wire: func(t *testing.T, c *client.AggregatedClient) {
 				proc := azdosdkmocks.NewMockWorkitemtrackingprocessClient(gomock.NewController(t))

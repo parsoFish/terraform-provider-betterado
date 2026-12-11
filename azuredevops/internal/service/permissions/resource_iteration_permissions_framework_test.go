@@ -4,7 +4,6 @@ package permissions
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
@@ -12,10 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -25,7 +21,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,17 +38,6 @@ type iterationPermissionsModel struct {
 	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
 	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
-}
-
-type iterationPermissionsDataModel struct {
-	ID                   types.String `tfsdk:"id"`
-	ProjectID            types.String `tfsdk:"project_id"`
-	Path                 types.String `tfsdk:"path"`
-	Principal            types.String `tfsdk:"principal"`
-	Permissions          types.Map    `tfsdk:"permissions"`
-	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
-	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
-	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
 }
 
 const (
@@ -319,36 +303,6 @@ func iterationPermissionsImport(t *testing.T, r resource.Resource, id string) re
 	return resp
 }
 
-func TestIterationPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
-	f := newIterationPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(iterationPermissionsBitRead),
-		EffectiveDeny:  converter.Int(iterationPermissionsBitWrite),
-		InheritedAllow: converter.Int(0),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(iterationPermissionsACL(iterationPermissionsBitRead, iterationPermissionsBitWrite, ext, true), nil).AnyTimes()
-	r := iterationPermissionsTestResource(t, f.client)
-
-	resp := iterationPermissionsImport(t, r, iterationPermissionsTestProject+"/"+iterationPermissionsTestGroup)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model iterationPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, iterationPermissionsTestProject, model.ProjectID.ValueString())
-	assert.Equal(t, "", model.Path.ValueString())
-	assert.Equal(t, iterationPermissionsTestGroup, model.Principal.ValueString())
-	assert.Equal(t, "vstfs:///Classification/Node/"+iterationPermissionsTestRootNode+"/"+iterationPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.Replace.ValueBool())
-
-	perms := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &perms, false).HasError())
-	assert.Equal(t, map[string]string{"GENERIC_READ": "allow", "GENERIC_WRITE": "deny"}, perms, "not set permissions are not adopted")
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Len(t, model.EffectivePermissions.Elements(), 3)
-}
-
 func TestIterationPermissions_importIDsSplitFromBothEnds(t *testing.T) {
 	for _, tc := range []struct {
 		id, project, path, principal string
@@ -380,87 +334,6 @@ func TestIterationPermissions_importOfAnIterationWithoutAnACLFails(t *testing.T)
 	resp := iterationPermissionsImport(t, r, iterationPermissionsTestProject+"/"+iterationPermissionsTestGroup)
 
 	assert.True(t, resp.Diagnostics.HasError())
-}
-
-func TestIterationPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
-	details := &securityhelper.PrincipalACEDetails{
-		ACLExists: true,
-		Explicit: map[securityhelper.ActionName]securityhelper.PermissionType{
-			"GENERIC_READ": "allow", "GENERIC_WRITE": "deny", "DELETE": "notset",
-		},
-	}
-	got := aclPermissionsManaged(details,
-		map[string]string{"GENERIC_READ": "Allow", "GENERIC_WRITE": "allow", "Gone": "deny"})
-
-	assert.Equal(t, map[string]string{
-		"GENERIC_READ":  "Allow", // same value, configured case kept
-		"GENERIC_WRITE": "deny",  // the service differs: drift is shown
-	}, got)
-}
-
-func TestIterationPermissions_permissionValuesAreCaseInsensitiveAndChecked(t *testing.T) {
-	sch := iterationPermissionsTestSchema(t).Schema
-	vals := sch.Attributes["permissions"].(interface{ MapValidators() []validator.Map }).MapValidators()
-	require.NotEmpty(t, vals)
-
-	run := func(values map[string]attr.Value) bool {
-		m := types.MapValueMust(types.StringType, values)
-		failed := false
-		for _, v := range vals {
-			resp := validator.MapResponse{}
-			v.ValidateMap(context.Background(), validator.MapRequest{
-				Path: path.Root("permissions"), PathExpression: path.MatchRoot("permissions"), ConfigValue: m,
-			}, &resp)
-			failed = failed || resp.Diagnostics.HasError()
-		}
-		return failed
-	}
-
-	assert.False(t, run(map[string]attr.Value{"A": types.StringValue("Allow"), "B": types.StringValue("DENY"), "C": types.StringValue("NotSet")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("maybe")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("")}))
-}
-
-func TestIterationPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing.T) {
-	f := newIterationPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(iterationPermissionsBitRead | iterationPermissionsBitDelete),
-		EffectiveDeny:  converter.Int(0),
-		InheritedAllow: converter.Int(iterationPermissionsBitDelete),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(iterationPermissionsACL(iterationPermissionsBitRead, 0, ext, true), nil).AnyTimes()
-
-	ds := NewIterationPermissionsDataSource()
-	var cfgResp datasource.ConfigureResponse
-	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: f.client}, &cfgResp)
-	require.False(t, cfgResp.Diagnostics.HasError())
-	var schResp datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schResp)
-	sch := schResp.Schema
-	raw := map[string]tftypes.Value{}
-	for name, a := range sch.Attributes {
-		raw[name] = tftypes.NewValue(a.GetType().TerraformType(context.Background()), nil)
-	}
-	raw["project_id"] = tftypes.NewValue(tftypes.String, iterationPermissionsTestProject)
-	raw["principal"] = tftypes.NewValue(tftypes.String, iterationPermissionsTestGroup)
-	objType := sch.Type().TerraformType(context.Background())
-
-	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(objType, nil)}}
-	ds.Read(context.Background(), datasource.ReadRequest{
-		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
-	}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model iterationPermissionsDataModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, fmt.Sprintf("vstfs:///Classification/Node/%s/%s", iterationPermissionsTestRootNode, iterationPermissionsTestGroup), model.ID.ValueString())
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("allow"), model.Permissions.Elements()["GENERIC_READ"])
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["DELETE"])
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["DELETE"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["DELETE"])
 }
 
 func iterationPermissionsTestUUID(s string) uuid.UUID {
