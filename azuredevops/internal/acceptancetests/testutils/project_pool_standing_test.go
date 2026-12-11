@@ -102,9 +102,6 @@ func TestPoolLease_picksAFreeStandingProject(t *testing.T) {
 	if api.nameOf(ids[0]) != "test-acc-new0123456" || api.nameOf(ids[1]) != poolStandingName(2) || api.nameOf(leased) != "test-acc-aaaaaaaaaa" {
 		t.Fatal("a lease must rename exactly the project it picked")
 	}
-	if len(api.restoreLog) != 0 || len(api.softDeleted) != 0 {
-		t.Fatalf("restores %v, soft deletes %v: a lease of a free standing project needs neither", api.restoreLog, api.softDeleted)
-	}
 }
 
 func TestPoolLease_neverRenamesToANameThatIsNotAFixtureName(t *testing.T) {
@@ -130,41 +127,8 @@ func TestPoolLease_skipsExcludedProjects(t *testing.T) {
 	}
 }
 
-func TestPoolLease_asksForASeedWhenNoneIsFreeAndTheRangeIsBelowItsSize(t *testing.T) {
-	api := newPoolFakeAPI(poolTestProject("test-acc-zzzzzzzzzz"))
-	poolStandingTestRange(api, 1)
-	api.addLive("test-acc-aaaaaaaaaa") // leased: 1 standing + 1 leased < size 4
-	opts := poolTestOptions()
-	excluded := map[uuid.UUID]struct{}{}
-	for id, info := range api.live {
-		if IsStandingProjectName(info.Name) {
-			excluded[id] = struct{}{}
-		}
-	}
-	if _, err := poolLeaseStanding(context.Background(), api, poolStandingTestLock(t), "test-acc-new0123456", excluded, opts); !errors.Is(err, errPoolSeed) {
-		t.Fatalf("lease = %v, want errPoolSeed", err)
-	}
-}
-
-func TestPoolObtain_seedsByRestoreWhenNoneIsFree(t *testing.T) {
-	fixture := poolTestProject("test-acc-zzzzzzzzzz")
-	api := newPoolFakeAPI(poolTestProject("Fabrikam"), fixture)
-	api.addLive("test-acc-aaaaaaaaaa") // leased, nothing standing: 1 < size 4
-
-	picked, seeded, err := poolObtain(context.Background(), api, poolStandingTestLock(t), "test-acc-new0123456", nil, poolTestOptions())
-	if err != nil {
-		t.Fatalf("obtain: %v", err)
-	}
-	if !seeded || picked.ID != fixture.ID || picked.Name != "test-acc-new0123456" {
-		t.Fatalf("obtained %+v seeded=%v, want the restored fixture as the lease", picked, seeded)
-	}
-	if len(api.restoreLog) != 1 || api.restoreLog[0] != fixture.ID {
-		t.Fatalf("restores = %v, want exactly the fixture", api.restoreLog)
-	}
-}
-
 func TestPoolLease_waitsForAReleaseWhenTheRangeIsFull(t *testing.T) {
-	api := newPoolFakeAPI(poolTestProject("test-acc-zzzzzzzzzz"))
+	api := newPoolFakeAPI()
 	opts := poolTestOptions()
 	opts.Size, opts.LeaseWait = 2, 5*time.Second
 	first := api.addLive("test-acc-aaaaaaaaaa")
@@ -184,13 +148,10 @@ func TestPoolLease_waitsForAReleaseWhenTheRangeIsFull(t *testing.T) {
 	if got.ID != first {
 		t.Fatalf("leased %v, want the released project %v", got.ID, first)
 	}
-	if len(api.restoreLog) != 0 {
-		t.Fatalf("a full range must wait, not restore: %v", api.restoreLog)
-	}
 }
 
 func TestPoolLease_failsClearlyWhenTheRangeStaysFull(t *testing.T) {
-	api := newPoolFakeAPI(poolTestProject("test-acc-zzzzzzzzzz"))
+	api := newPoolFakeAPI()
 	opts := poolTestOptions()
 	opts.Size, opts.LeaseWait = 2, 30*time.Millisecond
 	api.addLive("test-acc-aaaaaaaaaa")
@@ -200,13 +161,13 @@ func TestPoolLease_failsClearlyWhenTheRangeStaysFull(t *testing.T) {
 	if err == nil {
 		t.Fatal("a full range with no release must fail")
 	}
-	for _, want := range []string{"every standing project is leased", "0 free, 2 leased, size 2", ProjectPoolSizeEnvVar, "TestAccProjectPoolRelease"} {
+	for _, want := range []string{"no standing project is free", "0 standing projects exist, 2 fixture-named projects are leased", "enlarge the range by hand", ProjectPoolSizeEnvVar, "TestAccProjectPoolRelease"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not say %q", err, want)
 		}
 	}
-	if len(api.restoreLog) != 0 || api.renameCallsN != 0 {
-		t.Fatalf("a full range changes nothing: restores %v, renames %d", api.restoreLog, api.renameCallsN)
+	if api.renameCallsN != 0 {
+		t.Fatalf("a full range changes nothing: renames %d", api.renameCallsN)
 	}
 }
 
@@ -319,9 +280,6 @@ func TestPoolRelease_renamesBackAndNeverDeletes(t *testing.T) {
 	if name != poolStandingName(2) || api.nameOf(ids[1]) != poolStandingName(2) {
 		t.Fatalf("released as %q (now %q), want the free standing name %q", name, api.nameOf(ids[1]), poolStandingName(2))
 	}
-	if len(api.softDeleted) != 0 || strings.Contains(api.callLog(), "soft-delete") {
-		t.Fatalf("a release deleted something: %v / %s", api.softDeleted, api.callLog())
-	}
 	if api.nameOf(leased) != "test-acc-aaaaaaaaaa" || api.nameOf(ids[0]) != poolStandingName(1) {
 		t.Fatal("a release renames only its own project")
 	}
@@ -357,8 +315,8 @@ func TestPoolRelease_neverTouchesAProjectWithAForeignName(t *testing.T) {
 			t.Errorf("%q was renamed to %q", name, api.nameOf(id))
 		}
 	}
-	if api.renameCallsN != 0 || len(api.softDeleted) != 0 || len(api.restoreLog) != 0 {
-		t.Fatalf("a foreign name was touched: renames %d, soft deletes %v, restores %v", api.renameCallsN, api.softDeleted, api.restoreLog)
+	if api.renameCallsN != 0 {
+		t.Fatalf("a foreign name was touched: renames %d", api.renameCallsN)
 	}
 }
 
@@ -381,9 +339,6 @@ func TestPoolRelease_failsClearlyWhenTheRenameNeverWorks(t *testing.T) {
 	_, err := poolReleaseStanding(context.Background(), api, poolStandingTestLock(t), id, poolTestOptions())
 	if err == nil || !strings.Contains(err.Error(), "boom") || !strings.Contains(err.Error(), "not returned to the range") {
 		t.Fatalf("release = %v, want the cause and that the project was not returned", err)
-	}
-	if len(api.softDeleted) != 0 {
-		t.Fatal("a failed release must not delete the project")
 	}
 }
 
@@ -461,9 +416,6 @@ func TestPoolReleaseTagged_touchesOnlyTheTaggedNames(t *testing.T) {
 			t.Errorf("%q was renamed to %q", name, api.nameOf(id))
 		}
 	}
-	if len(api.softDeleted) != 0 || len(api.restoreLog) != 0 {
-		t.Fatalf("release by tag deleted %v / restored %v", api.softDeleted, api.restoreLog)
-	}
 	if got := strings.Join(logged, "\n"); strings.Contains(got, "Fabrikam") || strings.Contains(got, "Contoso") {
 		t.Fatalf("the log names a project outside the patterns: %s", got)
 	}
@@ -485,7 +437,7 @@ func TestPoolReleaseTagged_refusesABadTagAndReportsFailures(t *testing.T) {
 }
 
 func TestPoolStatus_logsCountsOnly(t *testing.T) {
-	api := newPoolFakeAPI(poolTestProject("test-acc-zzzzzzzzzz"), poolTestProject("test-acc-yyyyyyyyyy"), poolTestProject("Fabrikam"), poolTestProject("Contoso Web"))
+	api := newPoolFakeAPI()
 	poolStandingTestRange(api, 3)
 	api.addLive("test-acc-pst-aaaaaaaaaa")
 	api.addLive("Fabrikam")
@@ -498,7 +450,7 @@ func TestPoolStatus_logsCountsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(logged, "\n")
-	if got != "project pool: size=24 standing_free=3 leased=1 soft_deleted_fixtures=2" {
+	if got != "project pool: size=24 standing_free=3 leased=1" {
 		t.Fatalf("status = %q", got)
 	}
 	for _, name := range []string{"Fabrikam", "Contoso", "AdventureWorks", "test-acc", "betterado-acc"} {
@@ -506,7 +458,7 @@ func TestPoolStatus_logsCountsOnly(t *testing.T) {
 			t.Errorf("the status names %q", name)
 		}
 	}
-	if api.renameCallsN != 0 || len(api.softDeleted) != 0 || len(api.restoreLog) != 0 {
+	if api.renameCallsN != 0 {
 		t.Fatal("status must change nothing")
 	}
 }

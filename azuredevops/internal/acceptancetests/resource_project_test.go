@@ -63,7 +63,7 @@ func TestAccProject_basic(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -132,8 +132,12 @@ func TestAccProject_importByName(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
-		// No CheckDestroy: the standing-demo project must never be deleted.
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		// No CheckDestroy: the standing-demo project must never be deleted. A step that
+		// fails leaves it in state and the harness destroys it: with the pool on the
+		// wrapper refuses that Delete (and any Update) for a project that is not a leased
+		// fixture, so the shared fixture survives. With the pool off nothing guards it,
+		// so a run without the pool belongs to an organisation that is not the live one.
 		Steps: []resource.TestStep{
 			// Step 1 — import by name; assert read-back. NOTE: ImportStateVerify is
 			// intentionally omitted here. ImportStateVerify compares the imported state
@@ -255,7 +259,7 @@ func TestAccProject_update(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -327,7 +331,7 @@ func TestAccProject_defaultsAndTimeouts(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -367,7 +371,7 @@ func TestAccProject_defaultsAndTimeouts(t *testing.T) {
 func TestAccProject_featuresAttributeRemoved(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: `
@@ -389,7 +393,7 @@ func TestAccProject_requireImportError(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{

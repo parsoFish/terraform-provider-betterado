@@ -125,12 +125,7 @@ func poolStatus(ctx context.Context, api poolAPI, size int, logf func(format str
 	if err != nil {
 		return fmt.Errorf("project pool: listing live projects: %w", err)
 	}
-	deleted, err := api.ListDeleted(ctx)
-	if err != nil {
-		return fmt.Errorf("project pool: listing deleted projects: %w", err)
-	}
-	softDeleted := len(poolCandidates(deleted, nil))
-	logf("project pool: size=%d standing_free=%d leased=%d soft_deleted_fixtures=%d",
-		size, len(live.standing()), len(live.leased()), softDeleted)
+	logf("project pool: size=%d standing_free=%d leased=%d",
+		size, len(live.standing()), len(live.leased()))
 	return nil
 }

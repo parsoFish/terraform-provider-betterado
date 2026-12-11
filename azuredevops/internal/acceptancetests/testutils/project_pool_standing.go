@@ -31,9 +31,6 @@ const (
 	poolStandingPrefix = "betterado-acc-pool-"
 	// poolMaxIndex is the highest number a standing name can carry (three digits).
 	poolMaxIndex = 999
-	// poolOrgProjectLimit is Azure DevOps' limit of projects per organisation,
-	// soft-deleted ones included. A real create is never attempted at or above it.
-	poolOrgProjectLimit = 1000
 )
 
 // poolStandingNameRE is the name of a standing project: the prefix and two or three digits.
@@ -51,8 +48,7 @@ func poolStandingName(n int) string {
 }
 
 // isPoolManagedName reports whether the pool may handle a project of this name at all:
-// a standing project, or a (leased or soft-deleted) fixture. Nothing else is ever
-// renamed, restored or deleted by this code.
+// a standing project, or a leased fixture. Nothing else is ever renamed by this code.
 func isPoolManagedName(name string) bool {
 	return IsStandingProjectName(name) || isPoolFixtureName(name)
 }
@@ -101,10 +97,6 @@ func (l poolLiveProjects) leased() []poolProject {
 	return out
 }
 
-// errPoolSeed says no standing project is free and the range is below its size: the
-// caller seeds the range by restoring a soft-deleted fixture straight into the lease.
-var errPoolSeed = errors.New("no standing project is free and the range is below its size")
-
 // errPoolForeignName says a project is not named like anything the pool may touch.
 var errPoolForeignName = errors.New("the project is not named like a standing project or a fixture")
 
@@ -112,7 +104,6 @@ type poolClaimOutcome int
 
 const (
 	poolClaimed poolClaimOutcome = iota
-	poolClaimSeed
 	poolClaimFull
 )
 
@@ -120,16 +111,16 @@ const (
 type poolClaimResult struct {
 	Project poolProject
 	Outcome poolClaimOutcome
-	// Standing and Leased count the free standing projects and the leased (fixture-named) ones seen.
+	// Standing and Leased count the standing projects and the leased (fixture-named) ones seen.
 	Standing, Leased int
 }
 
 // poolLeaseStanding claims a free standing project for name: it renames the project to
 // name under the file lock and reads the rename back; a claim another process won is
-// retried with the next free project. With none free and the range below opts.Size it
-// returns errPoolSeed. With the range full it waits, up to opts.LeaseWait, for a
-// release, then fails with an error that names the cause. Projects in exclude (found
-// unusable) are never chosen. The same opts.LeaseWait bounds the wait for the file
+// retried with the next free project. With none free, however many standing projects
+// exist, it waits up to opts.LeaseWait for a release, then fails with an error that
+// names the cause and how many standing projects exist: the range is enlarged by hand,
+// never by this code. Projects in exclude (found unusable) are never chosen. The same opts.LeaseWait bounds the wait for the file
 // lock: a busy lock is waited for until the lease's own deadline, not given up on.
 func poolLeaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, name string, exclude map[uuid.UUID]struct{}, opts poolOptions) (poolProject, error) {
 	if !isPoolFixtureName(name) {
@@ -156,8 +147,6 @@ func poolLeaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, nam
 		switch res.Outcome {
 		case poolClaimed:
 			return res.Project, true, nil
-		case poolClaimSeed:
-			return poolProject{}, false, errPoolSeed
 		}
 		last = res
 		if len(failed) > 0 {
@@ -172,12 +161,11 @@ func poolLeaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, nam
 		return claimed, nil
 	case lockErr != nil:
 		return poolProject{}, lockErr
-	case errors.Is(err, errPoolSeed):
-		return poolProject{}, err
 	case errors.As(err, &timedOut) && !timedOut.ByContext:
-		return poolProject{}, fmt.Errorf("project pool: every standing project is leased (%d free, %d leased, size %d) and none was released within %s; "+
-			"too many tests at once for %s=%d, or leased projects were left behind by tests that died (TestAccProjectPoolRelease returns them)",
-			last.Standing, last.Leased, opts.Size, opts.LeaseWait, ProjectPoolSizeEnvVar, opts.Size)
+		return poolProject{}, fmt.Errorf("project pool: no standing project is free for %q (%d standing projects exist, %d fixture-named projects are leased, configured size %d) and none was released within %s; "+
+			"too many tests at once for the range, or leased projects were left behind by tests that died (TestAccProjectPoolRelease returns them). "+
+			"No project is created or restored: enlarge the range by hand (betterado-acc-pool-NN) and set %s to match",
+			name, last.Standing, last.Leased, opts.Size, opts.LeaseWait, ProjectPoolSizeEnvVar)
 	case ctx.Err() != nil:
 		return poolProject{}, fmt.Errorf("project pool: waiting for a release: %w", err)
 	}
@@ -218,11 +206,7 @@ func poolTryClaim(ctx context.Context, api poolAPI, lock *poolFileLock, name str
 		log.Printf("[pool] leased %s (was %s) as %s", claimed.ID, pick.Name, name)
 		return poolClaimResult{Project: claimed, Outcome: poolClaimed, Standing: len(standing), Leased: len(leased)}, nil
 	}
-	res := poolClaimResult{Outcome: poolClaimFull, Standing: len(standing), Leased: len(leased)}
-	if len(open) == 0 && len(standing)+len(leased) < opts.Size {
-		res.Outcome = poolClaimSeed
-	}
-	return res, nil
+	return poolClaimResult{Outcome: poolClaimFull, Standing: len(standing), Leased: len(leased)}, nil
 }
 
 // poolClaimOne renames one standing project to name under the file lock and reads the
@@ -259,7 +243,7 @@ func poolClaimOne(ctx context.Context, api poolAPI, lock *poolFileLock, pick poo
 // poolClaimOptions are the options of the read-back of a rename done under the lock: it
 // is bounded by ClaimWait and polled at ClaimPoll, to keep the lock held briefly.
 func poolClaimOptions(opts poolOptions) poolOptions {
-	opts.RestoreWait = opts.ClaimWait
+	opts.ReadBackWait = opts.ClaimWait
 	opts.PollInterval = opts.ClaimPoll
 	return opts
 }

@@ -78,14 +78,13 @@ func poolWrapProjectResource(inner resource.Resource) resource.Resource {
 		opts:            opts,
 		state:           poolStateFromEnv(),
 		sizeErr:         sizeErr,
-		createReal:      project.Create,
-		deleteReal:      project.Delete,
 	}
 	wrapper.bring = wrapper.poolBringToPlan
 	return wrapper
 }
 
-// poolProjectResource is the real project resource with Create replaced.
+// poolProjectResource is the real project resource with Create, Update and Delete
+// replaced: it leases and releases standing projects and never creates or deletes one.
 type poolProjectResource struct {
 	*core.ProjectResource
 	client *client.AggregatedClient
@@ -97,11 +96,9 @@ type poolProjectResource struct {
 	// error of the size variable, reported by Create.
 	lock    *poolFileLock
 	sizeErr error
-	// createReal and bring are the real resource's Create and the Read-then-Update
-	// that brings a restored project to the plan; fields so unit tests can stand in.
-	createReal func(context.Context, resource.CreateRequest, *resource.CreateResponse)
-	deleteReal func(context.Context, resource.DeleteRequest, *resource.DeleteResponse)
-	bring      func(context.Context, resource.CreateRequest, uuid.UUID) (tfsdk.State, diag.Diagnostics)
+	// bring is the real resource's Read-then-Update that brings a leased project to
+	// the plan; a field so unit tests can stand in.
+	bring func(context.Context, resource.CreateRequest, uuid.UUID) (tfsdk.State, diag.Diagnostics)
 }
 
 var (
@@ -121,15 +118,15 @@ func (r *poolProjectResource) Configure(ctx context.Context, req resource.Config
 	}
 }
 
-// poolUnservableReason says why a plan cannot be served from a restored project, or
+// poolUnservableReason says why a plan cannot be served from a standing project, or
 // "" when it can. Empty arguments are unset or unknown. version_control and
 // work_item_template are the only ForceNew attributes of the real resource.
 func poolUnservableReason(versionControl, workItemTemplate string) string {
 	if versionControl != "" && versionControl != poolDefaultVersionControl {
-		return fmt.Sprintf("version_control %q (a restored project has %s)", versionControl, poolDefaultVersionControl)
+		return fmt.Sprintf("version_control %q (a standing project has %s)", versionControl, poolDefaultVersionControl)
 	}
 	if workItemTemplate != "" && workItemTemplate != poolDefaultWorkItemTemplate {
-		return fmt.Sprintf("work_item_template %q (a restored project has %s)", workItemTemplate, poolDefaultWorkItemTemplate)
+		return fmt.Sprintf("work_item_template %q (a standing project has %s)", workItemTemplate, poolDefaultWorkItemTemplate)
 	}
 	return ""
 }
@@ -143,9 +140,8 @@ func poolPlanString(ctx context.Context, plan tfsdk.Plan, name string, diags *di
 	return value.ValueString()
 }
 
-// Create serves the plan from a leased standing project, or from the real Create (which
-// fails on the cap, the honest outcome) when a standing project cannot give what the
-// plan asks for.
+// Create serves the plan from a leased standing project. It never creates a project: a
+// plan the range cannot serve, and a lease that finds nothing usable, are errors.
 func (r *poolProjectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var diags diag.Diagnostics
 	name := poolPlanString(ctx, req.Plan, "name", &diags)
@@ -156,11 +152,11 @@ func (r *poolProjectResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 	if reason := poolUnservableReason(versionControl, template); reason != "" {
-		r.poolFallThrough(ctx, req, resp, reason)
+		poolRefuseCreate(resp, name, reason)
 		return
 	}
 	if !isPoolFixtureName(name) {
-		r.poolFallThrough(ctx, req, resp, fmt.Sprintf("the name %q is not a generated fixture name (a standing project is only ever renamed to one)", name))
+		poolRefuseCreate(resp, name, fmt.Sprintf("the name %q is not a generated fixture name (a standing project is only ever renamed to one)", name))
 		return
 	}
 	if r.client == nil {
@@ -180,128 +176,86 @@ func (r *poolProjectResource) Create(ctx context.Context, req resource.CreateReq
 	api := r.newAPI(r.client)
 	lastMismatch := ""
 	for attempt := 0; attempt < poolMaxServeAttempts; attempt++ {
-		// Read the state files on every attempt: other test processes add to them.
+		// Read the state file on every attempt: other test processes add to it.
 		exclude := poolMergeIDs(poolRejectedSnapshot(), r.state.rejectedIDs())
-		opts := r.opts
-		opts.Preferred = r.state.servedIDs()
-		picked, seeded, err := poolObtain(ctx, api, lock, name, exclude, opts)
-		if errors.Is(err, errPoolNoCandidate) {
-			r.poolCreateLastResort(ctx, api, req, resp, err)
-			return
-		}
+		picked, err := poolLeaseStanding(ctx, api, lock, name, exclude, r.opts)
 		if err != nil {
 			resp.Diagnostics.AddError("project pool", err.Error())
 			return
 		}
-		id, state, mismatch, ok := r.poolServeOnce(ctx, api, lock, req, resp, picked, seeded)
+		id, state, mismatch, ok := r.poolServeOnce(ctx, api, lock, req, resp, picked)
 		if !ok {
 			return
 		}
 		if mismatch == "" {
-			r.state.recordServed(id)
 			resp.State = state
 			return
 		}
-		// The project is not what a fresh one would be (a fixture made from another
-		// template, or one whose default team cannot be renamed): give it back and try
-		// another.
+		// The project is not what a fresh one would be (made from another template, or
+		// one whose default team cannot be renamed): give it back and try another.
 		poolReject(id)
 		r.state.recordRejected(id)
 		lastMismatch = mismatch
 		log.Printf("[pool] %s rejected: %s", id, mismatch)
-		if err := r.poolGiveBack(api, lock, id, seeded); err != nil {
+		if err := r.poolGiveBack(api, lock, id); err != nil {
 			resp.Diagnostics.AddError("project pool", err.Error())
 			return
 		}
 	}
-	r.poolFallThrough(ctx, req, resp, fmt.Sprintf("no project could be used in %d attempts (last: %s)", poolMaxServeAttempts, lastMismatch))
+	resp.Diagnostics.AddError("project pool",
+		fmt.Sprintf("no standing project could be used for %q in %d attempts (last: %s). The pool only leases standing projects by rename; no project is created.",
+			name, poolMaxServeAttempts, lastMismatch))
 }
 
-// poolObtain leases a standing project for name, or seeds the range by restoring a
-// soft-deleted fixture straight into the lease when no standing project is free and
-// the range is below its size (seeded is then true).
-func poolObtain(ctx context.Context, api poolAPI, lock *poolFileLock, name string, exclude map[uuid.UUID]struct{}, opts poolOptions) (poolProject, bool, error) {
-	picked, err := poolLeaseStanding(ctx, api, lock, name, exclude, opts)
-	if err == nil {
-		return picked, false, nil
-	}
-	if !errors.Is(err, errPoolSeed) {
-		return poolProject{}, false, err
-	}
-	picked, err = poolAcquire(ctx, api, name, exclude, opts)
-	if err != nil {
-		return poolProject{}, false, err
-	}
-	return picked, true, nil
+// poolRefuseCreate is the error of a plan the pool cannot serve. It says what was asked
+// and that nothing was created.
+func poolRefuseCreate(resp *resource.CreateResponse, name, reason string) {
+	resp.Diagnostics.AddError("project pool cannot serve this configuration",
+		fmt.Sprintf("%s=1 is set and betterado_project %q asks for something the pool cannot serve: %s. "+
+			"The pool only leases a standing project by rename and never creates a project, so no project was created. "+
+			"A test that needs this runs with the pool off, in an organisation that is not the live one.",
+			ProjectPoolEnvVar, name, reason))
 }
 
-// poolFallThrough runs the real Create and adds a warning that the pool could not
-// serve the configuration.
-func (r *poolProjectResource) poolFallThrough(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse, reason string) {
-	resp.Diagnostics.AddWarning(
-		"project pool could not serve this configuration",
-		fmt.Sprintf("%s=1 is set but the pool cannot serve this plan: %s. The real Create ran and fails on the organisation's project cap if it has no free slot.", ProjectPoolEnvVar, reason),
-	)
-	r.createReal(ctx, req, resp)
-	if !resp.Diagnostics.HasError() {
-		var id types.String
-		if diags := resp.State.GetAttribute(ctx, path.Root("id"), &id); !diags.HasError() {
-			poolMarkRealCreated(id.ValueString())
-		}
-	}
-}
-
-// poolCreateLastResort seeds the range by a real create when no standing project is
-// free, the range is below its size and nothing soft-deleted can be restored. It never
-// creates at or above the organisation's limit, and a failure says it was the last
-// resort. The project it makes is released to the range on Delete like any other.
-func (r *poolProjectResource) poolCreateLastResort(ctx context.Context, api poolAPI, req resource.CreateRequest, resp *resource.CreateResponse, cause error) {
-	live, err := api.ListLive(ctx)
-	if err != nil {
-		resp.Diagnostics.AddError("project pool", fmt.Sprintf("%v; listing live projects to check the organisation's limit failed: %v", cause, err))
-		return
-	}
-	deleted, err := api.ListDeleted(ctx)
-	if err != nil {
-		resp.Diagnostics.AddError("project pool", fmt.Sprintf("%v; listing deleted projects to check the organisation's limit failed: %v", cause, err))
-		return
-	}
-	if total := live.Total + len(deleted); total >= poolOrgProjectLimit {
-		resp.Diagnostics.AddError("project pool", fmt.Sprintf("no standing project is free, the range is below its size and nothing soft-deleted can be restored (%v), "+
-			"and the organisation holds %d of %d projects, so none is created", cause, total, poolOrgProjectLimit))
-		return
-	}
-	resp.Diagnostics.AddWarning("project pool seeds the range by a real create",
-		fmt.Sprintf("no standing project is free, the range is below its size and nothing soft-deleted can be restored (%v)", cause))
-	r.createReal(ctx, req, resp)
+// Update refuses every project the pool did not lease. Only a project that carries a
+// generated fixture name before and after the update is changed: the real Update renames
+// a project, so it must never reach one that was imported (a shared fixture, say).
+func (r *poolProjectResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var diags diag.Diagnostics
+	var was, name types.String
+	diags.Append(req.State.GetAttribute(ctx, path.Root("name"), &was)...)
+	diags.Append(req.Plan.GetAttribute(ctx, path.Root("name"), &name)...)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
-		resp.Diagnostics.AddError("project pool", fmt.Sprintf("the real create was the last resort to seed the standing range (no standing project free, none restorable: %v) and it failed", cause))
+		return
 	}
+	if !isPoolFixtureName(was.ValueString()) || !isPoolFixtureName(name.ValueString()) {
+		resp.Diagnostics.AddError("project pool refuses to update this project",
+			fmt.Sprintf("the project is named %q and the plan names it %q; the pool only updates a project it leased, which carries a generated fixture name before and after. "+
+				"Nothing was changed.", was.ValueString(), name.ValueString()))
+		return
+	}
+	r.ProjectResource.Update(ctx, req, resp)
 }
 
-// poolGiveBack returns a project this Create obtained and cannot use: a standing one is
-// released to the range; one that was restored for this lease is soft-deleted again
-// (the one soft-delete the pool keeps).
-func (r *poolProjectResource) poolGiveBack(api poolAPI, lock *poolFileLock, id uuid.UUID, seeded bool) error {
-	timeout := r.opts.DeleteWait + r.opts.RenameWait + r.opts.ClaimWait + r.opts.TeamWait + 2*r.opts.PollInterval
+// poolGiveBack returns a project this Create leased and cannot use to the range by rename.
+func (r *poolProjectResource) poolGiveBack(api poolAPI, lock *poolFileLock, id uuid.UUID) error {
+	timeout := r.opts.RenameWait + r.opts.ClaimWait + r.opts.TeamWait + 2*r.opts.PollInterval
 	// No request: the project pool serves a test fixture outside any Terraform operation.
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	if seeded {
-		return poolSoftDeleteRestored(ctx, api, id, r.opts)
-	}
 	_, err := poolReleaseStanding(ctx, api, lock, id, r.opts)
 	return err
 }
 
-// poolServeOnce renames the obtained project's default team and brings it to the plan
+// poolServeOnce renames the leased project's default team and brings it to the plan
 // through the real Read and Update. ok=false means resp already carries the error (and
 // the project was given back). A non-empty mismatch means the project has another
 // template or source control than a fresh one.
-func (r *poolProjectResource) poolServeOnce(ctx context.Context, api poolAPI, lock *poolFileLock, req resource.CreateRequest, resp *resource.CreateResponse, picked poolProject, seeded bool) (uuid.UUID, tfsdk.State, string, bool) {
+func (r *poolProjectResource) poolServeOnce(ctx context.Context, api poolAPI, lock *poolFileLock, req resource.CreateRequest, resp *resource.CreateResponse, picked poolProject) (uuid.UUID, tfsdk.State, string, bool) {
 	fail := func(summary string, detail string) (uuid.UUID, tfsdk.State, string, bool) {
 		resp.Diagnostics.AddError(summary, detail)
-		if relErr := r.poolGiveBack(api, lock, picked.ID, seeded); relErr != nil {
+		if relErr := r.poolGiveBack(api, lock, picked.ID); relErr != nil {
 			resp.Diagnostics.AddError("project pool", relErr.Error())
 		}
 		return picked.ID, tfsdk.State{}, "", false
@@ -330,7 +284,7 @@ func (r *poolProjectResource) poolServeOnce(ctx context.Context, api poolAPI, lo
 	state, diags := r.bring(ctx, req, picked.ID)
 	resp.Diagnostics.Append(diags...)
 	if diags.HasError() {
-		if relErr := r.poolGiveBack(api, lock, picked.ID, seeded); relErr != nil {
+		if relErr := r.poolGiveBack(api, lock, picked.ID); relErr != nil {
 			resp.Diagnostics.AddError("project pool", relErr.Error())
 		}
 		return picked.ID, tfsdk.State{}, "", false
@@ -358,7 +312,7 @@ func poolFreshnessMismatch(ctx context.Context, state tfsdk.State) string {
 	return ""
 }
 
-// poolBringToPlan runs the real Read for the restored project and then the real
+// poolBringToPlan runs the real Read for the leased project and then the real
 // Update with the plan against that state, and returns Update's resulting state.
 func (r *poolProjectResource) poolBringToPlan(ctx context.Context, req resource.CreateRequest, id uuid.UUID) (tfsdk.State, diag.Diagnostics) {
 	var diags diag.Diagnostics
@@ -373,8 +327,8 @@ func (r *poolProjectResource) poolBringToPlan(ctx context.Context, req resource.
 	readReq := resource.ReadRequest{State: tfsdk.State{Schema: schemaResp.Schema, Raw: seed}}
 	var readResp *resource.ReadResponse
 	err = retry.Until(ctx, retry.Options{
-		What:     fmt.Sprintf("the real Read to find the restored project %s", id),
-		Timeout:  retry.Bound(r.opts.RestoreWait), // a zero wait is one real try, not the default
+		What:     fmt.Sprintf("the real Read to find the leased project %s", id),
+		Timeout:  retry.Bound(r.opts.ReadBackWait), // a zero wait is one real try, not the default
 		Interval: r.opts.PollInterval,
 	}, func(ctx context.Context) (bool, error) {
 		readResp = &resource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: seed.Copy()}}
@@ -383,7 +337,7 @@ func (r *poolProjectResource) poolBringToPlan(ctx context.Context, req resource.
 		if diags.HasError() {
 			return false, errPoolReadFailed
 		}
-		// A project that was just restored can answer "does not exist" again for a
+		// A project that was just renamed can answer "does not exist" again for a
 		// moment, and the real Read then removes it from state: read again.
 		return !readResp.State.Raw.IsNull(), nil
 	})
@@ -392,7 +346,7 @@ func (r *poolProjectResource) poolBringToPlan(ctx context.Context, req resource.
 	case errors.Is(err, errPoolReadFailed):
 		return tfsdk.State{}, diags
 	case retry.IsTimeout(err) && !retry.ContextEnded(err):
-		diags.AddError("project pool", fmt.Sprintf("the real Read reports the restored project %s as gone", id))
+		diags.AddError("project pool", fmt.Sprintf("the real Read reports the leased project %s as gone", id))
 		return tfsdk.State{}, diags
 	default:
 		diags.AddError("project pool", err.Error())
@@ -420,7 +374,7 @@ func (r *poolProjectResource) poolBringToPlan(ctx context.Context, req resource.
 }
 
 // poolSeedState is the state handed to the real Read: every attribute null except
-// the id of the restored project and the plan's timeouts (so Read and Update keep
+// the id of the leased project and the plan's timeouts (so Read and Update keep
 // honouring them).
 func poolSeedState(plan tftypes.Value, id uuid.UUID) (tftypes.Value, error) {
 	objectType, ok := plan.Type().(tftypes.Object)
