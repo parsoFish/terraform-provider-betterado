@@ -15,7 +15,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// TestAccServiceEndpointGitHub_basic verifies the framework-migrated
+// TestAccServiceEndpointGitHub_basic verifies the
 // betterado_serviceendpoint_github resource end-to-end:
 //
 //  1. apply — creates a GitHub (PAT) service endpoint in the pre-existing shared project

@@ -17,7 +17,7 @@ import (
 )
 
 // TestAccProjectPermissionsFramework exercises the terraform-plugin-framework
-// implementation of betterado_project_permissions via the mux provider path:
+// implementation of betterado_project_permissions:
 //
 //  1. apply — sets project-level permissions on the Readers group of an existing project
 //  2. read-back checkpoint — asserts each permission value

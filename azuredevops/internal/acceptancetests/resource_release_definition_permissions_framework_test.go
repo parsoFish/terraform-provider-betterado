@@ -12,7 +12,7 @@ import (
 )
 
 // TestAccReleaseDefinitionPermissionsFramework exercises the terraform-plugin-framework
-// implementation of betterado_release_definition_permissions via the mux provider path:
+// implementation of betterado_release_definition_permissions:
 //
 //  1. apply — sets all 13 writable ReleaseManagement ACL bits via the framework resource
 //  2. read-back checkpoint — asserts each permission value

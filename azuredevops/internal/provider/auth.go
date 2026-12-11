@@ -208,8 +208,7 @@ func useCLIValue(cfg *FrameworkAuthConfig) bool {
 // ambient environment.
 //
 // Any diagnostic warnings from env-var parsing (e.g. malformed booleans) are
-// logged via the standard logger. Callers that want framework diagnostics should
-// call applyEnvFallbacks themselves and inspect the returned warnings.
+// returned for the caller to report.
 func resolveFrameworkAuthProvider(_ context.Context, cfg FrameworkAuthConfig) (azuredevops.AuthProvider, []string, error) {
 	warnings := applyEnvFallbacks(&cfg)
 

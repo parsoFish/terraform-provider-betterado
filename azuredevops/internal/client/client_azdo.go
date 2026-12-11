@@ -126,7 +126,7 @@ func GetAzdoClient(ctx context.Context, authProvider azuredevops.AuthProvider, o
 
 	connection := newConnection(authProvider, strings.ToLower(strings.TrimRight(organizationURL, "/")))
 
-	// Pre-compute the Basic auth header so that data sources making direct
+	// Capture the Authorization header value so that data sources making direct
 	// HTTP calls to VSSPS endpoints (accounts, profile) can authenticate
 	// without going through the SDK's location-service discovery.
 	basicAuth := ""

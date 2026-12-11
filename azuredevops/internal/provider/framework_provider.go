@@ -260,23 +260,5 @@ func (p *BetteradoFrameworkProvider) Configure(ctx context.Context, req provider
 	resp.DataSourceData = agg
 }
 
-// FRAMEWORK EXTENSION POINT
-//
-// To register a new terraform-plugin-framework resource, add it to the slice
-// returned by Resources() below:
-//
-//	func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resource.Resource {
-//	    return []func() resource.Resource{
-//	        newMyFrameworkResource,   // ← add here
-//	    }
-//	}
-//
-// To register a new framework data source, add it to DataSources():
-//
-//	func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-//	    return []func() datasource.DataSource{
-//	        newMyFrameworkDataSource, // ← add here
-//	    }
-//	}
-//
-// No changes to main.go are needed to add new resources or data sources here.
+// New resources are registered in resources() in framework_provider_resources.go
+// and new data sources in dataSources() in framework_provider_datasources.go.

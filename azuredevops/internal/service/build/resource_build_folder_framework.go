@@ -365,8 +365,7 @@ func (r *BuildFolderResource) ImportState(ctx context.Context, req resource.Impo
 
 // ── Inline plan-modifiers & defaults ─────────────────────────────────────────
 // Mirrors the pattern in azuredevops/internal/service/release/framework_defaults.go.
-// Sub-packages like stringplanmodifier / stringdefault are not vendored, so we
-// implement the minimal interfaces inline here.
+// The minimal interfaces are implemented inline here.
 
 // bfStaticStringImpl is a minimal defaults.String that returns a constant.
 type bfStaticStringImpl struct{ value string }

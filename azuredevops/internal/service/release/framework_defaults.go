@@ -1,9 +1,8 @@
 package release
 
 // framework_defaults.go — inline implementations of terraform-plugin-framework
-// schema defaults and plan modifiers whose sub-packages are not vendored in
-// this project. Only the types used by resource_release_definition_framework.go
-// are implemented here.
+// schema defaults and plan modifiers. Only the types used by
+// resource_release_definition_framework.go are implemented here.
 
 import (
 	"context"

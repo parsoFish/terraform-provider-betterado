@@ -100,8 +100,7 @@ func membershipGetDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
-// TestAccGroupMembership_Framework exercises betterado_group_membership via the muxed
-// (terraform-plugin-framework) provider path.
+// TestAccGroupMembership_Framework exercises betterado_group_membership.
 //
 // overwrite mode — create with a member, idempotency re-plan shows no changes.
 // update from overwrite → add mode — exercises the update path; idempotency re-plan is clean.

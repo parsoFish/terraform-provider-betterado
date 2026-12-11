@@ -3,7 +3,7 @@ package build
 // resource_build_definition_framework.go — terraform-plugin-framework implementation of
 // betterado_build_definition.
 //
-// The framework resource is registered in framework_provider.go Resources().
+// The framework resource is registered in framework_provider_resources.go.
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 //

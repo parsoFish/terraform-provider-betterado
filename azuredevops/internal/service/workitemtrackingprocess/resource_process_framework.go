@@ -31,7 +31,7 @@ var (
 	_ resource.ResourceWithImportState = &processResource{}
 )
 
-// ── Inline defaults (booldefault / stringdefault sub-packages not vendored) ──
+// ── Inline defaults ──
 
 type staticStringDefault struct{ value string }
 
@@ -66,7 +66,6 @@ func (s staticBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolRequest
 }
 
 // processUseStateForUnknown implements UseStateForUnknown for string attributes.
-// (stringplanmodifier sub-package is not vendored in this project.)
 type processUseStateForUnknown struct{}
 
 func processUseStateForUnknownMod() planmodifier.String { return processUseStateForUnknown{} }
@@ -90,7 +89,6 @@ func (processUseStateForUnknown) PlanModifyString(_ context.Context, req planmod
 }
 
 // processRequiresReplace implements RequiresReplace for string attributes.
-// (stringplanmodifier sub-package is not vendored in this project.)
 type processRequiresReplace struct{}
 
 func processRequiresReplaceMod() planmodifier.String { return processRequiresReplace{} }

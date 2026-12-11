@@ -66,8 +66,7 @@ func checkWorkItemDestroyed(s *terraform.State) error {
 }
 
 // TestAccWorkItem_basic creates a work item in the shared fixture project, asserts a
-// full read-back, verifies idempotency, then destroys. Uses the muxed provider so the
-// framework resource is reachable.
+// full read-back, verifies idempotency, then destroys.
 func TestAccWorkItem_basic(t *testing.T) {
 	workItemTitle := testutils.GenerateResourceName()
 	tfNode := "betterado_workitem.test"

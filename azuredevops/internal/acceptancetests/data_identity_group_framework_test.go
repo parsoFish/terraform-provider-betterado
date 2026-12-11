@@ -14,8 +14,7 @@ import (
 
 // TestAccIdentityGroupsDataSource_Framework_Read verifies that data.betterado_identity_groups
 // populates the groups set (id, name, descriptor, subject_descriptor and the identity
-// fields) when given a project_id, with an id derived from project_id, using the muxed
-// (framework) provider.
+// fields) when given a project_id, with an id derived from project_id.
 //
 // Uses the persistent shared project (betterado-standing-demo).
 func TestAccIdentityGroupsDataSource_Framework_Read(t *testing.T) {
@@ -51,8 +50,7 @@ func TestAccIdentityGroupsDataSource_Framework_Read(t *testing.T) {
 }
 
 // TestAccIdentityUserDataSource_Framework_Read verifies that data.betterado_identity_user
-// populates descriptor and subject_descriptor when given a name (and optional search_filter),
-// using the muxed (framework) provider.
+// populates descriptor and subject_descriptor when given a name (and optional search_filter).
 //
 // Uses "Project Collection Build Service ({OrgName})" — the collection-level ADO build
 // service identity that is always present in every organisation, regardless of whether

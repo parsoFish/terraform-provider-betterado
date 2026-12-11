@@ -3,7 +3,7 @@ package build
 // datasource_build_definition_framework.go — terraform-plugin-framework implementation of
 // data.betterado_build_definition.
 //
-// The data source is registered in framework_provider.go DataSources().
+// The data source is registered in framework_provider_datasources.go.
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 

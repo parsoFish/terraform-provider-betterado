@@ -9,8 +9,8 @@ import (
 )
 
 // TestAccDescriptorDataSource_Framework_Read verifies that data.betterado_descriptor
-// populates the descriptor attribute when given a project's storage key UUID,
-// using the muxed (framework) provider. The idempotency re-plan must be clean.
+// populates the descriptor attribute when given a project's storage key UUID.
+// The idempotency re-plan must be clean.
 //
 // Uses the persistent shared project (betterado-standing-demo) — the ADO org is
 // at the 1000-project cap so resource "betterado_project" creates fail.
@@ -39,7 +39,7 @@ func TestAccDescriptorDataSource_Framework_Read(t *testing.T) {
 }
 
 // TestAccStorageKeyDataSource_Framework_Read verifies that data.betterado_storage_key
-// populates the storage_key attribute when given a descriptor, using the muxed provider.
+// populates the storage_key attribute when given a descriptor.
 //
 // Uses the persistent shared project (betterado-standing-demo) — the ADO org is
 // at the 1000-project cap so resource "betterado_project" creates fail.
@@ -69,7 +69,7 @@ func TestAccStorageKeyDataSource_Framework_Read(t *testing.T) {
 
 // TestAccGroupDataSource_Framework_Read verifies that data.betterado_group
 // populates all attributes (descriptor, origin, origin_id, group_id) when given
-// a group name and project_id, using the muxed provider.
+// a group name and project_id.
 //
 // Uses the persistent shared project (betterado-standing-demo) — the ADO org is
 // at the 1000-project cap so resource "betterado_project" creates fail.
@@ -102,7 +102,7 @@ func TestAccGroupDataSource_Framework_Read(t *testing.T) {
 }
 
 // TestAccGroupMembershipDataSource_Framework_Read verifies that data.betterado_group_membership
-// populates the members list when given a group descriptor, using the muxed provider.
+// populates the members list when given a group descriptor.
 //
 // Uses the persistent shared project (betterado-standing-demo) — the ADO org is
 // at the 1000-project cap so resource "betterado_project" creates fail.

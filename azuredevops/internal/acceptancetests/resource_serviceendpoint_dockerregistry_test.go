@@ -12,7 +12,7 @@ import (
 
 const svcEpDockerRegistryType = "betterado_serviceendpoint_dockerregistry"
 
-// TestAccServiceEndpointDockerRegistry_basic verifies the framework-migrated
+// TestAccServiceEndpointDockerRegistry_basic verifies the
 // betterado_serviceendpoint_dockerregistry resource end-to-end:
 //
 //  1. apply — creates a DockerRegistry service endpoint in the pre-existing shared project

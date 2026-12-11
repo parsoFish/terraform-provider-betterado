@@ -9,11 +9,11 @@ import (
 )
 
 // TestAccReleaseDefinition_completeWithNewFields is a combined exhaustive acceptance
-// test that exercises BOTH the existing complete-test features AND the PR #18 / PR #19
-// additions together in a single resource block.
+// test that exercises BOTH the existing complete-test features AND the
+// environment-level and trigger additions together in a single resource block.
 //
-// PR #18 fields exercised: environment_trigger, schedule, properties.
-// PR #19 fields exercised: cd_artifact_trigger.tag_filter,
+// Environment-level fields exercised: environment_trigger, schedule, properties.
+// Trigger fields exercised: cd_artifact_trigger.tag_filter,
 //
 //	cd_artifact_trigger.use_build_definition_branch,
 //	cd_artifact_trigger.create_release_on_build_tagging,
@@ -57,7 +57,7 @@ func TestAccReleaseDefinition_completeWithNewFields(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "artifact.0.type", "Build"),
 					resource.TestCheckResourceAttr(tfNode, "artifact.0.is_primary", "true"),
 
-					// triggers block — CD artifact trigger with PR #19 fields.
+					// triggers block — CD artifact trigger with its newer fields.
 					resource.TestCheckResourceAttr(tfNode, "triggers.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "triggers.0.cd_artifact_trigger.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "triggers.0.cd_artifact_trigger.0.artifact_alias", "_build"),
@@ -66,7 +66,7 @@ func TestAccReleaseDefinition_completeWithNewFields(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "triggers.0.cd_artifact_trigger.0.use_build_definition_branch", "true"),
 					resource.TestCheckResourceAttr(tfNode, "triggers.0.cd_artifact_trigger.0.create_release_on_build_tagging", "true"),
 
-					// source_repo_trigger (PR #19) — proves it coexists with cd_artifact_trigger.
+					// source_repo_trigger — proves it coexists with cd_artifact_trigger.
 					resource.TestCheckResourceAttr(tfNode, "triggers.0.source_repo_trigger.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "triggers.0.source_repo_trigger.0.alias", "_build"),
 
@@ -74,16 +74,16 @@ func TestAccReleaseDefinition_completeWithNewFields(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "stages.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.name", "Staging"),
 
-					// environment_trigger (PR #18).
+					// environment_trigger.
 					resource.TestCheckResourceAttr(tfNode, "stages.0.environment_trigger.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.environment_trigger.0.trigger_type", "rollbackRedeploy"),
 
-					// schedule (PR #18) — start_hours and time_zone_id as representative fields.
+					// schedule — start_hours and time_zone_id as representative fields.
 					resource.TestCheckResourceAttr(tfNode, "stages.0.schedule.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.schedule.0.start_hours", "3"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.schedule.0.time_zone_id", "UTC"),
 
-					// properties (PR #18) — one entry proves the map round-trips.
+					// properties — one entry proves the map round-trips.
 					resource.TestCheckResourceAttr(tfNode, "stages.0.properties.%", "1"),
 					resource.TestCheckResourceAttr(tfNode, "stages.0.properties.env", "staging"),
 				),
@@ -99,8 +99,8 @@ func TestAccReleaseDefinition_completeWithNewFields(t *testing.T) {
 }
 
 // hclReleaseDefinitionCompleteWithNewFields returns HCL for a single
-// betterado_release_definition that combines the PR #18 environment-level fields
-// (environment_trigger, schedule, properties) with the PR #19 trigger fields
+// betterado_release_definition that combines the environment-level fields
+// (environment_trigger, schedule, properties) with the trigger fields
 // (cd_artifact_trigger.tag_filter, use_build_definition_branch,
 // create_release_on_build_tagging, source_repo_trigger) alongside the shared
 // fixture artifact reference.

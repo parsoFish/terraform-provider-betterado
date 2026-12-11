@@ -10,8 +10,8 @@ import (
 )
 
 // TestAccUsersDataSource_Framework_Read verifies that data.betterado_users
-// returns a populated users set when filtered by origin, using the muxed provider.
-// Uses the muxed (framework) provider; idempotency re-plan must be clean.
+// returns a populated users set when filtered by origin.
+// Idempotency re-plan must be clean.
 //
 // No project creation needed — the ADO org is at the 1000-project cap.
 func TestAccUsersDataSource_Framework_Read(t *testing.T) {
@@ -39,8 +39,8 @@ func TestAccUsersDataSource_Framework_Read(t *testing.T) {
 }
 
 // TestAccGroupsDataSource_Framework_Read verifies that data.betterado_groups
-// returns a populated groups set when scoped to the shared project,
-// using the muxed provider. Each group must have descriptor, display_name, origin,
+// returns a populated groups set when scoped to the shared project.
+// Each group must have descriptor, display_name, origin,
 // origin_id, domain, mail_address, principal_name, id (storage key).
 // Idempotency re-plan must be clean.
 //
@@ -72,7 +72,7 @@ func TestAccGroupsDataSource_Framework_Read(t *testing.T) {
 
 // TestAccUserDataSource_Framework_Read verifies that data.betterado_user
 // populates display_name, domain, mail_address, origin, origin_id, principal_name,
-// subject_kind when given a known user descriptor via the muxed provider.
+// subject_kind when given a known user descriptor.
 // Idempotency re-plan must be clean.
 //
 // Requires: AZDO_TEST_AAD_USER_EMAIL — the test will skip if not set.
@@ -112,7 +112,7 @@ func TestAccUserDataSource_Framework_Read(t *testing.T) {
 
 // TestAccServicePrincipalDataSource_Framework_Read verifies that
 // data.betterado_service_principal populates descriptor, display_name, origin_id,
-// origin when given a known display_name via the muxed provider.
+// origin when given a known display_name.
 // Idempotency re-plan must be clean.
 //
 // Requires: AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID — the test will skip if not set.

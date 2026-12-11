@@ -408,8 +408,7 @@ func hasNotFoundDiag(d diag.Diagnostics) bool {
 // ── Inline validators ─────────────────────────────────────────────────────────
 
 // stateOneOfValidator enforces that the "state" attribute is one of
-// "enabled" or "disabled". Avoids a dependency on
-// terraform-plugin-framework-validators which is not yet vendored.
+// "enabled" or "disabled".
 type stateOneOfValidator struct{}
 
 func (v stateOneOfValidator) Description(_ context.Context) string {

@@ -42,7 +42,6 @@ var (
 )
 
 // ── Inline plan modifiers ─────────────────────────────────────────────────────
-// (stringplanmodifier sub-package is not vendored in this project.)
 
 type inheritedPageUseStateForUnknownString struct{}
 

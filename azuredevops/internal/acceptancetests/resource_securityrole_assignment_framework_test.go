@@ -18,7 +18,7 @@ import (
 )
 
 // TestAccSecurityRoleAssignmentFramework exercises the terraform-plugin-framework
-// implementation of betterado_securityrole_assignment via the mux provider:
+// implementation of betterado_securityrole_assignment:
 //
 //  1. apply — creates the assignment (Administrator role) on an environment in the
 //     shared fixture project; does NOT create a new ADO project (org is at 1000-cap).

@@ -134,8 +134,10 @@ import (
 // Azure DevOps client.
 type AggregatedClient struct {
 	OrganizationURL string
-	// BasicAuth is the pre-computed "Basic <base64>" Authorization header value
-	// for the configured credentials. It is stored here so that data sources
+	// BasicAuth is the Authorization header value the provider's AuthProvider
+	// returned when it was configured: "Basic <base64>" for a personal access
+	// token, "Bearer <token>" for an Azure AD credential, which is not renewed
+	// here. It is stored here so that data sources
 	// that must call VSSPS endpoints (accounts, profile) can build their own
 	// HTTP requests without going through the SDK's location-service discovery,
 	// which may return 401 when the PAT is scoped to a single org.

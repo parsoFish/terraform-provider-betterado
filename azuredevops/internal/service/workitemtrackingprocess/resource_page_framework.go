@@ -31,7 +31,6 @@ var (
 )
 
 // ── Inline plan modifiers and defaults ────────────────────────────────────────
-// (stringplanmodifier / booldefault sub-packages are not vendored in this project.)
 
 type pageUseStateForUnknownString struct{}
 

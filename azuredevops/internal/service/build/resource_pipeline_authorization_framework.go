@@ -3,12 +3,11 @@ package build
 // resource_pipeline_authorization_framework.go — terraform-plugin-framework implementation of
 // betterado_pipeline_authorization.
 //
-// The resource is registered in framework_provider.go Resources().
+// The resource is registered in framework_provider_resources.go.
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 //
-// Sub-packages like int64planmodifier / stringplanmodifier are not vendored, so we
-// implement the minimal plan-modifier interfaces inline (same pattern as
+// The minimal plan-modifier interfaces are implemented inline (same pattern as
 // resource_build_folder_framework.go).
 
 import (
@@ -207,7 +206,6 @@ func (v paInt64AtLeastValidator) ValidateInt64(_ context.Context, req validator.
 
 // ── Inline plan-modifiers ─────────────────────────────────────────────────────
 // Mirrors the pattern in resource_build_folder_framework.go.
-// Sub-packages (stringplanmodifier, int64planmodifier) are not vendored.
 
 type paUseStateForUnknownImpl struct{}
 

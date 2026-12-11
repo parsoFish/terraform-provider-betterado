@@ -441,7 +441,7 @@ func TestAccGitRepository_privateUserNamePasswordImportBranchNotEmpty(t *testing
 }
 
 // checkGitRepoExists verifies (1) the resource is in state and (2) exists in AzDO
-// with the correct name. Uses direct client — safe with muxed provider factories.
+// with the correct name. Uses the direct client.
 func checkGitRepoExists(expectedName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
@@ -471,8 +471,7 @@ func checkGitRepoExists(expectedName string) resource.TestCheckFunc {
 }
 
 // checkGitRepoDestroyed verifies every betterado_git_repository resource in the
-// state no longer exists in AzDO. Uses direct client — safe with muxed provider
-// factories. The service can serve a deleted repository for a few seconds, so the
+// state no longer exists in AzDO. Uses the direct client. The service can serve a deleted repository for a few seconds, so the
 // lookup is retried until it reports the repository gone.
 func checkGitRepoDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()

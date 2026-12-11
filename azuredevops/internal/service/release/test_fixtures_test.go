@@ -6,8 +6,6 @@ package release
 
 // test_fixtures_test.go — shared package-level test fixtures used across
 // multiple unit test files in the release package.
-// Relocated from resource_release_definition_test.go after that file was
-// removed when the resource migrated to terraform-plugin-framework.
 
 import (
 	"github.com/google/uuid"

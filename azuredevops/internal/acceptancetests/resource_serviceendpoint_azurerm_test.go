@@ -16,7 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-// TestAccServiceEndpointAzureRm_CreateAndUpdate verifies the framework-migrated
+// TestAccServiceEndpointAzureRm_CreateAndUpdate verifies the
 // betterado_serviceendpoint_azurerm resource end-to-end:
 //
 //  1. apply step 1 — creates an AzureRM service endpoint in the pre-existing shared project

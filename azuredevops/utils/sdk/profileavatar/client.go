@@ -96,7 +96,7 @@ func IsNotFound(err error) bool {
 type ClientImpl struct {
 	// BaseURL is the VSSPS address without a trailing slash.
 	BaseURL string
-	// AuthHeader is the full Authorization header value ("Basic ...").
+	// AuthHeader is the full Authorization header value, as the AuthProvider returned it ("Basic ..." or "Bearer ...").
 	AuthHeader string
 	// HTTP is the transport; nil means a client bounded by httptimeout.RequestTimeout.
 	HTTP *http.Client

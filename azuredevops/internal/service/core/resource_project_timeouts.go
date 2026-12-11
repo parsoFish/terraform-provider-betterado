@@ -8,8 +8,8 @@ package core
 //	  create = "30m"
 //	}
 //
-// It is a small hand-written block rather than the terraform-plugin-framework-timeouts
-// module, which would be a new dependency for four optional strings.
+// It is a small hand-written block for four optional strings rather than the
+// terraform-plugin-framework-timeouts module.
 
 import (
 	"context"

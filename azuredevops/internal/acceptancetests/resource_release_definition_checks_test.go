@@ -165,7 +165,7 @@ func getReleaseDefinitionFromResource(res *terraform.ResourceState) (*release.Re
 	orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	if orgURL == "" || pat == "" {
-		// Fall back to the legacy path so non-mux tests still work.
+		// Without credentials in the environment, use the shared check client.
 		clients := testutils.GetCheckClient()
 		return clients.ReleaseClient.GetReleaseDefinition(context.Background(), release.GetReleaseDefinitionArgs{
 			Project:      &projectID,

@@ -14,7 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// TestAccDataSourceGitRepositories exercises the framework-migrated
+// TestAccDataSourceGitRepositories exercises the
 // betterado_git_repositories data source against live ADO. It creates a
 // repo in the shared fixture project, reads it back via the data source,
 // asserts the list is non-empty.

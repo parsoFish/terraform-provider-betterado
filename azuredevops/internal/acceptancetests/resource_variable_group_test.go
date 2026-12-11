@@ -1,8 +1,5 @@
 package acceptancetests
 
-// The tests in this file use the mock clients in mock_client.go to mock out
-// the Azure DevOps client operations.
-
 import (
 	"context"
 	"fmt"
@@ -223,7 +220,6 @@ func TestAccVariableGroup_keyVault_basic(t *testing.T) {
 }
 
 // checkVariableGroupExistsMux verifies a variable group exists.
-// Uses GetDirectClient since we're using ProtoV6ProviderFactories (mux).
 func checkVariableGroupExistsMux(expectedName string, expectedAllowAccess bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		varGroup, ok := s.RootModule().Resources["betterado_variable_group.test"]
