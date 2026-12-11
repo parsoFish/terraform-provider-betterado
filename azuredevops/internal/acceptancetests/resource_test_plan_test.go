@@ -501,6 +501,7 @@ func checkTestPlanReadsBack(tfNode string) resource.TestCheckFunc {
 
 // checkTestConfigurationReadsBack reads the created test configuration straight from the API and fails
 // when the state, the configuration id or the API read is bad, or the service returns no configuration.
+// Every error it returns is prefixed with checkTestConfigurationReadsBack.
 func checkTestConfigurationReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]

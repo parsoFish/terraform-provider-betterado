@@ -3,10 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -39,6 +43,7 @@ func TestAccDataTestSuite_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(parent, "children.#", "1"),
 					resource.TestCheckResourceAttrPair(parent, "children.0.id", "betterado_test_suite.child", "id"),
 					resource.TestCheckResourceAttr(parent, "children.0.name", name+"-child"),
+					checkTestSuiteDataReadsBack(byID),
 				),
 			},
 		},
@@ -76,4 +81,39 @@ data "betterado_test_suite" "parent" {
   depends_on = [betterado_test_suite.child]
 }
 `, name)
+}
+
+// checkTestSuiteDataReadsBack reads the test suite behind the data source back from the Azure
+// DevOps API and fails when the suite or plan id is invalid or the suite cannot be read.
+func checkTestSuiteDataReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("checkTestSuiteDataReadsBack: %s not in state", tfNode)
+		}
+		suiteIDStr := res.Primary.Attributes["suite_id"]
+		suiteID, err := strconv.Atoi(suiteIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteDataReadsBack: suite_id %q: %w", suiteIDStr, err)
+		}
+		planIDStr := res.Primary.Attributes["plan_id"]
+		planID, err := strconv.Atoi(planIDStr)
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteDataReadsBack: plan_id %q: %w", planIDStr, err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteDataReadsBack: build client: %w", err)
+		}
+		_, err = clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
+			Project: &projectID,
+			PlanId:  &planID,
+			SuiteId: &suiteID,
+		})
+		if err != nil {
+			return fmt.Errorf("checkTestSuiteDataReadsBack: GetTestSuiteById(%d): %w", suiteID, err)
+		}
+		return nil
+	}
 }

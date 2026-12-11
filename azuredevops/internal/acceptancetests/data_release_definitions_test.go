@@ -76,6 +76,22 @@ func releaseDefinitionsCheckDestroyed(s *terraform.State) error {
 	return nil
 }
 
+// checkReleaseDefinitionReadsBack reads the release definition behind the resource node back from
+// the Azure DevOps API and fails when it cannot be read.
+func checkReleaseDefinitionReadsBack(resourceNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[resourceNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", resourceNode)
+		}
+		_, err := getReleaseDefinitionFromResource(res)
+		if err != nil {
+			return fmt.Errorf("reading release definition %s back: %w", res.Primary.ID, err)
+		}
+		return nil
+	}
+}
+
 // TestAccDataReleaseDefinitionsList_attributes reads one definition back through the list
 // and asserts every per-item attribute against what the resource wrote, then proves an
 // update shows through the list.
@@ -124,6 +140,7 @@ func TestAccDataReleaseDefinitionsList_attributes(t *testing.T) {
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.SIGNING_KEY.is_secret", "true"),
 					resource.TestCheckNoResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.SIGNING_KEY.value"),
 					resource.TestCheckNoResourceAttr(releaseDefinitionsListNode, "next_continuation_token"),
+					checkReleaseDefinitionReadsBack("betterado_release_definition.test"),
 				),
 			},
 			// Idempotency: a re-plan produces no diff.

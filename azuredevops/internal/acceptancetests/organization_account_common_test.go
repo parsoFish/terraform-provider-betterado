@@ -105,3 +105,19 @@ func organizationAccountAttr(s *terraform.State, node, attr string) (string, err
 	}
 	return v, nil
 }
+
+// checkOrganizationAccountReadsBack reads Organizations/Me through the Azure DevOps API and fails
+// when the node is missing from the state or the record cannot be read.
+func checkOrganizationAccountReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		_, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		_, err := organizationAccountDirectGet()
+		if err != nil {
+			return fmt.Errorf("reading Organizations/Me: %w", err)
+		}
+		return nil
+	}
+}

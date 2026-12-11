@@ -3,10 +3,13 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -35,6 +38,7 @@ func TestAccDataTestConfigurations_basic(t *testing.T) {
 					}),
 					resource.TestCheckTypeSetElemAttrPair(ds, "configurations.*.id", "betterado_test_configuration.test", "id"),
 					resource.TestCheckTypeSetElemNestedAttrs(ds, "configurations.*", map[string]string{"is_default": "true"}),
+					checkDataTestConfigurationsReadBack("betterado_test_configuration.test"),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -64,4 +68,25 @@ data "betterado_test_configurations" "test" {
   depends_on = [betterado_test_configuration.test]
 }
 `, name, SharedFixtureProjectName)
+}
+
+// checkDataTestConfigurationsReadBack lists the test configurations of the project behind the node
+// through the Azure DevOps API and fails when the list cannot be read.
+func checkDataTestConfigurationsReadBack(node string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[node]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", node)
+		}
+		projectID := rs.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the direct client: %w", err)
+		}
+		_, err = clients.TestPlanClient.GetTestConfigurations(context.Background(), testplan.GetTestConfigurationsArgs{Project: &projectID})
+		if err != nil {
+			return fmt.Errorf("listing test configurations: %w", err)
+		}
+		return nil
+	}
 }

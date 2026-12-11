@@ -3,11 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -38,6 +41,7 @@ data "betterado_workitem_types" "test" {
 					witTypeAccEntryAttrMatches(tfNode, "work_item_types", "name", "Bug", "description", regexp.MustCompile(`\S`)),
 					witTypeAccEntryAttrMatches(tfNode, "work_item_types", "name", "Bug", "icon_url", regexp.MustCompile(`icon_insect`)),
 					witTypeAccEntryAttrMatches(tfNode, "work_item_types", "name", "Bug", "xml_form", regexp.MustCompile(`^<FORM>`)),
+					checkWorkitemTypesReadBack(tfNode),
 				),
 			},
 			// Idempotency, no perpetual diff.
@@ -65,4 +69,25 @@ data "betterado_workitem_types" "test" {
 			},
 		},
 	})
+}
+
+// checkWorkitemTypesReadBack lists the work item types of the project behind the node through the
+// Azure DevOps API and fails when they cannot be read.
+func checkWorkitemTypesReadBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		agg, err := witTypeAccClient()
+		if err != nil {
+			return err
+		}
+		project := res.Primary.Attributes["project_id"]
+		_, err = agg.WorkItemTrackingClient.GetWorkItemTypes(context.Background(), workitemtracking.GetWorkItemTypesArgs{Project: &project})
+		if err != nil {
+			return err
+		}
+		return nil
+	}
 }

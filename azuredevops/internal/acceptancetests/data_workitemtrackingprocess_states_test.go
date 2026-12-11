@@ -3,12 +3,18 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 func TestAccWorkitemtrackingprocessStates_DataSource_Get(t *testing.T) {
@@ -34,6 +40,7 @@ func TestAccWorkitemtrackingprocessStates_DataSource_Get(t *testing.T) {
 					checkStatesContainCustom(tfNode, stateNode),
 					// A state every inherited work item type brings along.
 					checkNestedListEntry(tfNode, "states", "name", "New", map[string]string{"state_category": "Proposed"}),
+					checkStatesDataSourceReadsBack(tfNode),
 				),
 			},
 			{
@@ -90,5 +97,31 @@ func checkStatesContainCustom(tfNode, stateNode string) resource.TestCheckFunc {
 			"customization_type": "custom",
 			"url":                res.Primary.Attributes["url"],
 		})(s)
+	}
+}
+
+// checkStatesDataSourceReadsBack reads the state definitions of the work item type behind the data
+// source back from the Azure DevOps API and fails when they cannot be read.
+func checkStatesDataSourceReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		processID := res.Primary.Attributes["process_id"]
+		witRefName := res.Primary.Attributes["work_item_type_id"]
+		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		if err != nil {
+			return err
+		}
+		_, err = agg.WorkItemTrackingProcessClient.GetStateDefinitions(context.Background(), workitemtrackingprocess.GetStateDefinitionsArgs{
+			ProcessId:  converter.UUID(processID),
+			WitRefName: converter.String(witRefName),
+		})
+		if err != nil {
+			return err
+		}
+		return nil
 	}
 }

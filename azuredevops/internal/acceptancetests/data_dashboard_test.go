@@ -67,6 +67,35 @@ func dashboardDataAccDestroyed(s *terraform.State) error {
 	return nil
 }
 
+// checkDashboardDataSourceReadsBack reads the dashboard the data source resolved back from the
+// Azure DevOps API and fails when it cannot be read.
+func checkDashboardDataSourceReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("data source %s not found in state", tfNode)
+		}
+		clients, err := dashboardDataAccClient()
+		if err != nil {
+			return err
+		}
+		id, err := uuid.Parse(res.Primary.Attributes["dashboard_id"])
+		if err != nil {
+			return err
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		args := dashboard.GetDashboardArgs{Project: &projectID, DashboardId: &id}
+		if team := res.Primary.Attributes["team_id"]; team != "" {
+			args.Team = converter.String(team)
+		}
+		_, err = clients.DashboardClient.GetDashboard(context.Background(), args)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+}
+
 func dashboardDataAccAttrsMatch(resourceNode, dataNode string) resource.TestCheckFunc {
 	checks := []resource.TestCheckFunc{}
 	for _, attr := range []string{
@@ -112,6 +141,7 @@ data "betterado_dashboard" "test" {
 					resource.TestCheckResourceAttr("data.betterado_dashboard.test", "widget_ids.#", "0"),
 					resource.TestCheckResourceAttrPair("data.betterado_dashboard.test", "id", "betterado_dashboard.test", "id"),
 					dashboardDataAccAttrsMatch("betterado_dashboard.test", "data.betterado_dashboard.test"),
+					checkDashboardDataSourceReadsBack("data.betterado_dashboard.test"),
 				),
 			},
 		},

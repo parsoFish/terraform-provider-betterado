@@ -3,11 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -76,6 +79,8 @@ func TestAccServiceEndpoints_dataSource(t *testing.T) {
 					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.other_type", "endpoints.#", "0"),
 					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.other_scheme", "endpoints.#", "0"),
 					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.other_owner", "endpoints.#", "0"),
+
+					checkServiceEndpointsListReadsBack(epA),
 				),
 			},
 			{
@@ -99,6 +104,28 @@ func TestAccServiceEndpoints_dataSource(t *testing.T) {
 			},
 		},
 	})
+}
+
+// checkServiceEndpointsListReadsBack lists the service endpoints of the project behind the node
+// through the Azure DevOps API and fails when the list cannot be read.
+func checkServiceEndpointsListReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkServiceEndpointsListReadsBack: build client: %w", err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		_, err = clients.ServiceEndpointClient.GetServiceEndpoints(context.Background(),
+			serviceendpoint.GetServiceEndpointsArgs{Project: &projectID})
+		if err != nil {
+			return fmt.Errorf("listing service endpoints: %w", err)
+		}
+		return nil
+	}
 }
 
 func hclServiceEndpointsList(nameA, nameB, descA, descB string) string {

@@ -3,10 +3,13 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -91,6 +94,7 @@ func TestAccTaskGroupsDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("data.betterado_task_groups.by_name", "task_groups.0.task_count", "1"),
 					resource.TestCheckResourceAttr("data.betterado_task_groups.by_id", "task_groups.#", "1"),
 					resource.TestCheckResourceAttrPair("data.betterado_task_groups.by_id", "task_groups.0.id", groupNode, "id"),
+					checkTaskGroupsReadBack(groupNode),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -101,4 +105,25 @@ func TestAccTaskGroupsDataSource_basic(t *testing.T) {
 			},
 		},
 	})
+}
+
+// checkTaskGroupsReadBack lists the task groups of the project behind the node through the Azure
+// DevOps API and fails when the list cannot be read.
+func checkTaskGroupsReadBack(groupNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[groupNode]
+		if !ok {
+			return fmt.Errorf("%s is not in the state", groupNode)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
+		}
+		groups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{Project: &projectID})
+		if err != nil || groups == nil {
+			return fmt.Errorf("listing the task groups of %s: %v", projectID, err)
+		}
+		return nil
+	}
 }

@@ -3,9 +3,11 @@
 package acceptancetests
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -56,6 +58,7 @@ func TestAccGitPullRequest_DataSource(t *testing.T) {
 					resource.TestCheckResourceAttrPair(byIDNode, "project_id", gitPullRequestNode, "project_id"),
 					resource.TestCheckResourceAttr(byIDNode, "title", "Data source"),
 					resource.TestCheckResourceAttr(byIDNode, "properties.betterado.read", "me"),
+					checkGitPullRequestDataSourceReadsBack(byRepoNode),
 				),
 			},
 			{
@@ -65,6 +68,22 @@ func TestAccGitPullRequest_DataSource(t *testing.T) {
 			},
 		},
 	})
+}
+
+// checkGitPullRequestDataSourceReadsBack reads the pull request back from the Azure DevOps API
+// and fails when it cannot be read or the data source node is missing from the state.
+func checkGitPullRequestDataSourceReadsBack(node string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		_, err := gitPullRequestLive(s)
+		if err != nil {
+			return err
+		}
+		_, ok := s.RootModule().Resources[node]
+		if !ok {
+			return fmt.Errorf("%s not found in the state", node)
+		}
+		return nil
+	}
 }
 
 func hclGitPullRequestDataSource(repoName string) string {

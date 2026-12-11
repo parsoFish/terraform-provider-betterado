@@ -33,6 +33,7 @@ func TestAccWikiDataSource_codeWiki(t *testing.T) {
 			{
 				Config: hclWikiDataSource(repoName, wikiName),
 				Check: resource.ComposeTestCheckFunc(
+					checkDataWikiReadsBack("data.betterado_wiki.by_name"),
 					checkWikiDataSourceMatches("data.betterado_wiki.by_name", res),
 					checkWikiDataSourceMatches("data.betterado_wiki.by_id", res),
 					resource.TestCheckResourceAttr("data.betterado_wiki.by_name", "name", wikiName),
@@ -110,6 +111,31 @@ data "betterado_wiki" "by_id" {
   id         = betterado_wiki.test.id
 }
 `
+}
+
+// checkDataWikiReadsBack reads the wiki the data source looked up back from the Azure DevOps API
+// and fails when the node is missing from the state or the wiki cannot be read.
+func checkDataWikiReadsBack(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("data source %s not in state", tfNode)
+		}
+		clients, err := client.GetAzdoClient(
+			context.Background(),
+			azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
+			os.Getenv("AZDO_ORG_SERVICE_URL"),
+		)
+		if err != nil {
+			return err
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		_, err = clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{
+			Project:        converter.String(projectID),
+			WikiIdentifier: converter.String(res.Primary.ID),
+		})
+		return err
+	}
 }
 
 // checkDataWikiFixtureDestroyed asserts the wiki the data source test created is gone.

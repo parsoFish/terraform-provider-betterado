@@ -34,6 +34,7 @@ func TestAccDataPipelines_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
 					resource.TestCheckResourceAttrPair(tfDataNode, "id", tfResNode, "project_id"),
 					checkDataPipelinesListsPipeline(tfDataNode, tfResNode, name, `\tf-acc-list`),
+					checkDataPipelinesReadBack(tfDataNode),
 				),
 			},
 			{
@@ -85,6 +86,27 @@ func checkDataPipelinesListsPipeline(tfDataNode, tfResNode, name, folder string)
 			"folder":   folder,
 			"revision": res.Primary.Attributes["revision"],
 		})(s)
+	}
+}
+
+// checkDataPipelinesReadBack lists the pipelines of the project through the Azure DevOps API
+// and fails when the list cannot be read.
+func checkDataPipelinesReadBack(tfDataNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfDataNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfDataNode)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkDataPipelinesReadBack: build client: %v", err)
+		}
+		_, err = clients.PipelinesClient.ListPipelines(context.Background(), adoPipelines.ListPipelinesArgs{Project: &projectID})
+		if err != nil {
+			return fmt.Errorf("checkDataPipelinesReadBack: ListPipelines: %v", err)
+		}
+		return nil
 	}
 }
 

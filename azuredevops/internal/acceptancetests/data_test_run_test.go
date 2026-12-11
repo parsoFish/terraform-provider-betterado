@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
@@ -180,6 +181,7 @@ func TestAccDataTestRun_basic(t *testing.T) {
 // dataTestRunChecks asserts every field the fixture run sets, read back through the data source.
 func dataTestRunChecks(ds string, fx dataTestRunFixture) []resource.TestCheckFunc {
 	checks := []resource.TestCheckFunc{
+		checkDataTestRunReadsBack(ds),
 		resource.TestCheckResourceAttr(ds, "id", strconv.Itoa(fx.runID)),
 		resource.TestCheckResourceAttr(ds, "name", fx.runName),
 		resource.TestCheckResourceAttr(ds, "comment", "acceptance comment"),
@@ -236,4 +238,29 @@ data "betterado_test_run" "test" {
   run_id     = "%[1]d"
 }
 `, runID, SharedFixtureProjectName)
+}
+
+// checkDataTestRunReadsBack reads the test run behind the data source back from the Azure DevOps
+// API and fails when the run id is invalid or the run cannot be read.
+func checkDataTestRunReadsBack(dsNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[dsNode]
+		if !ok {
+			return fmt.Errorf("checkDataTestRunReadsBack: %s not found in state", dsNode)
+		}
+		projectID, runIDStr := res.Primary.Attributes["project_id"], res.Primary.Attributes["run_id"]
+		runID, err := strconv.Atoi(runIDStr)
+		if err != nil {
+			return fmt.Errorf("checkDataTestRunReadsBack: parse run id %q: %w", runIDStr, err)
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkDataTestRunReadsBack: build the API client: %w", err)
+		}
+		_, err = clients.TestClient.GetTestRunById(context.Background(), test.GetTestRunByIdArgs{Project: &projectID, RunId: &runID})
+		if err != nil {
+			return fmt.Errorf("checkDataTestRunReadsBack: GetTestRunById(%d): %w", runID, err)
+		}
+		return nil
+	}
 }
