@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
@@ -103,7 +104,7 @@ func identityWriteSettings(ctx context.Context, c *client.AggregatedClient, id u
 // identityReadSettings reads the identity with the named properties. A nil result with a nil
 // error means the identity does not exist.
 func identityReadSettings(ctx context.Context, c *client.AggregatedClient, id uuid.UUID, props []string) (*identity.Identity, error) {
-	args := identity.ReadIdentityArgs{IdentityId: stringRef(id.String())}
+	args := identity.ReadIdentityArgs{IdentityId: converter.String(id.String())}
 	if len(props) > 0 {
 		filter := identityRecordPropertyFilter(props)
 		args.Properties = &filter
@@ -117,8 +118,6 @@ func identityReadSettings(ctx context.Context, c *client.AggregatedClient, id uu
 	}
 	return rec, nil
 }
-
-func stringRef(s string) *string { return &s }
 
 // identityMismatch compares the identity read back with the written settings and names
 // the first difference, or returns "" when it carries them all.

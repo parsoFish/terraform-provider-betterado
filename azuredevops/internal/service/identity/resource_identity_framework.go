@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -305,7 +306,7 @@ func identitySettingsFromPlan(ctx context.Context, plan, prior *identityResource
 
 	if !plan.CustomDisplayName.IsNull() && !plan.CustomDisplayName.IsUnknown() {
 		if prior == nil || prior.CustomDisplayName.IsNull() || prior.CustomDisplayName.ValueString() != plan.CustomDisplayName.ValueString() {
-			s.customDisplayName = stringRef(plan.CustomDisplayName.ValueString())
+			s.customDisplayName = converter.String(plan.CustomDisplayName.ValueString())
 		}
 	}
 

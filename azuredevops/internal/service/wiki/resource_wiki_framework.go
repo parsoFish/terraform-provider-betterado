@@ -239,7 +239,7 @@ func (r *WikiResource) Create(ctx context.Context, req resource.CreateRequest, r
 		_, err := r.client.WikiClient.UpdateWiki(ctx, azwiki.UpdateWikiArgs{
 			WikiIdentifier:   converter.String(created.Id.String()),
 			Project:          project,
-			UpdateParameters: &azwiki.WikiUpdateParameters{Versions: ptrTo(versionDescriptors(versions))},
+			UpdateParameters: &azwiki.WikiUpdateParameters{Versions: converter.ToPtr(versionDescriptors(versions))},
 		})
 		var updated *azwiki.WikiV2
 		if err == nil {
@@ -307,7 +307,7 @@ func (r *WikiResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		changed = true
 	}
 	if want := desiredVersions(&plan); want != nil && !plan.Versions.Equal(state.Versions) {
-		params.Versions = ptrTo(versionDescriptors(want))
+		params.Versions = converter.ToPtr(versionDescriptors(want))
 		changed = true
 	}
 	if changed {
@@ -474,5 +474,3 @@ func projectArg(w *azwiki.WikiV2, fallback types.String) *string {
 	}
 	return nil
 }
-
-func ptrTo[T any](v T) *T { return &v }
