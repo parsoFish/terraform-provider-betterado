@@ -58,9 +58,11 @@ func TestAccThing_basic(t *testing.T) {
   that is not a generated one) calls `testutils.SkipIfProjectPoolCannotServe(t, "<what it needs>")` first, and its
   parity row says "not live-verified" with the reason.
 - The `TestAccProject_*` tests and `TestAccWorkitemtrackingprocessProcess_Projects` prove real project creation.
-  They skip under the pool (`testutils.SkipIfProjectPoolEnabled`) and run only with the pool off
-  (`AZDO_TEST_PROJECT_POOL=` empty), in an organisation that is not the live one, because the real provider then
-  creates and deletes projects. Never run them against the live organisation.
+  They skip under the pool (`testutils.SkipIfProjectPoolEnabled`), and `make testacc` always runs with the pool
+  on, whatever the env file says. They run only by hand, with the credentials of an organisation that is not the
+  live one exported and no `AZDO_TEST_PROJECT_POOL` (`TF_ACC=1 go test -tags all -run '^TestAccProject_'
+  ./azuredevops/internal/acceptancetests/`), because the real provider then creates and deletes projects. Never
+  run them against the live organisation.
 - Never write to, fetch or name any other project of the organisation; the pool lists project names only to find
   its own and filters them in memory.
 

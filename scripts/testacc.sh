@@ -19,8 +19,8 @@
 #
 # Anything else the tests read (the project pool's size, the optional
 # prerequisites of individual tests) comes from the env file or the caller's environment; this script
-# defines none of it. It sets only TF_ACC=1, AZDO_TEST_RUN_TAG, and, unless already set, the project pool
-# (AZDO_TEST_PROJECT_POOL=1, AZDO_TEST_OWN_PROJECT=1).
+# defines none of it. It sets only TF_ACC=1, AZDO_TEST_RUN_TAG, the project pool (AZDO_TEST_PROJECT_POOL=1,
+# always, overriding the env file and the caller) and, unless already set, AZDO_TEST_OWN_PROJECT=1.
 #
 # With the pool on, no code path of a test run creates, restores or deletes a project: the provider the
 # tests serve leases a standing project by rename and returns it by rename, and fails where it cannot (a
@@ -28,8 +28,8 @@
 # script calls no create or delete route: after the batches it returns the pool projects leased under its
 # tag (TestAccProjectPoolRelease, by rename) and lists the organisation's project names once (a GET) to
 # report whatever still carries the tag; the list is filtered by that tag in memory and no other name is
-# printed. The pool is off only when the caller sets AZDO_TEST_PROJECT_POOL to empty: that is for an
-# organisation that is not the live one.
+# printed. This script cannot run with the pool off: the tests that prove a real project create are run by
+# hand, against an organisation that is not the live one (the acceptance-test skill says how).
 #
 # There is no retry of any kind: a test that fails once is reported as failed.
 #
@@ -269,11 +269,11 @@ load_env() {
 acc_env() {
   load_env
   export TF_ACC=1 AZDO_TEST_RUN_TAG="$TAG"
-  # The project pool is on for every run: it leases standing projects by rename, so a run never creates or
-  # deletes a project in the live organisation.
-  export AZDO_TEST_PROJECT_POOL="${AZDO_TEST_PROJECT_POOL-1}"
+  # The project pool is on for every run, whatever the env file or the caller says: the test harness
+  # switches it on only for exactly "1", and with it off the real provider would create and delete projects.
+  export AZDO_TEST_PROJECT_POOL=1
   # Tests that need a project of their own skip unless this is set; with the pool they lease one.
-  if [ -n "$AZDO_TEST_PROJECT_POOL" ]; then export AZDO_TEST_OWN_PROJECT="${AZDO_TEST_OWN_PROJECT-1}"; fi
+  export AZDO_TEST_OWN_PROJECT="${AZDO_TEST_OWN_PROJECT-1}"
 }
 
 # acc_exec <command...>: in the test directory, with the environment above, replacing the subshell.
@@ -397,13 +397,11 @@ main_run() {
   trap - INT TERM
 
   # Return the projects leased under this tag to the standing pool (a rename; nothing is deleted).
-  if ( acc_env; [ -n "${AZDO_TEST_PROJECT_POOL:-}" ] ) 2>/dev/null; then
-    echo "testacc: returning the pool projects leased under tag $TAG"
-    ( acc_exec env AZDO_TEST_PROJECT_POOL_RELEASE_TAG="$TAG" "$BIN" -test.v -test.count=1 -test.timeout "$RELEASE_TIMEOUT" \
-        -test.run '^TestAccProjectPoolRelease$' ) >"$LOG_DIR/pool-release.log" 2>&1 || true
-    grep -E 'released [0-9]+ project|^--- (PASS|FAIL|SKIP)' "$LOG_DIR/pool-release.log" | cut -c1-200 || true
-    echo "  log: acc-logs/$TAG/pool-release.log"
-  fi
+  echo "testacc: returning the pool projects leased under tag $TAG"
+  ( acc_exec env AZDO_TEST_PROJECT_POOL_RELEASE_TAG="$TAG" "$BIN" -test.v -test.count=1 -test.timeout "$RELEASE_TIMEOUT" \
+      -test.run '^TestAccProjectPoolRelease$' ) >"$LOG_DIR/pool-release.log" 2>&1 || true
+  grep -E 'released [0-9]+ project|^--- (PASS|FAIL|SKIP)' "$LOG_DIR/pool-release.log" | cut -c1-200 || true
+  echo "  log: acc-logs/$TAG/pool-release.log"
   rm -f "$BIN"
 
   local left="" listed=1

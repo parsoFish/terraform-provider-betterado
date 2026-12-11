@@ -463,7 +463,9 @@ func newScratch(t *testing.T, tests map[string][]string) scratch {
 	writeExec(t, filepath.Join(bin, "go"), fakeGo)
 	writeExec(t, filepath.Join(bin, "curl"), fakeCurl)
 	envFile := filepath.Join(outside, "acc.env")
-	content := "AZDO_ORG_SERVICE_URL=https://example.invalid/org\nAZDO_PERSONAL_ACCESS_TOKEN=" + secretToken + "\nAZDO_TEST_PROJECT_POOL_SIZE=7\n"
+	// The env file tries to switch the project pool off: the fake test binary fails unless the script
+	// still hands it AZDO_TEST_PROJECT_POOL=1.
+	content := "AZDO_ORG_SERVICE_URL=https://example.invalid/org\nAZDO_PERSONAL_ACCESS_TOKEN=" + secretToken + "\nAZDO_TEST_PROJECT_POOL_SIZE=7\nAZDO_TEST_PROJECT_POOL=\n"
 	if err := os.WriteFile(envFile, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
