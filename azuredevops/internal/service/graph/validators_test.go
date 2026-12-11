@@ -11,6 +11,8 @@ package graph_test
 
 import (
 	"context"
+	"os"
+	"os/exec"
 	"regexp"
 	"testing"
 
@@ -59,140 +61,109 @@ func providerFactories() map[string]func() (tfprotov6.ProviderServer, error) {
 	}
 }
 
-// ── betterado_group conflict-triangle tests ───────────────────────────────────
+// requireTerraformBinary fails the test when no terraform binary is available:
+// these tests only check anything by running it, so a skip would let the gate
+// pass without running them.
+func requireTerraformBinary(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("terraform"); err != nil && os.Getenv("TF_ACC_TERRAFORM_PATH") == "" {
+		t.Fatal("terraform binary not found on PATH and TF_ACC_TERRAFORM_PATH is not set: these tests run it")
+	}
+}
 
-// TestGroupResource_ConflictOriginIDAndMail verifies that setting origin_id
-// together with mail produces a validation error.
-func TestGroupResource_ConflictOriginIDAndMail(t *testing.T) {
-	tftest.UnitTest(t, tftest.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []tftest.TestStep{
-			{
-				Config: `
+// TestGroupValidators verifies that the conflict triangle on betterado_group
+// and the validators on betterado_group_membership reject invalid
+// configuration at validation time.
+func TestGroupValidators(t *testing.T) {
+	requireTerraformBinary(t)
+	cases := []struct {
+		name        string
+		config      string
+		errorRegexp string
+	}{
+		{
+			name: "origin_id and mail",
+			config: `
 resource "betterado_group" "test" {
   origin_id = "some-origin-id"
   mail      = "group@example.com"
 }
 `,
-				ExpectError: regexp.MustCompile(`(?i)(Invalid Attribute Combination|cannot be configured together)`),
-			},
+			errorRegexp: `(?i)(Invalid Attribute Combination|cannot be configured together)`,
 		},
-	})
-}
-
-// TestGroupResource_ConflictOriginIDAndDisplayName verifies that setting
-// origin_id together with display_name produces a validation error.
-func TestGroupResource_ConflictOriginIDAndDisplayName(t *testing.T) {
-	tftest.UnitTest(t, tftest.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []tftest.TestStep{
-			{
-				Config: `
+		{
+			name: "origin_id and display_name",
+			config: `
 resource "betterado_group" "test" {
   origin_id    = "some-origin-id"
   display_name = "My Group"
 }
 `,
-				ExpectError: regexp.MustCompile(`(?i)(Invalid Attribute Combination|cannot be configured together)`),
-			},
+			errorRegexp: `(?i)(Invalid Attribute Combination|cannot be configured together)`,
 		},
-	})
-}
-
-// TestGroupResource_ConflictMailAndDisplayName verifies that setting mail
-// together with display_name produces a validation error.
-func TestGroupResource_ConflictMailAndDisplayName(t *testing.T) {
-	tftest.UnitTest(t, tftest.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []tftest.TestStep{
-			{
-				Config: `
+		{
+			name: "mail and display_name",
+			config: `
 resource "betterado_group" "test" {
   mail         = "group@example.com"
   display_name = "My Group"
 }
 `,
-				ExpectError: regexp.MustCompile(`(?i)(Invalid Attribute Combination|cannot be configured together)`),
-			},
+			errorRegexp: `(?i)(Invalid Attribute Combination|cannot be configured together)`,
 		},
-	})
-}
-
-// TestGroupResource_ConflictOriginIDAndScope verifies that origin_id and scope
-// cannot be set together.
-func TestGroupResource_ConflictOriginIDAndScope(t *testing.T) {
-	tftest.UnitTest(t, tftest.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []tftest.TestStep{
-			{
-				Config: `
+		{
+			name: "origin_id and scope",
+			config: `
 resource "betterado_group" "test" {
   origin_id = "some-origin-id"
   scope     = "00000000-0000-0000-0000-000000000001"
 }
 `,
-				ExpectError: regexp.MustCompile(`(?i)(Invalid Attribute Combination|cannot be configured together)`),
-			},
+			errorRegexp: `(?i)(Invalid Attribute Combination|cannot be configured together)`,
 		},
-	})
-}
-
-// TestGroupResource_ConflictMailAndScope verifies that mail and scope cannot be
-// set together.
-func TestGroupResource_ConflictMailAndScope(t *testing.T) {
-	tftest.UnitTest(t, tftest.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []tftest.TestStep{
-			{
-				Config: `
+		{
+			name: "mail and scope",
+			config: `
 resource "betterado_group" "test" {
   mail  = "group@example.com"
   scope = "00000000-0000-0000-0000-000000000001"
 }
 `,
-				ExpectError: regexp.MustCompile(`(?i)(Invalid Attribute Combination|cannot be configured together)`),
-			},
+			errorRegexp: `(?i)(Invalid Attribute Combination|cannot be configured together)`,
 		},
-	})
-}
-
-// ── betterado_group_membership mode-enum tests ────────────────────────────────
-
-// TestGroupMembershipResource_InvalidMode verifies that an invalid mode value
-// produces a validation error.
-func TestGroupMembershipResource_InvalidMode(t *testing.T) {
-	tftest.UnitTest(t, tftest.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []tftest.TestStep{
-			{
-				Config: `
+		{
+			name: "membership invalid mode",
+			config: `
 resource "betterado_group_membership" "test" {
   group   = "vssgp.some-descriptor"
   mode    = "replace"
   members = []
 }
 `,
-				ExpectError: regexp.MustCompile(`(?i)(invalid|value must be one of)`),
-			},
+			errorRegexp: `(?i)(invalid|value must be one of)`,
 		},
-	})
-}
-
-// TestGroupMembershipResource_EmptyGroupDescriptor verifies that an empty group
-// descriptor produces a validation error.
-func TestGroupMembershipResource_EmptyGroupDescriptor(t *testing.T) {
-	tftest.UnitTest(t, tftest.TestCase{
-		ProtoV6ProviderFactories: providerFactories(),
-		Steps: []tftest.TestStep{
-			{
-				Config: `
+		{
+			name: "membership empty group descriptor",
+			config: `
 resource "betterado_group_membership" "test" {
   group   = ""
   members = []
 }
 `,
-				ExpectError: regexp.MustCompile(`(?i)(invalid|length|must be at least|empty)`),
-			},
+			errorRegexp: `(?i)(invalid|length|must be at least|empty)`,
 		},
-	})
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tftest.UnitTest(t, tftest.TestCase{
+				ProtoV6ProviderFactories: providerFactories(),
+				Steps: []tftest.TestStep{
+					{
+						Config:      tc.config,
+						ExpectError: regexp.MustCompile(tc.errorRegexp),
+					},
+				},
+			})
+		})
+	}
 }
