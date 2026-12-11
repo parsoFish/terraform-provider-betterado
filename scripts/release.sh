@@ -142,9 +142,9 @@ release_state() {
   token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
   url="https://api.github.com/repos/$(repo_slug)/releases/tags/$tag"
   out="$(mktemp)"
-  local -a auth=()
-  [[ -n $token ]] && auth=(-K <(printf 'header = "Authorization: Bearer %s"\n' "$token"))
-  code="$(curl -sS --max-time 20 -o "$out" -w '%{http_code}' -H 'Accept: application/vnd.github+json' "${auth[@]}" "$url" 2>/dev/null || true)"
+  code="$(release_lookup "$url" "$out" "$token")"
+  # a stale or unrelated token must not hide a public release: ask again without it
+  if [[ -n $token && ($code == 401 || $code == 403) ]]; then code="$(release_lookup "$url" "$out" "")"; fi
   case "$code" in
     200)
       if command -v jq >/dev/null 2>&1 && ! jq -e '[.assets[].name] | any(endswith("_SHA256SUMS.sig"))' "$out" >/dev/null 2>&1; then
@@ -157,6 +157,18 @@ release_state() {
     *) echo unknown ;;
   esac
   rm -f "$out"
+}
+
+# release_lookup <url> <body file> <token or empty>: prints the HTTP status (000 without an answer).
+release_lookup() {
+  local url="$1" out="$2" token="$3"
+  if [[ -n $token ]]; then
+    # the token goes in through a config file descriptor, never on the command line
+    curl -sS --max-time 20 -o "$out" -w '%{http_code}' -H 'Accept: application/vnd.github+json' \
+      -K <(printf 'header = "Authorization: Bearer %s"\n' "$token") "$url" 2>/dev/null || true
+  else
+    curl -sS --max-time 20 -o "$out" -w '%{http_code}' -H 'Accept: application/vnd.github+json' "$url" 2>/dev/null || true
+  fi
 }
 
 # known_tags: every vX.Y.Z tag, local and (best effort) on origin, one per line.
