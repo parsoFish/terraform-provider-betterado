@@ -1,145 +1,113 @@
-TEST?=$$(go list ./azuredevops/internal/acceptancetests |grep -v 'vendor')
-UNITTEST?=$$(go list ./... |grep -v 'vendor')
-PKG_NAME=azuredevops
-TESTTIMEOUT=180m
-TESTTAGS=all
-SDK_FORK=third_party/azure-devops-go-api/azuredevops/v7
+# One make target per tier. The GitHub Actions jobs run the same targets, one per job.
+#
+#   make test        while working: offline unit tests
+#   make check       the gate, identical to pull request CI
+#   make testacc     once, when the work closes: the live suite
+#
+# Tool versions are pinned in tools.mk; `make tools` installs them into ./bin, which goes first
+# on PATH for every recipe.
 
-ifeq ($(GOPATH),)
-	GOPATH:=$(shell go env GOPATH)
+include tools.mk
+
+.DEFAULT_GOAL := help
+
+TESTTAGS := all
+SDK_FORK := third_party/azure-devops-go-api/azuredevops/v7
+GATE     := fmt-check lint test deps-check docs-check examples-check release-check workflow-lint
+
+export TF_SCHEMA_PANIC_ON_ERROR := 1
+
+.PHONY: help tools hooks build install clean fmt fmt-check lint test check deps-check docs docs-check \
+	examples-check release-check workflow-lint vuln testacc
+
+help: ## List the targets
+	@echo "Targets:"
+	@awk -F':.*## ' '/^[a-z][a-z-]*:.*## / { printf "  %-16s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+tools: $(ALL_TOOL_STAMPS) ## Install the pinned tools into ./bin (a no-op when present)
+	@echo "tools: every pinned tool is in $(BIN_DIR)"
+
+hooks: $(STAMP_lefthook) ## Install the git hooks (lefthook.yml: formatting of staged files)
+	lefthook install
+
+# ---- tier 1: while working ----
+
+test: ## Offline unit tests with every build tag, plus the SDK fork's; PKG=./path/... narrows to those packages
+ifeq ($(PKG),)
+	go vet -tags "$(TESTTAGS)" ./azuredevops/internal/acceptancetests/
+	go test -tags "$(TESTTAGS)" $$(go list ./... | grep -v /acceptancetests)
+	cd $(SDK_FORK) && GOFLAGS=-mod=mod go test -count=1 ./...
+else
+	go test -tags "$(TESTTAGS)" $(PKG)
 endif
 
-.EXPORT_ALL_VARIABLES:
-  TF_SCHEMA_PANIC_ON_ERROR=1
-  GO111MODULE=on
+fmt: $(STAMP_gofumpt) $(STAMP_terrafmt) ## Fix formatting: gofmt -s, gofumpt and terrafmt
+	./scripts/fmt.sh fix
 
-default: build
+# ---- tier 2: the gate ----
 
-tools:
-	@echo "==> installing required tooling..."
-	go install github.com/bflad/tfproviderlint/cmd/tfproviderlint@latest
-	go install github.com/katbyte/terrafmt@latest
-	go install mvdan.cc/gofumpt@latest
-	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b "$(GOPATH)/bin" v2.12.2
+check: ## The whole gate in order, stopping at the first failure: fmt-check lint test deps-check docs-check examples-check release-check workflow-lint
+	@for target in $(GATE); do \
+		echo "==> make $$target"; \
+		$(MAKE) --no-print-directory $$target || exit 1; \
+	done
+	@echo "check: every gate target passed"
 
-build: fmtcheck depscheck
-	go install
+fmt-check: $(STAMP_gofumpt) $(STAMP_terrafmt) ## Formatting is clean; FILES="a.go b_test.go" limits it to those files
+	./scripts/fmt.sh check $(FILES)
 
-fmt:
-	@echo "==> Fixing source code with gofmt..."
-	@echo "# This logic should match the search logic in scripts/gofmtcheck.sh"
-	find . -name '*.go' | grep -v vendor | grep -v third_party | xargs gofmt -s -w
-
-fumpt:
-	@echo "==> Fixing source code with Gofumpt..."
-	# This logic should match the search logic in scripts/gofmtcheck.sh
-	find . -name '*.go' | grep -v vendor | grep -v third_party | xargs gofumpt -s -w
-
-fmtcheck:
-	@sh -c "'$(CURDIR)/scripts/gofmtcheck.sh'"
-
-terrafmt:
-	@echo "==> Fixing acceptance test terraform blocks code with terrafmt..."
-	@if command -v terrafmt; \
-		then (find azuredevops | egrep "_test.go" | sort | while read f; do terrafmt fmt -f $$f; done) \
-		else (find azuredevops | egrep "_test.go" | sort | while read f; do $(GOPATH)/bin/terrafmt fmt -f $$f; done); \
-	  fi
-	@echo "==> Fixing website terraform blocks code with terrafmt..."
-	@if command -v terrafmt; \
-		then (find . | egrep html.markdown | sort | while read f; do terrafmt fmt $$f; done); \
-		else (find . | egrep html.markdown | sort | while read f; do $(GOPATH)/bin/terrafmt fmt $$f; done); \
-	  fi
-
-terrafmt-check:
-	./scripts/terrafmt.sh
-
-# Provider rule 8: every example folder validates alone. Builds the provider,
-# runs `terraform validate` on each folder under examples/resources and
-# examples/data-sources through a development override (offline, no credentials).
-# Needs terraform and jq.
-examples-check:
-	./scripts/examples-check.sh
-
-lint:
-	@echo "==> Checking source code against linters..."
+lint: $(STAMP_golangci-lint) ## golangci-lint over every package
 	golangci-lint run ./...
 
-# Unit tests: every package except the acceptance tests, with every build tag
-# (almost all *_test.go files are tagged `all || <area>`). The acceptance test
-# package is not run (it needs credentials) but must still compile, which
-# `go vet` with the same tags proves. Passing tests print nothing: no -v.
-# The SDK fork is a module of its own, so `go test ./...` here never reaches the
-# tests of the clients this repository added to it: the last line runs them.
-test: fmtcheck
-	go vet -tags "$(TESTTAGS)" ./azuredevops/internal/acceptancetests/
-	./scripts/unittest.sh "$(TESTTAGS)"
-	cd $(SDK_FORK) && GOFLAGS=-mod=mod go test -count=1 ./...
-
-testacc: fmtcheck
-	@echo "==> Sourcing .env file if available"
-	if [ -f .env ]; then set -o allexport; . ./.env; set +o allexport; fi; \
-	TF_ACC=1 go test -tags "$(TESTTAGS)" $(TEST) -v $(TESTARGS) -timeout 120m
-
-# sweep reaps ADO projects left behind by acceptance runs that were killed,
-# timed out, or panicked before their per-test cleanup could fire (test-acc-* /
-# AccTest* names; real projects are allowlisted). Per-test t.Cleanup handles the
-# normal path; this is the backstop. NOTE: the package path MUST precede -sweep.
-sweep:
-	@echo "==> Reaping leaked acceptance-test projects"
-	@if [ -f secrets.env ]; then set -o allexport; . ./secrets.env; set +o allexport; fi; \
-	go test -tags "$(TESTTAGS)" -count=1 -v ./azuredevops/internal/acceptancetests/ -timeout 40m -sweep=ado -sweep-run=betterado_project
-
-test-compile:
-	@if [ "$(TEST)" = "./..." ]; then \
-		echo "ERROR: Set TEST to a specific package. For example,"; \
-		echo "  make test-compile TEST=./$(PKG_NAME)"; \
-		exit 1; \
-	fi
-	go test -c $(TEST) $(TESTARGS)
-
-install:
-	./scripts/build.sh --SkipTests --Install
-
-depscheck:
-	@echo "==> Checking source code with go mod tidy..."
+deps-check: ## go mod tidy and go mod vendor change nothing
+	@echo "==> go mod tidy"
 	@go mod tidy
 	@git diff --exit-code -- go.mod go.sum || \
-		(echo; echo "Unexpected difference in go.mod/go.sum files. Run 'go mod tidy' command or revert any go.mod/go.sum changes and commit."; exit 1)
-	@echo "==> Checking source code with go mod vendor..."
+		(echo; echo "go.mod/go.sum differ after 'go mod tidy': commit the result."; exit 1)
+	@echo "==> go mod vendor"
 	@go mod vendor
 	@git diff --compact-summary --exit-code -- vendor || \
-		(echo; echo "Unexpected difference in vendor/ directory. Run 'go mod vendor' command or revert any go.mod/go.sum/vendor changes and commit."; exit 1)
+		(echo; echo "vendor/ differs after 'go mod vendor': commit the result."; exit 1)
+	@test -z "$$(git ls-files --others --exclude-standard -- vendor)" || \
+		(git ls-files --others --exclude-standard -- vendor; echo; echo "'go mod vendor' adds these files: commit them."; exit 1)
 
-vet:
-	@echo "go vet ."
-	@go vet $$(go list ./... | grep -v vendor/) ; if [ $$? -eq 1 ]; then \
-		echo ""; \
-		echo "Vet found suspicious constructs. Please check the reported constructs"; \
-		echo "and fix them if necessary before submitting the code for review."; \
-		exit 1; \
-	fi
-
-ci: depscheck lint test
-
-clean:
-	@echo "==> Sweeping build output + forge architect scratch (dist/, _architect/)..."
-	rm -rf dist _architect
-	@echo "==> Done."
-
-clean-cache:
-	@echo "==> Cleaning Go build and test caches..."
-	go clean -cache -testcache
-	@echo "==> Done. Disk space reclaimed."
-
-# Generate Terraform Registry documentation (docs/) from the provider schema,
-# the examples/ tree, and templates/. Pinned for reproducibility. See
-# docs/RELEASING.md for the one-time legacy website/ -> docs/ migration.
-TFPLUGINDOCS_VERSION ?= v0.20.0
-docs:
-	@echo "==> Generating registry docs with tfplugindocs $(TFPLUGINDOCS_VERSION)..."
-	go install github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@$(TFPLUGINDOCS_VERSION)
+docs: $(STAMP_tfplugindocs) ## Regenerate docs/ from the schema, examples/ and templates/ (guides come from templates/guides/)
+	@./scripts/check-terraform.sh
 	tfplugindocs generate --provider-name betterado
-	@echo "==> Restoring hand-written docs/guides/ (tfplugindocs deletes it)..."
-	git checkout -- docs/guides/
 
-.PHONY: build test testacc vet fmt fmtcheck lint tools test-compile clean clean-cache docs examples-check
+docs-check: docs ## docs/ is what 'make docs' generates
+	@git diff --exit-code -- docs || \
+		(echo; echo "docs/ differs from the generated pages: run 'make docs' and commit the result."; exit 1)
+	@test -z "$$(git ls-files --others --exclude-standard -- docs)" || \
+		(git ls-files --others --exclude-standard -- docs; echo; echo "'make docs' creates these files: commit them."; exit 1)
+
+examples-check: ## Every examples/ folder validates on its own (offline)
+	@./scripts/check-terraform.sh
+	./scripts/examples-check.sh
+
+release-check: $(STAMP_goreleaser) ## What a merge to main would publish; builds every archive, publishes nothing
+	./scripts/release.sh check
+
+workflow-lint: $(STAMP_actionlint) ## actionlint over .github/workflows and shellcheck over scripts/
+	@command -v shellcheck >/dev/null 2>&1 || { echo "shellcheck is required: apt install shellcheck (or brew install shellcheck)"; exit 1; }
+	actionlint
+	shellcheck scripts/*.sh
+
+# ---- tier 3: once, when the work closes ----
+
+testacc: ## The whole live suite against a real organisation; RUN=regex TAG=x JOBS=n PARALLEL=n ACC_ENV_FILE=file ARGS=--plan
+	./scripts/testacc.sh $(ARGS)
+
+# ---- helpers ----
+
+vuln: $(STAMP_govulncheck) ## govulncheck ./... (a weekly workflow runs it; not part of the gate)
+	govulncheck ./...
+
+build: ## Build the provider into ./bin
+	go build -trimpath -o bin/terraform-provider-betterado .
+
+install: ## go install the provider; point a dev_overrides entry for parsoFish/betterado at the Go bin directory (go env GOPATH, then bin)
+	go install -trimpath .
+
+clean: ## Remove build output (dist/ and the provider binary); the tools in ./bin stay
+	$(RM) -r dist bin/terraform-provider-betterado terraform-provider-betterado
