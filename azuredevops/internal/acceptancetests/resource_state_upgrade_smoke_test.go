@@ -11,11 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 // TestAccTaskGroupStateUpgradeSmoke is a live TF_ACC smoke test proving that the
@@ -24,8 +21,7 @@ import (
 // plan after the move to the framework provider.
 //
 // Test design:
-//   - Pre-step: resolve an existing ADO project via Go API (avoids creating a new
-//     project, which would fail when the org is at the 1000-project limit).
+//   - Pre-step: resolve the shared fixture project (no project is created).
 //   - Step 1: apply HCL with non-default values → assert read-back attrs.
 //   - Step 2: re-plan with same config, ExpectNonEmptyPlan: false (idempotency gate).
 //
@@ -35,10 +31,7 @@ import (
 func TestAccTaskGroupStateUpgradeSmoke(t *testing.T) {
 	testutils.PreCheck(t, nil)
 
-	// Resolve an existing ADO project so we don't need to create one
-	// (the test org may be at the 1000-project limit, making project creation
-	// fail regardless of whether it goes through Terraform or the direct API).
-	// Prefers AZDO_TEST_EXISTING_PROJECT env var; falls back to auto-discovery.
+	// The task group lives in the shared fixture project: the test creates no project.
 	projectID, projectName := smokeResolveProject(t)
 
 	name := testutils.GenerateResourceName()
@@ -73,58 +66,16 @@ func TestAccTaskGroupStateUpgradeSmoke(t *testing.T) {
 	})
 }
 
-// smokeResolveProject returns (projectID, projectName) for use in the smoke test.
-// Checks AZDO_TEST_EXISTING_PROJECT env var first; falls back to auto-discovering
-// the first wellFormed project in the ADO org. This avoids project creation
-// (which fails when the org is at the 1000-project limit).
+// smokeResolveProject returns the id and name of the shared fixture project (or of the
+// project AZDO_TEST_EXISTING_PROJECT names). It fails when that project is missing: no other
+// project of the organisation is ever picked.
 func smokeResolveProject(t *testing.T) (string, string) {
 	t.Helper()
-
-	// Allow an explicit project name override.
-	if name := os.Getenv("AZDO_TEST_EXISTING_PROJECT"); name != "" {
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-		if err != nil {
-			t.Fatalf("smokeResolveProject: GetAzdoClient: %v", err)
-		}
-		p, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
-			ProjectId: &name,
-		})
-		if err != nil {
-			t.Fatalf("smokeResolveProject: GetProject(%q): %v", name, err)
-		}
-		return p.Id.String(), *p.Name
+	name := SharedFixtureProjectName
+	if override := os.Getenv("AZDO_TEST_EXISTING_PROJECT"); override != "" {
+		name = override
 	}
-
-	// Auto-discover: pick the first wellFormed project.
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
-	if err != nil {
-		t.Fatalf("smokeResolveProject: GetAzdoClient: %v", err)
-	}
-
-	stateFilter := core.ProjectStateValues.WellFormed
-	top := 1
-	resp, err := clients.CoreClient.GetProjects(context.Background(), core.GetProjectsArgs{
-		StateFilter: &stateFilter,
-		Top:         &top,
-	})
-	if err != nil {
-		t.Fatalf("smokeResolveProject: GetProjects: %v", err)
-	}
-	if resp == nil || len(resp.Value) == 0 {
-		t.Fatal("smokeResolveProject: GetProjects returned no projects; " +
-			"set AZDO_TEST_EXISTING_PROJECT to a project name to specify one explicitly")
-	}
-
-	p := resp.Value[0]
-	if p.Id == nil || p.Name == nil {
-		t.Fatal("smokeResolveProject: first project has nil id or name")
-	}
-	t.Logf("smokeResolveProject: using existing project %q (%s)", *p.Name, p.Id)
-	return p.Id.String(), *p.Name
+	return ResolveFixtureProjectID(t), name
 }
 
 // hclTaskGroupSmokeWithProject returns the Terraform HCL config for the smoke test
