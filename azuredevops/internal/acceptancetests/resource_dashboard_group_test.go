@@ -137,6 +137,34 @@ func dashboardGroupAccCheckRestored(prior *map[string]dashboardGroupAccPrior) re
 	}
 }
 
+// importedDashboardGroupHasEntries asserts that the imported group lists each wanted dashboard (by its
+// unique name) with its position, and ignores any other dashboard of the team.
+func importedDashboardGroupHasEntries(positionByName map[string]int) resource.ImportStateCheckFunc {
+	return func(states []*terraform.InstanceState) error {
+		if len(states) != 1 {
+			return fmt.Errorf("expected one imported instance, got %d", len(states))
+		}
+		attrs := states[0].Attributes
+		found := map[string]string{}
+		for key, entryName := range attrs {
+			if !strings.HasPrefix(key, "dashboard_entries.") || !strings.HasSuffix(key, ".name") {
+				continue
+			}
+			found[entryName] = attrs[strings.TrimSuffix(key, ".name")+".position"]
+		}
+		for entryName, position := range positionByName {
+			got, ok := found[entryName]
+			if !ok {
+				return fmt.Errorf("the imported group has no dashboard named %s", entryName)
+			}
+			if got != fmt.Sprint(position) {
+				return fmt.Errorf("the imported dashboard %s has position %s, expected %d", entryName, got, position)
+			}
+		}
+		return nil
+	}
+}
+
 func TestAccDashboardGroup_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	node := "betterado_dashboard_group.test"
@@ -202,6 +230,14 @@ func TestAccDashboardGroup_basic(t *testing.T) {
 				ImportState:       true,
 				ImportStateIdFunc: importDashboardGroupID(node),
 				ImportStateVerify: true,
+				// An imported group has no list of managed dashboards, so it reports every dashboard of the
+				// team, including any the project already had; the entries are checked for the dashboards
+				// this test made instead.
+				ImportStateVerifyIgnore: []string{"dashboard_entries"},
+				ImportStateCheck: importedDashboardGroupHasEntries(map[string]int{
+					name + "-a-new": 1,
+					name + "-b-new": 2,
+				}),
 			},
 			// Destroying the group resource (the team and its dashboards stay) puts the recorded names and positions back.
 			{
