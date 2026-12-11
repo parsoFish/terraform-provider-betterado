@@ -4,6 +4,7 @@ package permissions
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -133,27 +134,8 @@ func TestACLPermissionsFamily_dataSourceReadsExplicitInheritedAndEffective(t *te
 			}
 			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 				Return(aclFamilyACL(aclFamilyBitRead, 0, ext, true), nil).AnyTimes()
-			ds := c.dataSource()
-			var cfgResp datasource.ConfigureResponse
-			ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: f.client}, &cfgResp)
-			require.False(t, cfgResp.Diagnostics.HasError())
-			var schResp datasource.SchemaResponse
-			ds.Schema(context.Background(), datasource.SchemaRequest{}, &schResp)
-			sch := schResp.Schema
-			raw := map[string]tftypes.Value{}
-			for name, a := range sch.Attributes {
-				raw[name] = tftypes.NewValue(a.GetType().TerraformType(context.Background()), nil)
-			}
-			for name, value := range c.scope {
-				raw[name] = tftypes.NewValue(tftypes.String, value)
-			}
-			raw["principal"] = tftypes.NewValue(tftypes.String, aclFamilyGroup)
-			objType := sch.Type().TerraformType(context.Background())
 
-			resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(objType, nil)}}
-			ds.Read(context.Background(), datasource.ReadRequest{
-				Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
-			}, &resp)
+			resp := aclFamilyDataSourceRead(t, c, f)
 
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 			assert.Equal(t, c.wantID(), aclFamilyStringAttr(t, resp.State, "id"))
@@ -223,6 +205,75 @@ func TestACLPermissionsFamily_readKeepsAnAllNotSetResourceWithoutAnACL(t *testin
 			resp = aclFamilyRead(t, c, f, map[string]string{"Read": "allow"})
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 			assert.True(t, resp.State.Raw.IsNull(), "an allow with no ACL is gone")
+		})
+	}
+}
+
+func TestACLPermissionsFamily_readReportsAFailedACLLookup(t *testing.T) {
+	for _, c := range aclFamilyCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAclFamilyFakes(t, c)
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(nil, errors.New("service unavailable"))
+
+			resp := aclFamilyRead(t, c, f, map[string]string{"Read": "allow"})
+
+			require.True(t, resp.Diagnostics.HasError(), "an error that is not a missing ACL is never swallowed")
+			assert.False(t, resp.State.Raw.IsNull())
+		})
+	}
+}
+
+func aclFamilyDataSourceRead(t *testing.T, c aclFamilyCase, f *aclFamilyFakes) datasource.ReadResponse {
+	t.Helper()
+	ds := c.dataSource()
+	var cfgResp datasource.ConfigureResponse
+	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: f.client}, &cfgResp)
+	require.False(t, cfgResp.Diagnostics.HasError())
+	var schResp datasource.SchemaResponse
+	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schResp)
+	sch := schResp.Schema
+	raw := map[string]tftypes.Value{}
+	for name, a := range sch.Attributes {
+		raw[name] = tftypes.NewValue(a.GetType().TerraformType(context.Background()), nil)
+	}
+	for name, value := range c.scope {
+		raw[name] = tftypes.NewValue(tftypes.String, value)
+	}
+	raw["principal"] = tftypes.NewValue(tftypes.String, aclFamilyGroup)
+	objType := sch.Type().TerraformType(context.Background())
+
+	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(objType, nil)}}
+	ds.Read(context.Background(), datasource.ReadRequest{
+		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
+	}, &resp)
+	return resp
+}
+
+func TestACLPermissionsFamily_dataSourceWithoutACLIsAllNotSet(t *testing.T) {
+	for _, c := range aclFamilyCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAclFamilyFakes(t, c)
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
+
+			resp := aclFamilyDataSourceRead(t, c, f)
+
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			var inherit types.Bool
+			require.False(t, resp.State.GetAttribute(context.Background(), path.Root("inherit_permissions"), &inherit).HasError())
+			assert.True(t, inherit.IsNull())
+			assert.True(t, aclFamilyMapAttr(t, resp.State, "effective_permissions").IsNull())
+			assert.Equal(t, types.StringValue("notset"), aclFamilyMapAttr(t, resp.State, "permissions").Elements()["Read"])
+		})
+	}
+}
+
+func TestACLPermissionsFamily_dataSourceReportsAFailedLookup(t *testing.T) {
+	for _, c := range aclFamilyCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAclFamilyFakes(t, c)
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(nil, errors.New("service unavailable"))
+
+			require.True(t, aclFamilyDataSourceRead(t, c, f).Diagnostics.HasError())
 		})
 	}
 }

@@ -103,6 +103,10 @@ func TestACLPermissionsDecisions_waitAcceptsAnAbsentACLForNotSetOnly(t *testing.
 			require.NoError(t, err)
 			_, err = aclPermissionsWait(context.Background(), sn, libraryPermissionsTestGroup, aclPermissionsNotSetOnly("View"), true, 50*time.Millisecond, time.Millisecond)
 			assert.NoError(t, err)
+
+			_, err = aclPermissionsWait(context.Background(), sn, libraryPermissionsTestGroup,
+				map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow}, true, 30*time.Millisecond, time.Millisecond)
+			assert.Error(t, err, "an allowed permission needs an ACL")
 		})
 	}
 }

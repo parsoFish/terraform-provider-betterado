@@ -4,14 +4,12 @@ package permissions
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -20,7 +18,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,17 +35,6 @@ type variableGroupPermissionsModel struct {
 	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
 	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
-}
-
-type variableGroupPermissionsDataModel struct {
-	ID                   types.String `tfsdk:"id"`
-	ProjectID            types.String `tfsdk:"project_id"`
-	VariableGroupID      types.String `tfsdk:"variable_group_id"`
-	Principal            types.String `tfsdk:"principal"`
-	Permissions          types.Map    `tfsdk:"permissions"`
-	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
-	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
-	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
 }
 
 const (
@@ -116,13 +102,6 @@ func variableGroupPermissionsACL(allow, deny int, ext *security.AceExtendedInfor
 	}}
 }
 
-func variableGroupPermissionsTestNamespace(t *testing.T, f *variableGroupPermissionsFakes) *securityhelper.SecurityNamespace {
-	t.Helper()
-	sn, err := newVariableGroupPermissionsNamespace(context.Background(), f.client, variableGroupPermissionsTestProject, variableGroupPermissionsTestVG)
-	require.NoError(t, err)
-	return sn
-}
-
 func TestVariableGroupPermissions_tokenAndID(t *testing.T) {
 	assert.Equal(t, variableGroupPermissionsTestToken,
 		variableGroupPermissionsToken(variableGroupPermissionsTestProject, variableGroupPermissionsTestVG))
@@ -152,23 +131,6 @@ func TestVariableGroupPermissions_tokenAndID(t *testing.T) {
 		_, _, err := variableGroupPermissionsFromToken(token)
 		assert.Error(t, err, "token %q", token)
 	}
-}
-
-// Writing only "notset" can leave no ACL at all; that is converged, not a timeout.
-func TestVariableGroupPermissions_waitAcceptsAnAbsentACLForNotSetOnly(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(&[]security.AccessControlList{}, nil).AnyTimes()
-
-	_, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
-		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.NotSet},
-		true, 30*time.Millisecond, time.Millisecond)
-	require.NoError(t, err)
-
-	_, err = aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
-		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
-		true, 30*time.Millisecond, time.Millisecond)
-	require.Error(t, err, "an allowed permission needs an ACL")
 }
 
 // variableGroupPermissionsCaptureWrite records the ACE the next SetAccessControlEntries call posts.
@@ -201,55 +163,6 @@ func variableGroupPermissionsTestResource(t *testing.T, c *client.AggregatedClie
 	r.(resource.ResourceWithConfigure).Configure(context.Background(), resource.ConfigureRequest{ProviderData: c}, &resp)
 	require.False(t, resp.Diagnostics.HasError())
 	return r
-}
-
-// variableGroupPermissionsTestState is a state holding the permissions of the test group on the library.
-func variableGroupPermissionsTestState(t *testing.T, perms map[string]string) tfsdk.State {
-	t.Helper()
-	sch := variableGroupPermissionsTestSchema(t).Schema
-	state := tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}
-	permMap, diags := types.MapValueFrom(context.Background(), types.StringType, perms)
-	require.False(t, diags.HasError())
-	model := variableGroupPermissionsModel{
-		ID:                   types.StringValue(variableGroupPermissionsTestToken + "/" + variableGroupPermissionsTestGroup),
-		ProjectID:            types.StringValue(variableGroupPermissionsTestProject),
-		VariableGroupID:      types.StringValue(variableGroupPermissionsTestVG),
-		Principal:            types.StringValue(variableGroupPermissionsTestGroup),
-		Permissions:          permMap,
-		Replace:              types.BoolValue(true),
-		InheritPermissions:   types.BoolNull(),
-		EffectivePermissions: types.MapNull(types.StringType),
-		InheritedPermissions: types.MapNull(types.StringType),
-		Timeouts:             aclPermissionsNullTimeouts(),
-	}
-	require.False(t, state.Set(context.Background(), &model).HasError())
-	return state
-}
-
-func TestVariableGroupPermissions_readKeepsAResourceThatOnlyManagesNotSet(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
-	r := variableGroupPermissionsTestResource(t, f.client)
-	state := variableGroupPermissionsTestState(t, map[string]string{"View": "notset"})
-
-	resp := resource.ReadResponse{State: state}
-	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.False(t, resp.State.Raw.IsNull())
-}
-
-func TestVariableGroupPermissions_readReportsAFailedACLLookup(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(nil, errors.New("service unavailable"))
-	r := variableGroupPermissionsTestResource(t, f.client)
-	state := variableGroupPermissionsTestState(t, map[string]string{"View": "allow"})
-
-	resp := resource.ReadResponse{State: state}
-	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
-
-	require.True(t, resp.Diagnostics.HasError(), "an error that is not a missing ACL is never swallowed")
-	assert.False(t, resp.State.Raw.IsNull())
 }
 
 func TestVariableGroupPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testing.T) {
@@ -337,54 +250,6 @@ func TestVariableGroupPermissions_importRejectsAMalformedIDOrAMissingACL(t *test
 		r.(resource.ResourceWithImportState).ImportState(context.Background(), resource.ImportStateRequest{ID: id}, &resp)
 		assert.True(t, resp.Diagnostics.HasError(), "id %q", id)
 	}
-}
-
-func variableGroupPermissionsTestDataRead(t *testing.T, c *client.AggregatedClient) datasource.ReadResponse {
-	t.Helper()
-	ds := NewVariableGroupPermissionsDataSource()
-	var cfgResp datasource.ConfigureResponse
-	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: c}, &cfgResp)
-	require.False(t, cfgResp.Diagnostics.HasError())
-	var schResp datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schResp)
-	sch := schResp.Schema
-	raw := map[string]tftypes.Value{}
-	for name, a := range sch.Attributes {
-		raw[name] = tftypes.NewValue(a.GetType().TerraformType(context.Background()), nil)
-	}
-	raw["project_id"] = tftypes.NewValue(tftypes.String, variableGroupPermissionsTestProject)
-	raw["variable_group_id"] = tftypes.NewValue(tftypes.String, variableGroupPermissionsTestVG)
-	raw["principal"] = tftypes.NewValue(tftypes.String, variableGroupPermissionsTestGroup)
-	objType := sch.Type().TerraformType(context.Background())
-
-	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(objType, nil)}}
-	ds.Read(context.Background(), datasource.ReadRequest{
-		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
-	}, &resp)
-	return resp
-}
-
-func TestVariableGroupPermissionsDataSource_aTokenWithoutACLIsAllNotSet(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
-
-	resp := variableGroupPermissionsTestDataRead(t, f.client)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model variableGroupPermissionsDataModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.True(t, model.InheritPermissions.IsNull())
-	assert.True(t, model.EffectivePermissions.IsNull())
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["View"])
-}
-
-func TestVariableGroupPermissionsDataSource_reportsAFailedLookup(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(nil, errors.New("service unavailable"))
-
-	resp := variableGroupPermissionsTestDataRead(t, f.client)
-
-	require.True(t, resp.Diagnostics.HasError())
 }
 
 // The resource's own write path: replace (the default) clears what the config does not
