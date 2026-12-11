@@ -35,7 +35,7 @@ hooks: $(STAMP_lefthook) ## Install the git hooks (lefthook.yml: formatting of s
 test: ## Offline unit tests with every build tag, plus the SDK fork's; PKG=./path/... narrows to those packages
 ifeq ($(PKG),)
 	go vet -tags "$(TESTTAGS)" ./azuredevops/internal/acceptancetests/
-	go test -tags "$(TESTTAGS)" $$(go list ./... | grep -v /acceptancetests)
+	go test -tags "$(TESTTAGS)" $$(go list ./... | grep -v '/acceptancetests$$')
 	cd $(SDK_FORK) && GOFLAGS=-mod=mod go test -count=1 ./...
 else
 	go test -tags "$(TESTTAGS)" $(PKG)
