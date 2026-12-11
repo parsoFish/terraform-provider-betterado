@@ -14,7 +14,7 @@ import (
 )
 
 // ResourceAreaId is the Commerce resource area.
-var ResourceAreaId, _ = uuid.Parse("365d9dcd-4492-4ae3-b5ba-ad0ff4ab74b3") //nolint:errcheck
+var ResourceAreaId = uuid.MustParse("365d9dcd-4492-4ae3-b5ba-ad0ff4ab74b3")
 
 const (
 	commercePackageLocationID = "e8135f49-a1dc-4135-80f4-120bbfc2acf0"

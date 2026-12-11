@@ -15,7 +15,7 @@ import (
 )
 
 // ResourceAreaId is the dashboard resource area.
-var ResourceAreaId, _ = uuid.Parse("31c84e0a-3ece-48fd-a29d-100849af99ba") //nolint:errcheck
+var ResourceAreaId = uuid.MustParse("31c84e0a-3ece-48fd-a29d-100849af99ba")
 
 // dashboardGroupLocationID is the location of the dashboard routes; the group
 // listing and a single dashboard share it.
