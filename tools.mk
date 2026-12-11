@@ -5,6 +5,10 @@
 # run and a CI run execute the same binaries. A tool is installed again only when its pinned
 # version changes (a stamp file under ./bin/.installed names the version that is present).
 #
+# Some tools need a newer Go than .go-version: GOTOOLCHAIN=auto lets `go install` fetch the
+# toolchain a tool's own go.mod names (actions/setup-go exports GOTOOLCHAIN=local, which would
+# refuse). The provider itself is always built with the Go in .go-version.
+#
 # Not installed here: shellcheck (a Haskell program, not a Go module) and terraform. Both are
 # required on PATH: terraform at the version in .terraform-version (tfenv reads the same file),
 # shellcheck from the distribution (CI's ubuntu-24.04 image ships it).
@@ -31,7 +35,7 @@ STAMP_$(1) := $(STAMP_DIR)/$(1)-$(3)
 $$(STAMP_$(1)):
 	@echo "==> installing $(1) $(3)"
 	@mkdir -p $$(STAMP_DIR)
-	@GOFLAGS= GOBIN=$$(BIN_DIR) go install $(2)@$(3)
+	@GOFLAGS= GOTOOLCHAIN=auto GOBIN=$$(BIN_DIR) go install $(2)@$(3)
 	@rm -f $$(STAMP_DIR)/$(1)-*
 	@touch $$@
 endef
