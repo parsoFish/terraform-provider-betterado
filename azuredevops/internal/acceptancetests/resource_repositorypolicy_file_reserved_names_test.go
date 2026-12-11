@@ -79,7 +79,7 @@ func testAccRepoPolicyReservedNamesUpdate(t *testing.T) {
 }
 
 func testAccProjectPolicyReservedNamesBasic(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	reservedNameTfNode := "betterado_repository_policy_reserved_names.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -89,7 +89,7 @@ func testAccProjectPolicyReservedNamesBasic(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyReservedNamesDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyReservedNamesBasic(projectID, repoName),
+				Config: hclProjectPolicyReservedNamesBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(reservedNameTfNode, "enabled", "true"),
 				),
@@ -104,7 +104,7 @@ func testAccProjectPolicyReservedNamesBasic(t *testing.T) {
 }
 
 func testAccProjectPolicyReservedNamesUpdate(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	reservedNameTfNode := "betterado_repository_policy_reserved_names.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -114,12 +114,12 @@ func testAccProjectPolicyReservedNamesUpdate(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyReservedNamesDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyReservedNamesBasic(projectID, repoName),
+				Config: hclProjectPolicyReservedNamesBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(reservedNameTfNode, "enabled", "true"),
 				),
 			}, {
-				Config: hclProjectPolicyReservedNamesUpdate(projectID, repoName),
+				Config: hclProjectPolicyReservedNamesUpdate(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(reservedNameTfNode, "enabled", "false"),
 				),
@@ -171,30 +171,30 @@ resource "betterado_repository_policy_reserved_names" "test" {
 }`, repoBlock, projectID)
 }
 
-func hclProjectPolicyReservedNamesBasic(projectID string, repoName string) string {
-	repoBlock := hclPolicyReservedNamesResourceTemplate(projectID, repoName)
+func hclProjectPolicyReservedNamesBasic(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_reserved_names" "test" {
-  project_id = %[2]q
+  project_id = betterado_project.test.id
   enabled    = true
   blocking   = true
   depends_on = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
-func hclProjectPolicyReservedNamesUpdate(projectID string, repoName string) string {
-	repoBlock := hclPolicyReservedNamesResourceTemplate(projectID, repoName)
+func hclProjectPolicyReservedNamesUpdate(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_reserved_names" "test" {
-  project_id = %[2]q
+  project_id = betterado_project.test.id
   enabled    = false
   blocking   = true
   depends_on = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
 // TestAccRepositoryPolicyReservedNames_attributes sets every added attribute to a non-default

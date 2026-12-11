@@ -81,7 +81,7 @@ func testAccRepoPolicyPathLengthUpdate(t *testing.T) {
 }
 
 func testAccProjectPolicyPathLengthBasic(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	pathLengthTfNode := "betterado_repository_policy_max_path_length.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -91,7 +91,7 @@ func testAccProjectPolicyPathLengthBasic(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyMaxPathLengthDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyPathLengthBasic(projectID, repoName),
+				Config: hclProjectPolicyPathLengthBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(pathLengthTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(pathLengthTfNode, "max_path_length", "500"),
@@ -107,7 +107,7 @@ func testAccProjectPolicyPathLengthBasic(t *testing.T) {
 }
 
 func testAccProjectPolicyPathLengthUpdate(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	pathLengthTfNode := "betterado_repository_policy_max_path_length.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -117,12 +117,12 @@ func testAccProjectPolicyPathLengthUpdate(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyMaxPathLengthDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyPathLengthBasic(projectID, repoName),
+				Config: hclProjectPolicyPathLengthBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(pathLengthTfNode, "enabled", "true"),
 				),
 			}, {
-				Config: hclProjectPolicyPathLengthUpdate(projectID, repoName),
+				Config: hclProjectPolicyPathLengthUpdate(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(pathLengthTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(pathLengthTfNode, "max_path_length", "1000"),
@@ -177,32 +177,32 @@ resource "betterado_repository_policy_max_path_length" "test" {
 }`, repoBlock, projectID)
 }
 
-func hclProjectPolicyPathLengthBasic(projectID string, repoName string) string {
-	repoBlock := hclPolicyPathLengthResourceTemplate(projectID, repoName)
+func hclProjectPolicyPathLengthBasic(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_max_path_length" "test" {
-  project_id      = %[2]q
+  project_id      = betterado_project.test.id
   enabled         = true
   blocking        = true
   max_path_length = 500
   depends_on      = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
-func hclProjectPolicyPathLengthUpdate(projectID string, repoName string) string {
-	repoBlock := hclPolicyPathLengthResourceTemplate(projectID, repoName)
+func hclProjectPolicyPathLengthUpdate(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_max_path_length" "test" {
-  project_id      = %[2]q
+  project_id      = betterado_project.test.id
   enabled         = true
   blocking        = true
   max_path_length = 1000
   depends_on      = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
 // TestAccRepositoryPolicyMaxPathLength_attributes sets every added attribute to a non-default

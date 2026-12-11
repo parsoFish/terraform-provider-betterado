@@ -82,7 +82,7 @@ func testAccRepositoryPolicyFilePathPatternsRepoPolicyUpdate(t *testing.T) {
 }
 
 func testAccRepositoryPolicyFilePathPatternsProjectPolicyBasic(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	filePathTfNode := "betterado_repository_policy_file_path_pattern.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -92,7 +92,7 @@ func testAccRepositoryPolicyFilePathPatternsProjectPolicyBasic(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyFilePathPatternsDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclRepoPolicyFilePathPatternsResourceProjectPolicyBasic(projectID, repoName),
+				Config: hclRepoPolicyFilePathPatternsResourceProjectPolicyBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(filePathTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(filePathTfNode, "filepath_patterns.#", "1"),
@@ -108,7 +108,7 @@ func testAccRepositoryPolicyFilePathPatternsProjectPolicyBasic(t *testing.T) {
 }
 
 func testAccRepositoryPolicyFilePathPatternsProjectPolicyUpdate(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	filePathTfNode := "betterado_repository_policy_file_path_pattern.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -118,13 +118,13 @@ func testAccRepositoryPolicyFilePathPatternsProjectPolicyUpdate(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyFilePathPatternsDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclRepoPolicyFilePathPatternsResourceProjectPolicyBasic(projectID, repoName),
+				Config: hclRepoPolicyFilePathPatternsResourceProjectPolicyBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(filePathTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(filePathTfNode, "filepath_patterns.#", "1"),
 				),
 			}, {
-				Config: hclRepoPolicyFilePathPatternsResourceProjectPolicyUpdate(projectID, repoName),
+				Config: hclRepoPolicyFilePathPatternsResourceProjectPolicyUpdate(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(filePathTfNode, "filepath_patterns.#", "2"),
 					resource.TestCheckResourceAttr(filePathTfNode, "enabled", "true"),
@@ -179,30 +179,30 @@ resource "betterado_repository_policy_file_path_pattern" "test" {
 }`, repoBlock, projectID)
 }
 
-func hclRepoPolicyFilePathPatternsResourceProjectPolicyBasic(projectID string, repoName string) string {
-	repoBlock := hclRepoPolicyFilePathPatternsResourceTemplate(projectID, repoName)
+func hclRepoPolicyFilePathPatternsResourceProjectPolicyBasic(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_file_path_pattern" "test" {
-  project_id        = %[2]q
+  project_id        = betterado_project.test.id
   enabled           = true
   blocking          = true
   filepath_patterns = ["*.go"]
   depends_on        = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
-func hclRepoPolicyFilePathPatternsResourceProjectPolicyUpdate(projectID string, repoName string) string {
-	repoBlock := hclRepoPolicyFilePathPatternsResourceTemplate(projectID, repoName)
+func hclRepoPolicyFilePathPatternsResourceProjectPolicyUpdate(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_file_path_pattern" "test" {
-  project_id        = %[2]q
+  project_id        = betterado_project.test.id
   enabled           = true
   blocking          = true
   filepath_patterns = ["*.go", "/home/test/*.ts"]
   depends_on        = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }

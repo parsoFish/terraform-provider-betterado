@@ -82,7 +82,7 @@ func testAccRepoPolicyFileSizeUpdate(t *testing.T) {
 }
 
 func testAccProjectPolicyFileSizeBasic(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	fileSizeTfNode := "betterado_repository_policy_max_file_size.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -92,7 +92,7 @@ func testAccProjectPolicyFileSizeBasic(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyMaxFileSizeDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyFileSizeBasic(projectID, repoName),
+				Config: hclProjectPolicyFileSizeBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(fileSizeTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(fileSizeTfNode, "max_file_size", "1"),
@@ -108,7 +108,7 @@ func testAccProjectPolicyFileSizeBasic(t *testing.T) {
 }
 
 func testAccProjectPolicyFileSizeUpdate(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	fileSizeTfNode := "betterado_repository_policy_max_file_size.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -118,12 +118,12 @@ func testAccProjectPolicyFileSizeUpdate(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyMaxFileSizeDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyFileSizeBasic(projectID, repoName),
+				Config: hclProjectPolicyFileSizeBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(fileSizeTfNode, "enabled", "true"),
 				),
 			}, {
-				Config: hclProjectPolicyFileSizeUpdate(projectID, repoName),
+				Config: hclProjectPolicyFileSizeUpdate(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(fileSizeTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(fileSizeTfNode, "max_file_size", "2"),
@@ -178,32 +178,32 @@ resource "betterado_repository_policy_max_file_size" "test" {
 }`, repoBlock, projectID)
 }
 
-func hclProjectPolicyFileSizeBasic(projectID string, repoName string) string {
-	repoBlock := hclPolicyFileSizeResourceTemplate(projectID, repoName)
+func hclProjectPolicyFileSizeBasic(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_max_file_size" "test" {
-  project_id    = %[2]q
+  project_id    = betterado_project.test.id
   enabled       = true
   blocking      = true
   max_file_size = 1
   depends_on    = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
-func hclProjectPolicyFileSizeUpdate(projectID string, repoName string) string {
-	repoBlock := hclPolicyFileSizeResourceTemplate(projectID, repoName)
+func hclProjectPolicyFileSizeUpdate(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_max_file_size" "test" {
-  project_id    = %[2]q
+  project_id    = betterado_project.test.id
   enabled       = true
   blocking      = true
   max_file_size = 2
   depends_on    = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
 // TestAccRepositoryPolicyMaxFileSize_attributes sets every added attribute to a non-default
