@@ -19,7 +19,7 @@ terraform-plugin-framework (protocol 6), vendored, the SDK forked in `third_part
 ## Where things live
 
 - `azuredevops/internal/provider/`: registration (`framework_provider_resources.go`, `framework_provider_datasources.go`),
-  registration tests, the schema contract with its baseline `testdata/schema_baseline.txt`.
+  the schema contract with its baseline `testdata/schema_baseline.txt`, which also pins which types are served.
 - `azuredevops/internal/service/<area>/`: one package per API area (types and unit tests);
   `azuredevops/internal/utils/` (`retry`, `adoption`, `validate`, `orgurl`, `statemove`, `upgradetest`);
   `azuredevops/utils/sdk/<area>/`: small clients for routes the SDK lacks.
@@ -35,7 +35,7 @@ Each says what it prevents and what checks it. Code comments cite rules 1 to 8 b
 1. **One type per object, served only once its route has been seen to work.** No second type manages an object a
    type covers; a type is served only if its acceptance test ran live or its parity record says "not live-verified".
    Prevents: two types for one installed extension; types built on routes nobody observed. Check:
-   `framework_provider_removed_types_test.go`; `served_counts_test.go` (raise its counts when adding).
+   `framework_provider_removed_types_test.go`; the schema contract (a type added or removed shows in the baseline).
 2. **Schema shape is a contract.** Between major versions nothing is removed, renamed, retyped or newly required:
    deprecate (`DeprecationMessage`) in a minor, remove in the next major. A change old state cannot decode ships a
    state upgrader and a test from the old state (`utils/upgradetest`).

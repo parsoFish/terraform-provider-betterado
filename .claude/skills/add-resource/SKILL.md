@@ -1,6 +1,6 @@
 ---
 name: add-resource
-description: Add a betterado_* resource or data source end to end (Go files, registration, registration test, served counts, example, schema baseline, generated docs, changelog line). Use when asked to add, port or scaffold a type, or to add a member to a family (policy, permissions, service hook, typed service endpoint).
+description: Add a betterado_* resource or data source end to end (Go files, registration, example, schema baseline, generated docs, changelog line). Use when asked to add, port or scaffold a type, or to add a member to a family (policy, permissions, service hook, typed service endpoint).
 ---
 
 # add-resource
@@ -40,9 +40,8 @@ Prerequisite: the route and its payload are known (`explore-ado-api`). Rules 1 t
 
 - Add the constructor to `resources()` in `azuredevops/internal/provider/framework_provider_resources.go`
   (data sources: `dataSources()` in `framework_provider_datasources.go`).
-- Registration test: a new `azuredevops/internal/provider/framework_provider_<area>_<nn>_test.go`
-  (model: `framework_provider_checks_09_test.go`), and raise `servedResourceCount` or
-  `servedDataSourceCount` in `served_counts_test.go`.
+- No per-type registration test: `TestFrameworkProvider_SchemaContract` fails until the baseline
+  lists the new type (section 4 regenerates it).
 - Unit tests beside the type (`*_framework_test.go`, gomock clients from `azdosdkmocks/`; a new SDK
   client interface needs `scripts/generate-mocks.sh`). Every test file starts with a build tag
   `//go:build all || <tag>`; `make test` passes `-tags all`, and so must a `go test` by hand, or the
