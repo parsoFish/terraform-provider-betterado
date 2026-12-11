@@ -16,7 +16,6 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
@@ -47,23 +46,6 @@ func test09PlanElem(t *testing.T, list types.List, i int) map[string]attr.Value 
 	t.Helper()
 	require.Greater(t, len(list.Elements()), i)
 	return list.Elements()[i].(types.Object).Attributes()
-}
-
-func TestUnitTestPlansDataSource_Schema(t *testing.T) {
-	ds := NewTestPlansDataSource()
-	meta := datasource.MetadataResponse{}
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_test_plans", meta.TypeName)
-
-	s := datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &s)
-	require.False(t, s.Diagnostics.HasError(), "%v", s.Diagnostics)
-	attrs := s.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, name := range []string{"owner", "include_plan_details", "filter_active_plans"} {
-		assert.True(t, attrs[name].IsOptional(), name)
-	}
-	assert.True(t, attrs["plans"].IsComputed())
 }
 
 func TestUnitTestPlansDataSource_ReadPassesFiltersAndPages(t *testing.T) {

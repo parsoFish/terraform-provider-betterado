@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	azwiki "github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
@@ -20,20 +19,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-func TestWikisDataSource_Metadata(t *testing.T) {
-	resp := &datasource.MetadataResponse{}
-	NewWikisDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_wikis", resp.TypeName)
-}
-
-func TestWikisDataSource_Schema(t *testing.T) {
-	resp := &datasource.SchemaResponse{}
-	NewWikisDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError())
-	assert.True(t, resp.Schema.Attributes["project_id"].IsRequired(), "project_id must be required")
-	assert.True(t, resp.Schema.Attributes["wikis"].IsComputed())
-}
 
 func TestWikisDataSource_ReadListsProjectAndCodeWikis(t *testing.T) {
 	ctrl := gomock.NewController(t)

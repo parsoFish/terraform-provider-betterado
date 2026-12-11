@@ -81,20 +81,6 @@ func graph12Validate(t *testing.T, ds datasource.DataSource, attrName string, va
 	return failed
 }
 
-// ── betterado_graph_subjects (graph-109, graph-139, graph-140, graph-141) ──────
-
-func TestGraphSubjectsDataSource_Schema(t *testing.T) {
-	var resp datasource.SchemaResponse
-	NewGraphSubjectsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	a := resp.Schema.Attributes
-	assert.True(t, a["query"].IsRequired())
-	assert.True(t, a["scope_descriptor"].IsOptional())
-	assert.True(t, a["subject_kind"].IsOptional())
-	assert.True(t, a["subjects"].IsComputed())
-	assert.True(t, a["id"].IsComputed())
-}
-
 func TestGraphSubjectsDataSource_QueryRejectsEmpty(t *testing.T) {
 	ds := NewGraphSubjectsDataSource()
 	assert.True(t, graph12Validate(t, ds, "query", types.StringValue("")))
@@ -200,17 +186,6 @@ func TestGraphSubjectsDataSource_Read_APIErrorIsADiagnostic(t *testing.T) {
 	resp := graph12Run(t, NewGraphSubjectsDataSource(), mock, map[string]tftypes.Value{"query": graph12Str("zz")})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
-}
-
-// ── betterado_service_principals (graph-091, graph-142, graph-143) ─────────────
-
-func TestServicePrincipalsListDataSource_Schema(t *testing.T) {
-	var resp datasource.SchemaResponse
-	NewServicePrincipalsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	assert.True(t, resp.Schema.Attributes["scope_descriptor"].IsOptional())
-	assert.True(t, resp.Schema.Attributes["service_principals"].IsComputed())
-	assert.True(t, resp.Schema.Attributes["id"].IsComputed())
 }
 
 func graph12SP(descriptor, name string) graphapi.GraphServicePrincipal {

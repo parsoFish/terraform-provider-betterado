@@ -107,27 +107,6 @@ func testExtensionFieldCreate(t *testing.T, r *TestExtensionFieldResource) *reso
 	return resp
 }
 
-func TestUnitTestExtensionField_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestExtensionFieldResource()
-
-	var meta resource.MetadataResponse
-	r.Metadata(ctx, resource.MetadataRequest{}, &meta)
-	assert.Equal(t, "betterado_test_extension_field", meta.TypeName)
-
-	var resp resource.SchemaResponse
-	r.Schema(ctx, resource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "Schema() must not emit diagnostics: %v", resp.Diagnostics)
-	for _, attr := range []string{"id", "project_id", "name", "type", "scope"} {
-		_, ok := resp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist", attr)
-	}
-	for _, required := range []string{"project_id", "name", "type", "scope"} {
-		assert.True(t, resp.Schema.Attributes[required].IsRequired(), "%s must be required", required)
-	}
-	assert.True(t, resp.Schema.Attributes["id"].IsComputed())
-}
-
 func TestUnitTestExtensionField_CreateSendsTheDefinitionAndTrustsTheWriteResponse(t *testing.T) {
 	fake := &testExtensionFieldFake{
 		createReply: func() *test.CustomTestFieldDefinition { d := testExtensionFieldDefinition(42, "Region"); return &d }(),

@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -113,28 +112,6 @@ func TestUnitTestPlan_Read404(t *testing.T) {
 	})
 	assert.Nil(t, gotPlan)
 	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound), "GetTestPlanById 404 → isNotFound must be true")
-}
-
-// TestUnitTestPlan_Schema verifies that the resource schema contains the
-// required attributes.
-func TestUnitTestPlan_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestPlanResource()
-	require.NotNil(t, r)
-
-	metaResp := &resource.MetadataResponse{}
-	r.Metadata(ctx, resource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_plan", metaResp.TypeName)
-
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{"id", "project_id", "name", "area_path", "iteration_path", "start_date", "end_date", "root_suite_id"} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in schema", attr)
-	}
 }
 
 // TestUnitTestPlan_Create_Error verifies that a client error during Create

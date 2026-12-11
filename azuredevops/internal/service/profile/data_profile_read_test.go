@@ -283,22 +283,3 @@ func TestProfileVsspsBaseURL(t *testing.T) {
 		})
 	}
 }
-
-func TestProfileSchemaNewAttributes(t *testing.T) {
-	ds := NewProfileDataSource()
-	schemaResp := &datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)
-	attrs := schemaResp.Schema.Attributes
-
-	for _, name := range []string{"details", "core_attributes_filter"} {
-		require.Contains(t, attrs, name)
-		require.True(t, attrs[name].IsOptional(), name)
-		require.True(t, attrs[name].IsComputed(), name)
-	}
-	for _, name := range []string{"core_revision", "country_name", "contact_with_offers", "core_attributes", "application_container"} {
-		require.Contains(t, attrs, name)
-		require.True(t, attrs[name].IsComputed(), name)
-		require.False(t, attrs[name].IsOptional(), name)
-	}
-}

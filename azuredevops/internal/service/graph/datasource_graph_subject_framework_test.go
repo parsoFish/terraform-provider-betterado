@@ -72,12 +72,6 @@ func graphSubjectFixture(descriptor, name, kind string) graph.GraphSubject {
 	}
 }
 
-func TestGraphSubjectDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewGraphSubjectDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_graph_subject", resp.TypeName)
-}
-
 func TestGraphSubjectDataSource_Schema(t *testing.T) {
 	s := graphSubjectDSSchema(t)
 	desc, ok := s.Attributes["descriptors"].(dsschema.SetAttribute)

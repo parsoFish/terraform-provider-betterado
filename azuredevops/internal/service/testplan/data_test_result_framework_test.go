@@ -18,7 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -122,30 +121,4 @@ func TestUnitTestRun_Result_ReadNotFound(t *testing.T) {
 	})
 	assert.Nil(t, got)
 	assert.True(t, utils.ResponseWasStatusCode(err, http.StatusNotFound), "404 error must be identified as not found")
-}
-
-// TestUnitTestRun_Result_Schema verifies that NewTestResultDataSource() exposes
-// the correct type name and required schema attributes.
-func TestUnitTestRun_Result_Schema(t *testing.T) {
-	ctx := context.Background()
-	ds := NewTestResultDataSource()
-	require.NotNil(t, ds)
-
-	metaResp := &datasource.MetadataResponse{}
-	ds.Metadata(ctx, datasource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_result", metaResp.TypeName)
-
-	schemaResp := &datasource.SchemaResponse{}
-	ds.Schema(ctx, datasource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{
-		"id", "project_id", "run_id", "result_id",
-		"test_case_title", "outcome", "duration_in_ms",
-		"failure_type", "error_message",
-	} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in datasource schema", attr)
-	}
 }

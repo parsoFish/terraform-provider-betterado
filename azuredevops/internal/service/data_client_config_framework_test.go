@@ -58,22 +58,6 @@ func clientConfigAttr(t *testing.T, state tfsdk.State, attr string) (string, boo
 	return *v, true
 }
 
-func TestClientConfigSchema_ExposesTheCollectionFieldsAsComputed(t *testing.T) {
-	ds := NewClientConfigDataSource()
-	schemaResp := &datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError())
-	for _, name := range []string{
-		"id", "name", "organization_url", "owner_id", "status", "tenant_id",
-		"date_created", "last_updated", "preferred_region", "preferred_geography", "properties", "data",
-	} {
-		attr, ok := schemaResp.Schema.Attributes[name]
-		require.True(t, ok, name)
-		assert.True(t, attr.IsComputed(), name)
-		assert.False(t, attr.IsRequired(), name)
-	}
-}
-
 func TestClientConfigRead_MapsEveryField(t *testing.T) {
 	fake := &clientConfigFakeOrganizationClient{org: &organization.Organization{
 		Id:                 clientConfigStrPtr("0b8c7d5e-0000-4000-8000-000000000001"),

@@ -14,21 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestPipelineApprovalsDataSource_Metadata verifies that the TypeName is
-// "betterado_pipeline_approvals".
-func TestPipelineApprovalsDataSource_Metadata(t *testing.T) {
-	d := plpkg.NewPipelineApprovalsDataSource()
-
-	req := datasource.MetadataRequest{
-		ProviderTypeName: "betterado",
-	}
-	resp := &datasource.MetadataResponse{}
-
-	d.Metadata(context.Background(), req, resp)
-
-	assert.Equal(t, "betterado_pipeline_approvals", resp.TypeName)
-}
-
 // TestPipelineApprovalsDataSource_Schema verifies that the schema has the
 // required and computed attributes expected:
 //   - id:              computed

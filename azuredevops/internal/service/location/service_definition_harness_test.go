@@ -12,8 +12,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
-	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -205,13 +203,6 @@ func serviceDefinitionNullModel() serviceDefinitionModel {
 		InheritLevel: nullStr(), Status: nullStr(), ParentServiceType: nullStr(), ParentIdentifier: nullStr(),
 		LocationMappings: mappings, Properties: nullMap(), ResourceVersion: nullInt(), MinVersion: nullStr(), MaxVersion: nullStr(), ReleasedVersion: nullStr(),
 	}
-}
-
-func serviceDefinitionRawFor(t *testing.T, sr resource.SchemaResponse, m serviceDefinitionModel) tftypes.Value {
-	t.Helper()
-	st := tfsdk.State{Schema: sr.Schema, Raw: tftypes.NewValue(sr.Schema.Type().TerraformType(context.Background()), nil)}
-	require.False(t, st.Set(context.Background(), &m).HasError())
-	return st.Raw
 }
 
 func serviceDefinitionIdentifier() uuid.UUID {

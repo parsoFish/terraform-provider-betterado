@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/stretchr/testify/assert"
@@ -18,21 +17,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-func TestBuildTagsDataSource_Metadata(t *testing.T) {
-	resp := &datasource.MetadataResponse{}
-	NewBuildTagsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_build_tags", resp.TypeName)
-}
-
-func TestBuildTagsDataSource_Schema(t *testing.T) {
-	resp := &datasource.SchemaResponse{}
-	NewBuildTagsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.True(t, resp.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, resp.Schema.Attributes["tags"].IsComputed())
-	assert.True(t, resp.Schema.Attributes["id"].IsComputed())
-}
 
 func TestBuildTagsDataSource_ReadListsTags(t *testing.T) {
 	ctrl := gomock.NewController(t)

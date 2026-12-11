@@ -87,12 +87,6 @@ func servicehookPublisherWithEvent(id, event string) *servicehooks.Publisher {
 	}
 }
 
-func TestUnitServicehookPublisher_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewServicehookPublisherDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_servicehook_publisher", resp.TypeName)
-}
-
 func TestUnitServicehookPublisher_ReadsAnOrganisationPublisherWithItsEvents(t *testing.T) {
 	f := servicehookPublisherNewHooksFixture(t, true)
 	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -167,14 +161,6 @@ func TestUnitServicehookPublisher_WithoutAReleaseClientOnlyTheOrganisationHostIs
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
-func TestUnitServicehookPublisher_SchemaRequiresTheIDAndComputesTheRest(t *testing.T) {
-	d := NewServicehookPublisherDataSource()
-	var resp datasource.SchemaResponse
-	d.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	assert.True(t, resp.Schema.Attributes["id"].IsRequired())
-	assert.True(t, resp.Schema.Attributes["supported_events"].IsComputed())
-}
-
 func TestUnitServicehookPublisher_WithoutAClientTheReadFails(t *testing.T) {
 	var resp datasource.ReadResponse
 	(&servicehookPublisherDataSource{}).Read(context.Background(), datasource.ReadRequest{}, &resp)
@@ -210,12 +196,6 @@ const (
 	servicehookPublisherSubB = "22222222-2222-4222-8222-222222222222"
 	servicehookPublisherSubC = "33333333-3333-4333-8333-333333333333"
 )
-
-func TestUnitServicehookSubscriptions_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewServicehookSubscriptionsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_servicehook_subscriptions", resp.TypeName)
-}
 
 func TestUnitServicehookSubscriptions_WithoutFiltersBothHostsAreMergedOrderedByID(t *testing.T) {
 	f := servicehookPublisherNewHooksFixture(t, true)

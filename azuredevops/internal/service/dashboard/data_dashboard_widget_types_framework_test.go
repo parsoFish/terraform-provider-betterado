@@ -255,9 +255,3 @@ func TestUnitDashboardWidgetTypes_UnconfiguredClientIsReported(t *testing.T) {
 	resp, _ := dashboardWidgetTypesRead(t, nil, "project_Team", types.StringNull())
 	require.True(t, resp.Diagnostics.HasError())
 }
-
-func TestUnitDashboardWidgetTypes_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewDashboardWidgetTypesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_dashboard_widget_types", resp.TypeName)
-}

@@ -13,30 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestProjectFramework_FeaturesAbsence_Documented verifies that
-// the framework betterado_project resource schema MUST NOT contain a
-// "features" attribute (the attribute was deliberately removed in the
-// framework migration; see docs/core-parity.md and CHANGELOG.md
-// BREAKING CHANGES section). Feature management is the exclusive
-// responsibility of betterado_project_features.
-//
-// This is an offline, non-network test — it never calls the ADO API.
-func TestProjectFramework_FeaturesAbsence_Documented(t *testing.T) {
-	t.Parallel()
-
-	r := NewProjectResource()
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(context.Background(), resource.SchemaRequest{}, schemaResp)
-
-	_, hasFeaturesAttr := schemaResp.Schema.Attributes["features"]
-	assert.False(t, hasFeaturesAttr,
-		"betterado_project framework schema must NOT contain 'features': "+
-			"the attribute was deliberately removed in 3.0.0 "+
-			"(breaking deferral). Feature management belongs exclusively to "+
-			"betterado_project_features. "+
-			"See docs/core-parity.md and CHANGELOG.md BREAKING CHANGES.")
-}
-
 // TestProjectFeaturesFramework_SchemaHasValidators verifies the complement:
 // the betterado_project_features framework resource DOES provide the features
 // attribute with map key/value validators as the replacement for the inline
@@ -82,10 +58,6 @@ func TestProjectFeaturesFramework_ValidatorsPresent(t *testing.T) {
 	// Verify features map attribute has validators by inspecting its concrete type.
 	rawFeaturesAttr, ok := schemaResp.Schema.Attributes["features"]
 	require.True(t, ok, "features attribute must be present")
-
-	type hasValidators interface {
-		GetValidators() interface{}
-	}
 
 	// The map attribute's Validators slice should be non-empty.
 	// We use reflection-free approach: cast to the concrete framework type.

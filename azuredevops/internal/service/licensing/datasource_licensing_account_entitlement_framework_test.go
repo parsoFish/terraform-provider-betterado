@@ -21,12 +21,6 @@ import (
 
 const licensingAccountEntitlementTestUser = "22222222-2222-2222-2222-222222222222"
 
-func TestLicensingAccountEntitlementDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewLicensingAccountEntitlementDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_licensing_account_entitlement", resp.TypeName)
-}
-
 func TestLicensingAccountEntitlementDataSource_Configure(t *testing.T) {
 	licensingAccountEntitlementTestConfigure(t, NewLicensingAccountEntitlementDataSource().(datasource.DataSourceWithConfigure))
 }

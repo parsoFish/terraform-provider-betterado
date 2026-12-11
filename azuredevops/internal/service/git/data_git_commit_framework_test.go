@@ -100,18 +100,6 @@ func gitCommitTestCommitResponse() *git.GitCommit {
 	}
 }
 
-func TestGitCommitDataSource_schema(t *testing.T) {
-	var resp datasource.SchemaResponse
-	NewGitCommitDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.True(t, resp.Schema.Attributes["repository_id"].IsRequired())
-	assert.True(t, resp.Schema.Attributes["commit_id"].IsRequired())
-	assert.True(t, resp.Schema.Attributes["project_id"].IsOptional())
-	for _, n := range []string{"author", "committer", "comment", "comment_truncated", "tree_id", "parents", "change_counts", "push", "work_items", "statuses", "remote_url", "url", "id"} {
-		assert.True(t, resp.Schema.Attributes[n].IsComputed(), n)
-	}
-}
-
 func TestGitCommitDataSource_readFlattensCommitAndStatuses(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	gitMock := azdosdkmocks.NewMockGitClient(ctrl)

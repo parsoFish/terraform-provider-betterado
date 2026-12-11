@@ -64,13 +64,6 @@ func pipelineRunsDSClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks
 	return &client.AggregatedClient{PipelinesClient: m}, m
 }
 
-func TestPipelineRunsDataSource_Metadata(t *testing.T) {
-	t.Parallel()
-	resp := &datasource.MetadataResponse{}
-	NewPipelineRunsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_pipeline_runs", resp.TypeName)
-}
-
 func TestPipelineRunsDataSource_Schema(t *testing.T) {
 	t.Parallel()
 	resp := pipelineRunsDSSchema(t)

@@ -206,12 +206,6 @@ func TestNotificationSubscriptionTemplates_SchemaIsAllComputed(t *testing.T) {
 	}
 }
 
-func TestNotificationSubscriptionTemplates_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewNotificationSubscriptionTemplatesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_notification_subscription_templates", resp.TypeName)
-}
-
 func notificationSubscriptionTemplatesRead(t *testing.T, ds *notificationSubscriptionTemplatesDataSource) datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()

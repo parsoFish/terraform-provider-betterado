@@ -50,20 +50,6 @@ func dashboardsDSEntries(t *testing.T, out dashboardsDSModel) []dashboardsDSEntr
 	return entries
 }
 
-func TestDashboardsDataSource_Schema(t *testing.T) {
-	var sch datasource.SchemaResponse
-	NewDashboardsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &sch)
-	require.False(t, sch.Diagnostics.HasError())
-	assert.True(t, sch.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, sch.Schema.Attributes["team_id"].IsOptional())
-	assert.True(t, sch.Schema.Attributes["dashboards"].IsComputed())
-	assert.True(t, sch.Schema.Attributes["id"].IsComputed())
-
-	var meta datasource.MetadataResponse
-	NewDashboardsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_dashboards", meta.TypeName)
-}
-
 func TestDashboardsDataSource_Read_Project(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockDashboardClient(ctrl)

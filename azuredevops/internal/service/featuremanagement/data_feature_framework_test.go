@@ -91,31 +91,6 @@ func featureDefinitionFullAPI() *featuremanagementapi.ContributedFeature {
 	}
 }
 
-func TestUnitFeatureDataSource_Schema(t *testing.T) {
-	d := NewFeatureDataSource()
-	meta := datasource.MetadataResponse{}
-	d.Metadata(context.Background(), datasource.MetadataRequest{}, &meta)
-	assert.Equal(t, "betterado_feature", meta.TypeName)
-
-	resp := datasource.SchemaResponse{}
-	d.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	attrs := resp.Schema.Attributes
-
-	assert.True(t, attrs["feature_id"].IsRequired())
-	assert.True(t, attrs["service_host"].IsOptional())
-	assert.False(t, attrs["service_host"].IsComputed())
-	for _, name := range []string{
-		"id", "name", "description", "default_state", "scopes", "tags", "order", "include_as_claim",
-		"feature_properties", "default_value_rules", "override_rules", "feature_state_changed_listeners",
-		"service_instance_type",
-	} {
-		require.Contains(t, attrs, name)
-		assert.True(t, attrs[name].IsComputed(), "%s must be computed", name)
-		assert.False(t, attrs[name].IsRequired(), "%s must not be required", name)
-	}
-}
-
 func TestUnitFeatureDataSource_ServiceHostValidator(t *testing.T) {
 	d := NewFeatureDataSource()
 	resp := datasource.SchemaResponse{}

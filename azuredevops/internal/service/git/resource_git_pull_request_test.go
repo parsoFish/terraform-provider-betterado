@@ -144,12 +144,6 @@ func newGitPullRequestBareTestResource(t *testing.T) (*gitPullRequestResource, *
 	return r, gitMock
 }
 
-func gitPullRequestTestIDs(m gitPullRequestModel) gitPullRequestModel {
-	m.PullRequestID = types.Int64Value(gitPullRequestTestID)
-	m.RepositoryID = types.StringValue(testRepoUUID.String())
-	return m
-}
-
 func gitPullRequestTestObject(t *testing.T, attrs map[string]attr.Value) types.Object {
 	t.Helper()
 	obj, diags := types.ObjectValue(gitPullRequestCompletionAttrTypes, attrs)

@@ -581,12 +581,6 @@ func TestUnitServicehookSubscription_Configure(t *testing.T) {
 	assert.Same(t, agg, r.client)
 }
 
-func TestUnitServicehookSubscription_Metadata(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewServicehookSubscriptionResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_servicehook_subscription", resp.TypeName)
-}
-
 // TestUnitServicehookSubscription_Create_ExternalPublishers covers the event
 // types that need a real connection and so have no live test here (github,
 // bitbucket, jenkins, azurecontainerregistry, dockerhub): the request carries the

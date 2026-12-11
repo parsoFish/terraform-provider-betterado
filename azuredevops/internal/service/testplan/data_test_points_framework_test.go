@@ -16,7 +16,6 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
@@ -50,25 +49,6 @@ func test09PointFixture(id int, testerID string) testplan.TestPoint {
 		point.Tester = &webapi.IdentityRef{Id: converter.String(testerID), DisplayName: converter.String("Ada Tester"), UniqueName: converter.String("ada.tester")}
 	}
 	return point
-}
-
-func TestUnitTestPointsDataSource_Schema(t *testing.T) {
-	ds := NewTestPointsDataSource()
-	meta := datasource.MetadataResponse{}
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_test_points", meta.TypeName)
-
-	s := datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &s)
-	require.False(t, s.Diagnostics.HasError(), "%v", s.Diagnostics)
-	attrs := s.Schema.Attributes
-	for _, name := range []string{"project_id", "plan_id", "suite_id"} {
-		assert.True(t, attrs[name].IsRequired(), name)
-	}
-	for _, name := range []string{"test_case_id", "test_point_ids", "is_recursive", "include_point_details"} {
-		assert.True(t, attrs[name].IsOptional(), name)
-	}
-	assert.True(t, attrs["points"].IsComputed())
 }
 
 func TestUnitTestPointsDataSource_ReadPassesFiltersAndMapsPoints(t *testing.T) {

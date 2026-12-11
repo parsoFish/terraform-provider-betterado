@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -17,12 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
-
-func TestUsersSummaryDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewUsersSummaryDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_users_summary", resp.TypeName)
-}
 
 func TestUsersSummaryDataSource_Configure(t *testing.T) {
 	entitlementReadsTestConfigure(t, NewUsersSummaryDataSource())

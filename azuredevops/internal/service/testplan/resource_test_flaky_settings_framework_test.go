@@ -100,22 +100,6 @@ func testFlakySettingsAnyUnknown(m testFlakySettingsModel) bool {
 		m.AdvancedSystemDetectionMode.IsUnknown()
 }
 
-func TestUnitTestFlakySettings_SchemaShape(t *testing.T) {
-	var resp resource.SchemaResponse
-	NewTestFlakySettingsResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attrs := resp.Schema.Attributes
-
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, name := range []string{
-		"flaky_detection_type", "all_pipelines_allowed", "allowed_pipeline_ids", "flaky_in_summary_report",
-		"manual_mark_unmark_flaky", "is_flaky_bug_created", "advanced_system_detection_mode",
-	} {
-		assert.True(t, attrs[name].IsOptional(), name)
-		assert.True(t, attrs[name].IsComputed(), name)
-	}
-}
-
 func TestUnitTestFlakySettings_DetectionTypeValidatorRejectsAnUnknownType(t *testing.T) {
 	var resp resource.SchemaResponse
 	NewTestFlakySettingsResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)

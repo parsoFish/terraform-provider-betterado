@@ -41,10 +41,6 @@ func testSuiteTestCaseFastSettle(t *testing.T) {
 	t.Cleanup(func() { testSuiteTestCaseSettleTimeout, testSuiteTestCaseSettleInterval = timeout, interval })
 }
 
-func testSuiteTestCaseKeyFixture() testSuiteTestCaseKey {
-	return testSuiteTestCaseKey{project: testSuiteTestCaseProject, planID: 5, suiteID: 7, testCaseID: 42}
-}
-
 // testSuiteTestCaseServed is the suite's entry for test case 42 with one point per configuration.
 func testSuiteTestCaseServed(configurations ...int) []testplan.TestCase {
 	points := make([]testplan.PointAssignment, 0, len(configurations))

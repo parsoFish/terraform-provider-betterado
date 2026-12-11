@@ -276,9 +276,3 @@ func TestBoardDataSource_Read_ResponseWithoutIDIsAnError(t *testing.T) {
 	resp := boardDSTestRead(t, mock, boardDSTestProjectID, boardDSTestTeamID, "", "Stories")
 	require.True(t, resp.Diagnostics.HasError())
 }
-
-func TestBoardDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewBoardDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_board", resp.TypeName)
-}

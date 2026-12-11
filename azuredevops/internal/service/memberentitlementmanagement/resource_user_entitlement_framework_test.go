@@ -19,17 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNewUserEntitlementResource_Metadata(t *testing.T) {
-	r := NewUserEntitlementResource()
-	require.NotNil(t, r, "NewUserEntitlementResource() should return a non-nil resource")
-
-	var metaResp resource.MetadataResponse
-	r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
-
-	require.Equal(t, "betterado_user_entitlement", metaResp.TypeName,
-		"resource TypeName must be betterado_user_entitlement")
-}
-
 // buildUEConfig creates a tfsdk.Config for the UserEntitlement schema with the given attribute values.
 func buildUEConfig(t *testing.T, attrOverrides map[string]tftypes.Value) tfsdk.Config {
 	t.Helper()

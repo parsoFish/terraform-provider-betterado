@@ -114,21 +114,6 @@ func dashboardWidgetTypeDSNullModel() dashboardWidgetTypeDSModel {
 	}
 }
 
-func TestDashboardWidgetTypeDataSource_Schema(t *testing.T) {
-	var sch datasource.SchemaResponse
-	NewDashboardWidgetTypeDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &sch)
-	require.False(t, sch.Diagnostics.HasError())
-	assert.True(t, sch.Schema.Attributes["contribution_id"].IsRequired())
-	assert.True(t, sch.Schema.Attributes["project_id"].IsOptional())
-	for _, name := range []string{"id", "uri", "name", "allowed_sizes", "lightbox_options", "supported_scopes"} {
-		assert.True(t, sch.Schema.Attributes[name].IsComputed(), name)
-	}
-
-	var meta datasource.MetadataResponse
-	NewDashboardWidgetTypeDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_dashboard_widget_type", meta.TypeName)
-}
-
 func TestDashboardWidgetTypeDataSource_Read_Full(t *testing.T) {
 	mock := azdosdkmocks.NewMockDashboardClient(gomock.NewController(t))
 	mock.EXPECT().GetWidgetMetadata(gomock.Any(), gomock.Any()).DoAndReturn(

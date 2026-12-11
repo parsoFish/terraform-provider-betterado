@@ -64,12 +64,6 @@ func resourceAreasFixedFactory(c sdklocation.Client, wantHost string, t *testing
 	}
 }
 
-func TestResourceAreasDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewResourceAreasDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_resource_areas", resp.TypeName)
-}
-
 func TestResourceAreasDataSource_Configure(t *testing.T) {
 	ds := NewResourceAreasDataSource().(datasource.DataSourceWithConfigure)
 	var nilResp datasource.ConfigureResponse

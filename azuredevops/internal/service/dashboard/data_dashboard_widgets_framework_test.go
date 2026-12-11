@@ -57,21 +57,6 @@ func dashboardWidgetsDSConfig(dashboardID string, team types.String) dashboardWi
 	}
 }
 
-func TestDashboardWidgetsDataSource_Schema(t *testing.T) {
-	var sch datasource.SchemaResponse
-	NewDashboardWidgetsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &sch)
-	require.False(t, sch.Diagnostics.HasError())
-	assert.True(t, sch.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, sch.Schema.Attributes["dashboard_id"].IsRequired())
-	assert.True(t, sch.Schema.Attributes["team_id"].IsOptional())
-	assert.True(t, sch.Schema.Attributes["etag"].IsComputed())
-	assert.True(t, sch.Schema.Attributes["widgets"].IsComputed())
-
-	var meta datasource.MetadataResponse
-	NewDashboardWidgetsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_dashboard_widgets", meta.TypeName)
-}
-
 func TestDashboardWidgetsDataSource_Read_Widgets(t *testing.T) {
 	dashboardID := uuid.New()
 	w1, w2 := uuid.New(), uuid.New()

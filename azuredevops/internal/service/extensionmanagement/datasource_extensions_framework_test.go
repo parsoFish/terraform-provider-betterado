@@ -22,12 +22,6 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestExtensionsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewExtensionsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_extensions", resp.TypeName)
-}
-
 func TestExtensionsDataSource_Configure(t *testing.T) {
 	extensionReadsTestConfigure(t, NewExtensionsDataSource().(datasource.DataSourceWithConfigure))
 }

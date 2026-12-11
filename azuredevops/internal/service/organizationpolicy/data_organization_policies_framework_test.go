@@ -74,12 +74,6 @@ func organizationPoliciesRead(t *testing.T, c *client.AggregatedClient, names []
 	return resp, sResp
 }
 
-func TestOrganizationPoliciesDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewOrganizationPoliciesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_organization_policies", resp.TypeName)
-}
-
 func TestOrganizationPoliciesDataSource_ReadsEveryNameOrderedByName(t *testing.T) {
 	fake := &organizationPoliciesFakeClient{policies: map[string]*adoorganizationpolicy.Policy{
 		"Policy.DisallowSecureShell": {

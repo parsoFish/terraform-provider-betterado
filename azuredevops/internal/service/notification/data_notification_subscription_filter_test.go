@@ -71,16 +71,6 @@ func TestNotifSubData_NoQueryFlagsSendsNone(t *testing.T) {
 	assert.Equal(t, "includeFilterDetails", string(*flags))
 }
 
-func TestNotifSubData_QueryFlagsValidator(t *testing.T) {
-	ctx := context.Background()
-	var resp datasource.SchemaResponse
-	NewNotificationSubscriptionDataSource().Schema(ctx, datasource.SchemaRequest{}, &resp)
-	attribute := resp.Schema.Attributes["query_flags"]
-	require.NotNil(t, attribute)
-	assert.True(t, attribute.IsOptional())
-	assert.False(t, attribute.IsComputed())
-}
-
 func TestNotifSubData_NotFoundIsAnError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)

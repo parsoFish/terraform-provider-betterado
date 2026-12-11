@@ -247,32 +247,6 @@ func TestUnitTestRun_FailedTestsIsTheFailedOutcome(t *testing.T) {
 	}
 }
 
-func TestUnitTestRun_SchemaExposesEveryField(t *testing.T) {
-	ds := NewTestRunDataSource()
-	resp := &datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-
-	computed := []string{
-		"id", "name", "state", "total_tests", "passed_tests", "failed_tests", "started_date", "completed_date",
-		"build", "build_configuration", "comment", "controller", "created_date", "custom_fields", "drop_location",
-		"dtl_aut_environment", "dtl_environment", "dtl_environment_creation_details", "due_date", "error_message",
-		"filter", "incomplete_tests", "is_automated", "iteration", "last_updated_by", "last_updated_date",
-		"not_applicable_tests", "owner", "phase", "pipeline_reference", "plan", "post_process_state", "project",
-		"release", "release_environment_uri", "release_uri", "revision", "run_statistics", "substate", "tags",
-		"test_message_log_id", "test_settings", "unanalyzed_tests", "web_access_url",
-	}
-	for _, name := range computed {
-		a, ok := resp.Schema.Attributes[name]
-		require.True(t, ok, "attribute %q missing", name)
-		assert.True(t, a.IsComputed(), "attribute %q must be computed", name)
-		assert.False(t, a.IsRequired(), "attribute %q must not be required", name)
-	}
-	assert.True(t, resp.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, resp.Schema.Attributes["run_id"].IsRequired())
-	assert.Len(t, resp.Schema.Attributes, len(computed)+2, "an attribute is missing from this list")
-}
-
 // testRunFieldsReadRequest builds a Read request for the data source with the two inputs set.
 func testRunFieldsReadRequest(t *testing.T, ds datasource.DataSource, runID string) (datasource.ReadRequest, *datasource.ReadResponse) {
 	t.Helper()

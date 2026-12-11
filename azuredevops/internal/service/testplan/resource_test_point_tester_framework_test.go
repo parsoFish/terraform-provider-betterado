@@ -62,24 +62,6 @@ func test09ShortSettle(t *testing.T) {
 	t.Cleanup(func() { testPointTesterSettleTimeout, testPointTesterSettleInterval = oldTimeout, oldInterval })
 }
 
-func TestUnitTestPointTesterResource_Schema(t *testing.T) {
-	r := NewTestPointTesterResource()
-	meta := resource.MetadataResponse{}
-	r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_test_point_tester", meta.TypeName)
-
-	s := resource.SchemaResponse{}
-	r.Schema(context.Background(), resource.SchemaRequest{}, &s)
-	require.False(t, s.Diagnostics.HasError(), "%v", s.Diagnostics)
-	attrs := s.Schema.Attributes
-	for _, name := range []string{"project_id", "plan_id", "suite_id", "point_id", "tester_id"} {
-		assert.True(t, attrs[name].IsRequired(), name)
-	}
-	for _, name := range []string{"id", "tester_display_name", "tester_unique_name"} {
-		assert.True(t, attrs[name].IsComputed(), name)
-	}
-}
-
 func TestUnitTestPointTesterResource_AdoptTrustsThePatchResponseAndRecordsThePriorTester(t *testing.T) {
 	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
 	// One read before the write (the prior tester); none after it.

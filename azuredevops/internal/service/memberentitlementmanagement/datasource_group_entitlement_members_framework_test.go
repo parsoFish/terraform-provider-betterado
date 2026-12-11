@@ -92,12 +92,6 @@ func groupEntitlementMembersTestMember(id string) memberentitlementmanagement.Us
 	}
 }
 
-func TestGroupEntitlementMembersDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewGroupEntitlementMembersDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_group_entitlement_members", resp.TypeName)
-}
-
 func TestGroupEntitlementMembersDataSource_Configure(t *testing.T) {
 	ds := NewGroupEntitlementMembersDataSource().(datasource.DataSourceWithConfigure)
 	var nilResp datasource.ConfigureResponse

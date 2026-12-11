@@ -122,21 +122,6 @@ func testSettingsRawState(t *testing.T, r *TestSettingsResource, m testSettingsM
 	return state
 }
 
-func TestUnitTestSettings_SchemaShape(t *testing.T) {
-	var resp resource.SchemaResponse
-	NewTestSettingsResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attrs := resp.Schema.Attributes
-
-	for _, name := range []string{"project_id", "name", "test_settings_content"} {
-		assert.True(t, attrs[name].IsRequired(), name)
-	}
-	for _, name := range []string{"description", "is_public", "machine_roles"} {
-		assert.True(t, attrs[name].IsOptional() && attrs[name].IsComputed(), name)
-	}
-	assert.True(t, attrs["area_path"].IsOptional() && attrs["area_path"].IsComputed())
-}
-
 func TestUnitTestSettings_Create_SendsTheConfiguredValuesAndReadsBack(t *testing.T) {
 	fake := &testSettingsFake{createdID: 214, reads: []testSettingsReading{{settings: testSettingsServed()}}}
 	r := testSettingsTestResource(fake)

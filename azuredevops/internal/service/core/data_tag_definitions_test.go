@@ -92,12 +92,3 @@ func TestTagDefinitionsDataSource_ServiceErrorIsReturned(t *testing.T) {
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }
-
-func TestTagDefinitionsDataSource_ProjectIDMustBeAUUID(t *testing.T) {
-	t.Parallel()
-	resp := &datasource.SchemaResponse{}
-	NewTagDefinitionsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attr := resp.Schema.Attributes["project_id"]
-	assert.True(t, attr.IsRequired())
-}

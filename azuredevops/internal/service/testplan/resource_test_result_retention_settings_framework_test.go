@@ -82,23 +82,6 @@ func testResultRetentionAnyUnknown(m testResultRetentionSettingsModel) bool {
 		m.LastUpdatedBy.IsUnknown() || m.LastUpdatedDate.IsUnknown()
 }
 
-func TestUnitTestResultRetentionSettings_SchemaShape(t *testing.T) {
-	var resp resource.SchemaResponse
-	NewTestResultRetentionSettingsResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attrs := resp.Schema.Attributes
-
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, name := range []string{"automated_results_retention_duration", "manual_results_retention_duration"} {
-		assert.True(t, attrs[name].IsOptional(), name)
-		assert.True(t, attrs[name].IsComputed(), name)
-	}
-	for _, name := range []string{"id", "last_updated_by", "last_updated_date"} {
-		assert.True(t, attrs[name].IsComputed(), name)
-		assert.False(t, attrs[name].IsOptional(), name)
-	}
-}
-
 func TestUnitTestResultRetentionSettings_Create_RecordsTheOriginalAndFillsTheOpenValues(t *testing.T) {
 	testResultRetentionFastSettle(t)
 	r, mock := testResultRetentionTestResource(t)

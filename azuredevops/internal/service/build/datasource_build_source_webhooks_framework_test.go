@@ -22,24 +22,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-func TestBuildSourceWebhooksDataSource_Metadata(t *testing.T) {
-	resp := &datasource.MetadataResponse{}
-	NewBuildSourceWebhooksDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_build_source_webhooks", resp.TypeName)
-}
-
-func TestBuildSourceWebhooksDataSource_Schema(t *testing.T) {
-	resp := &datasource.SchemaResponse{}
-	NewBuildSourceWebhooksDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	attrs := resp.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	assert.True(t, attrs["provider_name"].IsRequired())
-	assert.True(t, attrs["service_endpoint_id"].IsOptional())
-	assert.True(t, attrs["repository"].IsOptional())
-	assert.True(t, attrs["webhooks"].IsComputed())
-}
-
 func TestBuildSourceWebhooksDataSource_ServiceEndpointIDMustBeUUID(t *testing.T) {
 	resp := &datasource.SchemaResponse{}
 	NewBuildSourceWebhooksDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)

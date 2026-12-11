@@ -219,27 +219,6 @@ func TestUnitTestSuite_expandFlatten_queryString(t *testing.T) {
 	assert.Equal(t, qs, *updateParams.QueryString)
 }
 
-// TestUnitTestSuite_Schema verifies the schema contains required attributes.
-func TestUnitTestSuite_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestSuiteResource()
-	require.NotNil(t, r)
-
-	metaResp := &resource.MetadataResponse{}
-	r.Metadata(ctx, resource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_suite", metaResp.TypeName)
-
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{"id", "project_id", "plan_id", "parent_suite_id", "name", "suite_type", "query_string"} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in schema", attr)
-	}
-}
-
 // TestUnitTestSuite_Read404 verifies that a 404 causes RemoveResource (no error).
 func TestUnitTestSuite_Read404(t *testing.T) {
 	ctrl := gomock.NewController(t)

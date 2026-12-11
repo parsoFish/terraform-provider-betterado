@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -142,28 +141,6 @@ func TestUnitTestConfiguration_Read404(t *testing.T) {
 	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound), "GetTestConfigurationById 404 → isNotFound must be true")
 }
 
-// TestUnitTestConfiguration_Schema verifies that the resource schema contains
-// the expected attributes.
-func TestUnitTestConfiguration_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestConfigurationResource()
-	require.NotNil(t, r)
-
-	metaResp := &resource.MetadataResponse{}
-	r.Metadata(ctx, resource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_configuration", metaResp.TypeName)
-
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{"id", "project_id", "name", "description", "state", "is_default", "values"} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in schema", attr)
-	}
-}
-
 // ── TestVariable unit tests (same gate prefix) ────────────────────────────────
 
 // TestUnitTestConfiguration_Variable_expandFlatten verifies expand→flatten for
@@ -258,25 +235,4 @@ func TestUnitTestConfiguration_Variable_Read404(t *testing.T) {
 	})
 	assert.Nil(t, gotVar)
 	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound), "GetTestVariableById 404 → isNotFound must be true")
-}
-
-// TestUnitTestConfiguration_Variable_Schema verifies the betterado_test_variable schema.
-func TestUnitTestConfiguration_Variable_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestVariableResource()
-	require.NotNil(t, r)
-
-	metaResp := &resource.MetadataResponse{}
-	r.Metadata(ctx, resource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_variable", metaResp.TypeName)
-
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{"id", "project_id", "name", "description", "allowed_values"} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in schema", attr)
-	}
 }

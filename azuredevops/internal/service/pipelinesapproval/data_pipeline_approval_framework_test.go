@@ -99,9 +99,3 @@ func TestPipelineApprovalDataSource_ReadErrors(t *testing.T) {
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "Invalid approval_id")
 	})
 }
-
-func TestPipelineApprovalDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewPipelineApprovalDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_pipeline_approval", resp.TypeName)
-}

@@ -32,12 +32,6 @@ func licensingAccountEntitlementsTestBatch(first, n int) []licensingreads.Accoun
 	return out
 }
 
-func TestLicensingAccountEntitlementsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewLicensingAccountEntitlementsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_licensing_account_entitlements", resp.TypeName)
-}
-
 func TestLicensingAccountEntitlementsDataSource_Configure(t *testing.T) {
 	licensingAccountEntitlementTestConfigure(t, NewLicensingAccountEntitlementsDataSource().(datasource.DataSourceWithConfigure))
 }

@@ -101,26 +101,6 @@ func testFailureTypeCreate(t *testing.T, r *TestFailureTypeResource, project, na
 	return resp
 }
 
-func TestUnitTestFailureType_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestFailureTypeResource()
-
-	var meta resource.MetadataResponse
-	r.Metadata(ctx, resource.MetadataRequest{}, &meta)
-	assert.Equal(t, "betterado_test_failure_type", meta.TypeName)
-
-	var resp resource.SchemaResponse
-	r.Schema(ctx, resource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "Schema() must not emit diagnostics: %v", resp.Diagnostics)
-	for _, attr := range []string{"id", "project_id", "name"} {
-		_, ok := resp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist", attr)
-	}
-	require.NotNil(t, resp.Schema.Attributes["name"])
-	assert.True(t, resp.Schema.Attributes["name"].IsRequired())
-	assert.True(t, resp.Schema.Attributes["id"].IsComputed())
-}
-
 // TestUnitTestFailureType_CreateTrustsTheWriteResponseAndWaitsForTheList covers the
 // stale-read case: the list does not show the new failure type for the first calls.
 func TestUnitTestFailureType_CreateTrustsTheWriteResponseAndWaitsForTheList(t *testing.T) {

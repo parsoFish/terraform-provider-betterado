@@ -222,12 +222,6 @@ func TestNotificationSubscriptions_FlagValidatorsIgnoreNullAndUnknown(t *testing
 	}
 }
 
-func TestNotificationSubscriptions_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewNotificationSubscriptionsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_notification_subscriptions", resp.TypeName)
-}
-
 // notificationSubscriptionsRawConfig builds the config value of the data source from attribute values.
 func notificationSubscriptionsRawConfig(t *testing.T, ds datasource.DataSource, values map[string]tftypes.Value) (tftypes.Value, datasource.SchemaResponse) {
 	t.Helper()

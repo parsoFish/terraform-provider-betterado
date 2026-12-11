@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -434,13 +433,6 @@ func TestIdentityScopeDataSource_NotFoundAndErrors(t *testing.T) {
 
 	resp = identityScopeReadData(t, mock, map[string]string{"id": "bad"})
 	require.True(t, resp.Diagnostics.HasError())
-}
-
-// identityScopeValidate runs a string validator and reports whether it raised an error.
-func identityScopeValidate(ctx context.Context, v validator.String, in string) bool {
-	resp := &validator.StringResponse{}
-	v.ValidateString(ctx, validator.StringRequest{Path: path.Root("x"), ConfigValue: types.StringValue(in)}, resp)
-	return resp.Diagnostics.HasError()
 }
 
 func TestIdentityScopeFromAPI_AbsentScopeTypeIsGeneric(t *testing.T) {

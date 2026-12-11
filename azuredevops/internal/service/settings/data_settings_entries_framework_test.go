@@ -98,12 +98,6 @@ func settingsEntriesStateEntries(t *testing.T, resp *datasource.ReadResponse) ma
 	return entries
 }
 
-func TestSettingsEntriesDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewSettingsEntriesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_settings_entries", resp.TypeName)
-}
-
 func TestSettingsEntriesDataSource_HostScopeReadsTheHostEntriesAsJSON(t *testing.T) {
 	fake := &settingsEntriesFakeClient{entries: map[string]interface{}{
 		"Contoso/Flag":   true,

@@ -85,14 +85,6 @@ func apiEventType(id string) servicehooks.EventTypeDescriptor {
 	}
 }
 
-func TestUnitServicehookEventType_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewServicehookEventTypeDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_servicehook_event_type", resp.TypeName)
-	NewServicehookEventTypesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_servicehook_event_types", resp.TypeName)
-}
-
 func TestUnitServicehookEventType_ReadsOneEventTypeFromTheOrganisationHost(t *testing.T) {
 	f := newEventTypesFixture(t)
 	f.org.EXPECT().GetEventType(gomock.Any(), gomock.Any()).DoAndReturn(

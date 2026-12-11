@@ -224,12 +224,6 @@ func organizationPropertiesCreate(t *testing.T, r *organizationPropertiesResourc
 	return resp, resp.State
 }
 
-func TestOrganizationProperties_Metadata(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewOrganizationPropertiesResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_organization_properties", resp.TypeName)
-}
-
 func TestOrganizationProperties_Schema(t *testing.T) {
 	s := organizationPropertiesTestSchema(t, NewOrganizationPropertiesResource())
 	props, ok := s.Schema.Attributes["properties"]

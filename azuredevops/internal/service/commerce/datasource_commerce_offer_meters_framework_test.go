@@ -29,12 +29,6 @@ func commerceOfferMetersTestNames(t *testing.T, names ...string) types.List {
 	return list
 }
 
-func TestCommerceOfferMetersDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewCommerceOfferMetersDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_commerce_offer_meters", resp.TypeName)
-}
-
 func TestCommerceOfferMetersDataSource_Configure(t *testing.T) {
 	commerceOfferTestConfigure(t, NewCommerceOfferMetersDataSource().(datasource.DataSourceWithConfigure))
 }

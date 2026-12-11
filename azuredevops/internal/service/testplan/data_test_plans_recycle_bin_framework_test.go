@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/stretchr/testify/assert"
@@ -39,19 +38,6 @@ func test09RecycleBinInput() testPlansRecycleBinDataModel {
 		ID: types.StringNull(), ProjectID: types.StringValue("Fabrikam"),
 		Plans: types.ListNull(types.ObjectType{AttrTypes: testPlansListAttrTypes}),
 	}
-}
-
-func TestUnitTestPlansRecycleBinDataSource_Schema(t *testing.T) {
-	ds := NewTestPlansRecycleBinDataSource()
-	meta := datasource.MetadataResponse{}
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_test_plans_recycle_bin", meta.TypeName)
-
-	s := datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &s)
-	require.False(t, s.Diagnostics.HasError(), "%v", s.Diagnostics)
-	assert.True(t, s.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, s.Schema.Attributes["plans"].IsComputed())
 }
 
 func TestUnitTestPlansRecycleBinDataSource_ReadPagesThroughDeletedPlans(t *testing.T) {

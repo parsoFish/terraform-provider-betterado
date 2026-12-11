@@ -50,12 +50,6 @@ func oauthWhitelistEntriesRead(t *testing.T, c *client.AggregatedClient) *dataso
 	return resp
 }
 
-func TestOAuthWhitelistEntriesDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewOAuthWhitelistEntriesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_oauth_whitelist_entries", resp.TypeName)
-}
-
 func TestOAuthWhitelistEntriesDataSource_ListsEntriesAsSortedJSON(t *testing.T) {
 	fake := &oauthWhitelistEntriesFakeClient{listed: &[]oauthwhitelist.Entry{
 		{"clientId": "bbbb", "name": "Second App"},

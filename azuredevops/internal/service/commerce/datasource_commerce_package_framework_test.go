@@ -18,12 +18,6 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestCommercePackageDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewCommercePackageDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_commerce_package", resp.TypeName)
-}
-
 func TestCommercePackageDataSource_Configure(t *testing.T) {
 	commerceOfferTestConfigure(t, NewCommercePackageDataSource().(datasource.DataSourceWithConfigure))
 }

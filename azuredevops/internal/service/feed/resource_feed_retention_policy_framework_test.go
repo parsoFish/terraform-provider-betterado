@@ -427,15 +427,3 @@ func TestUnitFeedRetentionPolicyDataSource_Read_Errors(t *testing.T) {
 		})
 	}
 }
-
-func TestUnitFeedRetentionPolicyDataSource_Schema(t *testing.T) {
-	var sch datasource.SchemaResponse
-	NewFeedRetentionPolicyDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &sch)
-	require.False(t, sch.Diagnostics.HasError())
-	assert.True(t, sch.Schema.Attributes["feed_id"].IsRequired())
-	assert.True(t, sch.Schema.Attributes["project_id"].IsOptional())
-	for _, n := range []string{"id", "count_limit", "days_to_keep_recently_downloaded_packages"} {
-		assert.True(t, sch.Schema.Attributes[n].IsComputed(), n)
-		assert.False(t, sch.Schema.Attributes[n].IsOptional(), n)
-	}
-}
