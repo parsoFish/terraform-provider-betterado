@@ -1,6 +1,6 @@
 # census-longtail — verified parity record
 
-Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (vendored SDK, live route listing) against this provider, and from the outcome of each item's implementation. Do not edit by hand.
+Maintained by hand: one row per item of the Azure DevOps API (vendored SDK, live route listing) compared with this provider, with its status and the tests that cover it. `TestParityRecord*` in `azuredevops/internal/provider/records_parity_test.go` checks that every test named here exists, that every row names only types the provider serves, and that the counts add up. The statuses and class codes are defined in [`gap-registry.md`](./gap-registry.md).
 
 | Status | Items |
 |---|---:|
