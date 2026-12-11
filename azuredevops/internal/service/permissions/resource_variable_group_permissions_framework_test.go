@@ -226,19 +226,6 @@ func variableGroupPermissionsTestState(t *testing.T, perms map[string]string) tf
 	return state
 }
 
-func TestVariableGroupPermissions_readRemovesTheResourceWhenTheACLIsGone(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
-	r := variableGroupPermissionsTestResource(t, f.client)
-	state := variableGroupPermissionsTestState(t, map[string]string{"View": "allow"})
-
-	resp := resource.ReadResponse{State: state}
-	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.True(t, resp.State.Raw.IsNull())
-}
-
 func TestVariableGroupPermissions_readKeepsAResourceThatOnlyManagesNotSet(t *testing.T) {
 	f := newVariableGroupPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
@@ -263,25 +250,6 @@ func TestVariableGroupPermissions_readReportsAFailedACLLookup(t *testing.T) {
 
 	require.True(t, resp.Diagnostics.HasError(), "an error that is not a missing ACL is never swallowed")
 	assert.False(t, resp.State.Raw.IsNull())
-}
-
-func TestVariableGroupPermissions_deleteClearsTheManagedPermissions(t *testing.T) {
-	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView|variableGroupPermissionsBitOwner, variableGroupPermissionsBitUse, nil, true), nil).AnyTimes()
-	var posted security.AccessControlEntry
-	var merge bool
-	variableGroupPermissionsCaptureWrite(f, &posted, &merge)
-	r := variableGroupPermissionsTestResource(t, f.client)
-	state := variableGroupPermissionsTestState(t, map[string]string{"View": "allow", "Use": "deny"})
-
-	resp := resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, variableGroupPermissionsBitOwner, *posted.Allow, "only the managed permissions are cleared")
-	assert.Zero(t, *posted.Deny)
-	assert.False(t, merge)
 }
 
 func TestVariableGroupPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testing.T) {

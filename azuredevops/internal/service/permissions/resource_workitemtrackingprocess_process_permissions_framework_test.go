@@ -342,19 +342,6 @@ func TestWitProcessPermissions_readReturnsOtherProcessLookupErrors(t *testing.T)
 	assert.False(t, resp.State.Raw.IsNull())
 }
 
-func TestWitProcessPermissions_readRemovesTheResourceWhenTheACLIsGone(t *testing.T) {
-	f := newWitProcessPermissionsFakes(t, nil)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
-	r := witProcessPermissionsTestResource(t, f.client)
-	state := witProcessPermissionsState(t, map[string]string{"Edit": "allow"})
-	resp := resource.ReadResponse{State: state}
-
-	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.True(t, resp.State.Raw.IsNull())
-}
-
 func TestWitProcessPermissions_readKeepsTheCaseOfAConfiguredValueAndFillsTheComputedOnes(t *testing.T) {
 	f := newWitProcessPermissionsFakes(t, nil)
 	ext := &security.AceExtendedInformation{
@@ -403,22 +390,6 @@ func TestWitProcessPermissions_deleteOfAGoneProcessSucceedsWithoutWriting(t *tes
 	r.Delete(context.Background(), resource.DeleteRequest{State: witProcessPermissionsState(t, map[string]string{"Edit": "allow"})}, &resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestWitProcessPermissions_deleteClearsTheNamedPermissions(t *testing.T) {
-	f := newWitProcessPermissionsFakes(t, nil)
-	var posted security.AccessControlEntry
-	var merge bool
-	witProcessPermissionsCaptureWrite(f, &posted, &merge)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit|witProcessPermissionsBitCreate, 0, nil, true), nil).AnyTimes()
-	r := witProcessPermissionsTestResource(t, f.client)
-	resp := resource.DeleteResponse{}
-
-	r.Delete(context.Background(), resource.DeleteRequest{State: witProcessPermissionsState(t, map[string]string{"Edit": "allow"})}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, witProcessPermissionsBitCreate, *posted.Allow, "only the named permission is cleared")
 }
 
 func witProcessPermissionsImport(t *testing.T, r resource.Resource, id string) resource.ImportStateResponse {

@@ -302,24 +302,6 @@ func TestBuildDefinitionPermissions_deleteIsANoOpWhenTheDefinitionIsGone(t *test
 	assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
-func TestBuildDefinitionPermissions_deleteClearsTheManagedPermissions(t *testing.T) {
-	f := newBuildDefinitionPermissionsFakes(t)
-	f.definitionAt(`\`)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView|buildDefinitionPermissionsBitDelete, 0, nil, true), nil).AnyTimes()
-	var posted security.AccessControlEntry
-	var merge bool
-	buildDefinitionPermissionsCaptureWrite(f, &posted, &merge)
-	r := buildDefinitionPermissionsTestResource(t, f.client)
-	state := buildDefinitionPermissionsTestState(t, map[string]string{"ViewBuilds": "allow"})
-
-	resp := resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, buildDefinitionPermissionsBitDelete, *posted.Allow, "only the managed permission is cleared")
-}
-
 func TestBuildDefinitionPermissions_createWaitsForTheWriteAndFillsComputedValues(t *testing.T) {
 	f := newBuildDefinitionPermissionsFakes(t)
 	f.definitionAt(`\`)

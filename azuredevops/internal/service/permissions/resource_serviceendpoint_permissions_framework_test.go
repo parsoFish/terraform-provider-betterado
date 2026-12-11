@@ -18,7 +18,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -100,60 +99,6 @@ func serviceendpointPermissionsACL(allow, deny int, ext *security.AceExtendedInf
 			},
 		},
 	}}
-}
-
-func serviceendpointPermissionsTestNamespace(t *testing.T, f *serviceendpointPermissionsFakes) *securityhelper.SecurityNamespace {
-	t.Helper()
-	sn, err := newServiceEndpointPermissionsNamespace(context.Background(), f.client, serviceendpointPermissionsTestProject, serviceendpointPermissionsTestEndpoint)
-	require.NoError(t, err)
-	return sn
-}
-
-func TestServiceEndpointPermissions_aceDetailsExposeInheritanceAndExtendedInfo(t *testing.T) {
-	f := newServiceEndpointPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(serviceendpointPermissionsBitUse | serviceendpointPermissionsBitCreate),
-		EffectiveDeny:  converter.Int(serviceendpointPermissionsBitAdminister),
-		InheritedAllow: converter.Int(serviceendpointPermissionsBitCreate),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse, 0, ext, false), nil)
-
-	details, err := serviceendpointPermissionsTestNamespace(t, f).GetPrincipalACEDetails(serviceendpointPermissionsTestGroup)
-
-	require.NoError(t, err)
-	require.True(t, details.ACLExists)
-	require.NotNil(t, details.InheritPermissions)
-	assert.False(t, *details.InheritPermissions)
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["Use"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["Create"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Effective["Create"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.Deny, details.Effective["Administer"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Inherited["Create"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Inherited["Use"])
-}
-
-func TestServiceEndpointPermissions_aceDetailsWithoutAnACLOrACE(t *testing.T) {
-	f := newServiceEndpointPermissionsFakes(t)
-	gomock.InOrder(
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(&[]security.AccessControlList{}, nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(&[]security.AccessControlList{{InheritPermissions: converter.Bool(true)}}, nil),
-	)
-	sn := serviceendpointPermissionsTestNamespace(t, f)
-
-	none, err := sn.GetPrincipalACEDetails(serviceendpointPermissionsTestGroup)
-	require.NoError(t, err)
-	assert.False(t, none.ACLExists)
-	assert.Len(t, none.Explicit, 3)
-
-	empty, err := sn.GetPrincipalACEDetails(serviceendpointPermissionsTestGroup)
-	require.NoError(t, err)
-	assert.True(t, empty.ACLExists)
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, empty.Explicit["Use"])
-	assert.Nil(t, empty.Effective, "no extended information was returned")
 }
 
 // serviceendpointPermissionsCaptureWrite records the ACE the next SetAccessControlEntries call posts.

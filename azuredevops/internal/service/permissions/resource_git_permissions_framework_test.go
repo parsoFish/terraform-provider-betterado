@@ -17,7 +17,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -68,75 +67,6 @@ func newGitPermissionsFakes(t *testing.T) *gitPermissionsFakes {
 			IdentityClient: ident,
 		},
 	}
-}
-
-// gitPermissionsACL builds the ACL the service returns for the test principal.
-func gitPermissionsACL(allow, deny int, ext *security.AceExtendedInformation, inherit bool) *[]security.AccessControlList {
-	return &[]security.AccessControlList{{
-		InheritPermissions: &inherit,
-		AcesDictionary: &map[string]security.AccessControlEntry{
-			gitPermissionsTestDescriptor: {
-				Descriptor:   converter.String(gitPermissionsTestDescriptor),
-				Allow:        &allow,
-				Deny:         &deny,
-				ExtendedInfo: ext,
-			},
-		},
-	}}
-}
-
-func gitPermissionsTestNamespace(t *testing.T, f *gitPermissionsFakes) *securityhelper.SecurityNamespace {
-	t.Helper()
-	sn, err := newGitPermissionsNamespace(context.Background(), f.client, gitPermissionsTestProject, gitPermissionsTestRepo, "")
-	require.NoError(t, err)
-	return sn
-}
-
-func TestGitPermissions_aceDetailsExposeInheritanceAndExtendedInfo(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(gitPermissionsBitCreateTag | gitPermissionsBitForcePush),
-		EffectiveDeny:  converter.Int(gitPermissionsBitManageNote),
-		InheritedAllow: converter.Int(gitPermissionsBitForcePush),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(gitPermissionsACL(gitPermissionsBitCreateTag, 0, ext, false), nil)
-
-	details, err := gitPermissionsTestNamespace(t, f).GetPrincipalACEDetails(gitPermissionsTestGroup)
-
-	require.NoError(t, err)
-	require.True(t, details.ACLExists)
-	require.NotNil(t, details.InheritPermissions)
-	assert.False(t, *details.InheritPermissions)
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["CreateTag"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["ForcePush"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Effective["ForcePush"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.Deny, details.Effective["ManageNote"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Inherited["ForcePush"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Inherited["CreateTag"])
-}
-
-func TestGitPermissions_aceDetailsWithoutAnACLOrACE(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	gomock.InOrder(
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(&[]security.AccessControlList{}, nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(&[]security.AccessControlList{{InheritPermissions: converter.Bool(true)}}, nil),
-	)
-	sn := gitPermissionsTestNamespace(t, f)
-
-	none, err := sn.GetPrincipalACEDetails(gitPermissionsTestGroup)
-	require.NoError(t, err)
-	assert.False(t, none.ACLExists)
-	assert.Len(t, none.Explicit, 3)
-
-	empty, err := sn.GetPrincipalACEDetails(gitPermissionsTestGroup)
-	require.NoError(t, err)
-	assert.True(t, empty.ACLExists)
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, empty.Explicit["CreateTag"])
-	assert.Nil(t, empty.Effective, "no extended information was returned")
 }
 
 func gitPermissionsTestSchema(t *testing.T) resource.SchemaResponse {

@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -137,5 +139,82 @@ func TestACLPermissionsFamily_replaceDropsPermissionsTheConfigDoesNotName(t *tes
 				assert.Equal(t, tc.wantMerge, merge)
 			})
 		}
+	}
+}
+
+func TestACLPermissionsFamily_aceDetailsExposeInheritanceAndExtendedInfo(t *testing.T) {
+	for _, c := range aclFamilyCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAclFamilyFakes(t, c)
+			ext := &security.AceExtendedInformation{
+				EffectiveAllow: converter.Int(aclFamilyBitRead | aclFamilyBitDelete),
+				EffectiveDeny:  converter.Int(aclFamilyBitWrite),
+				InheritedAllow: converter.Int(aclFamilyBitDelete),
+				InheritedDeny:  converter.Int(0),
+			}
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+				Return(aclFamilyACL(aclFamilyBitRead, 0, ext, false), nil)
+
+			details, err := f.namespace(t, c).GetPrincipalACEDetails(aclFamilyGroup)
+
+			require.NoError(t, err)
+			require.True(t, details.ACLExists)
+			require.NotNil(t, details.InheritPermissions)
+			assert.False(t, *details.InheritPermissions)
+			assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["Read"])
+			assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["Delete"])
+			assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Effective["Delete"])
+			assert.Equal(t, securityhelper.PermissionTypeValues.Deny, details.Effective["Write"])
+			assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Inherited["Delete"])
+			assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Inherited["Read"])
+		})
+	}
+}
+
+func TestACLPermissionsFamily_aceDetailsWithoutAnACLOrACE(t *testing.T) {
+	for _, c := range aclFamilyCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAclFamilyFakes(t, c)
+			gomock.InOrder(
+				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+					Return(&[]security.AccessControlList{}, nil),
+				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+					Return(&[]security.AccessControlList{{InheritPermissions: converter.Bool(true)}}, nil),
+			)
+			sn := f.namespace(t, c)
+
+			none, err := sn.GetPrincipalACEDetails(aclFamilyGroup)
+			require.NoError(t, err)
+			assert.False(t, none.ACLExists)
+			assert.Len(t, none.Explicit, 3)
+
+			empty, err := sn.GetPrincipalACEDetails(aclFamilyGroup)
+			require.NoError(t, err)
+			assert.True(t, empty.ACLExists)
+			assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, empty.Explicit["Read"])
+			assert.Nil(t, empty.Effective, "no extended information was returned")
+		})
+	}
+}
+
+func TestACLPermissionsFamily_deleteClearsTheManagedPermissions(t *testing.T) {
+	for _, c := range aclFamilyCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			f := newAclFamilyFakes(t, c)
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+				Return(aclFamilyACL(aclFamilyBitRead|aclFamilyBitDelete, aclFamilyBitWrite, nil, true), nil).AnyTimes()
+			var posted security.AccessControlEntry
+			var merge bool
+			aclFamilyCaptureWrite(f, &posted, &merge)
+			state := aclPermissionsTestState(t, c.spec, c.scope, map[string]string{"Read": "allow", "Write": "deny"})
+
+			resp := resource.DeleteResponse{State: state}
+			(&aclPermissionsResource{spec: c.spec, client: f.client}).Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
+
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.Equal(t, aclFamilyBitDelete, *posted.Allow, "only the managed permissions are cleared")
+			assert.Zero(t, *posted.Deny)
+			assert.False(t, merge)
+		})
 	}
 }

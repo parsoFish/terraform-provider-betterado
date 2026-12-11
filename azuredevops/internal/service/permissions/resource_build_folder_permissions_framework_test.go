@@ -270,20 +270,6 @@ func TestBuildFolderPermissions_readReportsAFailedFolderLookup(t *testing.T) {
 	assert.False(t, resp.State.Raw.IsNull())
 }
 
-func TestBuildFolderPermissions_readRemovesTheResourceWhenTheACLIsGone(t *testing.T) {
-	f := newBuildFolderPermissionsFakes(t)
-	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\dir1`), nil)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
-	r := buildFolderPermissionsTestResource(t, f.client)
-	state := buildFolderPermissionsTestState(t, map[string]string{"ViewBuilds": "allow"})
-
-	resp := resource.ReadResponse{State: state}
-	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.True(t, resp.State.Raw.IsNull())
-}
-
 func TestBuildFolderPermissions_deleteSucceedsWhenTheFolderIsGone(t *testing.T) {
 	f := newBuildFolderPermissionsFakes(t)
 	// no ACL read, no ACE write is expected: the mocks fail the test on any
@@ -295,26 +281,6 @@ func TestBuildFolderPermissions_deleteSucceedsWhenTheFolderIsGone(t *testing.T) 
 	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestBuildFolderPermissions_deleteClearsTheManagedPermissions(t *testing.T) {
-	f := newBuildFolderPermissionsFakes(t)
-	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\dir1`), nil)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView|buildFolderPermissionsBitDelete, buildFolderPermissionsBitQueue, nil, true), nil).AnyTimes()
-	var posted security.AccessControlEntry
-	var merge bool
-	buildFolderPermissionsCaptureWrite(f, &posted, &merge)
-	r := buildFolderPermissionsTestResource(t, f.client)
-	state := buildFolderPermissionsTestState(t, map[string]string{"ViewBuilds": "allow", "QueueBuilds": "deny"})
-
-	resp := resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, buildFolderPermissionsBitDelete, *posted.Allow, "only the managed permissions are cleared")
-	assert.Zero(t, *posted.Deny)
-	assert.False(t, merge)
 }
 
 func TestBuildFolderPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testing.T) {
