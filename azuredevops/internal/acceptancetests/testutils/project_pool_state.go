@@ -34,7 +34,7 @@ const (
 	// poolStateIDLength is the length of a canonical UUID: only those lines count.
 	poolStateIDLength = 36
 	// poolStateRejectedTTL is how long a rejected line keeps its id out of the picks:
-	// a failed restore looks like a lag in the service, not a property of the fixture,
+	// a failed claim looks like a lag in the service, not a property of the project,
 	// so the entry only keeps a just-failed project out of the next few picks.
 	poolStateRejectedTTL = 30 * time.Minute
 	// poolStateClockSkew is how far ahead of this machine's clock a line's time may be.

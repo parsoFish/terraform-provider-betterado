@@ -41,14 +41,6 @@ func poolStateTestWrite(t *testing.T, path string, lines ...string) {
 	}
 }
 
-func poolStateTestIDs(ids ...uuid.UUID) map[uuid.UUID]struct{} {
-	out := make(map[uuid.UUID]struct{}, len(ids))
-	for _, id := range ids {
-		out[id] = struct{}{}
-	}
-	return out
-}
-
 func TestPoolState_unsetVariableMeansNoFileAccess(t *testing.T) {
 	workDir := t.TempDir()
 	t.Chdir(workDir)

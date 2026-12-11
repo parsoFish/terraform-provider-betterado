@@ -144,8 +144,7 @@ func poolLeaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, nam
 			}
 			return poolProject{}, false, err
 		}
-		switch res.Outcome {
-		case poolClaimed:
+		if res.Outcome == poolClaimed {
 			return res.Project, true, nil
 		}
 		last = res
