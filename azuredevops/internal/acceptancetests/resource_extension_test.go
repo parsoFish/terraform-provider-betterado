@@ -36,6 +36,16 @@ const (
 	extensionTestVersionOld = "1.10.0"
 )
 
+// extensionPreCheck is the PreCheck of every test that installs the test extension. The
+// extension is organisation-wide and these tests run in more than one process, so each takes
+// the extension's cross-process lock and holds it until it has uninstalled the extension.
+func extensionPreCheck(t *testing.T) func() {
+	return func() {
+		testutils.PreCheck(t, nil)
+		testutils.LockExtension(t, extensionTestPublisher, extensionTestName)
+	}
+}
+
 // extensionImportStep imports the extension by publisher and name. The uninstall reason is a
 // destroy-time argument the service does not return, so it is not set by an import.
 func extensionImportStep() resource.TestStep {
@@ -56,7 +66,7 @@ func extensionIdempotentStep(config string) resource.TestStep {
 func TestAccExtension_basic(t *testing.T) {
 	config := hclExtensionBasic(extensionTestPublisher, extensionTestName)
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -83,7 +93,7 @@ func TestAccExtension_basic(t *testing.T) {
 func TestAccExtension_complete(t *testing.T) {
 	config := hclExtensionComplete(extensionTestPublisher, extensionTestName)
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -108,7 +118,7 @@ func TestAccExtension_update(t *testing.T) {
 	disabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, true)
 	enabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, false)
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -159,7 +169,7 @@ func TestAccExtension_createDisabled(t *testing.T) {
 	disabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, true)
 	enabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, false)
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -231,7 +241,7 @@ func TestAccExtension_version(t *testing.T) {
 		return nil
 	})
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps:                    steps,
@@ -243,7 +253,7 @@ func TestAccExtension_version(t *testing.T) {
 // has installed the extension. The identity is kept in state, so the test's destroy uninstalls it.
 func TestAccExtension_versionNotLatestIsRejected(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -269,7 +279,7 @@ func TestAccExtension_uninstallReason(t *testing.T) {
 	second := hclExtensionUninstallReason(extensionTestPublisher, extensionTestName, "one", secondReason, "cleanup")
 	replaced := hclExtensionUninstallReason(extensionTestPublisher, extensionTestName, "two", secondReason, "cleanup")
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -330,7 +340,7 @@ func TestAccExtension_blankIdentifiers(t *testing.T) {
 func TestAccExtension_requireImportError(t *testing.T) {
 	config := hclExtensionBasic(extensionTestPublisher, extensionTestName)
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{

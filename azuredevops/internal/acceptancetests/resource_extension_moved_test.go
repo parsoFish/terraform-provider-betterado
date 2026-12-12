@@ -22,7 +22,7 @@ func TestAccExtension_movedFromExtensionInstall(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		TerraformVersionChecks: []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_8_0)},
-		PreCheck:               func() { testutils.PreCheck(t, nil) },
+		PreCheck:               extensionPreCheck(t),
 		CheckDestroy:           checkExtensionDestroyed,
 		Steps: []resource.TestStep{
 			{

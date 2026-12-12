@@ -75,7 +75,7 @@ func TestAccExtensionDataSource_builtIn(t *testing.T) {
 // data source holds the same values as the resource.
 func TestAccExtensionDataSource_installed(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{

@@ -27,7 +27,7 @@ import (
 // as a Terraform resource (which fails with TF1590010 when a previous run left it installed).
 func UseExtension(t *testing.T, publisherId, extensionId string) {
 	t.Helper()
-	LockOrgResource(t, extensionLockKey(publisherId, extensionId))
+	LockExtension(t, publisherId, extensionId)
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
@@ -57,6 +57,15 @@ func UseExtension(t *testing.T, publisherId, extensionId string) {
 		t.Fatalf("UseExtension: install extension %s.%s: %v", publisherId, extensionId, installErr)
 	}
 	waitForExtensionContributions(t, clients, publisherId, extensionId)
+}
+
+// LockExtension takes the cross-process lock of one extension and holds it until the test's
+// cleanups have run. A test that installs the extension itself, as a Terraform resource,
+// calls it in PreCheck so that no test in another process installs or removes the same
+// extension meanwhile.
+func LockExtension(t *testing.T, publisherId, extensionId string) {
+	t.Helper()
+	LockOrgResource(t, extensionLockKey(publisherId, extensionId))
 }
 
 // extensionLockKey is the lock key shared by every test that uses the extension.
