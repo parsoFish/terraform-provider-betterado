@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &feedRecycleBinPackageVersionDataSource{}
@@ -65,15 +66,15 @@ func (d *feedRecycleBinPackageVersionDataSource) Schema(_ context.Context, _ dat
 	}
 	attributes["project_id"] = schema.StringAttribute{
 		Optional: true, Description: "The ID of the project the feed belongs to. Omit for an organisation-scoped feed.",
-		Validators: []validator.String{stringIsUUID()},
+		Validators: []validator.String{validate.UUIDStringCanonical()},
 	}
 	attributes["package_id"] = schema.StringAttribute{
 		Required: true, Description: "The ID (UUID) of the package, not its name.",
-		Validators: []validator.String{stringIsUUID()},
+		Validators: []validator.String{validate.UUIDStringCanonical()},
 	}
 	attributes["package_version_id"] = schema.StringAttribute{
 		Required: true, Description: "The ID (UUID) of the package version, not its version string.",
-		Validators: []validator.String{stringIsUUID()},
+		Validators: []validator.String{validate.UUIDStringCanonical()},
 	}
 	resp.Schema = schema.Schema{
 		Description: "Reads one package version from the recycle bin of an Azure DevOps Artifacts feed, including when the service will delete it permanently. It is an error when the version is not in the recycle bin.",
@@ -107,7 +108,7 @@ func (d *feedRecycleBinPackageVersionDataSource) Read(ctx context.Context, req d
 		resp.Diagnostics.AddError("Invalid package_version_id", err.Error())
 		return
 	}
-	version, err := d.client.FeedClient.GetRecycleBinPackageVersion(d.client.Ctx, feedapi.GetRecycleBinPackageVersionArgs{
+	version, err := d.client.FeedClient.GetRecycleBinPackageVersion(ctx, feedapi.GetRecycleBinPackageVersionArgs{
 		FeedId:           &feedID,
 		Project:          nilIfEmpty(state.ProjectID.ValueString()),
 		PackageId:        &packageID,

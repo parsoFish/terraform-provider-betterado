@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -18,10 +20,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // teamDescriptionMaxLength is the longest team description the service accepts.
@@ -62,13 +67,9 @@ type teamModel struct {
 	IdentityDescriptor types.String `tfsdk:"identity_descriptor"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TeamResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_team"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -84,10 +85,7 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -177,8 +175,6 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (r *TeamResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -213,7 +209,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 		teamData.Description = &desc
 	}
 
-	team, err := r.client.CoreClient.CreateTeam(r.client.Ctx, adocore.CreateTeamArgs{
+	team, err := r.client.CoreClient.CreateTeam(ctx, adocore.CreateTeamArgs{
 		ProjectId: &projectID,
 		Team:      &teamData,
 	})
@@ -228,7 +224,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if !model.Administrators.IsNull() && !model.Administrators.IsUnknown() {
 		var admins []string
 		model.Administrators.ElementsAs(ctx, &admins, false)
-		if err := updateTeamAdministrators(nil, r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(ctx, r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("setting team administrators", err.Error())
 			return
 		}
@@ -238,7 +234,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if !model.Members.IsNull() && !model.Members.IsUnknown() {
 		var members []string
 		model.Members.ElementsAs(ctx, &members, false)
-		if err := setTeamMembers(r.client, team, &members); err != nil {
+		if err := setTeamMembers(ctx, r.client, team, &members); err != nil {
 			resp.Diagnostics.AddError("setting team members", err.Error())
 			return
 		}
@@ -301,7 +297,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	var team *adocore.WebApiTeam
 	var err error
 	if needsUpdate {
-		team, err = r.client.CoreClient.UpdateTeam(r.client.Ctx, adocore.UpdateTeamArgs{
+		team, err = r.client.CoreClient.UpdateTeam(ctx, adocore.UpdateTeamArgs{
 			ProjectId: &projectID,
 			TeamId:    &teamID,
 			TeamData:  &teamData,
@@ -311,7 +307,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 			return
 		}
 	} else {
-		team, err = r.client.CoreClient.GetTeam(r.client.Ctx, adocore.GetTeamArgs{
+		team, err = r.client.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{
 			ProjectId:      &projectID,
 			TeamId:         &teamID,
 			ExpandIdentity: converter.Bool(false),
@@ -325,7 +321,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if !plan.Administrators.Equal(state.Administrators) {
 		var admins []string
 		plan.Administrators.ElementsAs(ctx, &admins, false)
-		if err := updateTeamAdministrators(nil, r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(ctx, r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("updating team administrators", err.Error())
 			return
 		}
@@ -334,7 +330,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if !plan.Members.Equal(state.Members) {
 		var members []string
 		plan.Members.ElementsAs(ctx, &members, false)
-		if err := setTeamMembers(r.client, team, &members); err != nil {
+		if err := setTeamMembers(ctx, r.client, team, &members); err != nil {
 			resp.Diagnostics.AddError("updating team members", err.Error())
 			return
 		}
@@ -351,9 +347,9 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-func (r *TeamResource) Delete(_ context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+func (r *TeamResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var model teamModel
-	resp.Diagnostics.Append(req.State.Get(context.Background(), &model)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -361,15 +357,66 @@ func (r *TeamResource) Delete(_ context.Context, req resource.DeleteRequest, res
 	projectID := model.ProjectID.ValueString()
 	teamID := model.ID.ValueString()
 
-	if err := r.client.CoreClient.DeleteTeam(r.client.Ctx, adocore.DeleteTeamArgs{
+	if err := r.client.CoreClient.DeleteTeam(ctx, adocore.DeleteTeamArgs{
 		ProjectId: &projectID,
 		TeamId:    &teamID,
 	}); err != nil {
 		resp.Diagnostics.AddError("deleting team", err.Error())
+		return
 	}
+	resp.Diagnostics.Append(r.settleTeamDeleted(ctx, projectID, teamID, teamDeleteTimeout, 0)...)
 }
 
-// ── ImportState ───────────────────────────────────────────────────────────────
+// teamDeleteTimeout bounds the wait for a deleted team to stop being served. The service deletes
+// teams asynchronously and has been seen serving one for over twenty minutes under load.
+const teamDeleteTimeout = 30 * time.Minute
+
+// teamDashboardsGoneTimeout bounds the wait for the dashboards of a deleted team to stop being
+// served: usually seconds, though the service has served them for over ten minutes.
+const teamDashboardsGoneTimeout = 3 * time.Minute
+
+// settleTeamDeleted waits until a deleted team stops reading, then until its dashboards do, so what
+// depends on them sees them gone. The service has accepted the delete, so running out of time (or a
+// failed read) is a warning, never an error: an error would leave a team the user cannot remove from
+// state. interval 0 is the retry package's default.
+func (r *TeamResource) settleTeamDeleted(ctx context.Context, projectID, teamID string, timeout, interval time.Duration) diag.Diagnostics {
+	var diags diag.Diagnostics
+	err := retry.UntilGone(ctx, retry.Options{
+		What:     fmt.Sprintf("team %s to be deleted", teamID),
+		Timeout:  timeout,
+		Interval: interval,
+		Stable:   2,
+	}, func(ctx context.Context) (bool, error) {
+		_, err := findListedTeam(ctx, r.client, projectID, teamID)
+		switch {
+		case err == nil:
+			return true, nil
+		case errors.Is(err, errTeamNotListed) || utils.ResponseWasNotFound(err):
+			return false, nil
+		}
+		return false, err
+	})
+	if err != nil {
+		diags.AddWarning("The deleted team was still served", fmt.Sprintf("The service accepted the delete of team %s, so it is removed from state: %s", teamID, err))
+		return diags
+	}
+	err = retry.UntilGone(ctx, retry.Options{
+		What:     fmt.Sprintf("the dashboards of deleted team %s to disappear", teamID),
+		Timeout:  min(timeout, teamDashboardsGoneTimeout),
+		Interval: interval,
+		Stable:   2,
+	}, func(ctx context.Context) (bool, error) {
+		dashboards, err := r.client.DashboardClient.GetDashboardsByProject(ctx, dashboard.GetDashboardsByProjectArgs{Project: &projectID, Team: &teamID})
+		if err != nil {
+			return false, nil //nolint:nilerr // the route no longer answers for the team: its dashboards are gone
+		}
+		return dashboards != nil && len(*dashboards) > 0, nil
+	})
+	if err != nil {
+		diags.AddWarning("The dashboards of the deleted team were still served", err.Error())
+	}
+	return diags
+}
 
 // ImportState supports import by "projectID/teamID".
 func (r *TeamResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -404,7 +451,7 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	projectID := model.ProjectID.ValueString()
 	teamID := model.ID.ValueString()
 
-	team, err := r.client.CoreClient.GetTeam(r.client.Ctx, adocore.GetTeamArgs{
+	team, err := r.client.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{
 		ProjectId:      &projectID,
 		TeamId:         &teamID,
 		ExpandIdentity: converter.Bool(true),
@@ -418,40 +465,27 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 
 	// Name and description come from the team list: the GET above can still
 	// serve the previous ones for minutes after a rename.
-	listed, err := findListedTeam(r.client, projectID, teamID)
+	listed, err := findListedTeam(ctx, r.client, projectID, teamID)
 	if err != nil {
 		return err
 	}
 	applyListedTeam(model, listed)
 
-	// Members.
-	membersSet, err := getTeamMembers(r.client, team)
+	members, err := getTeamMembers(ctx, r.client, team)
 	if err != nil {
 		return fmt.Errorf("reading team members: %w", err)
 	}
-	membersList := membersSet.List()
-	memberStrings := make([]string, len(membersList))
-	for i, m := range membersList {
-		memberStrings[i] = m.(string)
-	}
-	membersVal, _ := types.SetValueFrom(ctx, types.StringType, memberStrings)
+	membersVal, _ := types.SetValueFrom(ctx, types.StringType, members)
 	model.Members = membersVal
 
-	// Administrators — pass nil for schema.ResourceData (not needed by helper for reads).
-	adminsSet, err := getTeamAdministrators(nil, r.client, team)
+	admins, err := getTeamAdministrators(ctx, r.client, team)
 	if err != nil {
 		return fmt.Errorf("reading team administrators: %w", err)
 	}
-	adminsList := adminsSet.List()
-	adminStrings := make([]string, len(adminsList))
-	for i, a := range adminsList {
-		adminStrings[i] = a.(string)
-	}
-	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, adminStrings)
+	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, admins)
 	model.Administrators = adminsVal
 
-	// Descriptor.
-	descriptor, err := r.client.GraphClient.GetDescriptor(r.client.Ctx, graph.GetDescriptorArgs{
+	descriptor, err := r.client.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{
 		StorageKey: team.Id,
 	})
 	if err != nil {

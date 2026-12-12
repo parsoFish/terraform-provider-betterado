@@ -31,7 +31,7 @@ func newRestAPIDataTestHarness(t *testing.T) restAPIDataTestHarness {
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)
 	mock := azdosdkmocks.NewMockPipelineschecksextrasClient(gomock.NewController(t))
 	return restAPIDataTestHarness{
-		d:      &RestAPIDataSource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock, Ctx: context.Background()}},
+		d:      &RestAPIDataSource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock}},
 		mock:   mock,
 		schema: sch.Schema,
 	}

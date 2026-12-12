@@ -4,6 +4,7 @@ package security
 // implementation of betterado_security_permissions.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -20,8 +21,8 @@ var errSecurityIdentityNotFound = errors.New("identity not found")
 
 // resolveIdentityDescriptor resolves an AAD / VSIDS subject descriptor to a
 // legacy identity descriptor string required by the Security REST API.
-func resolveIdentityDescriptor(clients *client.AggregatedClient, subjectDescriptor string) (string, error) {
-	identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{
+func resolveIdentityDescriptor(ctx context.Context, clients *client.AggregatedClient, subjectDescriptor string) (string, error) {
+	identities, err := clients.IdentityClient.ReadIdentities(ctx, identity.ReadIdentitiesArgs{
 		SubjectDescriptors: &subjectDescriptor,
 	})
 	if err != nil {

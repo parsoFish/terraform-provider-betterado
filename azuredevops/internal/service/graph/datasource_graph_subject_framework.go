@@ -164,7 +164,7 @@ func (d *graphSubjectDataSource) Read(ctx context.Context, req datasource.ReadRe
 		keys = append(keys, graph.GraphSubjectLookupKey{Descriptor: &requested[i]})
 	}
 
-	found, err := d.client.GraphClient.LookupSubjects(d.client.Ctx, graph.LookupSubjectsArgs{
+	found, err := d.client.GraphClient.LookupSubjects(ctx, graph.LookupSubjectsArgs{
 		SubjectLookup: &graph.GraphSubjectLookup{LookupKeys: &keys},
 	})
 	if err != nil {

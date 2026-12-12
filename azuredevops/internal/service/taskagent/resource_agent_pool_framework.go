@@ -20,11 +20,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -247,7 +247,7 @@ func (r *AgentPoolResource) Create(ctx context.Context, req resource.CreateReque
 
 	args := taskagent.AddAgentPoolArgs{Pool: model.toPool()}
 
-	agentPool, err := r.client.TaskAgentClient.AddAgentPool(r.client.Ctx, args)
+	agentPool, err := r.client.TaskAgentClient.AddAgentPool(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating agent pool",
 			fmt.Sprintf("creating agent pool in Azure DevOps: %+v", err))
@@ -268,13 +268,13 @@ func (r *AgentPoolResource) Create(ctx context.Context, req resource.CreateReque
 			PoolId: agentPool.Id,
 			Pool:   &updatePool,
 		}
-		agentPool, err = r.client.TaskAgentClient.UpdateAgentPool(r.client.Ctx, updateArgs)
+		agentPool, err = r.client.TaskAgentClient.UpdateAgentPool(ctx, updateArgs)
 		if err != nil {
 			resp.Diagnostics.AddError("Error updating agent pool after creation",
 				fmt.Sprintf("updating agent pool in Azure DevOps: %+v", err))
 			return
 		}
-		if err := r.syncPoolStatus(updateArgs); err != nil {
+		if err := r.syncPoolStatus(ctx, updateArgs); err != nil {
 			resp.Diagnostics.AddError("Error syncing agent pool status", err.Error())
 			return
 		}
@@ -283,10 +283,10 @@ func (r *AgentPoolResource) Create(ctx context.Context, req resource.CreateReque
 	model.ID = types.StringValue(strconv.Itoa(*agentPool.Id))
 
 	if known(model.Metadata.IsNull(), model.Metadata.IsUnknown()) && model.Metadata.ValueString() != "" {
-		if err := r.client.PoolMetadataClient.SetPoolMetadata(r.client.Ctx, *agentPool.Id, model.Metadata.ValueString()); err != nil {
+		if err := r.client.PoolMetadataClient.SetPoolMetadata(ctx, *agentPool.Id, model.Metadata.ValueString()); err != nil {
 			resp.Diagnostics.AddError("Error setting agent pool metadata", err.Error())
 			// The pool exists; keep it in state so a retry updates rather than duplicates it.
-			resp.Diagnostics.Append(r.readIntoModel(&model)...)
+			resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 			resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 			return
 		}
@@ -308,7 +308,7 @@ func (r *AgentPoolResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -347,19 +347,19 @@ func (r *AgentPoolResource) Update(ctx context.Context, req resource.UpdateReque
 		Pool:   plan.toPool(),
 	}
 
-	if _, err = r.client.TaskAgentClient.UpdateAgentPool(r.client.Ctx, updateArgs); err != nil {
+	if _, err = r.client.TaskAgentClient.UpdateAgentPool(ctx, updateArgs); err != nil {
 		resp.Diagnostics.AddError("Error updating agent pool",
 			fmt.Sprintf("updating agent pool in Azure DevOps: %+v", err))
 		return
 	}
 
-	if err := r.syncPoolStatus(updateArgs); err != nil {
+	if err := r.syncPoolStatus(ctx, updateArgs); err != nil {
 		resp.Diagnostics.AddError("Error syncing agent pool status", err.Error())
 		return
 	}
 
 	if plan.Metadata.ValueString() != state.Metadata.ValueString() {
-		if err := r.client.PoolMetadataClient.SetPoolMetadata(r.client.Ctx, poolID, plan.Metadata.ValueString()); err != nil {
+		if err := r.client.PoolMetadataClient.SetPoolMetadata(ctx, poolID, plan.Metadata.ValueString()); err != nil {
 			resp.Diagnostics.AddError("Error updating agent pool metadata", err.Error())
 			return
 		}
@@ -386,38 +386,15 @@ func (r *AgentPoolResource) Delete(ctx context.Context, req resource.DeleteReque
 		return
 	}
 
-	if err := r.client.TaskAgentClient.DeleteAgentPool(r.client.Ctx, taskagent.DeleteAgentPoolArgs{PoolId: &poolID}); err != nil {
+	if err := r.client.TaskAgentClient.DeleteAgentPool(ctx, taskagent.DeleteAgentPoolArgs{PoolId: &poolID}); err != nil {
 		resp.Diagnostics.AddError("Error deleting agent pool", err.Error())
 		return
 	}
 
 	// Wait for pool to be fully deleted
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Synched"},
-		Refresh: func() (interface{}, string, error) {
-			s := "Waiting"
-			ap, err := r.client.TaskAgentClient.GetAgentPool(r.client.Ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
-			if err != nil {
-				if utils.ResponseWasNotFound(err) {
-					s = "Synched"
-				} else {
-					return nil, "", fmt.Errorf("looking up Agent Pool with ID: %+v", err)
-				}
-			}
-			if ap == nil {
-				s = "Synched"
-			}
-			return s, s, nil
-		},
-		Timeout:                   5 * time.Minute,
-		MinTimeout:                3 * time.Second,
-		Delay:                     1 * time.Second,
-		ContinuousTargetOccurence: 2,
-	}
-	if _, err := stateConf.WaitForStateContext(r.client.Ctx); err != nil {
+	if err := waitForAgentPoolGone(ctx, r.client, poolID); err != nil {
 		resp.Diagnostics.AddError("Error waiting for agent pool deletion",
-			fmt.Sprintf("waiting for Agent Pool deleted. %v", err))
+			retry.Wrapf(err, "waiting for Agent Pool deleted").Error())
 	}
 }
 
@@ -425,7 +402,7 @@ func (r *AgentPoolResource) ImportState(ctx context.Context, req resource.Import
 	model := agentPoolModel{
 		ID: types.StringValue(req.ID),
 	}
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -434,7 +411,7 @@ func (r *AgentPoolResource) ImportState(ctx context.Context, req resource.Import
 
 // readIntoModel fetches the agent pool by the ID in model and populates model fields.
 // If the pool is not found (404), model.ID is set to null.
-func (r *AgentPoolResource) readIntoModel(model *agentPoolModel) diag.Diagnostics {
+func (r *AgentPoolResource) readIntoModel(ctx context.Context, model *agentPoolModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 
 	poolID, err := strconv.Atoi(model.ID.ValueString())
@@ -443,7 +420,7 @@ func (r *AgentPoolResource) readIntoModel(model *agentPoolModel) diag.Diagnostic
 		return diags
 	}
 
-	agentPool, err := r.client.TaskAgentClient.GetAgentPool(r.client.Ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
+	agentPool, err := r.client.TaskAgentClient.GetAgentPool(ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			model.ID = types.StringNull()
@@ -476,7 +453,7 @@ func (r *AgentPoolResource) readIntoModel(model *agentPoolModel) diag.Diagnostic
 		return diags
 	}
 	model.AgentCloudID = computed.AgentCloudID
-	autoSize, err := r.readAutoSize(poolID, agentPool, model.AutoSize)
+	autoSize, err := r.readAutoSize(ctx, poolID, agentPool, model.AutoSize)
 	if err != nil {
 		diags.AddError("Error reading agent pool",
 			fmt.Sprintf("looking up auto size of Agent Pool %d: %v", poolID, err))
@@ -494,7 +471,7 @@ func (r *AgentPoolResource) readIntoModel(model *agentPoolModel) diag.Diagnostic
 	model.Scope = computed.Scope
 	model.Properties = computed.Properties
 
-	metadata, err := r.client.PoolMetadataClient.GetPoolMetadata(r.client.Ctx, poolID)
+	metadata, err := r.client.PoolMetadataClient.GetPoolMetadata(ctx, poolID)
 	if err != nil {
 		diags.AddError("Error reading agent pool metadata",
 			fmt.Sprintf("reading metadata of Agent Pool %d: %v", poolID, err))
@@ -509,34 +486,25 @@ func (r *AgentPoolResource) readIntoModel(model *agentPoolModel) diag.Diagnostic
 	return diags
 }
 
-// syncPoolStatus waits for the agent pool to match the desired state.
-func (r *AgentPoolResource) syncPoolStatus(params taskagent.UpdateAgentPoolArgs) error {
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Synched"},
-		Refresh: func() (interface{}, string, error) {
-			s := "Waiting"
-			ap, err := r.client.TaskAgentClient.GetAgentPool(r.client.Ctx, taskagent.GetAgentPoolArgs{PoolId: params.PoolId})
-			if err != nil {
-				return nil, "", fmt.Errorf("looking up Agent Pool with ID: %+v", err)
-			}
-			if *ap.AutoUpdate == *params.Pool.AutoUpdate &&
-				*ap.AutoProvision == *params.Pool.AutoProvision &&
-				*ap.PoolType == *params.Pool.PoolType {
-				s = "Synched"
-			}
-			return s, s, nil
-		},
-		Timeout:                   5 * time.Minute,
-		MinTimeout:                3 * time.Second,
-		Delay:                     1 * time.Second,
-		ContinuousTargetOccurence: 2,
-	}
-	if r.settleInterval > 0 { // tests shorten every poll of this resource
-		stateConf.MinTimeout, stateConf.Delay = r.settleInterval, r.settleInterval
-	}
-	if _, err := stateConf.WaitForStateContext(r.client.Ctx); err != nil {
-		return fmt.Errorf("waiting for Agent Pool ready. %v", err)
+// syncPoolStatus waits for the agent pool to match the desired state; two reads
+// in a row must show it.
+func (r *AgentPoolResource) syncPoolStatus(ctx context.Context, params taskagent.UpdateAgentPoolArgs) error {
+	err := retry.Until(ctx, retry.Options{
+		What:     "the agent pool to match the desired state",
+		Timeout:  agentPoolSyncTimeout,
+		Interval: r.settleInterval, // tests shorten every poll of this resource
+		Stable:   2,
+	}, func(ctx context.Context) (bool, error) {
+		ap, err := r.client.TaskAgentClient.GetAgentPool(ctx, taskagent.GetAgentPoolArgs{PoolId: params.PoolId})
+		if err != nil {
+			return false, fmt.Errorf("looking up Agent Pool with ID: %+v", err)
+		}
+		return *ap.AutoUpdate == *params.Pool.AutoUpdate &&
+			*ap.AutoProvision == *params.Pool.AutoProvision &&
+			*ap.PoolType == *params.Pool.PoolType, nil
+	})
+	if err != nil {
+		return retry.Wrapf(err, "waiting for Agent Pool ready")
 	}
 	return nil
 }
@@ -544,8 +512,8 @@ func (r *AgentPoolResource) syncPoolStatus(params taskagent.UpdateAgentPoolArgs)
 // readAutoSize returns the pool's autoSize flag (see lookupAgentPoolAutoSize).
 // When the list does not (yet) show the pool, the value already in the model is
 // kept.
-func (r *AgentPoolResource) readAutoSize(poolID int, pool *taskagent.TaskAgentPool, prior types.Bool) (types.Bool, error) {
-	autoSize, err := lookupAgentPoolAutoSize(r.client.Ctx, r.client.TaskAgentClient, poolID, pool)
+func (r *AgentPoolResource) readAutoSize(ctx context.Context, poolID int, pool *taskagent.TaskAgentPool, prior types.Bool) (types.Bool, error) {
+	autoSize, err := lookupAgentPoolAutoSize(ctx, r.client.TaskAgentClient, poolID, pool)
 	if err != nil {
 		return types.BoolNull(), err
 	}

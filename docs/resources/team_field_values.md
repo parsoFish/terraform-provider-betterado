@@ -3,12 +3,12 @@
 page_title: "betterado_team_field_values Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the area paths a team owns: the work items under them show on the team's boards and backlogs. A team has exactly one set of area paths, so this resource adopts it rather than creating it; a team created through the API starts with none. The service refuses a team that owns no area path, so destroying the resource leaves the area paths on the team and only stops Terraform managing them. Manage the area paths of a team with one resource only.
+  Adopts the area paths a team already owns when it is created, recording them, and puts the recorded area paths back when it is destroyed; a resource that was imported has no record, so destroying it leaves the area paths as they are. The work items under the area paths show on the team's boards and backlogs. A team has exactly one set of area paths, so this resource adopts it rather than creating it. The service refuses a team that owns no area path: if the team owned none when it was adopted, destroying the resource leaves the area paths on the team and says so in a warning. Manage the area paths of a team with one resource only.
 ---
 
 # betterado_team_field_values (Resource)
 
-Manages the area paths a team owns: the work items under them show on the team's boards and backlogs. A team has exactly one set of area paths, so this resource adopts it rather than creating it; a team created through the API starts with none. The service refuses a team that owns no area path, so destroying the resource leaves the area paths on the team and only stops Terraform managing them. Manage the area paths of a team with one resource only.
+Adopts the area paths a team already owns when it is created, recording them, and puts the recorded area paths back when it is destroyed; a resource that was imported has no record, so destroying it leaves the area paths as they are. The work items under the area paths show on the team's boards and backlogs. A team has exactly one set of area paths, so this resource adopts it rather than creating it. The service refuses a team that owns no area path: if the team owned none when it was adopted, destroying the resource leaves the area paths on the team and says so in a warning. Manage the area paths of a team with one resource only.
 
 ## Example Usage
 

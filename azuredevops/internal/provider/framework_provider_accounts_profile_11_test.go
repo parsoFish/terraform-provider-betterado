@@ -13,9 +13,9 @@ import (
 	frameworkprovider "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/provider"
 )
 
-// TestFrameworkProvider_HasAccountsProfile11Objects asserts the collection,
+// TestFrameworkProvider_HasAccountsProfile11Objects asserts the
 // collection avatar and collection properties resources and the collection
-// avatar data source are registered, and that the resources implement import.
+// avatar data source are registered (and implement import).
 func TestFrameworkProvider_HasAccountsProfile11Objects(t *testing.T) {
 	prov := frameworkprovider.NewFrameworkProvider("test")
 	withResources, ok := prov.(interface {
@@ -35,7 +35,7 @@ func TestFrameworkProvider_HasAccountsProfile11Objects(t *testing.T) {
 		_, canImport := r.(resource.ResourceWithImportState)
 		resources[meta.TypeName] = canImport
 	}
-	for _, name := range []string{"betterado_collection", "betterado_collection_avatar", "betterado_collection_properties"} {
+	for _, name := range []string{"betterado_collection_avatar", "betterado_collection_properties"} {
 		canImport, found := resources[name]
 		require.True(t, found, "%s must be registered in Resources()", name)
 		require.True(t, canImport, "%s must implement ImportState", name)

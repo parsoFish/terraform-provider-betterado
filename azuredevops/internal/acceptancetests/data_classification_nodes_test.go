@@ -4,7 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -91,12 +90,6 @@ data "betterado_classification_nodes" "omit_unknown" {
 					// error_policy = omit skips an id the project does not have.
 					resource.TestCheckResourceAttr(omit, "nodes.#", "1"),
 					resource.TestCheckResourceAttrPair(omit, "nodes.0.id", roots, "nodes.0.id"),
-					func(s *terraform.State) error {
-						res := s.RootModule().Resources[roots]
-						url := fmt.Sprintf("%s/%s/_apis/wit/classificationnodes?$depth=1&api-version=7.1-preview.2", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), res.Primary.Attributes["project_id"])
-						_ = testutils.CaptureLiveEvidence("acceptance-data-classification_nodes", url, res.Primary.Attributes)
-						return nil
-					},
 				),
 			},
 		},

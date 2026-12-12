@@ -3,7 +3,6 @@ package build
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
@@ -15,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -73,9 +73,6 @@ type buildDefinitionsDefinitionRow struct {
 	LatestCompletedBuildNo    types.String `tfsdk:"latest_completed_build_number"`
 	LatestCompletedBuildState types.String `tfsdk:"latest_completed_build_result"`
 }
-
-// buildDefinitionsGUIDPattern matches the textual form of a GUID.
-var buildDefinitionsGUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // buildDefinitionsProcessTypes are the process types the service filters by: 1 is a designer
 // (classic) definition, 2 a YAML definition.
@@ -143,7 +140,7 @@ func (d *BuildDefinitionsDataSource) Schema(_ context.Context, _ datasource.Sche
 			"task_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "Only definitions that use the task with this ID (a GUID).",
-				Validators:  []validator.String{stringvalidator.RegexMatches(buildDefinitionsGUIDPattern, "must be a GUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"yaml_filename": schema.StringAttribute{
 				Optional:    true,
@@ -203,7 +200,7 @@ func (d *BuildDefinitionsDataSource) Read(ctx context.Context, req datasource.Re
 		return
 	}
 
-	args, diags := buildDefinitionsArgs(ctx, model)
+	args, diags := buildDefinitionsArgs(model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -224,7 +221,7 @@ func (d *BuildDefinitionsDataSource) Read(ctx context.Context, req datasource.Re
 }
 
 // buildDefinitionsArgs turns the configured filters into the arguments of GetDefinitions.
-func buildDefinitionsArgs(ctx context.Context, model buildDefinitionsModel) (build.GetDefinitionsArgs, diag.Diagnostics) {
+func buildDefinitionsArgs(model buildDefinitionsModel) (build.GetDefinitionsArgs, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	args := build.GetDefinitionsArgs{Project: converter.String(model.ProjectID.ValueString())}
 	if v := model.Name.ValueString(); v != "" {

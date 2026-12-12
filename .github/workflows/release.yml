@@ -1,60 +1,70 @@
-# Publishes a signed provider release to GitHub (which the Terraform Registry
-# then ingests) whenever a semver tag like `v0.1.0` is pushed.
+# Publishes the release a merge to main names. The version is the first '## [' heading of
+# CHANGELOG.md; scripts/release.sh publish tags HEAD and runs goreleaser unless that release
+# already exists, so re-running a failed run completes it with no commit. The same script run
+# with RELEASE_DRY_RUN=1 (or `make release-check`) rehearses the merge.
 #
-# Required repository secrets (see docs/RELEASING.md):
-#   GPG_PRIVATE_KEY — ASCII-armored private key used to sign SHA256SUMS
-#   PASSPHRASE      — passphrase for that key
-# GITHUB_TOKEN is provided automatically by Actions.
+# Secrets (docs/RELEASING.md): GPG_PRIVATE_KEY, the armored key that signs SHA256SUMS, and
+# PASSPHRASE for it. GITHUB_TOKEN is provided by Actions.
 name: release
 
 on:
   push:
-    tags:
-      - 'v*'
-  # workflow_dispatch lets tag-on-changelog start a release for the tag it just
-  # created. A tag pushed by the Actions GITHUB_TOKEN does NOT trigger the `push`
-  # event above (GitHub's anti-recursion rule), but workflow_dispatch IS one of
-  # the documented exceptions that GITHUB_TOKEN may trigger — so this is the seam
-  # that makes auto-publish actually fire.
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag to release (e.g. v1.0.1)'
-        required: true
-        type: string
+    branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  goreleaser:
-    runs-on: ubuntu-latest
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # GitHub keeps one waiting run per group: a newer waiting run cancels an older waiting one. A
+    # cancelled release run is re-run from the Actions page (docs/RELEASING.md, "When a run fails").
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      version: ${{ steps.publish.outputs.version }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # On a tag push github.ref is the tag; on workflow_dispatch use the
-          # supplied tag input so GoReleaser builds the correct version.
-          ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: '.go-version'
-
-      - name: Import GPG key
-        uses: crazy-max/ghaction-import-gpg@v6
-        id: import_gpg
+          go-version-file: .go-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bin
+          key: tools-${{ runner.os }}-${{ hashFiles('tools.mk', '.go-version') }}
+      - run: make tools
+      - id: import_gpg
+        uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.PASSPHRASE }}
-
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
-        with:
-          version: '~> v2'
-          args: release --clean
+      - id: publish
+        run: scripts/release.sh publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
+
+  # Runs only when this run published. Re-run it from the Actions page if the registry is slow.
+  verify:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: terraform
+        run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ steps.terraform.outputs.version }}
+          terraform_wrapper: false
+      - run: scripts/verify-registry.sh "$VERSION"
+        env:
+          VERSION: ${{ needs.release.outputs.version }}

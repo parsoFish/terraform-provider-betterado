@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -110,7 +111,6 @@ data "betterado_feeds" "org" {
 						}
 						return nil
 					},
-					feedsDataSourceEvidence(feedRes),
 				),
 			},
 			{Config: cfg, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -137,28 +137,6 @@ data "betterado_feeds" "test" {
 	})
 }
 
-// feedsDataSourceEvidence records the service's own answer for the project's
-// feed list, beside the one the data source gave.
-func feedsDataSourceEvidence(feedNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[feedNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-		feeds, err := clients.FeedClient.GetFeeds(clients.Ctx, feedapi.GetFeedsArgs{Project: &projectID})
-		if err != nil || feeds == nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feeds", feedListSupportFeedsURL(projectID)+"?api-version=7.1", feeds)
-		return nil
-	}
-}
-
 // feedsDataSourceWaitListed waits until the service lists the project feed in
 // its project's list and both feeds in the organisation's.
 func feedsDataSourceWaitListed(s *terraform.State, projectFeedNode, orgFeedNode string) error {
@@ -170,7 +148,7 @@ func feedsDataSourceWaitListed(s *terraform.State, projectFeedNode, orgFeedNode 
 	orgFeed := s.RootModule().Resources[orgFeedNode]
 	projectID := projectFeed.Primary.Attributes["project_id"]
 	listed := func(project *string, ids ...string) (bool, error) {
-		feeds, err := clients.FeedClient.GetFeeds(clients.Ctx, feedapi.GetFeedsArgs{Project: project})
+		feeds, err := clients.FeedClient.GetFeeds(context.Background(), feedapi.GetFeedsArgs{Project: project})
 		if err != nil || feeds == nil {
 			return false, err
 		}

@@ -142,7 +142,7 @@ func (d *releaseDefinitionHistoryDataSource) Read(ctx context.Context, req datas
 	projectID := model.ProjectID.ValueString()
 	defID := int(model.ReleaseDefinitionID.ValueInt64())
 
-	revisions, err := d.client.ReleaseClient.GetReleaseDefinitionHistory(d.client.Ctx, releaseapi.GetReleaseDefinitionHistoryArgs{
+	revisions, err := d.client.ReleaseClient.GetReleaseDefinitionHistory(ctx, releaseapi.GetReleaseDefinitionHistoryArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
 	})

@@ -60,8 +60,6 @@ func gitTagParseID(id string) (repoID, name string, err error) {
 	return repoID, name, nil
 }
 
-// ---------- Create -----------------------------------------------------------
-
 // Create makes the tag and builds state from the write's own response: the created tag object for an annotated
 // tag (which also creates the ref), the target commit for a lightweight tag (a ref update). No read is issued after the write, so a stale read cannot reach state.
 func (r *gitRepositoryTagResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -82,7 +80,7 @@ func (r *gitRepositoryTagResource) Create(ctx context.Context, req resource.Crea
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		projectID, err := gitTagProjectID(r.clients, repoID)
+		projectID, err := gitTagProjectID(ctx, r.clients, repoID)
 		if err != nil {
 			resp.Diagnostics.AddError("Error resolving the project of the repository", err.Error())
 			return
@@ -107,7 +105,7 @@ func (r *gitRepositoryTagResource) Create(ctx context.Context, req resource.Crea
 	// Creating an annotated tag creates refs/tags/<name> as well (a second ref update fails with staleOldObjectId);
 	// only a lightweight tag needs the ref written here.
 	if plan.AnnotatedTag.IsNull() {
-		if err := updateRefsFramework(r.clients, git.UpdateRefsArgs{
+		if err := updateRefsFramework(ctx, r.clients, git.UpdateRefsArgs{
 			RefUpdates: &[]git.GitRefUpdate{{
 				Name:        converter.String(REF_TAG_PREFIX + name),
 				NewObjectId: converter.String(snap.ObjectID),
@@ -136,8 +134,6 @@ func gitTagExpandAnnotated(name, target string, a gitTagAnnotatedModel) *git.Git
 	return tag
 }
 
-// ---------- Read -------------------------------------------------------------
-
 func (r *gitRepositoryTagResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state gitRepositoryTagModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -151,7 +147,7 @@ func (r *gitRepositoryTagResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 
-	snap, err := gitTagLookup(r.clients, repoID, name)
+	snap, err := gitTagLookup(ctx, r.clients, repoID, name)
 	if err != nil {
 		if errors.Is(err, gitTagNotFound) {
 			resp.State.RemoveResource(ctx)
@@ -168,15 +164,11 @@ func (r *gitRepositoryTagResource) Read(ctx context.Context, req resource.ReadRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ---------- Update -----------------------------------------------------------
-
 // Update is not supported: every argument forces replacement, so Terraform never calls it.
 func (r *gitRepositoryTagResource) Update(_ context.Context, _ resource.UpdateRequest, resp *resource.UpdateResponse) {
 	resp.Diagnostics.AddError("Update not supported",
 		"betterado_git_repository_tag does not support in-place updates; all attributes require replacement.")
 }
-
-// ---------- Delete -----------------------------------------------------------
 
 // Delete removes the tag ref. The annotated tag object, if any, stays in the repository.
 func (r *gitRepositoryTagResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -192,7 +184,7 @@ func (r *gitRepositoryTagResource) Delete(ctx context.Context, req resource.Dele
 		return
 	}
 
-	snap, err := gitTagLookup(r.clients, repoID, name)
+	snap, err := gitTagLookup(ctx, r.clients, repoID, name)
 	if err != nil {
 		if errors.Is(err, gitTagNotFound) {
 			return
@@ -201,7 +193,7 @@ func (r *gitRepositoryTagResource) Delete(ctx context.Context, req resource.Dele
 		return
 	}
 
-	if err := updateRefsFramework(r.clients, git.UpdateRefsArgs{
+	if err := updateRefsFramework(ctx, r.clients, git.UpdateRefsArgs{
 		RefUpdates: &[]git.GitRefUpdate{{
 			Name:        converter.String(REF_TAG_PREFIX + name),
 			OldObjectId: converter.String(snap.ObjectID),
@@ -212,8 +204,6 @@ func (r *gitRepositoryTagResource) Delete(ctx context.Context, req resource.Dele
 		resp.Diagnostics.AddError("Error deleting tag", fmt.Sprintf("Deleting tag %q: %v", name, err))
 	}
 }
-
-// ---------- ImportState ------------------------------------------------------
 
 // ImportState takes "<repository_id>:<tag_name>"; the Read that follows fills every other attribute.
 func (r *gitRepositoryTagResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

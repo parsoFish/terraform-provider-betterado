@@ -55,7 +55,7 @@ func teamIterationCapacityTestNewResource(t *testing.T) (*TeamIterationCapacityR
 
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	return &TeamIterationCapacityResource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}, work
+	return &TeamIterationCapacityResource{client: &client.AggregatedClient{WorkClient: work}}, work
 }
 
 // teamIterationCapacityTestMember is one planned member: activities as name to hours.
@@ -214,7 +214,7 @@ func TestTeamIterationCapacityResource_Create_ReplacesAndBuildsStateFromTheSettl
 			teamIterationCapacityTestAPIMember(teamIterationCapacityTestAlice, map[string]float32{"Testing": 6.4}, [2]time.Time{start, end}),
 			teamIterationCapacityTestAPIMember(teamIterationCapacityTestBob, nil),
 		), nil,
-	)
+	).Times(2) // the capacity adopted before the write, then the settled read
 
 	plan := tfsdk.Plan{Schema: resp.Schema, Raw: teamIterationCapacityTestRaw(t, teamIterationCapacityTestPlanModel(
 		t,
@@ -222,6 +222,7 @@ func TestTeamIterationCapacityResource_Create_ReplacesAndBuildsStateFromTheSettl
 		teamIterationCapacityTestMember{id: teamIterationCapacityTestBob},
 	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	teamAdoptionTestPrivate(t, &cresp)
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.False(t, cresp.Diagnostics.HasError(), "%v", cresp.Diagnostics)
 
@@ -275,6 +276,7 @@ func TestTeamIterationCapacityResource_Create_TimesOutWhenTheWriteNeverShows(t *
 		teamIterationCapacityTestMember{id: teamIterationCapacityTestAlice, activities: map[string]float64{"Development": 3}},
 	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	teamAdoptionTestPrivate(t, &cresp)
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.True(t, cresp.Diagnostics.HasError())
 	assert.Contains(t, cresp.Diagnostics.Errors()[0].Detail(), "did not show the written values")
@@ -283,6 +285,7 @@ func TestTeamIterationCapacityResource_Create_TimesOutWhenTheWriteNeverShows(t *
 func TestTeamIterationCapacityResource_Create_ReturnsTheWriteError(t *testing.T) {
 	r, work := teamIterationCapacityTestNewResource(t)
 	resp, typ := teamIterationCapacityTestSchema(t)
+	work.EXPECT().GetCapacitiesWithIdentityRefAndTotals(gomock.Any(), gomock.Any()).Return(teamIterationCapacityTestAPI(0, 0, teamIterationCapacityTestAPIMember(teamIterationCapacityTestAlice, nil)), nil)
 	work.EXPECT().ReplaceCapacitiesWithIdentityRef(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	plan := tfsdk.Plan{Schema: resp.Schema, Raw: teamIterationCapacityTestRaw(t, teamIterationCapacityTestPlanModel(
@@ -290,6 +293,7 @@ func TestTeamIterationCapacityResource_Create_ReturnsTheWriteError(t *testing.T)
 		teamIterationCapacityTestMember{id: teamIterationCapacityTestAlice, activities: map[string]float64{"Development": 3}},
 	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	teamAdoptionTestPrivate(t, &cresp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &cresp)
 	require.True(t, cresp.Diagnostics.HasError())
 	assert.Contains(t, cresp.Diagnostics.Errors()[0].Detail(), "boom")
@@ -384,54 +388,6 @@ func TestTeamIterationCapacityResource_Read_OtherErrorsAreReported(t *testing.T)
 }
 
 // ── Delete ────────────────────────────────────────────────────────────────────
-
-func TestTeamIterationCapacityResource_Delete_ResetsEveryMember(t *testing.T) {
-	r, work := teamIterationCapacityTestNewResource(t)
-	work.EXPECT().GetCapacitiesWithIdentityRefAndTotals(gomock.Any(), gomock.Any()).Return(
-		teamIterationCapacityTestAPI(
-			5, 0,
-			teamIterationCapacityTestAPIMember(teamIterationCapacityTestAlice, map[string]float32{"Development": 3}),
-			teamIterationCapacityTestAPIMember(teamIterationCapacityTestBob, map[string]float32{"Design": 2}),
-		), nil,
-	)
-	work.EXPECT().ReplaceCapacitiesWithIdentityRef(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, args azwork.ReplaceCapacitiesWithIdentityRefArgs) (*[]azwork.TeamMemberCapacityIdentityRef, error) {
-			require.Len(t, *args.Capacities, 2)
-			for _, c := range *args.Capacities {
-				require.Len(t, *c.Activities, 1)
-				assert.Nil(t, (*c.Activities)[0].Name)
-				assert.Equal(t, float32(0), *(*c.Activities)[0].CapacityPerDay)
-				assert.Empty(t, *c.DaysOff)
-			}
-			return args.Capacities, nil
-		},
-	)
-	state := teamIterationCapacityTestState(t, teamIterationCapacityTestMember{id: teamIterationCapacityTestAlice, activities: map[string]float64{"Development": 3}})
-	dresp := resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &dresp)
-	require.False(t, dresp.Diagnostics.HasError(), "%v", dresp.Diagnostics)
-}
-
-func TestTeamIterationCapacityResource_Delete_AGoneIterationIsDone(t *testing.T) {
-	r, work := teamIterationCapacityTestNewResource(t)
-	work.EXPECT().GetCapacitiesWithIdentityRefAndTotals(gomock.Any(), gomock.Any()).Return(nil, teamIterationCapacityTestNotFound())
-	state := teamIterationCapacityTestState(t, teamIterationCapacityTestMember{id: teamIterationCapacityTestAlice})
-	dresp := resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &dresp)
-	require.False(t, dresp.Diagnostics.HasError(), "%v", dresp.Diagnostics)
-}
-
-func TestTeamIterationCapacityResource_Delete_ReportsAFailedReset(t *testing.T) {
-	r, work := teamIterationCapacityTestNewResource(t)
-	work.EXPECT().GetCapacitiesWithIdentityRefAndTotals(gomock.Any(), gomock.Any()).Return(
-		teamIterationCapacityTestAPI(0, 0, teamIterationCapacityTestAPIMember(teamIterationCapacityTestAlice, nil)), nil,
-	)
-	work.EXPECT().ReplaceCapacitiesWithIdentityRef(gomock.Any(), gomock.Any()).Return(nil, errors.New("denied"))
-	state := teamIterationCapacityTestState(t, teamIterationCapacityTestMember{id: teamIterationCapacityTestAlice})
-	dresp := resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &dresp)
-	require.True(t, dresp.Diagnostics.HasError())
-}
 
 // ── ImportState ───────────────────────────────────────────────────────────────
 
@@ -591,7 +547,7 @@ func TestTeamIterationCapacityFlatten_ReadsFloat32AsTheConfiguredDecimal(t *test
 func TestTeamIterationCapacityDataSource_Read_ListsEveryMemberWithTotals(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	d := &TeamIterationCapacityDataSource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}
+	d := &TeamIterationCapacityDataSource{client: &client.AggregatedClient{WorkClient: work}}
 	work.EXPECT().GetCapacitiesWithIdentityRefAndTotals(gomock.Any(), gomock.Any()).Return(
 		teamIterationCapacityTestAPI(
 			3, 0,
@@ -627,7 +583,7 @@ func TestTeamIterationCapacityDataSource_Read_ListsEveryMemberWithTotals(t *test
 func TestTeamIterationCapacityDataSource_Read_ErrorsWhenGone(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	d := &TeamIterationCapacityDataSource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}
+	d := &TeamIterationCapacityDataSource{client: &client.AggregatedClient{WorkClient: work}}
 	work.EXPECT().GetCapacitiesWithIdentityRefAndTotals(gomock.Any(), gomock.Any()).Return(nil, teamIterationCapacityTestNotFound())
 
 	var sresp datasource.SchemaResponse

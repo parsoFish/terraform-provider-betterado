@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -18,8 +17,7 @@ import (
 
 const checkExclusiveLockNode = "betterado_check_exclusive_lock.test"
 
-// checkExclusiveLockReadBack fetches the check from the service, hands it to check, and records
-// the service's own answer as evidence.
+// checkExclusiveLockReadBack fetches the check from the service, hands it to check.
 func checkExclusiveLockReadBack(tfNode string, check func(*pipelineschecksextras.CheckConfiguration) error) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -35,14 +33,12 @@ func checkExclusiveLockReadBack(tfNode string, check func(*pipelineschecksextras
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		got, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(clients.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+		got, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
 			Project: &projectID, Id: &id, Expand: converter.ToPtr(pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings),
 		})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/checks/configurations/%d?$expand=settings", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-check-exclusive-lock", url, got)
 		return check(got)
 	}
 }
@@ -179,7 +175,7 @@ func TestAccCheckExclusiveLock_validation(t *testing.T) {
 		{"timeout above the limit", "timeout = 43201", projectID, "endpoint", `(?s)timeout.*between 1 and 43200`},
 		{"timeout of zero", "timeout = 0", projectID, "endpoint", `(?s)timeout.*between 1 and 43200`},
 		{"unknown lock behaviour", `lock_behavior = "parallel"`, projectID, "endpoint", `(?s)lock_behavior.*sequential`},
-		{"project id not a UUID", "", "Fabrikam", "endpoint", `(?s)project_id.*valid UUID`},
+		{"project id not a UUID", "", "Fabrikam", "endpoint", `"Fabrikam"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 		{"unknown target type", "", projectID, "agentpool", `(?s)target_resource_type.*endpoint`},
 	}
 	steps := make([]resource.TestStep, 0, len(invalid))

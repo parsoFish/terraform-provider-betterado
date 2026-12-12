@@ -218,25 +218,6 @@ func TestFeatureFlagReadSetsCompositeID(t *testing.T) {
 	assert.Equal(t, featureFlagTestFeature+"/project/"+featureFlagTestProject, model.ID.ValueString())
 }
 
-func TestFeatureFlagDeleteOrganizationScopeResetsToUndefined(t *testing.T) {
-	featureFlagFastSettle(t)
-	ctrl := gomock.NewController(t)
-	mockFC := NewMockClient(ctrl)
-	ctx := context.Background()
-	model := featureFlagOrgModel()
-
-	mockFC.EXPECT().SetFeatureState(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, args featuremanagementapi.SetFeatureStateArgs) (*featuremanagementapi.ContributedFeatureState, error) {
-			assert.Equal(t, featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined, *args.Feature.State)
-			assert.Nil(t, args.Reason, "a delete never sends the configured change reason")
-			return featureFlagState("undefined"), nil
-		},
-	)
-	mockFC.EXPECT().GetFeatureState(gomock.Any(), gomock.Any()).Return(featureFlagState("undefined"), nil).MinTimes(2)
-
-	require.False(t, deleteFeatureFlag(ctx, mockFC, &model).HasError())
-}
-
 // The service answers a read with the previous state for a few seconds after a
 // write, and different nodes disagree: the write path must wait until the new
 // state is served consistently instead of failing or storing a stale read.

@@ -28,7 +28,7 @@ import (
 func projectPropertiesTestResource(t *testing.T) (*ProjectPropertiesResource, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &ProjectPropertiesResource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}, mock
+	return &ProjectPropertiesResource{client: &client.AggregatedClient{CoreClient: mock}}, mock
 }
 
 func projectPropertiesTestSchema(t *testing.T) tfsdk.State {
@@ -168,36 +168,6 @@ func TestProjectPropertiesResource_ReadReturnsOtherErrors(t *testing.T) {
 	assert.False(t, resp.State.Raw.IsNull())
 }
 
-func TestProjectPropertiesResource_DeleteRemovesTheManagedProperties(t *testing.T) {
-	t.Parallel()
-	r, mock := projectPropertiesTestResource(t)
-	var sent []webapi.JsonPatchOperation
-	mock.EXPECT().SetProjectProperties(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a adocore.SetProjectPropertiesArgs) error {
-		sent = *a.PatchDocument
-		return nil
-	})
-	state := projectPropertiesTestRaw(t, projectPropertiesTestModel(map[string]string{"a": "1", "b": "2"}))
-
-	resp := &resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Len(t, sent, 2)
-	for _, op := range sent {
-		assert.Equal(t, webapi.OperationValues.Remove, *op.Op)
-	}
-}
-
-func TestProjectPropertiesResource_DeleteToleratesADeletedProject(t *testing.T) {
-	t.Parallel()
-	r, mock := projectPropertiesTestResource(t)
-	mock.EXPECT().SetProjectProperties(gomock.Any(), gomock.Any()).Return(notFoundErr())
-	state := projectPropertiesTestRaw(t, projectPropertiesTestModel(map[string]string{"a": "1"}))
-
-	resp := &resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
-	assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
 // TestProjectPropertiesResource_CreateWaitsOutStaleReads covers the service
 // answering the first reads after a write without the new property.
 func TestProjectPropertiesResource_CreateWaitsOutStaleReads(t *testing.T) {
@@ -215,6 +185,7 @@ func TestProjectPropertiesResource_CreateWaitsOutStaleReads(t *testing.T) {
 
 	plan := projectPropertiesTestRaw(t, projectPropertiesTestModel(map[string]string{"a": "1"}))
 	resp := &resource.CreateResponse{State: projectPropertiesTestSchema(t)}
+	projectFeaturesInitPrivate(resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: plan.Schema, Raw: plan.Raw}}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
@@ -306,7 +277,7 @@ func TestProjectPropertiesDataSource_Read(t *testing.T) {
 
 	t.Run("reads every property, rendering non-strings as text", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a adocore.GetProjectPropertiesArgs) (*[]adocore.ProjectProperty, error) {
 			assert.Nil(t, a.Keys, "no filter unless keys is set")
 			return projectPropertiesTestList(map[string]interface{}{"System.Microsoft.TeamFoundation.Team.Count": float64(9), "owner": "a"}), nil
@@ -324,7 +295,7 @@ func TestProjectPropertiesDataSource_Read(t *testing.T) {
 
 	t.Run("keys filter the request", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a adocore.GetProjectPropertiesArgs) (*[]adocore.ProjectProperty, error) {
 			require.NotNil(t, a.Keys)
 			assert.Equal(t, []string{"owner*"}, *a.Keys)
@@ -338,7 +309,7 @@ func TestProjectPropertiesDataSource_Read(t *testing.T) {
 
 	t.Run("a missing project is an error", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(nil, notFoundErr())
 		resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(rawType, nil)}}
 		ds.Read(context.Background(), datasource.ReadRequest{Config: configWith(types.SetNull(types.StringType))}, resp)

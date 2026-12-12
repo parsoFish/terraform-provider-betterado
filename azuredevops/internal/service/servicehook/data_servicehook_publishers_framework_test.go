@@ -33,7 +33,7 @@ func newPublishersFixture(t *testing.T, withRelease bool) publishersFixture {
 	ctrl := gomock.NewController(t)
 	org := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	release := azdosdkmocks.NewMockServicehooksClient(ctrl)
-	c := &client.AggregatedClient{ServiceHooksClient: org, Ctx: context.Background()}
+	c := &client.AggregatedClient{ServiceHooksClient: org}
 	if withRelease {
 		c.ServiceHooksReleaseClient = release
 	}
@@ -80,12 +80,6 @@ func publishersTestRead(t *testing.T, f publishersFixture, values map[string]att
 
 func publishersTestPublisher(id string) servicehooks.Publisher {
 	return servicehooks.Publisher{Id: converter.String(id), Name: converter.String("Name of " + id)}
-}
-
-func TestUnitServicehookPublishers_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewServicehookPublishersDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_servicehook_publishers", resp.TypeName)
 }
 
 func TestUnitServicehookPublishers_ListMergesBothHostsOrderedByID(t *testing.T) {

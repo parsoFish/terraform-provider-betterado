@@ -70,7 +70,6 @@ func (r *VariableGroupResource) expandToParams(ctx context.Context, plan *variab
 		VariableGroupProjectReferences: mergeProjectReferences(existingRefs, projectUUID, name, description),
 	}
 
-	// Key vault
 	if !plan.KeyVault.IsNull() && !plan.KeyVault.IsUnknown() {
 		var kvElems []keyVaultModel
 		diags.Append(plan.KeyVault.ElementsAs(ctx, &kvElems, false)...)
@@ -100,14 +99,14 @@ func (r *VariableGroupResource) expandToParams(ctx context.Context, plan *variab
 			params.Type = converter.String(azureKeyVaultType)
 
 			// searchAzureKVSecrets expects variables as []interface{} with a "name" key
-			// in each element (matches the SDKv2 TypeSet element format).
+			// in each element (the element format provider 2.0.2 used).
 			kvVarList := make([]interface{}, 0, len(variableElems))
 			for _, v := range variableElems {
 				kvVarList = append(kvVarList, map[string]interface{}{
 					"name": v.Name.ValueString(),
 				})
 			}
-			kvSecrets, invalidSecrets, err := searchAzureKVSecrets(r.client, projectID, kvName, seID, kvVarList, depth)
+			kvSecrets, invalidSecrets, err := searchAzureKVSecrets(ctx, r.client, projectID, kvName, seID, kvVarList, depth)
 			if err != nil {
 				diags.AddError("Error fetching Key Vault secrets", err.Error())
 				return nil, diags

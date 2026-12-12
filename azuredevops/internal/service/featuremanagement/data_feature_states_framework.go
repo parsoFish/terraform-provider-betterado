@@ -66,13 +66,9 @@ func featureStatesObjectType() types.ObjectType {
 	}}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *FeatureStatesDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_feature_states"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *FeatureStatesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -153,8 +149,6 @@ func (d *FeatureStatesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *FeatureStatesDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -169,8 +163,6 @@ func (d *FeatureStatesDataSource) Configure(_ context.Context, req datasource.Co
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *FeatureStatesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

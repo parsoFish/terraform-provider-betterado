@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -106,7 +107,7 @@ func (d *VariableGroupDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{variableGroupUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Optional:    true,
@@ -142,7 +143,7 @@ func (d *VariableGroupDataSource) Schema(_ context.Context, _ datasource.SchemaR
 						"secret_value": schema.StringAttribute{
 							Computed:    true,
 							Sensitive:   true,
-							Description: "The secret value of the variable.",
+							Description: "The secret value of the variable. Always empty: the service does not return the value of a secret variable.",
 						},
 						"is_secret": schema.BoolAttribute{
 							Computed:    true,

@@ -58,7 +58,7 @@ func boardDSTestRead(t *testing.T, mock *azdosdkmocks.MockWorkClient, projectID,
 	set("name", name)
 	raw := tftypes.NewValue(obj, vals)
 
-	d := &BoardDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	d := &BoardDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(obj, nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: raw}}, resp)
 	return resp
@@ -275,10 +275,4 @@ func TestBoardDataSource_Read_ResponseWithoutIDIsAnError(t *testing.T) {
 
 	resp := boardDSTestRead(t, mock, boardDSTestProjectID, boardDSTestTeamID, "", "Stories")
 	require.True(t, resp.Diagnostics.HasError())
-}
-
-func TestBoardDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewBoardDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_board", resp.TypeName)
 }

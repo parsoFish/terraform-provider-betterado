@@ -5,12 +5,14 @@ package servicehook
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -44,7 +46,7 @@ func newNotificationFixture(t *testing.T) notificationFixture {
 	release := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	return notificationFixture{
 		org: org, release: release,
-		c: &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release, Ctx: context.Background()},
+		c: &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release},
 	}
 }
 
@@ -285,8 +287,7 @@ func TestUnitServicehookNotificationDataSource_Read(t *testing.T) {
 		assert.Equal(t, "webHooks", got.Details.ConsumerID.ValueString())
 		assert.Equal(t, "2026-12-04T10:30:01Z", got.Details.QueuedDate.ValueString())
 		assert.True(t, got.Details.DequeuedDate.IsNull())
-		assert.Equal(t, "POST /", got.Details.Request.ValueString())
-		assert.Equal(t, "https://example.com/hook", notificationTestMap(t, got.Details.ConsumerInputs)["url"])
+		assert.Equal(t, "<html/>", got.Details.Response.ValueString())
 		assert.Equal(t, "p", notificationTestMap(t, got.Details.PublisherInputs)["projectId"])
 	})
 
@@ -339,4 +340,57 @@ func TestUnitServicehookNotificationDataSource_Read(t *testing.T) {
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Equal(t, "Client not configured", resp.Diagnostics.Errors()[0].Summary())
 	})
+}
+
+// Observed on the live service for a webhook subscription with basic authentication and a custom header:
+// the notification's request log shows the Authorization and custom header values as `********` and its
+// consumerInputs show basicAuthPassword as `********`, but httpHeaders and the url, which the service does not
+// class as confidential (a Slack, Teams or Zapier webhook URL is a credential and is one of them), come back in
+// clear text. So the delivery's request and consumer inputs can carry a secret, and no notification data
+// source returns either of them.
+func TestUnitServicehookNotificationDataSources_ReturnNoRequestAndNoConsumerInputs(t *testing.T) {
+	ctx := context.Background()
+	for name, d := range map[string]datasource.DataSource{
+		"betterado_servicehook_notification":          NewServicehookNotificationDataSource(),
+		"betterado_servicehook_notifications":         NewServicehookNotificationsDataSource(),
+		"betterado_servicehook_notifications_summary": NewServicehookNotificationsSummaryDataSource(),
+	} {
+		var sch datasource.SchemaResponse
+		d.Schema(ctx, datasource.SchemaRequest{}, &sch)
+		require.False(t, sch.Diagnostics.HasError(), name)
+		for path, a := range servicehookNotificationDetailsAttributesOf(sch.Schema.Attributes) {
+			assert.NotEqual(t, "request", path, "%s", name)
+			assert.NotEqual(t, "consumer_inputs", path, "%s", name)
+			assert.False(t, a.IsSensitive(), "%s: %s would be a secret returned by a data source", name, path)
+		}
+	}
+	var details notificationDetailsModel
+	_, hasRequest := reflect.TypeOf(details).FieldByName("Request")
+	_, hasConsumerInputs := reflect.TypeOf(details).FieldByName("ConsumerInputs")
+	assert.False(t, hasRequest)
+	assert.False(t, hasConsumerInputs)
+}
+
+// servicehookNotificationDetailsAttributesOf returns the attributes of every `details` object found in
+// attrs or in a nested list of notifications, keyed by their name.
+func servicehookNotificationDetailsAttributesOf(attrs map[string]schema.Attribute) map[string]schema.Attribute {
+	found := map[string]schema.Attribute{}
+	var walk func(map[string]schema.Attribute, bool)
+	walk = func(in map[string]schema.Attribute, inDetails bool) {
+		for name, a := range in {
+			if inDetails {
+				found[name] = a
+			}
+			switch n := a.(type) {
+			case schema.SingleNestedAttribute:
+				walk(n.Attributes, inDetails || name == "details")
+			case schema.ListNestedAttribute:
+				walk(n.NestedObject.Attributes, inDetails)
+			case schema.SetNestedAttribute:
+				walk(n.NestedObject.Attributes, inDetails)
+			}
+		}
+	}
+	walk(attrs, false)
+	return found
 }

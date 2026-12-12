@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -22,8 +23,8 @@ const teamAdministratorsNode = "betterado_team_administrators.team_administrator
 const teamAdministratorsTeamsTop = 1000
 
 // TestAccTeamAdministrators_CreateAndUpdate creates a team inside the
-// betterado-standing-demo fixture project so that the captured evidence
-// honestly references the standing-demo project GUID in its URL.
+// betterado-standing-demo fixture project, so that it references the
+// standing-demo project GUID.
 func TestAccTeamAdministrators_CreateAndUpdate(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
@@ -48,7 +49,6 @@ func TestAccTeamAdministrators_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckResourceAttr(teamAdministratorsNode, "mode", "overwrite"),
 					resource.TestCheckResourceAttr(teamAdministratorsNode, "administrators.#", "1"),
 					resource.TestCheckTypeSetElemAttrPair(teamAdministratorsNode, "administrators.*", "data.betterado_group.contributors", "descriptor"),
-					captureTeamAdministratorsEvidence(teamAdministratorsNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -168,7 +168,7 @@ func checkTeamAdministratorsTeamGone(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
 		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, listErr := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(teamAdministratorsTeamsTop),
 			})
@@ -189,37 +189,6 @@ func checkTeamAdministratorsTeamGone(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureTeamAdministratorsEvidence captures live evidence of the team_administrators resource
-// for the forge demo pipeline. Best-effort: never fails the test check.
-func captureTeamAdministratorsEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		if orgURL == "" {
-			return nil
-		}
-		projectID := rs.Primary.Attributes["project_id"]
-		teamID := rs.Primary.Attributes["team_id"]
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil
-		}
-		team, err := clients.CoreClient.GetTeam(clients.Ctx, adocore.GetTeamArgs{
-			ProjectId: &projectID,
-			TeamId:    &teamID,
-		})
-		if err != nil || team == nil {
-			return nil
-		}
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/teams/%s?api-version=7.1", orgURL, projectID, teamID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_team_administrators", apiURL, team)
-		return nil
-	}
 }
 
 // hclTeamAdministratorsInFixtureProject creates a team in the fixture project and

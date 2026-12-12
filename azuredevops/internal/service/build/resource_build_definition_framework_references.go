@@ -48,8 +48,9 @@ func bdFwReferenceAttributes() map[string]schema.Attribute {
 			PlanModifiers: []planmodifier.String{bdFwUseStateForUnknown()},
 		},
 		"web_url": schema.StringAttribute{
-			Computed:    true,
-			Description: "The portal URL of the definition.",
+			Computed:      true,
+			Description:   "The portal URL of the definition.",
+			PlanModifiers: []planmodifier.String{bdFwUseStateForUnknown()},
 		},
 		"yaml_errors": schema.ListAttribute{
 			Computed:    true,
@@ -58,8 +59,6 @@ func bdFwReferenceAttributes() map[string]schema.Attribute {
 		},
 	}
 }
-
-// ── Expand ───────────────────────────────────────────────────────────────────
 
 // expandBdFwReferences sets the definition's variable groups. The definition is replaced as a
 // whole by a write, so an unset attribute is sent as an empty list: it removes what an earlier
@@ -80,8 +79,6 @@ func expandBdFwReferences(ctx context.Context, model buildDefinitionModel, def *
 	def.VariableGroups = &groups
 	return nil
 }
-
-// ── Flatten ──────────────────────────────────────────────────────────────────
 
 // flattenBdFwReferences maps tags, variable groups, uri, type, web_url and yaml_errors.
 func flattenBdFwReferences(def *build.BuildDefinition, model *buildDefinitionModel) {

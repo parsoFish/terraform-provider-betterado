@@ -17,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance at compile time.
@@ -41,8 +42,6 @@ func NewFeedRetentionPolicyResource() resource.Resource {
 		settleTimeout:  feedRetentionPolicySettleTimeout,
 	}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type feedRetentionPolicyModel struct {
 	ID                                   types.String `tfsdk:"id"`
@@ -76,7 +75,7 @@ func (r *feedRetentionPolicyFrameworkResource) Schema(_ context.Context, _ resou
 					requiresReplace(),
 				},
 				Validators: []validator.String{
-					stringIsUUID(),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"project_id": schema.StringAttribute{
@@ -86,7 +85,7 @@ func (r *feedRetentionPolicyFrameworkResource) Schema(_ context.Context, _ resou
 					requiresReplace(),
 				},
 				Validators: []validator.String{
-					stringIsUUID(),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"count_limit": schema.Int64Attribute{
@@ -107,8 +106,6 @@ func (r *feedRetentionPolicyFrameworkResource) Schema(_ context.Context, _ resou
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *feedRetentionPolicyFrameworkResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -123,8 +120,6 @@ func (r *feedRetentionPolicyFrameworkResource) Configure(_ context.Context, req 
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 func (r *feedRetentionPolicyFrameworkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -159,7 +154,7 @@ func (r *feedRetentionPolicyFrameworkResource) Create(ctx context.Context, req r
 // is built from the write's own response; only when the response does not carry
 // both values is the read polled until it reflects what was written.
 func (r *feedRetentionPolicyFrameworkResource) writePolicy(ctx context.Context, feedID, projectID string, countLimit, days int) (*feedapi.FeedRetentionPolicy, error) {
-	written, err := r.client.FeedClient.SetFeedRetentionPolicies(r.client.Ctx, feedapi.SetFeedRetentionPoliciesArgs{
+	written, err := r.client.FeedClient.SetFeedRetentionPolicies(ctx, feedapi.SetFeedRetentionPoliciesArgs{
 		Policy: &feedapi.FeedRetentionPolicy{
 			CountLimit:                           converter.Int(countLimit),
 			DaysToKeepRecentlyDownloadedPackages: converter.Int(days),
@@ -185,8 +180,6 @@ func applyFeedRetentionPolicy(model *feedRetentionPolicyModel, policy *feedapi.F
 		model.DaysToKeepRecentlyDownloadedPackages = types.Int64Value(int64(*policy.DaysToKeepRecentlyDownloadedPackages))
 	}
 }
-
-// ── Read ───────────────────────────────────────────────────────────────────────
 
 func (r *feedRetentionPolicyFrameworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
@@ -225,8 +218,6 @@ func (r *feedRetentionPolicyFrameworkResource) Read(ctx context.Context, req res
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ─────────────────────────────────────────────────────────────────────
-
 func (r *feedRetentionPolicyFrameworkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_feed_retention_policy Update: provider client not configured")
@@ -264,8 +255,6 @@ func (r *feedRetentionPolicyFrameworkResource) Update(ctx context.Context, req r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *feedRetentionPolicyFrameworkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_feed_retention_policy Delete: provider client not configured")
@@ -281,7 +270,7 @@ func (r *feedRetentionPolicyFrameworkResource) Delete(ctx context.Context, req r
 	feedID := model.ID.ValueString()
 	projectID := model.ProjectID.ValueString()
 
-	err := r.client.FeedClient.DeleteFeedRetentionPolicies(r.client.Ctx, feedapi.DeleteFeedRetentionPoliciesArgs{
+	err := r.client.FeedClient.DeleteFeedRetentionPolicies(ctx, feedapi.DeleteFeedRetentionPoliciesArgs{
 		FeedId:  &feedID,
 		Project: nilIfEmpty(projectID),
 	})
@@ -290,8 +279,6 @@ func (r *feedRetentionPolicyFrameworkResource) Delete(ctx context.Context, req r
 			fmt.Sprintf("deleting feed retention policy for feed %s: %s", feedID, err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 func (r *feedRetentionPolicyFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import format: "<feedId>" or "<projectId>/<feedId>"

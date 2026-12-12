@@ -7,6 +7,7 @@ package security
 // organisation's access control lists.
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -70,7 +71,7 @@ func namespaceTokenSlashPath(path string) string {
 }
 
 // serviceEndpointsToken: endpoints/{project_id}[/{service_endpoint_id}].
-func serviceEndpointsToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func serviceEndpointsToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	project, _, err := namespaceTokenGUIDIdentifier(identifiers, "project_id")
 	if err != nil {
 		return "", err
@@ -87,12 +88,12 @@ func serviceEndpointsToken(identifiers map[string]string, _ *client.AggregatedCl
 }
 
 // accountAdminSecurityToken: the single organisation-ownership token.
-func accountAdminSecurityToken(_ map[string]string, _ *client.AggregatedClient) (string, error) {
+func accountAdminSecurityToken(_ context.Context, _ map[string]string, _ *client.AggregatedClient) (string, error) {
 	return "/Ownership", nil
 }
 
 // boardsExternalIntegrationToken: $/{project_id}.
-func boardsExternalIntegrationToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func boardsExternalIntegrationToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	project, _, err := namespaceTokenGUIDIdentifier(identifiers, "project_id")
 	if err != nil {
 		return "", err
@@ -102,7 +103,7 @@ func boardsExternalIntegrationToken(identifiers map[string]string, _ *client.Agg
 
 // dashboardsPrivilegesToken: $/{project_id}[/{team_id}][/{dashboard_id}]; a
 // project-level dashboard carries the zero GUID in the team segment.
-func dashboardsPrivilegesToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func dashboardsPrivilegesToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	project, _, err := namespaceTokenGUIDIdentifier(identifiers, "project_id")
 	if err != nil {
 		return "", err
@@ -129,7 +130,7 @@ func dashboardsPrivilegesToken(identifiers map[string]string, _ *client.Aggregat
 
 // distributedTaskToken: AgentPools/{id}, DeploymentPools/{id} or
 // AgentQueues/{project_id}[/{agent_queue_id}]; exactly one family per token.
-func distributedTaskToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func distributedTaskToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	pool, hasPool, err := namespaceTokenIntIdentifier(identifiers, "agent_pool_id")
 	if err != nil {
 		return "", err
@@ -170,7 +171,7 @@ func distributedTaskToken(identifiers map[string]string, _ *client.AggregatedCli
 }
 
 // environmentToken: Environments/{project_id}[/{environment_id}].
-func environmentToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func environmentToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	project, _, err := namespaceTokenGUIDIdentifier(identifiers, "project_id")
 	if err != nil {
 		return "", err
@@ -187,7 +188,7 @@ func environmentToken(identifiers map[string]string, _ *client.AggregatedClient)
 }
 
 // identityToken: {project_id}[\{group_id}].
-func identityToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func identityToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	project, _, err := namespaceTokenGUIDIdentifier(identifiers, "project_id")
 	if err != nil {
 		return "", err
@@ -203,7 +204,7 @@ func identityToken(identifiers map[string]string, _ *client.AggregatedClient) (s
 }
 
 // libraryToken: Library/{project_id}[/VariableGroup/{variable_group_id}].
-func libraryToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func libraryToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	project, _, err := namespaceTokenGUIDIdentifier(identifiers, "project_id")
 	if err != nil {
 		return "", err
@@ -220,7 +221,7 @@ func libraryToken(identifiers map[string]string, _ *client.AggregatedClient) (st
 }
 
 // metaTaskToken: {project_id}[/{parent_task_group_id}][/{task_group_id}].
-func metaTaskToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func metaTaskToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	project, _, err := namespaceTokenGUIDIdentifier(identifiers, "project_id")
 	if err != nil {
 		return "", err
@@ -247,7 +248,7 @@ func metaTaskToken(identifiers map[string]string, _ *client.AggregatedClient) (s
 }
 
 // planToken: Plan, Plan/{project_id} or Plan/{project_id}/{plan_id}.
-func planToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func planToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	if err := namespaceTokenRequiresParent(identifiers, "plan_id", "project_id"); err != nil {
 		return "", err
 	}
@@ -270,7 +271,7 @@ func planToken(identifiers map[string]string, _ *client.AggregatedClient) (strin
 
 // releaseManagementToken: {project_id}[/{folder path}][/{definition_id}[/Environment/{environment_id}]].
 // A definition's folder is read from the release API when path is not given.
-func releaseManagementToken(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
+func releaseManagementToken(ctx context.Context, identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
 	project, _, err := namespaceTokenGUIDIdentifier(identifiers, "project_id")
 	if err != nil {
 		return "", err
@@ -294,7 +295,7 @@ func releaseManagementToken(identifiers map[string]string, clients *client.Aggre
 		if convErr != nil {
 			return "", fmt.Errorf("invalid definition_id: %w", convErr)
 		}
-		def, getErr := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, release.GetReleaseDefinitionArgs{
+		def, getErr := clients.ReleaseClient.GetReleaseDefinition(ctx, release.GetReleaseDefinitionArgs{
 			Project:      converter.String(project),
 			DefinitionId: converter.Int(definitionID),
 		})
@@ -323,13 +324,13 @@ func releaseManagementToken(identifiers map[string]string, clients *client.Aggre
 }
 
 // utilizationPermissionsToken: the single root token.
-func utilizationPermissionsToken(_ map[string]string, _ *client.AggregatedClient) (string, error) {
+func utilizationPermissionsToken(_ context.Context, _ map[string]string, _ *client.AggregatedClient) (string, error) {
 	return "/", nil
 }
 
 // versionControlItemsToken: $, $/{project_name} or $/{project_name}/{path}; TFVC
 // tokens carry the project's name, not its id.
-func versionControlItemsToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func versionControlItemsToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	if err := namespaceTokenRequiresParent(identifiers, "path", "project_name"); err != nil {
 		return "", err
 	}
@@ -347,12 +348,12 @@ func versionControlItemsToken(identifiers map[string]string, _ *client.Aggregate
 }
 
 // workItemTrackingAdministrationToken: the single administration token.
-func workItemTrackingAdministrationToken(_ map[string]string, _ *client.AggregatedClient) (string, error) {
+func workItemTrackingAdministrationToken(_ context.Context, _ map[string]string, _ *client.AggregatedClient) (string, error) {
 	return "WorkItemTrackingPrivileges", nil
 }
 
 // workItemTrackingProvisionToken: $/{project_id}.
-func workItemTrackingProvisionToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func workItemTrackingProvisionToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	project, _, err := namespaceTokenGUIDIdentifier(identifiers, "project_id")
 	if err != nil {
 		return "", err
@@ -361,7 +362,7 @@ func workItemTrackingProvisionToken(identifiers map[string]string, _ *client.Agg
 }
 
 // workspacesToken: / for the root, /{workspace_name};{owner_id} for one workspace.
-func workspacesToken(identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
+func workspacesToken(_ context.Context, identifiers map[string]string, _ *client.AggregatedClient) (string, error) {
 	name, hasName := namespaceTokenIdentifier(identifiers, "workspace_name")
 	owner, hasOwner := namespaceTokenIdentifier(identifiers, "owner_id")
 	if hasName != hasOwner {

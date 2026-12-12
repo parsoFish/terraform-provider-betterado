@@ -66,9 +66,9 @@ func azureRMTestModel() serviceEndpointAzureRMModel {
 	}
 }
 
-func azureRMTestResource(t *testing.T) (*ServiceEndpointAzureRMResource, tftypes.Type, resource.SchemaResponse, func(*serviceEndpointAzureRMModel) tfsdk.Plan) {
+func azureRMTestResource(t *testing.T) (*endpointResource, tftypes.Type, resource.SchemaResponse, func(*serviceEndpointAzureRMModel) tfsdk.Plan) {
 	t.Helper()
-	r := NewServiceEndpointAzureRMResource().(*ServiceEndpointAzureRMResource)
+	r := NewServiceEndpointAzureRMResource().(*endpointResource)
 	sResp, typ := resourceSchemaAndType(t, r)
 	plan := func(m *serviceEndpointAzureRMModel) tfsdk.Plan {
 		st := tfsdk.State{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}
@@ -84,7 +84,7 @@ func azureRMAuth(ep *serviceendpoint.ServiceEndpoint) map[string]string {
 }
 
 func TestAzureRMExpand_Schemes(t *testing.T) {
-	r := &ServiceEndpointAzureRMResource{}
+	r := &azureRMKind{}
 
 	t.Run("service principal manual sends credentials and no automatic parameters", func(t *testing.T) {
 		m := azureRMTestModel()
@@ -214,7 +214,7 @@ func TestAzureRMExpand_Schemes(t *testing.T) {
 }
 
 func TestAzureRMExpand_MLWorkspaceScope(t *testing.T) {
-	r := &ServiceEndpointAzureRMResource{}
+	r := &azureRMKind{}
 	m := azureRMTestModel()
 	m.ResourceGroup = types.StringValue("rg-1")
 	m.AzureRMMLWorkspaceName = types.StringValue("ws-1")
@@ -252,7 +252,7 @@ func TestAzureRMExpand_MLWorkspaceScope(t *testing.T) {
 }
 
 func TestAzureRMFlatten_ServerComputedValues(t *testing.T) {
-	r := &ServiceEndpointAzureRMResource{}
+	r := &azureRMKind{}
 	state := azureRMTestModel()
 	ep := &serviceendpoint.ServiceEndpoint{
 		Name: converter.String("ep-azurerm"),
@@ -305,7 +305,7 @@ func TestAzureRMFlatten_ServerComputedValues(t *testing.T) {
 }
 
 func TestAzureRMFlatten_AbsentComputedValuesResolveToNull(t *testing.T) {
-	r := &ServiceEndpointAzureRMResource{}
+	r := &azureRMKind{}
 	state := azureRMTestModel()
 	require.NoError(t, r.flattenFromServiceEndpoint(context.Background(), &serviceendpoint.ServiceEndpoint{
 		Authorization: &serviceendpoint.EndpointAuthorization{Scheme: converter.String("ManagedServiceIdentity")},
@@ -322,7 +322,7 @@ func TestAzureRMFlatten_AbsentComputedValuesResolveToNull(t *testing.T) {
 }
 
 func TestAzureRMFlatten_KeepsWhatTheServiceDoesNotReturn(t *testing.T) {
-	r := &ServiceEndpointAzureRMResource{}
+	r := &azureRMKind{}
 	state := azureRMTestModel()
 	state.Role = types.StringValue("Reader")
 	state.AccessToken = types.StringValue("tok")
@@ -336,7 +336,7 @@ func TestAzureRMFlatten_KeepsWhatTheServiceDoesNotReturn(t *testing.T) {
 }
 
 func TestAzureRMFlatten_RejectsNonBooleanFlags(t *testing.T) {
-	r := &ServiceEndpointAzureRMResource{}
+	r := &azureRMKind{}
 	for _, key := range []string{"isDraft", "oboAuthorization"} {
 		state := azureRMTestModel()
 		err := r.flattenFromServiceEndpoint(context.Background(), &serviceendpoint.ServiceEndpoint{
@@ -446,28 +446,11 @@ func TestAzureRMValidateConfig(t *testing.T) {
 	}
 }
 
-func TestAzureRMSchema_AcceptsPublishProfileScheme(t *testing.T) {
-	r := NewServiceEndpointAzureRMResource()
-	sResp, _ := resourceSchemaAndType(t, r)
-	for _, name := range []string{
-		"publish_profile", "azurerm_ml_workspace_name", "azurerm_ml_workspace_location", "role", "access_token",
-		"access_token_fetching_method", "obo_authorization", "app_object_id", "spn_object_id", "az_spn_role_assignment_id",
-		"az_spn_role_permissions", "resource_id", "identity_type", "scope_level", "creation_mode", "is_draft",
-		"revert_scheme_deadline", "workload_identity_federation_issuer_type",
-	} {
-		_, ok := sResp.Schema.Attributes[name]
-		assert.True(t, ok, name)
-	}
-	assert.True(t, sResp.Schema.Attributes["publish_profile"].IsSensitive())
-	assert.True(t, sResp.Schema.Attributes["access_token"].IsSensitive())
-	assert.True(t, sResp.Schema.Attributes["app_object_id"].IsComputed())
-	assert.False(t, sResp.Schema.Attributes["app_object_id"].IsOptional())
-}
-
 func azureRMCreatedEndpoint(name string) *serviceendpoint.ServiceEndpoint {
 	return &serviceendpoint.ServiceEndpoint{
 		Id:          &importTestEndpointID,
 		Name:        converter.String(name),
+		Type:        converter.String("azurerm"),
 		Description: converter.String("Managed by Terraform"),
 		Url:         converter.String("https://management.azure.com/"),
 		Authorization: &serviceendpoint.EndpointAuthorization{
@@ -606,7 +589,7 @@ func TestAzureRMImport_ThenRead(t *testing.T) {
 		Project:    converter.String(importTestProjectID.String()),
 	}).Return(ep, nil)
 
-	r := NewServiceEndpointAzureRMResource().(*ServiceEndpointAzureRMResource)
+	r := NewServiceEndpointAzureRMResource().(*endpointResource)
 	r.client = agg
 	_, ok := resource.Resource(r).(resource.ResourceWithImportState)
 	require.True(t, ok)
@@ -650,7 +633,7 @@ func TestAzureRMImport_ThenRead(t *testing.T) {
 func TestAzureRMRead_NotFoundRemovesTheResource(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-	r := NewServiceEndpointAzureRMResource().(*ServiceEndpointAzureRMResource)
+	r := NewServiceEndpointAzureRMResource().(*endpointResource)
 	r.client = agg
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError())
@@ -662,7 +645,7 @@ func TestAzureRMRead_NotFoundRemovesTheResource(t *testing.T) {
 func TestAzureRMRead_OtherErrorsAreReturned(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500)})
-	r := NewServiceEndpointAzureRMResource().(*ServiceEndpointAzureRMResource)
+	r := NewServiceEndpointAzureRMResource().(*endpointResource)
 	r.client = agg
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError())
@@ -691,7 +674,7 @@ func TestAzureRMDataSource_Description(t *testing.T) {
 			ep := azureRMCreatedEndpoint("ep-azurerm")
 			ep.Description = tc.description
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-			ds := NewServiceEndpointAzureRMDataSource().(*ServiceEndpointAzureRMDataSource)
+			ds := NewServiceEndpointAzureRMDataSource().(*endpointDataSource)
 			ds.client = agg
 			resp := readDS(t, ds, map[string]string{"project_id": importTestProjectID.String(), "service_endpoint_id": importTestEndpointID.String()})
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

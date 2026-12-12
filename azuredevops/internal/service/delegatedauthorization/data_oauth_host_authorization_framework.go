@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -26,7 +27,6 @@ type OAuthHostAuthorizationDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewOAuthHostAuthorizationDataSource returns a new datasource.DataSource.
 func NewOAuthHostAuthorizationDataSource() datasource.DataSource {
 	return &OAuthHostAuthorizationDataSource{}
 }
@@ -37,7 +37,7 @@ func (d *OAuthHostAuthorizationDataSource) Metadata(_ context.Context, req datas
 
 func (d *OAuthHostAuthorizationDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	uuidCheck := []validator.String{
-		stringvalidator.RegexMatches(oauthHostAuthorizationUUIDPattern, "must be a UUID"),
+		validate.UUIDStringCanonical(),
 		stringvalidator.ExactlyOneOf(path.MatchRoot("id"), path.MatchRoot("registration_id")),
 	}
 	resp.Schema = schema.Schema{

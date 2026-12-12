@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -15,6 +14,7 @@ import (
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -29,7 +29,6 @@ type ProjectPropertiesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectPropertiesDataSource returns a new datasource.DataSource.
 func NewProjectPropertiesDataSource() datasource.DataSource {
 	return &ProjectPropertiesDataSource{}
 }
@@ -59,10 +58,7 @@ func (d *ProjectPropertiesDataSource) Schema(_ context.Context, _ datasource.Sch
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"keys": schema.SetAttribute{
@@ -121,7 +117,7 @@ func (d *ProjectPropertiesDataSource) Read(ctx context.Context, req datasource.R
 		args.Keys = &keys
 	}
 
-	props, err := d.client.CoreClient.GetProjectProperties(d.client.Ctx, args)
+	props, err := d.client.CoreClient.GetProjectProperties(ctx, args)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("project not found", fmt.Sprintf("project %s does not exist", projectID))

@@ -16,7 +16,6 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
@@ -52,25 +51,6 @@ func test09PointFixture(id int, testerID string) testplan.TestPoint {
 	return point
 }
 
-func TestUnitTestPointsDataSource_Schema(t *testing.T) {
-	ds := NewTestPointsDataSource()
-	meta := datasource.MetadataResponse{}
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_test_points", meta.TypeName)
-
-	s := datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &s)
-	require.False(t, s.Diagnostics.HasError(), "%v", s.Diagnostics)
-	attrs := s.Schema.Attributes
-	for _, name := range []string{"project_id", "plan_id", "suite_id"} {
-		assert.True(t, attrs[name].IsRequired(), name)
-	}
-	for _, name := range []string{"test_case_id", "test_point_ids", "is_recursive", "include_point_details"} {
-		assert.True(t, attrs[name].IsOptional(), name)
-	}
-	assert.True(t, attrs["points"].IsComputed())
-}
-
 func TestUnitTestPointsDataSource_ReadPassesFiltersAndMapsPoints(t *testing.T) {
 	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
 	m.EXPECT().GetPointsList(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -86,7 +66,7 @@ func TestUnitTestPointsDataSource_ReadPassesFiltersAndMapsPoints(t *testing.T) {
 			return &testplan.GetPointsListResponseValue{Value: []testplan.TestPoint{test09PointFixture(1, "tester-1")}}, nil
 		},
 	)
-	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PointsInput()
 	in.TestCaseID = types.StringValue("900")
@@ -130,7 +110,7 @@ func TestUnitTestPointsDataSource_ReadUnassignedPointHasNullTester(t *testing.T)
 			return &testplan.GetPointsListResponseValue{Value: []testplan.TestPoint{test09PointFixture(1, "")}}, nil
 		},
 	)
-	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PointsInput()
 	var out testPointsDataModel
@@ -156,7 +136,7 @@ func TestUnitTestPointsDataSource_ReadPages(t *testing.T) {
 			},
 		),
 	)
-	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PointsInput()
 	var out testPointsDataModel
@@ -173,7 +153,7 @@ func TestUnitTestPointsDataSource_ReadRejectsANonNumericPlanOrSuite(t *testing.T
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
-			ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+			ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 			in := test09PointsInput()
 			mutate(&in)
 			var out testPointsDataModel
@@ -187,7 +167,7 @@ func TestUnitTestPointsDataSource_ReadRejectsANonNumericPlanOrSuite(t *testing.T
 func TestUnitTestPointsDataSource_ReadReturnsTheAPIError(t *testing.T) {
 	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
 	m.EXPECT().GetPointsList(gomock.Any(), gomock.Any()).Return(nil, errors.New("denied"))
-	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	ds := &TestPointsDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	in := test09PointsInput()
 	var out testPointsDataModel

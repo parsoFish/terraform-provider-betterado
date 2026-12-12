@@ -18,6 +18,7 @@ import (
 	azwiki "github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -78,7 +79,7 @@ func (d *WikiPageDataSource) Metadata(_ context.Context, _ datasource.MetadataRe
 }
 
 func (d *WikiPageDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuid := stringvalidator.RegexMatches(wikiPageUUIDPattern, "must be a valid UUID")
+	uuid := validate.UUIDStringCanonical()
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read a page of an Azure DevOps wiki, by path or by page id.",
 		Attributes: map[string]schema.Attribute{
@@ -207,7 +208,7 @@ func (d *WikiPageDataSource) Read(ctx context.Context, req datasource.ReadReques
 			resp.Diagnostics.AddAttributeError(path.Root("id"), "Invalid page id", convErr.Error())
 			return
 		}
-		result, err = d.client.WikiClient.GetPageById(d.client.Ctx, azwiki.GetPageByIdArgs{
+		result, err = d.client.WikiClient.GetPageById(ctx, azwiki.GetPageByIdArgs{
 			Project:        project,
 			WikiIdentifier: wikiID,
 			Id:             converter.Int(id),
@@ -219,7 +220,7 @@ func (d *WikiPageDataSource) Read(ctx context.Context, req datasource.ReadReques
 		if !model.Version.IsNull() && !model.Version.IsUnknown() {
 			version = model.Version.ValueString()
 		}
-		result, err = d.client.WikiClient.GetPage(d.client.Ctx, azwiki.GetPageArgs{
+		result, err = d.client.WikiClient.GetPage(ctx, azwiki.GetPageArgs{
 			Project:           project,
 			WikiIdentifier:    wikiID,
 			Path:              converter.String(model.Path.ValueString()),

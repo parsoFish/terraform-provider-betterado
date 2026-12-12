@@ -43,7 +43,7 @@ func gitBranchTestResource(t *testing.T) (*gitRepositoryBranchResource, *azdosdk
 	gitMock := azdosdkmocks.NewMockGitClient(gomock.NewController(t))
 	r, ok := NewGitRepositoryBranchResource().(*gitRepositoryBranchResource)
 	require.True(t, ok)
-	r.clients = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	r.clients = &client.AggregatedClient{GitReposClient: gitMock}
 	return r, gitMock
 }
 
@@ -161,7 +161,7 @@ func TestGitRepositoryBranch_observeFlattensTipLockCreatorAndStatuses(t *testing
 		CreationDate: &azuredevops.Time{Time: time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)},
 	}), nil)
 
-	obs, err := gitBranchObserve(&client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, gitBranchTestRepo, gitBranchTestName)
+	obs, err := gitBranchObserve(context.Background(), &client.AggregatedClient{GitReposClient: gitMock}, gitBranchTestRepo, gitBranchTestName)
 	require.NoError(t, err)
 
 	assert.Equal(t, gitBranchTestSource, obs.CommitID)
@@ -190,7 +190,7 @@ func TestGitRepositoryBranch_observeWithoutAnExactRefIsGone(t *testing.T) {
 	other.Value[0].Name = converter.String(REF_BRANCH_PREFIX + gitBranchTestName + "-other")
 	gitMock.EXPECT().GetRefs(gomock.Any(), gomock.Any()).Return(other, nil)
 
-	_, err := gitBranchObserve(&client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, gitBranchTestRepo, gitBranchTestName)
+	_, err := gitBranchObserve(context.Background(), &client.AggregatedClient{GitReposClient: gitMock}, gitBranchTestRepo, gitBranchTestName)
 	require.Error(t, err)
 	assert.True(t, gitBranchIsGone(err, gitBranchTestRepo, gitBranchTestName))
 }
@@ -604,7 +604,7 @@ func gitBranchRunDataSource(t *testing.T, gitMock *azdosdkmocks.MockGitClient, n
 	t.Helper()
 	d, ok := NewGitRepositoryBranchDataSource().(*gitRepositoryBranchDataSource)
 	require.True(t, ok)
-	d.client = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	d.client = &client.AggregatedClient{GitReposClient: gitMock}
 	var sresp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)

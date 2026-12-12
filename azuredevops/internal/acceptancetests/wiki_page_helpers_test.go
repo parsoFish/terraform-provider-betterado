@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -17,12 +18,11 @@ import (
 )
 
 // getWikiPageDirectClient builds an AggregatedClient from AZDO env vars.
-// Used by CheckDestroy because ProtoV6ProviderFactories does not wire the
-// SDKv2 provider singleton's Meta.
+// Used by CheckDestroy: the provider the test harness starts runs in another process.
 func getWikiPageDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // checkWikiPageDestroyedByAttrs verifies, against the API, that every wiki page
@@ -41,7 +41,7 @@ func checkWikiPageDestroyedByAttrs(s *terraform.State) error {
 		if err != nil {
 			return fmt.Errorf("building the API client: %w", err)
 		}
-		_, err = clients.WikiClient.GetPage(clients.Ctx, azwiki.GetPageArgs{
+		_, err = clients.WikiClient.GetPage(context.Background(), azwiki.GetPageArgs{
 			Project:        converter.String(projectID),
 			WikiIdentifier: converter.String(wikiID),
 			Path:           converter.String(path),
@@ -80,7 +80,7 @@ func getWikiPageFromAPI(s *terraform.State, tfNode, path, branch string) (*azwik
 		vt := git.GitVersionTypeValues.Branch
 		args.VersionDescriptor = &git.GitVersionDescriptor{VersionType: &vt, Version: converter.String(branch)}
 	}
-	return clients.WikiClient.GetPage(clients.Ctx, args)
+	return clients.WikiClient.GetPage(context.Background(), args)
 }
 
 // hclWikiPageCodeWiki returns the HCL of a code wiki backed by a new git

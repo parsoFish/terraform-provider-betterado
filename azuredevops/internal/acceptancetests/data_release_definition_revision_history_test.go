@@ -1,10 +1,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -96,7 +95,7 @@ func checkReleaseDefinitionHistoryMatchesAPI(tfDataNode string) resource.TestChe
 		if err != nil {
 			return fmt.Errorf("release_definition_id: %w", err)
 		}
-		revisions, err := clients.ReleaseClient.GetReleaseDefinitionHistory(clients.Ctx, releaseapi.GetReleaseDefinitionHistoryArgs{
+		revisions, err := clients.ReleaseClient.GetReleaseDefinitionHistory(context.Background(), releaseapi.GetReleaseDefinitionHistoryArgs{
 			Project:      &projectID,
 			DefinitionId: &defID,
 		})
@@ -119,9 +118,6 @@ func checkReleaseDefinitionHistoryMatchesAPI(tfDataNode string) resource.TestChe
 				return fmt.Errorf("%s = %q, the API says %q", attr, got, want)
 			}
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/release/definitions/%d/revisions?api-version=7.1", strings.Replace(orgURL, "//dev.azure.com", "//vsrm.dev.azure.com", 1), projectID, defID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-definition-history", url, revisions)
 		return nil
 	}
 }
@@ -144,7 +140,7 @@ func checkReleaseDefinitionHistoryDefinitionGone(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			def, err := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, releaseapi.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: &defID})
+			def, err := clients.ReleaseClient.GetReleaseDefinition(context.Background(), releaseapi.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: &defID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

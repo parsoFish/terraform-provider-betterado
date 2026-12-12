@@ -3,15 +3,13 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -30,10 +28,15 @@ const (
 // a process they create, so destroying the process removes everything they wrote. The
 // system process test writes to the Agile token and clears what it wrote on destroy.
 
+// This test and the system process test run one after the other (resource.Test, not ParallelTest). A process
+// inherits the Readers group's permissions from the Agile system process, and the system process test sets
+// Create on that token and clears it again: run side by side, the effective and inherited Create of the
+// process here is "allow" while that entry stands and "notset" once it is cleared, so a read after the
+// import differs from the state the apply left.
 func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_InheritedProcess(t *testing.T) {
 	processName := testutils.GenerateResourceName()
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testutils.CheckProcessDestroyed,
@@ -82,12 +85,20 @@ func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_InheritedPr
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclWitProcessPermissions(processName, "", `Edit = "deny"`, `Delete = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }
 
+// It writes to the Agile system process, which every process built on it inherits from: serial, see the
+// inherited process test above.
 func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_SystemProcess(t *testing.T) {
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkWitProcessPermissionsCleared(witProcessPermissionsAccNode, "Create"),
@@ -111,6 +122,12 @@ func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_SystemProce
 				ResourceName:      witProcessPermissionsAccNode,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclWitProcessPermissionsSystem(`Create = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})
@@ -214,7 +231,7 @@ resource "betterado_workitemtrackingprocess_process_permissions" "test" {
   permissions = { Edit = "allow" }
 }`, principal),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)valid UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"process_id"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})
@@ -282,11 +299,11 @@ func deleteWitProcessOutOfBand(t *testing.T, processID string) {
 	if err != nil {
 		t.Fatalf("build direct client: %v", err)
 	}
-	if err := clients.WorkItemTrackingProcessClient.DeleteProcessById(clients.Ctx, workitemtrackingprocess.DeleteProcessByIdArgs{ProcessTypeId: &id}); err != nil {
+	if err := clients.WorkItemTrackingProcessClient.DeleteProcessById(context.Background(), workitemtrackingprocess.DeleteProcessByIdArgs{ProcessTypeId: &id}); err != nil {
 		t.Fatalf("deleting process %s out of band: %v", processID, err)
 	}
 	gone := testutils.EventuallyGone(func() error {
-		_, err := clients.WorkItemTrackingProcessClient.GetProcessByItsId(clients.Ctx, workitemtrackingprocess.GetProcessByItsIdArgs{ProcessTypeId: &id})
+		_, err := clients.WorkItemTrackingProcessClient.GetProcessByItsId(context.Background(), workitemtrackingprocess.GetProcessByItsIdArgs{ProcessTypeId: &id})
 		if utils.ResponseWasNotFound(err) {
 			return nil
 		}
@@ -317,8 +334,8 @@ func witProcessPermissionsLiveACE(s *terraform.State, tfNode string) (*securityh
 	if err != nil {
 		return nil, "", "", err
 	}
-	ns, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.Process,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	ns, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.Process,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -346,21 +363,9 @@ func checkWitProcessPermissionsLive(tfNode string, want map[string]string) resou
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			witProcessPermissionsEvidence(token, details)
 			return nil
 		})
 	}
-}
-
-var witProcessPermissionsEvidenceOnce sync.Once
-
-// witProcessPermissionsEvidence persists the real ACL GET as live evidence, once.
-func witProcessPermissionsEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	witProcessPermissionsEvidenceOnce.Do(func() {
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), witProcessPermissionsAccNamespace, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-process-permissions", url, details)
-	})
 }
 
 // checkWitProcessPermissionsCleared is the CheckDestroy of the tests that write to a system

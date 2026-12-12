@@ -3,7 +3,6 @@
 package taskagent
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -23,7 +22,7 @@ import (
 func elasticPoolsDataSourceFixture(t *testing.T) (*ElasticPoolsDataSource, *azdosdkmocks.MockElasticClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockElasticClient(gomock.NewController(t))
-	return &ElasticPoolsDataSource{client: &client.AggregatedClient{ElasticClient: m, Ctx: context.Background()}}, m
+	return &ElasticPoolsDataSource{client: &client.AggregatedClient{ElasticClient: m}}, m
 }
 
 func TestUnitElasticPoolsDataSource_Read_FlattensEveryPoolOrderedByPoolID(t *testing.T) {
@@ -42,7 +41,7 @@ func TestUnitElasticPoolsDataSource_Read_FlattensEveryPoolOrderedByPoolID(t *tes
 		},
 	}, nil)
 
-	resp := taskagent23ReadDataSource(t, d, elasticPoolsDataModel{ID: types.StringNull()})
+	resp := dataSourceRead(t, d, elasticPoolsDataModel{ID: types.StringNull()})
 	var got elasticPoolsDataModel
 	taskagent23State(t, resp, &got)
 
@@ -75,7 +74,7 @@ func TestUnitElasticPoolsDataSource_Read_NoPoolsIsAnEmptyList(t *testing.T) {
 	d, m := elasticPoolsDataSourceFixture(t)
 	m.EXPECT().GetElasticPools(gomock.Any(), gomock.Any()).Return(&[]elastic.ElasticPool{}, nil)
 
-	resp := taskagent23ReadDataSource(t, d, elasticPoolsDataModel{ID: types.StringNull()})
+	resp := dataSourceRead(t, d, elasticPoolsDataModel{ID: types.StringNull()})
 	var got elasticPoolsDataModel
 	taskagent23State(t, resp, &got)
 	assert.NotNil(t, got.ElasticPools)
@@ -86,7 +85,7 @@ func TestUnitElasticPoolsDataSource_Read_ReturnsTheApiError(t *testing.T) {
 	d, m := elasticPoolsDataSourceFixture(t)
 	m.EXPECT().GetElasticPools(gomock.Any(), gomock.Any()).Return(nil, errors.New("service unavailable"))
 
-	resp := taskagent23ReadDataSource(t, d, elasticPoolsDataModel{ID: types.StringNull()})
+	resp := dataSourceRead(t, d, elasticPoolsDataModel{ID: types.StringNull()})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "service unavailable")
 }

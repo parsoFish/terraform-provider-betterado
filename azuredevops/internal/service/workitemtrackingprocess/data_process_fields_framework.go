@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 )
 
@@ -27,7 +28,6 @@ type processFieldsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProcessFieldsDataSource returns the process fields data source.
 func NewProcessFieldsDataSource() datasource.DataSource {
 	return &processFieldsDataSource{}
 }
@@ -63,7 +63,7 @@ func (d *processFieldsDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"process_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the process.",
-				Validators:  []validator.String{processUUIDValidator},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"fields": schema.ListNestedAttribute{
 				Computed:    true,

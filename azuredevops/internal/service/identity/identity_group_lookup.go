@@ -16,9 +16,6 @@ import (
 // identityGroupNonBlank matches a string with at least one non-space character.
 var identityGroupNonBlank = regexp.MustCompile(`\S`)
 
-// identityGroupUUIDPattern matches a canonical UUID.
-var identityGroupUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // identityGroupQueryMembershipValues are the values the service accepts for
 // the queryMembership parameter of GET _apis/identities/{identityId}.
 var identityGroupQueryMembershipValues = []string{"none", "direct", "expanded", "expandedUp", "expandedDown"}
@@ -43,8 +40,8 @@ type identityGroupListArgs struct {
 
 // identityGroupList lists the groups of a project scope with the optional
 // ListGroups filters applied.
-func identityGroupList(clients *client.AggregatedClient, projectID string, opts identityGroupListArgs) ([]identity.Identity, error) {
-	response, err := clients.IdentityClient.ListGroups(clients.Ctx, identity.ListGroupsArgs{
+func identityGroupList(ctx context.Context, clients *client.AggregatedClient, projectID string, opts identityGroupListArgs) ([]identity.Identity, error) {
+	response, err := clients.IdentityClient.ListGroups(ctx, identity.ListGroupsArgs{
 		ScopeIds:   &projectID,
 		Recurse:    opts.Recurse,
 		Deleted:    opts.Deleted,
@@ -61,8 +58,8 @@ func identityGroupList(clients *client.AggregatedClient, projectID string, opts 
 
 // identityGroupFind lists the groups of the project with the filters and
 // returns the one named groupName, or nil when there is none.
-func identityGroupFind(clients *client.AggregatedClient, projectID string, groupName string, opts identityGroupListArgs) (*identity.Identity, error) {
-	groups, err := identityGroupList(clients, projectID, opts)
+func identityGroupFind(ctx context.Context, clients *client.AggregatedClient, projectID string, groupName string, opts identityGroupListArgs) (*identity.Identity, error) {
+	groups, err := identityGroupList(ctx, clients, projectID, opts)
 	if err != nil {
 		return nil, err
 	}

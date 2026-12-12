@@ -4,23 +4,19 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
 const svcEpDockerRegistryType = "betterado_serviceendpoint_dockerregistry"
 
-// TestAccServiceEndpointDockerRegistry_basic verifies the framework-migrated
+// TestAccServiceEndpointDockerRegistry_basic verifies the
 // betterado_serviceendpoint_dockerregistry resource end-to-end:
 //
 //  1. apply — creates a DockerRegistry service endpoint in the pre-existing shared project
-//  2. read-back — asserts name, project_id, the server defaults + captures live evidence
+//  2. read-back — asserts name, project_id, the server defaults
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
 //  4. import — by project ID and by project name (the password is write-only)
 //  5. destroy — endpoint is removed cleanly
@@ -49,7 +45,6 @@ func TestAccServiceEndpointDockerRegistry_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "docker_email", "test@email.com"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "registry_type", "DockerHub"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "UsernamePassword"),
-					captureServiceEndpointDockerRegistryEvidence(tfSvcEpNode),
 				),
 			},
 			{
@@ -170,69 +165,4 @@ resource "betterado_serviceendpoint_dockerregistry" "test" {
   registry_type         = "DockerHub"
 }
 `, serviceEndpointName, description, SharedFixtureProjectName)
-}
-
-// checkServiceEndpointDockerRegistryDestroyed verifies all dockerregistry service endpoints in
-// the state have been deleted. Uses getDirectClient (not testutils.GetProvider().Meta())
-// because ProtoV6ProviderFactories does not wire the SDKv2 provider singleton's Meta.
-func checkServiceEndpointDockerRegistryDestroyed(resourceType string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("checkServiceEndpointDockerRegistryDestroyed: build client: %w", err)
-		}
-		for _, res := range s.RootModule().Resources {
-			if res.Type != resourceType {
-				continue
-			}
-			id, err := uuid.Parse(res.Primary.ID)
-			if err != nil {
-				return fmt.Errorf("invalid service endpoint ID %q: %w", res.Primary.ID, err)
-			}
-			projectID := res.Primary.Attributes["project_id"]
-			ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
-				serviceendpoint.GetServiceEndpointDetailsArgs{
-					EndpointId: &id,
-					Project:    &projectID,
-				})
-			if err == nil && ep != nil && ep.Id != nil {
-				return fmt.Errorf("service endpoint %s still exists after destroy", id)
-			}
-		}
-		return nil
-	}
-}
-
-// captureServiceEndpointDockerRegistryEvidence performs a real live API GET of the
-// created service endpoint and persists the response as forge demo live-evidence
-// (before destroy). Label "acceptance-resource-dockerregistry" matches the forge
-// unifier checkpoint. Best-effort: a capture failure never fails the test.
-func captureServiceEndpointDockerRegistryEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
-			serviceendpoint.GetServiceEndpointDetailsArgs{
-				EndpointId: &id,
-				Project:    &projectID,
-			})
-		if err != nil || ep == nil {
-			return nil
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		endpointURL := fmt.Sprintf("%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-dockerregistry", endpointURL, ep)
-		return nil
-	}
 }

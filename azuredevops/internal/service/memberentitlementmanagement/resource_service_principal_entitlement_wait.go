@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The entitlement service acknowledges a write before every replica serves it:
@@ -18,15 +19,15 @@ import (
 // State is therefore built from the write's own response when that response
 // already shows what was sent, and otherwise from reads polled until they do.
 var (
-	servicePrincipalEntitlementPollInterval = 2 * time.Second
+	servicePrincipalEntitlementPollInterval time.Duration // zero: the retry package's default
 	servicePrincipalEntitlementPollTimeout  = 90 * time.Second
 )
 
 // servicePrincipalEntitlementFetch reads one entitlement for the resource. gone
 // is true when the service has no such entitlement, reports it deleted, or the
 // principal was deleted in its origin directory; err is any other failure.
-func servicePrincipalEntitlementFetch(c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
-	got, gone, err := servicePrincipalEntitlementFetchAny(c, id)
+func servicePrincipalEntitlementFetch(ctx context.Context, c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
+	got, gone, err := servicePrincipalEntitlementFetchAny(ctx, c, id)
 	if err != nil || gone {
 		return nil, gone, err
 	}
@@ -40,8 +41,8 @@ func servicePrincipalEntitlementFetch(c *client.AggregatedClient, id uuid.UUID) 
 // deleted-in-origin rule: an entitlement whose principal no longer exists in its
 // origin directory is returned, so the data source can report it. gone is true
 // only when the service has no such entitlement or reports it deleted or none.
-func servicePrincipalEntitlementFetchAny(c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
-	got, err := c.MemberEntitleManagementClient.GetServicePrincipalEntitlement(c.Ctx,
+func servicePrincipalEntitlementFetchAny(ctx context.Context, c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
+	got, err := c.MemberEntitleManagementClient.GetServicePrincipalEntitlement(ctx,
 		memberentitlementmanagement.GetServicePrincipalEntitlementArgs{ServicePrincipalId: &id})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
@@ -144,28 +145,22 @@ func servicePrincipalEntitlementSettle(ctx context.Context, c *client.Aggregated
 		return written, nil
 	}
 
-	deadline := time.Now().Add(servicePrincipalEntitlementPollTimeout)
-	matches := 0
-	for {
-		got, gone, err := servicePrincipalEntitlementFetch(c, id)
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the service principal entitlement to show the written access level and project entitlements",
+		Timeout:  servicePrincipalEntitlementPollTimeout,
+		Interval: servicePrincipalEntitlementPollInterval,
+		Stable:   2,
+	}, func(context.Context) (*memberentitlementmanagement.ServicePrincipalEntitlement, bool, error) {
+		got, gone, err := servicePrincipalEntitlementFetch(ctx, c, id)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if !gone && servicePrincipalEntitlementSatisfies(want, got) {
-			matches++
-			if matches >= 2 {
-				return got, nil
-			}
-		} else {
-			matches = 0
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("service principal entitlement %s did not show the written access level and project entitlements within %s", id, servicePrincipalEntitlementPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(servicePrincipalEntitlementPollInterval):
-		}
+		return got, !gone && servicePrincipalEntitlementSatisfies(want, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("service principal entitlement %s did not show the written access level and project entitlements within %s", id, t.Timeout)
+		})
 	}
+	return got, nil
 }

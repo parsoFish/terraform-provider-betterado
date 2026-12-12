@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -43,7 +43,6 @@ func TestAccAgentQueuesDataSource_Basic(t *testing.T) {
 			resource.TestCheckResourceAttrSet(tfNode, "queues.#"),
 			checkAgentQueuesContains(tfNode, agentQueuesHostedQueueName, "", true),
 			checkAgentQueuesContains(tfNode, poolName, "betterado_agent_queue.test", false),
-			checkAgentQueuesEvidence(tfNode),
 		)),
 	})
 }
@@ -283,7 +282,7 @@ func checkAgentQueuesDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.TaskAgentClient.GetAgentQueue(clients.Ctx, taskagent.GetAgentQueueArgs{
+			_, getErr := clients.TaskAgentClient.GetAgentQueue(context.Background(), taskagent.GetAgentQueueArgs{
 				QueueId: &queueID, Project: &projectID,
 			})
 			if getErr == nil {
@@ -299,28 +298,4 @@ func checkAgentQueuesDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// checkAgentQueuesEvidence performs the real list GET and writes the response to
-// .forge/live-evidence. Best-effort: never fails the test.
-func checkAgentQueuesEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		queues, err := clients.TaskAgentClient.GetAgentQueues(clients.Ctx, taskagent.GetAgentQueuesArgs{Project: &projectID})
-		if err != nil || queues == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/queues?api-version=7.1-preview.1", orgURL, projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-agent-queues", url, queues)
-		return nil
-	}
 }

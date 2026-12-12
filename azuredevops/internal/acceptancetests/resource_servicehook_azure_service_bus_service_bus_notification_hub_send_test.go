@@ -58,7 +58,6 @@ func TestAccServicehookAzureServiceBusServiceBusNotificationHubSend_basic(t *tes
 		consumer:     "azureServiceBus",
 		action:       "serviceBusNotificationHubSend",
 		eventType:    "build.complete",
-		evidence:     "acceptance-resource-servicehook-azure-service-bus-notification-hub-send",
 		configA:      azureServiceBusNotificationHubSendConfig(projectID, connection, hub, "release || hotfix", "first "+name, ""),
 		configB:      azureServiceBusNotificationHubSendConfig(projectID, connection, hub, "(alpha || beta) && !draft", "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

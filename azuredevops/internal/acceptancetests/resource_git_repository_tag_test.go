@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -135,7 +135,7 @@ func gitTagLiveRef(repoID, name string) (*git.GitRef, error) {
 	if err != nil {
 		return nil, fmt.Errorf("building direct client: %w", err)
 	}
-	refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+	refs, err := clients.GitReposClient.GetRefs(context.Background(), git.GetRefsArgs{
 		RepositoryId: &repoID,
 		Filter:       converter.String("tags/" + name),
 		PeelTags:     converter.Bool(true),
@@ -184,20 +184,17 @@ func checkGitTagLive(node, wantMessage string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{RepositoryId: &repoID})
+		repo, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{RepositoryId: &repoID})
 		if err != nil {
 			return fmt.Errorf("reading repository %s: %w", repoID, err)
 		}
 		projectID := repo.Project.Id.String()
-		tag, err := clients.GitReposClient.GetAnnotatedTag(clients.Ctx, git.GetAnnotatedTagArgs{
+		tag, err := clients.GitReposClient.GetAnnotatedTag(context.Background(), git.GetAnnotatedTagArgs{
 			Project: &projectID, RepositoryId: &repoID, ObjectId: ref.ObjectId,
 		})
 		if err != nil {
 			return fmt.Errorf("reading annotated tag %s: %w", *ref.ObjectId, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git-repository-tag",
-			fmt.Sprintf("%s/%s/_apis/git/repositories/%s/annotatedtags/%s?api-version=7.1-preview.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, repoID, *ref.ObjectId), tag)
 		if tag.Message == nil || strings.TrimSpace(*tag.Message) != wantMessage {
 			return fmt.Errorf("annotated tag message: API %v, want %q", tag.Message, wantMessage)
 		}

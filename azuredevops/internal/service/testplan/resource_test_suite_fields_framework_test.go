@@ -465,7 +465,7 @@ func testSuiteTestResource(t *testing.T) (*TestSuiteResource, *azdosdkmocks.Mock
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	m := azdosdkmocks.NewMockTestplanClient(ctrl)
-	return &TestSuiteResource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}, m
+	return &TestSuiteResource{client: &client.AggregatedClient{TestPlanClient: m}}, m
 }
 
 func testSuiteTestPlanValue(t *testing.T, model testSuiteModel) tfsdk.Plan {

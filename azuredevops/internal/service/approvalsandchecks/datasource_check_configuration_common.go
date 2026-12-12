@@ -2,7 +2,6 @@ package approvalsandchecks
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -40,7 +39,6 @@ var checkConfigEntryAttrTypes = map[string]attr.Type{
 	"display_name":         types.StringType,
 	"timeout":              types.Int64Type,
 	"version":              types.Int64Type,
-	"settings_json":        types.StringType,
 	"created_by":           types.StringType,
 	"created_on":           types.StringType,
 	"modified_by":          types.StringType,
@@ -64,7 +62,6 @@ type checkConfigEntry struct {
 	DisplayName        types.String `tfsdk:"display_name"`
 	Timeout            types.Int64  `tfsdk:"timeout"`
 	Version            types.Int64  `tfsdk:"version"`
-	SettingsJSON       types.String `tfsdk:"settings_json"`
 	CreatedBy          types.String `tfsdk:"created_by"`
 	CreatedOn          types.String `tfsdk:"created_on"`
 	ModifiedBy         types.String `tfsdk:"modified_by"`
@@ -83,7 +80,6 @@ var checkConfigEntryDescriptions = map[string]string{
 	"display_name":         "The display name of the check, from its settings; null for a check type that has none.",
 	"timeout":              "Minutes before the check times out; null for a check type that has none.",
 	"version":              "The version of the check configuration, incremented on every write.",
-	"settings_json":        "The settings of the check as JSON (keys sorted). Sensitive: the settings of some check types, such as request headers, can carry secrets.",
 	"created_by":           "The display name of the identity that configured the check.",
 	"created_on":           "The time the check was configured (RFC 3339, UTC).",
 	"modified_by":          "The display name of the identity that last modified the check.",
@@ -94,7 +90,6 @@ func checkConfigComputedString(name string) schema.StringAttribute {
 	return schema.StringAttribute{
 		Computed:    true,
 		Description: checkConfigEntryDescriptions[name],
-		Sensitive:   name == "settings_json",
 	}
 }
 
@@ -182,7 +177,6 @@ func flattenCheckConfigEntry(check *pipelineschecksextras.CheckConfiguration) (c
 		DisplayName:        types.StringNull(),
 		Timeout:            checkConfigIntOrNull(check.Timeout),
 		Version:            checkConfigIntOrNull(check.Version),
-		SettingsJSON:       types.StringNull(),
 		CreatedBy:          types.StringNull(),
 		CreatedOn:          checkConfigTimeOrNull(check.CreatedOn),
 		ModifiedBy:         types.StringNull(),
@@ -205,12 +199,9 @@ func flattenCheckConfigEntry(check *pipelineschecksextras.CheckConfiguration) (c
 	if check.ModifiedBy != nil {
 		entry.ModifiedBy = checkConfigStringOrNull(check.ModifiedBy.DisplayName)
 	}
+	// The settings themselves are not returned: they can hold a secret the service echoes (the function key
+	// of an Invoke Azure Function check, request headers), and a data source returns no secret value.
 	if check.Settings != nil {
-		raw, err := json.Marshal(check.Settings)
-		if err != nil {
-			return checkConfigEntry{}, fmt.Errorf("encoding the settings of check %d: %w", *check.Id, err)
-		}
-		entry.SettingsJSON = types.StringValue(string(raw))
 		if name, ok := checkConfigDisplayName(check.Settings); ok {
 			entry.DisplayName = types.StringValue(name)
 		}
@@ -241,7 +232,7 @@ func checkConfigDisplayName(settings interface{}) (string, bool) {
 
 // flattenCheckConfigList converts a list of check configurations, ordered by id so the
 // result does not depend on the order the service answers in.
-func flattenCheckConfigList(checks []pipelineschecksextras.CheckConfiguration) (types.List, error) {
+func flattenCheckConfigList(ctx context.Context, checks []pipelineschecksextras.CheckConfiguration) (types.List, error) {
 	entries := make([]checkConfigEntry, 0, len(checks))
 	for i := range checks {
 		entry, err := flattenCheckConfigEntry(&checks[i])
@@ -257,7 +248,7 @@ func flattenCheckConfigList(checks []pipelineschecksextras.CheckConfiguration) (
 	})
 	values := make([]attr.Value, 0, len(entries))
 	for _, entry := range entries {
-		obj, diags := types.ObjectValueFrom(context.Background(), checkConfigEntryAttrTypes, entry)
+		obj, diags := types.ObjectValueFrom(ctx, checkConfigEntryAttrTypes, entry)
 		if diags.HasError() {
 			return types.ListNull(types.ObjectType{AttrTypes: checkConfigEntryAttrTypes}), fmt.Errorf("building check list: %v", diags)
 		}

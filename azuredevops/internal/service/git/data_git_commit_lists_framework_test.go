@@ -48,7 +48,7 @@ func TestGitCommitChangesDataSource_readPagesUntilEmpty(t *testing.T) {
 		return nil, errors.New("unexpected skip")
 	}).Times(2)
 
-	resp := gitCommitTestRead(t, NewGitCommitChangesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+	resp := gitCommitTestRead(t, NewGitCommitChangesDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit,
 	})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -74,7 +74,7 @@ func TestGitCommitChangesDataSource_readCommitWithNoChanges(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	gitMock := azdosdkmocks.NewMockGitClient(ctrl)
 	gitMock.EXPECT().GetChanges(gomock.Any(), gomock.Any()).Return(&git.GitCommitChanges{}, nil)
-	resp := gitCommitTestRead(t, NewGitCommitChangesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+	resp := gitCommitTestRead(t, NewGitCommitChangesDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit,
 	})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -97,7 +97,7 @@ func TestGitCommitChangesDataSource_readErrors(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			gitMock := azdosdkmocks.NewMockGitClient(ctrl)
 			gitMock.EXPECT().GetChanges(gomock.Any(), gomock.Any()).Return(nil, tc.err)
-			resp := gitCommitTestRead(t, NewGitCommitChangesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+			resp := gitCommitTestRead(t, NewGitCommitChangesDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 				"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit,
 			})
 			require.True(t, resp.Diagnostics.HasError())
@@ -129,7 +129,7 @@ func TestGitCommitStatusesDataSource_readLatestOnlyIsOneRequest(t *testing.T) {
 		return &page, nil
 	}).Times(1)
 
-	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit, "project_id": "proj", "latest_only": true,
 	})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -150,7 +150,7 @@ func TestGitCommitStatusesDataSource_readLatestOnlyRefusesATruncatedListing(t *t
 	gitMock := azdosdkmocks.NewMockGitClient(ctrl)
 	full := make([]git.GitStatus, gitCommitPageSize)
 	gitMock.EXPECT().GetStatuses(gomock.Any(), gomock.Any()).Return(&full, nil)
-	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit, "latest_only": true,
 	})
 	require.True(t, resp.Diagnostics.HasError())
@@ -169,7 +169,7 @@ func TestGitCommitStatusesDataSource_readPagesAFullListingUntilEmpty(t *testing.
 		assert.Equal(t, 1, *a.Skip)
 		return &[]git.GitStatus{}, nil
 	}).Times(2)
-	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit,
 	})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -186,7 +186,7 @@ func TestGitCommitStatusesDataSource_readNoStatusesAndNotLatestOnlyByDefault(t *
 		assert.Nil(t, a.Project)
 		return &[]git.GitStatus{}, nil
 	})
-	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit,
 	})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -209,7 +209,7 @@ func TestGitCommitStatusesDataSource_readErrors(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			gitMock := azdosdkmocks.NewMockGitClient(ctrl)
 			gitMock.EXPECT().GetStatuses(gomock.Any(), gomock.Any()).Return(nil, tc.err)
-			resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+			resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock}, map[string]any{
 				"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit,
 			})
 			require.True(t, resp.Diagnostics.HasError())

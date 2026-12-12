@@ -76,12 +76,10 @@ func (u UnavailableClient) failure() error {
 	return errors.New("OAuth authorizations are not available")
 }
 
-// ListAuthorizations implements Client.
 func (u UnavailableClient) ListAuthorizations(context.Context, uuid.UUID) ([]delegatedauthorization.Authorization, error) {
 	return nil, u.failure()
 }
 
-// CurrentUserID implements Client.
 func (u UnavailableClient) CurrentUserID(context.Context) (uuid.UUID, error) {
 	return uuid.Nil, u.failure()
 }
@@ -104,7 +102,6 @@ func (c *ClientImpl) get(ctx context.Context, path, apiVersion string) ([]byte, 
 	return []byte(strings.TrimPrefix(strings.TrimSpace(string(raw)), "\xef\xbb\xbf")), nil
 }
 
-// ListAuthorizations implements Client.
 func (c *ClientImpl) ListAuthorizations(ctx context.Context, userID uuid.UUID) ([]delegatedauthorization.Authorization, error) {
 	if userID == uuid.Nil {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "userID"}
@@ -128,7 +125,6 @@ func (c *ClientImpl) ListAuthorizations(ctx context.Context, userID uuid.UUID) (
 	return envelope.Value, nil
 }
 
-// CurrentUserID implements Client.
 func (c *ClientImpl) CurrentUserID(ctx context.Context) (uuid.UUID, error) {
 	raw, err := c.get(ctx, currentProfilePath, profileAPIVersion)
 	if err != nil {

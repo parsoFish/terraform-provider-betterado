@@ -195,7 +195,6 @@ func TestAccServiceEndpointBlackDuck_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "server_url", "https://first.blackduck.example.com"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
-					captureSvcEpEvidence("acceptance-resource-black-duck", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -10,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -34,7 +34,7 @@ const (
 )
 
 func iterationPermissionsAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // iterationPermissionsAccTokenAndPrincipal splits the resource ID "<acl token>/<principal>".
@@ -58,8 +58,8 @@ func iterationPermissionsAccDetails(attrs map[string]string) (*securityhelper.Pr
 	if err != nil {
 		return nil, "", fmt.Errorf("building ADO client: %w", err)
 	}
-	sn, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.Iteration,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.Iteration,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", err
 	}
@@ -68,7 +68,7 @@ func iterationPermissionsAccDetails(attrs map[string]string) (*securityhelper.Pr
 }
 
 // checkIterationPermissionsLive asserts the ACE the API holds for the principal shows
-// each action as allow, deny or notset, and records the raw ACL once as evidence.
+// each action as allow, deny or notset.
 func checkIterationPermissionsLive(tfNode string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -77,13 +77,11 @@ func checkIterationPermissionsLive(tfNode string, want map[string]string) resour
 		}
 		// The service is eventually consistent: a read right after a write can still
 		// serve the previous ACE, so the assertion retries until it holds.
-		var token string
-		err := testutils.EventuallyGone(func() error {
-			details, tok, err := iterationPermissionsAccDetails(res.Primary.Attributes)
+		return testutils.EventuallyGone(func() error {
+			details, _, err := iterationPermissionsAccDetails(res.Primary.Attributes)
 			if err != nil {
 				return err
 			}
-			token = tok
 			for action, perm := range want {
 				if got := string(details.Explicit[securityhelper.ActionName(action)]); got != perm {
 					return fmt.Errorf("live permission %s is %q, want %q", action, got, perm)
@@ -91,26 +89,6 @@ func checkIterationPermissionsLive(tfNode string, want map[string]string) resour
 			}
 			return nil
 		})
-		if err != nil {
-			return err
-		}
-		clients, err := iterationPermissionsAccClient()
-		if err != nil {
-			return err
-		}
-		nsID := securityhelper.SecurityNamespaceIDValues.Iteration
-		nsUUID := uuid.UUID(nsID)
-		acl, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
-			SecurityNamespaceId: &nsUUID,
-			Token:               &token,
-			IncludeExtendedInfo: converter.Bool(true),
-		})
-		if err == nil {
-			url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1",
-				strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), nsUUID, token)
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-iteration-permissions", url, acl)
-		}
-		return nil
 	}
 }
 
@@ -131,14 +109,14 @@ func checkIterationPermissionsDestroyed(s *terraform.State) error {
 			return err
 		}
 		err = testutils.EventuallyGone(func() error {
-			ids, idErr := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
+			ids, idErr := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
 			if idErr != nil {
 				return fmt.Errorf("resolving principal %s: %w", principal, idErr)
 			}
 			if ids == nil || len(*ids) == 0 || (*ids)[0].Descriptor == nil {
 				return nil
 			}
-			acl, aclErr := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+			acl, aclErr := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 				SecurityNamespaceId: &nsUUID,
 				Token:               &token,
 				Descriptors:         (*ids)[0].Descriptor,
@@ -181,20 +159,20 @@ func iterationPermissionsAccDeleteIterationByName(t *testing.T, iterationName st
 		t.Fatalf("building ADO client: %v", err)
 	}
 	projectName := SharedFixtureProjectName
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: &projectName})
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: &projectName})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("reading the shared project: %v", err)
 	}
 	projectID := project.Id.String()
 	structure := workitemtracking.TreeStructureGroupValues.Iterations
 	depth := 0
-	root, err := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+	root, err := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 		Project: &projectID, StructureGroup: &structure, Depth: &depth,
 	})
 	if err != nil {
 		t.Fatalf("reading the root iteration: %v", err)
 	}
-	if err := clients.WorkItemTrackingClient.DeleteClassificationNode(clients.Ctx, workitemtracking.DeleteClassificationNodeArgs{
+	if err := clients.WorkItemTrackingClient.DeleteClassificationNode(context.Background(), workitemtracking.DeleteClassificationNodeArgs{
 		Project: &projectID, StructureGroup: &structure, Path: &iterationName, ReclassifyId: root.Id,
 	}); err != nil {
 		t.Fatalf("deleting iteration %q outside Terraform: %v", iterationName, err)
@@ -434,6 +412,12 @@ func TestAccIterationPermissions_childIteration(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 				ImportStateIdFunc: iterationPermissionsAccImportID(iterationPermissionsAccNode),
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config2,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

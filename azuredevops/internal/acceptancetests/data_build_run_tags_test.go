@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -29,14 +30,12 @@ func checkBuildRunTagsLive(run *build06AccRun) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.BuildClient.GetBuildTags(clients.Ctx, build.GetBuildTagsArgs{
+		got, err := clients.BuildClient.GetBuildTags(context.Background(), build.GetBuildTagsArgs{
 			Project: converter.String(run.ProjectID), BuildId: converter.Int(run.BuildID),
 		})
 		if err != nil {
 			return fmt.Errorf("reading the tags of run %d: %w", run.BuildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-run-tags",
-			fmt.Sprintf("build/builds/%d/tags", run.BuildID), got)
 		if got == nil || len(*got) != 1 || (*got)[0] != run.Tag {
 			return fmt.Errorf("the API lists %v for run %d, want [%s]", got, run.BuildID, run.Tag)
 		}

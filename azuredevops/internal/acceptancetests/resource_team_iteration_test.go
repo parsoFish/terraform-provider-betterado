@@ -33,11 +33,10 @@ const teamIterationAccAnyTimeFrame = "*"
 // identifiers, the name, the path, the dates and the time frame it computes.
 func teamIterationAccCheckLive(tfNode, iterationNode, wantTimeFrame string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		got, url, err := teamIterationAccLive(s, tfNode)
+		got, err := teamIterationAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team-iteration", url, got)
 		iteration, ok := s.RootModule().Resources[iterationNode]
 		if !ok {
 			return fmt.Errorf("resource %s not found in state", iterationNode)
@@ -229,7 +228,7 @@ resource "betterado_team_iteration" "test" {
 					resource.TestCheckNoResourceAttr(tf, "finish_date"),
 					resource.TestCheckResourceAttrSet(tf, "time_frame"),
 					func(s *terraform.State) error {
-						got, _, err := teamIterationAccLive(s, tf)
+						got, err := teamIterationAccLive(s, tf)
 						if err != nil {
 							return err
 						}

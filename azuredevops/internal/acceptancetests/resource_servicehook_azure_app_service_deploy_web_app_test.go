@@ -52,7 +52,6 @@ func TestAccServicehookAzureAppServiceDeployWebApp_basic(t *testing.T) {
 		consumer:     "azureAppService",
 		action:       "deployWebApp",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-azure-app-service-deploy-web-app",
 		configA:      azureAppServiceDeployWebAppConfig(projectID, urlA, "user-a", "pass-a-"+name, "first "+name, ""),
 		configB:      azureAppServiceDeployWebAppConfig(projectID, urlB, "user-b", "pass-b-"+name, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

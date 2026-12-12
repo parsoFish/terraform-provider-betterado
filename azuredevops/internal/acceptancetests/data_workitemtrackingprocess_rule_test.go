@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -47,7 +47,7 @@ func TestAccWorkitemtrackingprocessRule_DataSource_Get(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "actions.0.action_type", "disallowValue"),
 					resource.TestCheckResourceAttr(tfNode, "actions.0.target_field", "System.State"),
 					resource.TestCheckResourceAttr(tfNode, "actions.0.value", "Closed"),
-					captureRuleDataSourceEvidence(tfNode),
+					checkRuleDataSourceReadsBack(tfNode),
 				),
 			},
 			{
@@ -123,8 +123,8 @@ data "betterado_workitemtrackingprocess_rule" "test" {
 `, ruleWithDisallowValue(workItemTypeName, processName))
 }
 
-// captureRuleDataSourceEvidence records the rule the API returns.
-func captureRuleDataSourceEvidence(tfNode string) resource.TestCheckFunc {
+// checkRuleDataSourceReadsBack reads the rule straight from the API.
+func checkRuleDataSourceReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -134,11 +134,11 @@ func captureRuleDataSourceEvidence(tfNode string) resource.TestCheckFunc {
 		witRefName := res.Primary.Attributes["work_item_type_id"]
 		ruleID := res.Primary.Attributes["id"]
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return err
 		}
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(agg.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
+		_, err = agg.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
 			ProcessId:  converter.UUID(processID),
 			WitRefName: converter.String(witRefName),
 			RuleId:     converter.UUID(ruleID),
@@ -146,8 +146,6 @@ func captureRuleDataSourceEvidence(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/rules/%s?api-version=7.1-preview.2", strings.TrimRight(orgURL, "/"), processID, witRefName, ruleID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-rule", url, apiResponse)
 		return nil
 	}
 }

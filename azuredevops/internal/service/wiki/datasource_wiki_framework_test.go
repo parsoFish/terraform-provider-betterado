@@ -38,7 +38,7 @@ func dsConfig(t *testing.T, m wikiModel) tfsdk.Config {
 }
 
 func runDS(t *testing.T, mock *azdosdkmocks.MockWikiClient, cfg wikiModel) *datasource.ReadResponse {
-	d := &WikiDataSource{client: &client.AggregatedClient{WikiClient: mock, Ctx: context.Background()}}
+	d := &WikiDataSource{client: &client.AggregatedClient{WikiClient: mock}}
 	s := dsSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: dsConfig(t, cfg)}, resp)

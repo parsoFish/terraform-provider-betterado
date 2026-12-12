@@ -4,21 +4,18 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/datahelper"
 )
 
 // TestAccReleaseDefinitionPermissionsFramework exercises the terraform-plugin-framework
-// implementation of betterado_release_definition_permissions via the mux provider path:
+// implementation of betterado_release_definition_permissions:
 //
 //  1. apply — sets all 13 writable ReleaseManagement ACL bits via the framework resource
-//  2. read-back checkpoint — asserts each permission value + captures live evidence
+//  2. read-back checkpoint — asserts each permission value
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
 //  4. destroy — cleans up cleanly
 //
@@ -28,7 +25,7 @@ func TestAccReleaseDefinitionPermissionsFramework(t *testing.T) {
 	fixture := SharedReleaseFixture(t)
 	tfNodeRoot := "betterado_release_definition_permissions.fw_permissions"
 
-	// All writable ReleaseManagement2 ACL bits (mirrors SDKv2 test coverage).
+	// All writable ReleaseManagement2 ACL bits.
 	// Values must be lowercase to match the PermissionTypeValues constants
 	// ("allow", "deny", "notset") — the provider stores and reads back lowercase.
 	allPerms := map[string]string{
@@ -61,8 +58,8 @@ func TestAccReleaseDefinitionPermissionsFramework(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "release_definition_id"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.%", "13"),
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "inherit_permissions"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "effective_permissions.%", "13"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "inherited_permissions.%", "13"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "effective_permissions.%", "14"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "inherited_permissions.%", "14"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "allow"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "deny"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "deny"),
@@ -76,7 +73,6 @@ func TestAccReleaseDefinitionPermissionsFramework(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.AdministerReleasePermissions", "deny"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageDeployments", "allow"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleaseEnvironment", "deny"),
-					captureReleaseDefinitionPermissionsFrameworkEvidence(tfNodeRoot),
 				),
 			},
 			{
@@ -150,42 +146,4 @@ resource "betterado_release_definition_permissions" "fw_permissions" {
   }
 }
 `, fixture.ProjectID, releaseName, rootPermissions)
-}
-
-// captureReleaseDefinitionPermissionsFrameworkEvidence writes
-// .forge/live-evidence/acceptance-resource.json with a real vsrm.dev.azure.com
-// ACL REST GET URL. Best-effort: a failure never fails the test.
-func captureReleaseDefinitionPermissionsFrameworkEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		releaseDefinitionID := res.Primary.Attributes["release_definition_id"]
-		if projectID == "" || releaseDefinitionID == "" {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrmURL := strings.Replace(orgURL, "https://dev.azure.com", "https://vsrm.dev.azure.com", 1)
-		url := fmt.Sprintf(
-			"%s/_apis/accesscontrollists/c788c23e-1b46-4162-8f5e-d7585343b5de?token=%s%%2F%s&api-version=7.1",
-			vsrmURL,
-			projectID, releaseDefinitionID,
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource", url, nil)
-		return nil
-	}
-}
-
-// checkReleaseDefinitionFrameworkPermissionsDestroyed verifies that the release
-// definition created during the test has been cleaned up (uses getDirectClient
-// so it works with the mux provider path).
-func checkReleaseDefinitionFrameworkPermissionsDestroyed(s *terraform.State) error {
-	for _, res := range s.RootModule().Resources {
-		if res.Type == "betterado_release_definition" {
-			return checkReleaseDefinitionDestroyed(s)
-		}
-	}
-	return nil
 }

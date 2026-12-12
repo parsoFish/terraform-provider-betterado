@@ -52,7 +52,6 @@ func TestAccServicehookTrelloCreateList_basic(t *testing.T) {
 		consumer:     "trello",
 		action:       "createList",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-trello-create-list",
 		configA:      trelloCreateListConfig(projectID, "token-a-"+name, "board-a-"+name, true, "List "+name, "first "+name, ""),
 		configB:      trelloCreateListConfig(projectID, "token-b-"+name, "board-b-"+name, false, "List two "+name, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 )
 
@@ -62,13 +63,9 @@ var projectsPropertiesEntryAttrTypes = map[string]attr.Type{
 	"properties": types.MapType{ElemType: types.StringType},
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *ProjectsPropertiesDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_projects_properties"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *ProjectsPropertiesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -83,7 +80,7 @@ func (d *ProjectsPropertiesDataSource) Schema(_ context.Context, _ datasource.Sc
 				Description: "The ids of the projects to read the properties of. A project that does not exist is an error.",
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
-					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(projectIDPattern, "must be a project id (a UUID)")),
+					setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"keys": schema.ListAttribute{
@@ -111,8 +108,6 @@ func (d *ProjectsPropertiesDataSource) Schema(_ context.Context, _ datasource.Sc
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *ProjectsPropertiesDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -127,8 +122,6 @@ func (d *ProjectsPropertiesDataSource) Configure(_ context.Context, req datasour
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *ProjectsPropertiesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model projectsPropertiesDataModel

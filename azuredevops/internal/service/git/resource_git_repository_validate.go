@@ -18,7 +18,7 @@ const (
 )
 
 // ---- ValidateConfig ---------------------------------------------------------
-// Implements RequiredWith / ConflictsWith parity with SDKv2 for nested
+// Implements RequiredWith / ConflictsWith rules of provider 2.0.2 for nested
 // initialization block attributes.
 
 func (r *gitRepositoryResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
@@ -57,6 +57,15 @@ func (r *gitRepositoryResource) ValidateConfig(ctx context.Context, req resource
 	resp.Diagnostics.Append(cfg.Initialization.ElementsAs(ctx, &initBlocks, false)...)
 	if resp.Diagnostics.HasError() || len(initBlocks) == 0 {
 		return
+	}
+	if hasParent && !initBlocks[0].InitType.IsUnknown() && !strings.EqualFold(initBlocks[0].InitType.ValueString(), string(RepoInitTypeValues.Fork)) {
+		resp.Diagnostics.AddAttributeWarning(
+			path.Root("parent_repository_id"),
+			"parent_repository_id is ignored: the repository is not a fork",
+			fmt.Sprintf("Only initialization.init_type = %q creates a fork from a parent; with init_type = %q the service ignores parent_repository_id and Terraform only keeps the value. "+
+				"Remove it: that changes nothing in Azure DevOps. (Provider 2.0.2 required it with the initialization block, so older configurations carry a placeholder.)",
+				string(RepoInitTypeValues.Fork), initBlocks[0].InitType.ValueString()),
+		)
 	}
 
 	validateInitializationBlock(initBlocks[0], &resp.Diagnostics)

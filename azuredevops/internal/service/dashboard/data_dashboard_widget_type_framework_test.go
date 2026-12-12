@@ -32,7 +32,7 @@ func dashboardWidgetTypeDSRead(t *testing.T, mock *azdosdkmocks.MockDashboardCli
 	require.False(t, st.Set(context.Background(), cfg).HasError())
 
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: st.Raw}}
-	ds := &DashboardWidgetTypeDataSource{client: &client.AggregatedClient{DashboardClient: mock, Ctx: context.Background()}}
+	ds := &DashboardWidgetTypeDataSource{client: &client.AggregatedClient{DashboardClient: mock}}
 	ds.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: sch.Schema, Raw: st.Raw}}, resp)
 
 	var out dashboardWidgetTypeDSModel
@@ -112,21 +112,6 @@ func dashboardWidgetTypeDSNullModel() dashboardWidgetTypeDSModel {
 		Tags:                                types.ListNull(types.StringType),
 		Targets:                             types.ListNull(types.StringType),
 	}
-}
-
-func TestDashboardWidgetTypeDataSource_Schema(t *testing.T) {
-	var sch datasource.SchemaResponse
-	NewDashboardWidgetTypeDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &sch)
-	require.False(t, sch.Diagnostics.HasError())
-	assert.True(t, sch.Schema.Attributes["contribution_id"].IsRequired())
-	assert.True(t, sch.Schema.Attributes["project_id"].IsOptional())
-	for _, name := range []string{"id", "uri", "name", "allowed_sizes", "lightbox_options", "supported_scopes"} {
-		assert.True(t, sch.Schema.Attributes[name].IsComputed(), name)
-	}
-
-	var meta datasource.MetadataResponse
-	NewDashboardWidgetTypeDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_dashboard_widget_type", meta.TypeName)
 }
 
 func TestDashboardWidgetTypeDataSource_Read_Full(t *testing.T) {

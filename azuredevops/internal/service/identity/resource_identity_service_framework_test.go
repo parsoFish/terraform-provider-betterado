@@ -73,7 +73,7 @@ func identityServiceEmptyState(t *testing.T) tfsdk.State {
 }
 
 func identityServiceNewResource(mock *azdosdkmocks.MockIdentityClient) *identityServiceResource {
-	return &identityServiceResource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}
+	return &identityServiceResource{client: &client.AggregatedClient{IdentityClient: mock}}
 }
 
 func identityServiceRecord() *identity.Identity {

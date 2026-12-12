@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -82,7 +83,7 @@ func checkGitPushesAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		pushes, err := clients.GitReposClient.GetPushes(clients.Ctx, git.GetPushesArgs{
+		pushes, err := clients.GitReposClient.GetPushes(context.Background(), git.GetPushesArgs{
 			Project:      converter.String(attrs["project_id"]),
 			RepositoryId: converter.String(attrs["repository_id"]),
 		})
@@ -98,8 +99,6 @@ func checkGitPushesAgainstTheService() resource.TestCheckFunc {
 		if got := feature.Primary.Attributes["pushes.#"]; got != "2" {
 			return fmt.Errorf("the pushes of the feature branch are %s", got)
 		}
-		url := gitPRStatusFixtureEvidenceURL(attrs["project_id"], attrs["repository_id"], "pushes?searchCriteria.includeRefUpdates=true&api-version=7.1")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_pushes", url, pushes)
 		return nil
 	}
 }

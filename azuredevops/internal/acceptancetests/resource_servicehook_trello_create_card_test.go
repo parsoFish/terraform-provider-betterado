@@ -70,7 +70,6 @@ func TestAccServicehookTrelloCreateCard_basic(t *testing.T) {
 		consumer:     "trello",
 		action:       "createCard",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-trello-create-card",
 		configA:      trelloCreateCardConfig(projectID, token, boardID, listID, extraA, ""),
 		configB:      trelloCreateCardConfig(projectID, token, boardID, listID, extraB, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

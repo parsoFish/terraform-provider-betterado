@@ -3,11 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -69,14 +69,11 @@ func checkFeatureAvailabilityFlagsListMatchesAPI(email string) resource.TestChec
 		if email != "" {
 			args.UserEmail = converter.String(email)
 		}
-		flags, err := clients.FeatureAvailabilityClient.GetAllFeatureFlags(clients.Ctx, args)
+		flags, err := clients.FeatureAvailabilityClient.GetAllFeatureFlags(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("GetAllFeatureFlags: %w", err)
 		}
 		api := *flags
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feature-availability-flags",
-			fmt.Sprintf("%s/_apis/FeatureFlags?api-version=7.1-preview.1", orgURL), api)
 
 		sort.SliceStable(api, func(i, j int) bool {
 			return featureAvailabilityFlagsListDeref(api[i].Name) < featureAvailabilityFlagsListDeref(api[j].Name)

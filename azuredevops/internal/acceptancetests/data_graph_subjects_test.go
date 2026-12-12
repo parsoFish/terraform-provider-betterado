@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -124,7 +124,7 @@ func checkGraphSubjectsReadBack(tfNode string) resource.TestCheckFunc {
 		}
 		query := res.Primary.Attributes["query"]
 		kinds := []string{"Group"}
-		got, err := clients.GraphClient.QuerySubjects(clients.Ctx, graph.QuerySubjectsArgs{
+		got, err := clients.GraphClient.QuerySubjects(context.Background(), graph.QuerySubjectsArgs{
 			SubjectQuery: &graph.GraphSubjectQuery{Query: &query, SubjectKind: &kinds},
 		})
 		if err != nil || got == nil {
@@ -137,8 +137,6 @@ func checkGraphSubjectsReadBack(tfNode string) resource.TestCheckFunc {
 		if inState != len(*got) {
 			return fmt.Errorf("%s holds %d subjects, the service returns %d", tfNode, inState, len(*got))
 		}
-		url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/graph/subjectquery?api-version=7.1-preview.1"
-		_ = testutils.CaptureLiveEvidence("acceptance-data-graph-subjects", url, got)
 		return nil
 	}
 }

@@ -126,7 +126,7 @@ func TestUnitTaskGroupDataSource_Read_ExposesTheNewReadOnlyExtras(t *testing.T) 
 	tg := taskGroupExtrasPopulatedAPI()
 	mock.EXPECT().GetTaskGroups(gomock.Any(), gomock.Any()).Return(&[]taskagent.TaskGroup{*tg}, nil)
 
-	d := &TaskGroupDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: ctx}}
+	d := &TaskGroupDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
 	sch := datasource.SchemaResponse{}
 	d.Schema(ctx, datasource.SchemaRequest{}, &sch)
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)

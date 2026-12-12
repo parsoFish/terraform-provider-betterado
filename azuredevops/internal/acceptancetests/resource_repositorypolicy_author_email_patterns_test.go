@@ -81,7 +81,7 @@ func testAccRepositoryPolicyAuthorEmailPatternsRepoPolicyUpdate(t *testing.T) {
 }
 
 func testAccRepositoryPolicyAuthorEmailPatternsProjectPolicyBasic(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	authorEmailTfNode := "betterado_repository_policy_author_email_pattern.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -91,7 +91,7 @@ func testAccRepositoryPolicyAuthorEmailPatternsProjectPolicyBasic(t *testing.T) 
 		CheckDestroy:             checkRepoPolicyAuthorEmailDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyBasic(projectID, repoName),
+				Config: hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(authorEmailTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(authorEmailTfNode, "author_email_patterns.#", "1"),
@@ -107,7 +107,7 @@ func testAccRepositoryPolicyAuthorEmailPatternsProjectPolicyBasic(t *testing.T) 
 }
 
 func testAccRepositoryPolicyAuthorEmailPatternsProjectPolicyUpdate(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	authorEmailTfNode := "betterado_repository_policy_author_email_pattern.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -117,12 +117,12 @@ func testAccRepositoryPolicyAuthorEmailPatternsProjectPolicyUpdate(t *testing.T)
 		CheckDestroy:             checkRepoPolicyAuthorEmailDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyBasic(projectID, repoName),
+				Config: hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(authorEmailTfNode, "enabled", "true"),
 				),
 			}, {
-				Config: hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyUpdate(projectID, repoName),
+				Config: hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyUpdate(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(authorEmailTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(authorEmailTfNode, "author_email_patterns.#", "2"),
@@ -181,33 +181,33 @@ resource "betterado_repository_policy_author_email_pattern" "test" {
 }`, repoBlock, projectID)
 }
 
-func hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyBasic(projectID string, repoName string) string {
-	repoBlock := hclRepositoryPolicyAuthorEmailPatternsResourceTemplate(projectID, repoName)
+func hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyBasic(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_author_email_pattern" "test" {
-  project_id = %[2]q
+  project_id = betterado_project.test.id
 
   enabled               = true
   blocking              = true
   author_email_patterns = ["test1@test.com"]
   depends_on            = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
-func hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyUpdate(projectID string, repoName string) string {
-	repoBlock := hclRepositoryPolicyAuthorEmailPatternsResourceTemplate(projectID, repoName)
+func hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyUpdate(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_author_email_pattern" "test" {
-  project_id = %[2]q
+  project_id = betterado_project.test.id
 
   enabled  = true
   blocking = true
 
   author_email_patterns = ["test1@test.com", "test2@test.com"]
   depends_on            = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }

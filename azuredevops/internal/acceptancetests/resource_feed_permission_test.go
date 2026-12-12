@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -148,7 +149,7 @@ func feedPermissionAccGet(s *terraform.State, node string) (*[]feedapi.FeedPermi
 	projectID := attrs["project_id"]
 	// The identity descriptor the service stores is the one resolved from the
 	// subject descriptor; list unfiltered and match on identity_id instead.
-	rows, err := clients.FeedClient.GetFeedPermissions(clients.Ctx, feedapi.GetFeedPermissionsArgs{
+	rows, err := clients.FeedClient.GetFeedPermissions(context.Background(), feedapi.GetFeedPermissionsArgs{
 		FeedId:     &feedID,
 		Project:    feedPermissionAccProject(projectID),
 		IncludeIds: feedPermissionAccTrue(),
@@ -192,12 +193,11 @@ func feedPermissionAccCheckRole(node string, want feedapi.FeedRole) resource.Tes
 }
 
 func feedPermissionAccCheckRoleOnce(s *terraform.State, node string, want feedapi.FeedRole) error {
-	rows, url, err := feedPermissionAccGet(s, node)
+	rows, _, err := feedPermissionAccGet(s, node)
 	if err != nil {
 		return err
 	}
 	identityID := s.RootModule().Resources[node].Primary.Attributes["identity_id"]
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-permission", url, rows)
 
 	var direct []feedapi.FeedPermission
 	for _, row := range *rows {
@@ -264,7 +264,7 @@ func feedPermissionAccCheckDestroyed(s *terraform.State) error {
 		identityID := attrs["identity_id"]
 
 		err := testutils.EventuallyGone(func() error {
-			rows, err := clients.FeedClient.GetFeedPermissions(clients.Ctx, feedapi.GetFeedPermissionsArgs{
+			rows, err := clients.FeedClient.GetFeedPermissions(context.Background(), feedapi.GetFeedPermissionsArgs{
 				FeedId:     &feedID,
 				Project:    feedPermissionAccProject(projectID),
 				IncludeIds: feedPermissionAccTrue(),

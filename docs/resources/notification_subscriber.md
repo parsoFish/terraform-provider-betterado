@@ -3,12 +3,12 @@
 page_title: "betterado_notification_subscriber Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the default notification delivery settings of an Azure DevOps user or group (a settings singleton keyed by the subscriber id). The subscriber itself is never created or deleted: destroying the resource restores the settings found when Terraform first managed it (an imported subscriber is left as it is).
+  Manages the default notification delivery settings of an Azure DevOps user or group (a settings singleton keyed by the subscriber id). The subscriber always exists, so creating the resource adopts its settings (the current ones are recorded) and destroying the resource puts the recorded settings back. An imported resource has no recorded settings: destroying it leaves them as they are.
 ---
 
 # betterado_notification_subscriber (Resource)
 
-Manages the default notification delivery settings of an Azure DevOps user or group (a settings singleton keyed by the subscriber id). The subscriber itself is never created or deleted: destroying the resource restores the settings found when Terraform first managed it (an imported subscriber is left as it is).
+Manages the default notification delivery settings of an Azure DevOps user or group (a settings singleton keyed by the subscriber id). The subscriber always exists, so creating the resource adopts its settings (the current ones are recorded) and destroying the resource puts the recorded settings back. An imported resource has no recorded settings: destroying it leaves them as they are.
 
 ## Example Usage
 

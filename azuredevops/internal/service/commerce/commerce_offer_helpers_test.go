@@ -1,4 +1,4 @@
-//go:build all || data_commerce_package || data_commerce_offer_meters || data_commerce_offer_subscription
+//go:build all || data_commerce_package || data_commerce_offer_meters
 
 package commerce
 
@@ -235,6 +235,3 @@ func commerceOfferTestAssertSubscription(t *testing.T, name string, s commerceOf
 	require.Equal("2025-01-01T00:00:00Z", s.StartDate.ValueString())
 	require.True(s.AutoAssignOnAccess.ValueBool())
 }
-
-// commerceOfferTestEmptySubscription is an offer subscription the service filled with nothing.
-var commerceOfferTestEmptySubscription = commerce.OfferSubscription{}

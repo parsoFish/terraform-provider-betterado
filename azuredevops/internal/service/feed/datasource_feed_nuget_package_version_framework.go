@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/nuget"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &feedNugetPackageVersionDataSource{}
@@ -56,7 +57,7 @@ func (d *feedNugetPackageVersionDataSource) Schema(_ context.Context, _ datasour
 			},
 			"project_id": schema.StringAttribute{
 				Optional: true, Description: "The ID of the project the feed belongs to. Omit for an organisation-scoped feed.",
-				Validators: []validator.String{stringIsUUID()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_name": schema.StringAttribute{
 				Required: true, Description: "The name (id) of the NuGet package.",
@@ -94,7 +95,7 @@ func (d *feedNugetPackageVersionDataSource) Read(ctx context.Context, req dataso
 	}
 
 	feedID, name, version := state.FeedID.ValueString(), state.PackageName.ValueString(), state.PackageVersion.ValueString()
-	pkg, err := d.client.FeedPackagesClient.GetNugetPackageVersion(d.client.Ctx, nuget.GetPackageVersionArgs{
+	pkg, err := d.client.FeedPackagesClient.GetNugetPackageVersion(ctx, nuget.GetPackageVersionArgs{
 		FeedId:         &feedID,
 		PackageName:    &name,
 		PackageVersion: &version,

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -17,7 +18,7 @@ import (
 
 // gitCommitAccClient builds an AggregatedClient from the AZDO env vars for read-back checks.
 func gitCommitAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // checkGitCommitRepositoryGone asserts every repository the test created is gone from the service.
@@ -32,7 +33,7 @@ func checkGitCommitRepositoryGone(s *terraform.State) error {
 		}
 		id := res.Primary.ID
 		if err := testutils.EventuallyGone(func() error {
-			repo, getErr := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{RepositoryId: converter.String(id)})
+			repo, getErr := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{RepositoryId: converter.String(id)})
 			if getErr != nil {
 				return nil
 			}

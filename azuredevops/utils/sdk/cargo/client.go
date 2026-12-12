@@ -19,6 +19,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // ResourceAreaID is the resource area the Cargo routes are served from.
@@ -179,22 +180,6 @@ func indexPath(name string) string {
 	}
 }
 
-// StatusCode returns the HTTP status an error from this package carries, or 0.
-func StatusCode(err error) int {
-	var value azuredevops.WrappedError
-	if errors.As(err, &value) && value.StatusCode != nil {
-		return *value.StatusCode
-	}
-	var ptr *azuredevops.WrappedError
-	if errors.As(err, &ptr) && ptr != nil && ptr.StatusCode != nil {
-		return *ptr.StatusCode
-	}
-	return 0
-}
-
-// IsNotFound reports whether err is a 404 from the service.
-func IsNotFound(err error) bool { return StatusCode(err) == http.StatusNotFound }
-
 // do sends one request and returns the body of a 2xx reply.
 func (c *ClientImpl) do(ctx context.Context, method, target, accept string, body []byte) ([]byte, error) {
 	cl, _, err := c.endpoint(ctx)
@@ -308,7 +293,7 @@ func (c *ClientImpl) IsYanked(ctx context.Context, v VersionRef) (bool, bool, er
 	}
 	raw, err := c.do(ctx, http.MethodGet, registryURL(base, v.PackageRef, "index/"+indexPath(v.Name)), "*/*", nil)
 	if err != nil {
-		if IsNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			return false, false, nil
 		}
 		return false, false, err

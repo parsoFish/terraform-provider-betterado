@@ -23,7 +23,7 @@ import (
 func dashboardWidgetTestDataSource(t *testing.T) (*DashboardWidgetDataSource, *azdosdkmocks.MockDashboardClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockDashboardClient(gomock.NewController(t))
-	return &DashboardWidgetDataSource{client: &client.AggregatedClient{DashboardClient: m, Ctx: context.Background()}}, m
+	return &DashboardWidgetDataSource{client: &client.AggregatedClient{DashboardClient: m}}, m
 }
 
 func dashboardWidgetTestDataSourceSchema(t *testing.T) dschema.Schema {

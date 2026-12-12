@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -20,6 +20,7 @@ import (
 
 func dashboardDataAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -50,7 +51,7 @@ func dashboardDataAccDestroyed(s *terraform.State) error {
 		}
 		for attempt := 1; ; attempt++ {
 			err = testutils.EventuallyGone(func() error {
-				if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
+				if _, err := clients.DashboardClient.GetDashboard(context.Background(), args); err == nil {
 					return fmt.Errorf("Dashboard with ID %s should not exist", id)
 				}
 				return nil
@@ -66,9 +67,9 @@ func dashboardDataAccDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// dashboardDataAccEvidence captures the service's answer for the dashboard the
-// data source read, once per resource type.
-func dashboardDataAccEvidence(tfNode string) resource.TestCheckFunc {
+// checkDashboardDataSourceReadsBack reads the dashboard the data source resolved back from the
+// Azure DevOps API and fails when it cannot be read.
+func checkDashboardDataSourceReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -87,12 +88,10 @@ func dashboardDataAccEvidence(tfNode string) resource.TestCheckFunc {
 		if team := res.Primary.Attributes["team_id"]; team != "" {
 			args.Team = converter.String(team)
 		}
-		got, err := clients.DashboardClient.GetDashboard(clients.Ctx, args)
+		_, err = clients.DashboardClient.GetDashboard(context.Background(), args)
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/%s/_apis/dashboard/dashboards/%s?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-dashboard", url, got)
 		return nil
 	}
 }
@@ -142,7 +141,7 @@ data "betterado_dashboard" "test" {
 					resource.TestCheckResourceAttr("data.betterado_dashboard.test", "widget_ids.#", "0"),
 					resource.TestCheckResourceAttrPair("data.betterado_dashboard.test", "id", "betterado_dashboard.test", "id"),
 					dashboardDataAccAttrsMatch("betterado_dashboard.test", "data.betterado_dashboard.test"),
-					dashboardDataAccEvidence("data.betterado_dashboard.test"),
+					checkDashboardDataSourceReadsBack("data.betterado_dashboard.test"),
 				),
 			},
 		},

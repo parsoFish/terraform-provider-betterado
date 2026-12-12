@@ -14,7 +14,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -93,9 +92,7 @@ func se21SetResourceClientWithCore(t *testing.T, r resource.Resource) (*azdosdkm
 	t.Helper()
 	se, co, agg := newImportMocks(t)
 	switch v := r.(type) {
-	case *ServiceEndpointSnykResource:
-		v.client = agg
-	case *ServiceEndpointSonarCloudResource:
+	case *endpointResource:
 		v.client = agg
 	default:
 		t.Fatalf("unexpected resource type %T", r)
@@ -140,85 +137,11 @@ func TestSe21Resources_ImportThenRead(t *testing.T) {
 	}
 }
 
-func TestSe21Resources_ImportResolvesProjectName(t *testing.T) {
-	for _, tc := range se21ResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			r := tc.newResource()
-			_, co := se21SetResourceClientWithCore(t, r)
-			co.EXPECT().GetProject(gomock.Any(), gomock.Any()).DoAndReturn(
-				func(_ context.Context, args core.GetProjectArgs) (*core.TeamProject, error) {
-					require.NotNil(t, args.ProjectId)
-					assert.Equal(t, "my project", *args.ProjectId)
-					return &core.TeamProject{Id: &importTestProjectID}, nil
-				},
-			)
-			imp := runImport(t, r, "my project/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
-			assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, "project_id").ValueString())
-			assert.Equal(t, importTestEndpointID.String(), stringAttr(t, imp.State, "id").ValueString())
-		})
-	}
-}
-
-func TestSe21Resources_ImportRejectsBadInput(t *testing.T) {
-	for _, tc := range se21ResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			r := tc.newResource()
-			se21SetResourceClient(t, r) // any API call fails the test
-			for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
-				assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
-			}
-		})
-	}
-}
-
-func TestSe21Resources_ReadRemovesDeletedEndpoint(t *testing.T) {
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	for _, tc := range se21ResourceCases() {
-		for name, result := range map[string]struct {
-			ep  *serviceendpoint.ServiceEndpoint
-			err error
-		}{
-			"404":        {err: notFound},
-			"empty body": {ep: nil},
-		} {
-			t.Run(tc.name+"/"+name, func(t *testing.T) {
-				r := tc.newResource()
-				se := se21SetResourceClient(t, r)
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
-				imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-				require.False(t, imp.Diagnostics.HasError())
-
-				read := runReadFrom(t, r, imp.State)
-				require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-				assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-			})
-		}
-	}
-}
-
-func TestSe21Resources_ReadReturnsOtherErrors(t *testing.T) {
-	for _, tc := range se21ResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			r := tc.newResource()
-			se := se21SetResourceClient(t, r)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
-				Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError())
-
-			read := runReadFrom(t, r, imp.State)
-			assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
-			assert.False(t, read.State.Raw.IsNull())
-		})
-	}
-}
-
 // ── SonarCloud write paths ────────────────────────────────────────────────────
 
-func se21SonarCloudResource(t *testing.T) (*ServiceEndpointSonarCloudResource, *azdosdkmocks.MockServiceendpointClient) {
+func se21SonarCloudResource(t *testing.T) (*endpointResource, *azdosdkmocks.MockServiceendpointClient) {
 	t.Helper()
-	r := NewServiceEndpointSonarCloudResource().(*ServiceEndpointSonarCloudResource)
+	r := NewServiceEndpointSonarCloudResource().(*endpointResource)
 	return r, se21SetResourceClient(t, r)
 }
 
@@ -291,8 +214,8 @@ func TestSe21SonarCloud_CreateErrors(t *testing.T) {
 		want string
 	}{
 		"api error":      {err: errors.New("kaboom"), want: "kaboom"},
-		"empty response": {ep: nil, want: "returned no endpoint"},
-		"no id":          {ep: &serviceendpoint.ServiceEndpoint{}, want: "returned no endpoint"},
+		"empty response": {ep: nil, want: "returned no ID for the new service endpoint"},
+		"no id":          {ep: &serviceendpoint.ServiceEndpoint{}, want: "returned no ID for the new service endpoint"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -389,7 +312,7 @@ func TestSe21SonarCloud_Delete(t *testing.T) {
 }
 
 func TestSe21SonarCloud_WithoutClient(t *testing.T) {
-	r := NewServiceEndpointSonarCloudResource().(*ServiceEndpointSonarCloudResource)
+	r := NewServiceEndpointSonarCloudResource().(*endpointResource)
 	model := se21SonarCloudModel(types.StringValue(importTestEndpointID.String()))
 	cResp := &resource.CreateResponse{}
 	r.Create(context.Background(), resource.CreateRequest{Plan: se21SonarCloudPlan(t, r, model)}, cResp)

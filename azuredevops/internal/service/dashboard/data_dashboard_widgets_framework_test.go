@@ -32,7 +32,7 @@ func dashboardWidgetsDSRead(t *testing.T, mock *azdosdkmocks.MockDashboardClient
 	require.False(t, st.Set(context.Background(), cfg).HasError())
 
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: st.Raw}}
-	ds := &DashboardWidgetsDataSource{client: &client.AggregatedClient{DashboardClient: mock, Ctx: context.Background()}}
+	ds := &DashboardWidgetsDataSource{client: &client.AggregatedClient{DashboardClient: mock}}
 	ds.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: sch.Schema, Raw: st.Raw}}, resp)
 
 	var out dashboardWidgetsDSModel
@@ -55,21 +55,6 @@ func dashboardWidgetsDSConfig(dashboardID string, team types.String) dashboardWi
 		DashboardID: types.StringValue(dashboardID),
 		TeamID:      team,
 	}
-}
-
-func TestDashboardWidgetsDataSource_Schema(t *testing.T) {
-	var sch datasource.SchemaResponse
-	NewDashboardWidgetsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &sch)
-	require.False(t, sch.Diagnostics.HasError())
-	assert.True(t, sch.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, sch.Schema.Attributes["dashboard_id"].IsRequired())
-	assert.True(t, sch.Schema.Attributes["team_id"].IsOptional())
-	assert.True(t, sch.Schema.Attributes["etag"].IsComputed())
-	assert.True(t, sch.Schema.Attributes["widgets"].IsComputed())
-
-	var meta datasource.MetadataResponse
-	NewDashboardWidgetsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_dashboard_widgets", meta.TypeName)
 }
 
 func TestDashboardWidgetsDataSource_Read_Widgets(t *testing.T) {

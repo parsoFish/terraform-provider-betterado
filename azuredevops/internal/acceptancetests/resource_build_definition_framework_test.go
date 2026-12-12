@@ -43,7 +43,6 @@ func TestAccBuildDefinition_Framework_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "repository.0.yml_path", "azure-pipelines.yml"),
 					// build-041: the repository name the service reports is visible.
 					resource.TestCheckResourceAttr(tfNode, "repository.0.name", fixture.RepoName),
-					captureBuildDefinitionEvidence(tfNode),
 				),
 			},
 			{
@@ -140,7 +139,6 @@ func TestAccBuildDefinition_Framework_complete(t *testing.T) {
 						}
 						return nil
 					}),
-					captureBuildDefinitionEvidence(tfNode),
 				),
 			},
 			{

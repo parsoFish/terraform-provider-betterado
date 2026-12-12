@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testDataSourceSchema returns the schema of a data source.
 func testDataSourceSchema(t *testing.T, ds datasource.DataSource) datasource.SchemaResponse {
 	t.Helper()
 	var resp datasource.SchemaResponse

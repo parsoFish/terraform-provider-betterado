@@ -9,9 +9,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/licensingreads"
 )
 
@@ -54,6 +56,7 @@ func (d *LicensingAccountEntitlementDataSource) Schema(_ context.Context, _ data
 	attrs["user_id"] = schema.StringAttribute{
 		Optional:    true,
 		Computed:    true,
+		Validators:  []validator.String{validate.UUIDString()},
 		Description: "Id of the user whose licence to read. Set either user_id or me.",
 	}
 	attrs["me"] = schema.BoolAttribute{
@@ -126,9 +129,9 @@ func (d *LicensingAccountEntitlementDataSource) Read(ctx context.Context, req da
 		err         error
 	)
 	if userID == nil {
-		entitlement, err = d.client.LicensingReadsClient.GetMyAccountEntitlement(d.client.Ctx)
+		entitlement, err = d.client.LicensingReadsClient.GetMyAccountEntitlement(ctx)
 	} else {
-		entitlement, err = d.client.LicensingReadsClient.GetAccountEntitlement(d.client.Ctx, licensingreads.GetAccountEntitlementArgs{UserId: userID})
+		entitlement, err = d.client.LicensingReadsClient.GetAccountEntitlement(ctx, licensingreads.GetAccountEntitlementArgs{UserId: userID})
 	}
 	if err != nil {
 		if userID != nil && utils.ResponseWasNotFound(err) {

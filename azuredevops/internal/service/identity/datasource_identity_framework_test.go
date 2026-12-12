@@ -64,7 +64,7 @@ func identityDSConfig(t *testing.T, m identityDataSourceModel) tfsdk.Config {
 
 func identityDSRun(t *testing.T, mock *azdosdkmocks.MockIdentityClient, cfg identityDataSourceModel) (*datasource.ReadResponse, identityDataSourceModel) {
 	t.Helper()
-	d := &identityDataSource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}
+	d := &identityDataSource{client: &client.AggregatedClient{IdentityClient: mock}}
 	s := identityDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: identityDSConfig(t, cfg)}, resp)
@@ -216,7 +216,7 @@ func TestIdentityDataSource_ReadByID(t *testing.T) {
 			assert.Equal(t, "*", *args.Properties)
 			return identityDSFullRecord(), nil
 		},
-	)
+	).MinTimes(1)
 
 	cfg := identityDSNullModel()
 	cfg.ID = types.StringValue(identityDSTestID)
@@ -310,7 +310,7 @@ func TestIdentityDataSource_ReadByKeys(t *testing.T) {
 					// An unknown key yields a null element next to the match; it is ignored.
 					return &[]identity.Identity{{}, *identityDSFullRecord()}, nil
 				},
-			)
+			).MinTimes(1)
 			cfg := identityDSNullModel()
 			tc.set(&cfg)
 			resp, got := identityDSRun(t, mock, cfg)
@@ -352,13 +352,13 @@ func TestIdentityDataSource_ReadByMasterID(t *testing.T) {
 			assert.True(t, *args.IsMasterId)
 			return converter.String(identityDSTestDescriptor), nil
 		},
-	)
+	).MinTimes(1)
 	mock.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args identity.ReadIdentitiesArgs) (*[]identity.Identity, error) {
 			assert.Equal(t, identityDSTestDescriptor, *args.Descriptors)
 			return &[]identity.Identity{*identityDSFullRecord()}, nil
 		},
-	)
+	).MinTimes(1)
 
 	cfg := identityDSNullModel()
 	cfg.ID = types.StringValue(identityDSTestMasterID)
@@ -378,8 +378,8 @@ func TestIdentityDataSource_ReadByIDExplicitNotMaster(t *testing.T) {
 			assert.False(t, *args.IsMasterId)
 			return converter.String(identityDSTestDescriptor), nil
 		},
-	)
-	mock.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{*identityDSFullRecord()}, nil)
+	).MinTimes(1)
+	mock.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{*identityDSFullRecord()}, nil).MinTimes(1)
 
 	cfg := identityDSNullModel()
 	cfg.ID = types.StringValue(identityDSTestID)
@@ -392,7 +392,7 @@ func TestIdentityDataSource_AbsentFieldsAreNullOrFalse(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockIdentityClient(ctrl)
 	id := uuid.MustParse(identityDSTestID)
-	mock.EXPECT().ReadIdentity(gomock.Any(), gomock.Any()).Return(&identity.Identity{Id: &id}, nil)
+	mock.EXPECT().ReadIdentity(gomock.Any(), gomock.Any()).Return(&identity.Identity{Id: &id}, nil).MinTimes(1)
 
 	cfg := identityDSNullModel()
 	cfg.ID = types.StringValue(identityDSTestID)

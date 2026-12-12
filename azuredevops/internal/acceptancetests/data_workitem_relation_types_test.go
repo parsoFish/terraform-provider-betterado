@@ -3,11 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -37,7 +37,7 @@ func TestAccWorkItemRelationTypesDataSource_read(t *testing.T) {
 						if err != nil {
 							return 0, err
 						}
-						types, err := clients.WorkItemTrackingClient.GetRelationTypes(clients.Ctx, workitemtracking.GetRelationTypesArgs{})
+						types, err := clients.WorkItemTrackingClient.GetRelationTypes(context.Background(), workitemtracking.GetRelationTypesArgs{})
 						if err != nil || types == nil {
 							return 0, fmt.Errorf("GetRelationTypes: %v", err)
 						}
@@ -58,24 +58,8 @@ func TestAccWorkItemRelationTypesDataSource_read(t *testing.T) {
 					resource.TestCheckResourceAttr(child, "relation_types.0.single_target", "false"),
 					resource.TestCheckResourceAttr(child, "relation_types.0.remote", "false"),
 					resource.TestCheckResourceAttr(child, "relation_types.0.opposite_end_reference_name", "System.LinkTypes.Hierarchy-Reverse"),
-					captureWorkItemRelationTypesEvidence,
 				),
 			},
 		},
 	})
-}
-
-// captureWorkItemRelationTypesEvidence persists a live GET of the link types as
-// demo evidence. Best-effort: a failure never fails the test.
-func captureWorkItemRelationTypesEvidence(_ *terraform.State) error {
-	clients, err := witCatalogAccClient()
-	if err != nil {
-		return nil //nolint:nilerr
-	}
-	relationTypes, err := clients.WorkItemTrackingClient.GetRelationTypes(clients.Ctx, workitemtracking.GetRelationTypesArgs{})
-	if err != nil || relationTypes == nil {
-		return nil //nolint:nilerr
-	}
-	_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-relation-types", witCatalogAccOrgURL()+"/_apis/wit/workitemrelationtypes?api-version=7.1", relationTypes)
-	return nil
 }

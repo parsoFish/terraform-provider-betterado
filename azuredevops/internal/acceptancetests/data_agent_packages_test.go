@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 	"time"
 
@@ -37,7 +37,7 @@ func agentPackagesLiveVersions(platform string) ([]string, error) {
 		return nil, err
 	}
 	packageType := "agent"
-	list, err := clients.AgentPackagesClient.GetPackages(clients.Ctx, agentpackages.GetPackagesArgs{PackageType: &packageType, Platform: &platform})
+	list, err := clients.AgentPackagesClient.GetPackages(context.Background(), agentpackages.GetPackagesArgs{PackageType: &packageType, Platform: &platform})
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func agentPackagesLiveVersions(platform string) ([]string, error) {
 }
 
 // agentPackagesCheckReadBack asserts the first package of the data source
-// equals what the service serves for the platform, and records the evidence.
+// equals what the service serves for the platform.
 func agentPackagesCheckReadBack(platform string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := testutils.GetDirectClient()
@@ -58,16 +58,13 @@ func agentPackagesCheckReadBack(platform string) resource.TestCheckFunc {
 			return err
 		}
 		packageType := "agent"
-		list, err := clients.AgentPackagesClient.GetPackages(clients.Ctx, agentpackages.GetPackagesArgs{PackageType: &packageType, Platform: &platform})
+		list, err := clients.AgentPackagesClient.GetPackages(context.Background(), agentpackages.GetPackagesArgs{PackageType: &packageType, Platform: &platform})
 		if err != nil {
 			return fmt.Errorf("reading %s packages: %w", platform, err)
 		}
 		if len(*list) == 0 {
 			return fmt.Errorf("the service lists no %s packages", platform)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/distributedtask/packages/agent?platform=%s&api-version=7.1-preview.2", orgURL, platform)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-agent-packages", url, list)
 
 		want := (*list)[0]
 		got := s.RootModule().Resources[agentPackagesTFNode].Primary.Attributes

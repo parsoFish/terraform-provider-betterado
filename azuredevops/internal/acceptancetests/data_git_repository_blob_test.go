@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"crypto/sha1" //nolint:gosec // a git object ID is a SHA-1, not a security measure
 	"encoding/hex"
 	"fmt"
@@ -66,7 +67,7 @@ func checkGitBlobAgainstTheService(sha string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		blob, err := clients.GitReposClient.GetBlob(clients.Ctx, git.GetBlobArgs{
+		blob, err := clients.GitReposClient.GetBlob(context.Background(), git.GetBlobArgs{
 			Project:      converter.String(attrs["project_id"]),
 			RepositoryId: converter.String(attrs["repository_id"]),
 			Sha1:         converter.String(sha),
@@ -77,8 +78,6 @@ func checkGitBlobAgainstTheService(sha string) resource.TestCheckFunc {
 		if blob == nil || blob.ObjectId == nil || *blob.ObjectId != attrs["object_id"] || blob.Size == nil || strconv.FormatUint(*blob.Size, 10) != attrs["size"] {
 			return fmt.Errorf("the service has blob %v, the data source %s with size %s", blob, attrs["object_id"], attrs["size"])
 		}
-		url := gitPRStatusFixtureEvidenceURL(attrs["project_id"], attrs["repository_id"], "blobs/"+sha+"?api-version=7.1")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository_blob", url, blob)
 		return nil
 	}
 }

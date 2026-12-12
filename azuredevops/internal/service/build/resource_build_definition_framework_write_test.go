@@ -45,7 +45,7 @@ func bdNullRaw(t *testing.T) tftypes.Value {
 func newBdResource(t *testing.T) (*BuildDefinitionResource, *azdosdkmocks.MockBuildClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockBuildClient(gomock.NewController(t))
-	return &BuildDefinitionResource{client: &client.AggregatedClient{BuildClient: m, Ctx: context.Background()}}, m
+	return &BuildDefinitionResource{client: &client.AggregatedClient{BuildClient: m}}, m
 }
 
 // classicPlan is a plan for a classic designer pipeline with one job and one step whose

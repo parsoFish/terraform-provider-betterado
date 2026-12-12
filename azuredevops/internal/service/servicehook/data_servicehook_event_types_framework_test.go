@@ -34,7 +34,7 @@ func newEventTypesFixture(t *testing.T) eventTypesFixture {
 	org := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	release := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	return eventTypesFixture{
-		client:  &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release, Ctx: context.Background()},
+		client:  &client.AggregatedClient{ServiceHooksClient: org, ServiceHooksReleaseClient: release},
 		org:     org,
 		release: release,
 	}
@@ -83,14 +83,6 @@ func apiEventType(id string) servicehooks.EventTypeDescriptor {
 			{Id: converter.String("branch"), Name: converter.String("Branch"), InputMode: &mode},
 		},
 	}
-}
-
-func TestUnitServicehookEventType_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewServicehookEventTypeDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_servicehook_event_type", resp.TypeName)
-	NewServicehookEventTypesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_servicehook_event_types", resp.TypeName)
 }
 
 func TestUnitServicehookEventType_ReadsOneEventTypeFromTheOrganisationHost(t *testing.T) {

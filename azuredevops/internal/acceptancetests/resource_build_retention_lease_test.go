@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -124,15 +125,13 @@ func checkBuildRetentionLeaseLive(tfNode, owner string, days int, protect bool) 
 		if err != nil {
 			return err
 		}
-		lease, err := clients.BuildClient.GetRetentionLease(clients.Ctx, build.GetRetentionLeaseArgs{
+		lease, err := clients.BuildClient.GetRetentionLease(context.Background(), build.GetRetentionLeaseArgs{
 			Project: converter.String(SharedFixtureProjectName),
 			LeaseId: converter.Int(id),
 		})
 		if err != nil {
 			return fmt.Errorf("reading lease %d: %w", id, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-retention-lease",
-			fmt.Sprintf("%s/%s/_apis/build/retention/leases/%d?api-version=7.1-preview.2", build03AccOrgURL(), SharedFixtureProjectName, id), lease)
 
 		if lease.OwnerId == nil || *lease.OwnerId != owner {
 			return fmt.Errorf("lease owner is %v, want %s", lease.OwnerId, owner)
@@ -169,7 +168,7 @@ func checkBuildRetentionLeaseDestroyed(s *terraform.State) error {
 			return fmt.Errorf("lease id %q is not a number", res.Primary.ID)
 		}
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.BuildClient.GetRetentionLease(clients.Ctx, build.GetRetentionLeaseArgs{
+			_, getErr := clients.BuildClient.GetRetentionLease(context.Background(), build.GetRetentionLeaseArgs{
 				Project: converter.String(SharedFixtureProjectName),
 				LeaseId: converter.Int(id),
 			})

@@ -217,7 +217,6 @@ func TestAccServiceEndpointJenkins_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(dsByID, "accept_untrusted_certs", "true"),
 					resource.TestCheckResourceAttr(dsByID, "authorization.scheme", "UsernamePassword"),
 					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
-					captureSvcEpEvidence("acceptance-resource-jenkins", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

@@ -15,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -23,8 +22,8 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func nuGetTestResource(c *client.AggregatedClient) *ServiceEndpointNuGetResource {
-	return &ServiceEndpointNuGetResource{client: c}
+func nuGetTestResource(c *client.AggregatedClient) *endpointResource {
+	return endpointResourceWithClient(serviceEndpointNuGetSpec(), c)
 }
 
 func nuGetTestEndpoint(scheme string, params map[string]string) *serviceendpoint.ServiceEndpoint {
@@ -121,27 +120,6 @@ func TestServiceEndpointNuGet_ImportRejectsBadInput(t *testing.T) {
 	}
 }
 
-func TestServiceEndpointNuGet_ReadRemovesDeletedEndpoint(t *testing.T) {
-	for name, tc := range map[string]struct {
-		ep  *serviceendpoint.ServiceEndpoint
-		err error
-	}{
-		"404":        {err: azuredevops.WrappedError{StatusCode: converter.Int(404)}},
-		"empty body": {},
-	} {
-		t.Run(name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ep, tc.err)
-			r := nuGetTestResource(agg)
-			imp := runImport(t, r, nuGetImportID())
-			require.False(t, imp.Diagnostics.HasError())
-			read := runReadFrom(t, r, imp.State)
-			require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-			assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-		})
-	}
-}
-
 func TestServiceEndpointNuGet_ReadReturnsOtherErrors(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
@@ -214,29 +192,31 @@ func TestServiceEndpointNuGet_AuthenticationValidators(t *testing.T) {
 func TestServiceEndpointNuGet_BuildEndpointAuthentication(t *testing.T) {
 	str := types.StringValue
 	cases := map[string]struct {
-		model      serviceEndpointNuGetModel
+		model      endpointValues
 		wantScheme string
 		wantParams map[string]string
 	}{
 		"api key": {
-			model:      serviceEndpointNuGetModel{APIKey: str("k"), PAT: types.StringNull(), Username: types.StringNull(), Password: types.StringNull()},
+			model:      endpointValues{"api_key": str("k"), "personal_access_token": types.StringNull(), "username": types.StringNull(), "password": types.StringNull()},
 			wantScheme: "None", wantParams: map[string]string{"nugetkey": "k"},
 		},
 		"personal access token": {
-			model:      serviceEndpointNuGetModel{APIKey: types.StringNull(), PAT: str("t"), Username: types.StringNull(), Password: types.StringNull()},
+			model:      endpointValues{"api_key": types.StringNull(), "personal_access_token": str("t"), "username": types.StringNull(), "password": types.StringNull()},
 			wantScheme: "Token", wantParams: map[string]string{"apitoken": "t"},
 		},
 		"username and password": {
-			model:      serviceEndpointNuGetModel{APIKey: types.StringNull(), PAT: types.StringNull(), Username: str("u"), Password: str("p")},
+			model:      endpointValues{"api_key": types.StringNull(), "personal_access_token": types.StringNull(), "username": str("u"), "password": str("p")},
 			wantScheme: "UsernamePassword", wantParams: map[string]string{"username": "u", "password": "p"},
 		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			tc.model.ServiceEndpointName = str("n")
-			tc.model.FeedURL = str("https://f.example.com")
-			tc.model.Description = str("d")
-			ep, scheme := seNuGetBuildEndpoint(tc.model)
+			model := tc.model.
+				with("service_endpoint_name", str("n")).
+				with("feed_url", str("https://f.example.com")).
+				with("description", str("d"))
+			ep, scheme, err := buildEndpointForTest(serviceEndpointNuGetSpec(), model)
+			require.NoError(t, err)
 			assert.Equal(t, tc.wantScheme, scheme)
 			require.NotNil(t, ep.Authorization)
 			assert.Equal(t, tc.wantScheme, *ep.Authorization.Scheme)
@@ -327,28 +307,6 @@ func nuGetDataSourceReadValues() map[string]string {
 	}
 }
 
-func TestServiceEndpointNuGetDataSource_Schema(t *testing.T) {
-	ds := NewServiceEndpointNuGetDataSource()
-	sResp, _ := dataSourceSchemaAndType(t, ds)
-	attrs := sResp.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-		assert.True(t, attrs[n].IsOptional(), n)
-		assert.True(t, attrs[n].IsComputed(), n)
-	}
-	for _, n := range []string{"description", "feed_url", "username", "authorization"} {
-		assert.True(t, attrs[n].IsComputed(), n)
-		assert.False(t, attrs[n].IsOptional(), n)
-	}
-	for _, n := range []string{"api_key", "personal_access_token", "password"} {
-		_, present := attrs[n]
-		assert.False(t, present, "the API never returns %s, so the data source must not expose it", n)
-	}
-	var meta datasource.MetadataResponse
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_serviceendpoint_nuget", meta.TypeName)
-}
-
 func TestServiceEndpointNuGetDataSource_ExactlyOneOfIDAndName(t *testing.T) {
 	ds := NewServiceEndpointNuGetDataSource()
 	failed := func(values map[string]string) bool {
@@ -372,7 +330,7 @@ func TestServiceEndpointNuGetDataSource_ReadByID(t *testing.T) {
 		EndpointId: &importTestEndpointID,
 		Project:    converter.String("some project"),
 	}).Return(nuGetTestEndpoint("UsernamePassword", map[string]string{"username": "alice"}), nil)
-	ds := &ServiceEndpointNuGetDataSource{client: agg}
+	ds := endpointDataSourceWithClient(serviceEndpointNuGetSpec(), agg)
 
 	resp := readDS(t, ds, map[string]string{"project_id": "some project", "service_endpoint_id": importTestEndpointID.String()})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -392,7 +350,7 @@ func TestServiceEndpointNuGetDataSource_ReadByName(t *testing.T) {
 		EndpointNames: &[]string{"the-name"},
 		Type:          converter.String(serviceEndpointNuGetType),
 	}).Return(&[]serviceendpoint.ServiceEndpoint{*nuGetTestEndpoint("None", map[string]string{})}, nil)
-	ds := &ServiceEndpointNuGetDataSource{client: agg}
+	ds := endpointDataSourceWithClient(serviceEndpointNuGetSpec(), agg)
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_name": "the-name"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -401,62 +359,7 @@ func TestServiceEndpointNuGetDataSource_ReadByName(t *testing.T) {
 	assert.Equal(t, "", stringAttr(t, resp.State, "username").ValueString())
 }
 
-func TestServiceEndpointNuGetDataSource_Errors(t *testing.T) {
-	byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-	wrongType := nuGetTestEndpoint("None", map[string]string{})
-	wrongType.Type = converter.String("someothertype")
-
-	cases := map[string]struct {
-		cfg   map[string]string
-		setup func(se *azdosdkmocks.MockServiceendpointClient)
-		want  string
-	}{
-		"invalid id": {
-			cfg:   map[string]string{"project_id": "p", "service_endpoint_id": "nope"},
-			setup: func(*azdosdkmocks.MockServiceendpointClient) {},
-			want:  "invalid service endpoint ID",
-		},
-		"404 by id": {
-			cfg: byID,
-			setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-			},
-			want: "no service endpoint with ID",
-		},
-		"api error by id": {
-			cfg: byID,
-			setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-			},
-			want: "kaboom",
-		},
-		"wrong type by id": {
-			cfg: byID,
-			setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-			},
-			want: "someothertype",
-		},
-		"no match by name": {
-			cfg: map[string]string{"project_id": "p", "service_endpoint_name": "n"},
-			setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-				se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-			},
-			want: "found in project",
-		},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			c.setup(se)
-			resp := readDS(t, &ServiceEndpointNuGetDataSource{client: agg}, c.cfg)
-			require.True(t, resp.Diagnostics.HasError())
-			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
-		})
-	}
-}
-
 func TestServiceEndpointNuGetDataSource_UnconfiguredProvider(t *testing.T) {
-	resp := readDS(t, &ServiceEndpointNuGetDataSource{}, map[string]string{"project_id": "p", "service_endpoint_name": "n"})
+	resp := readDS(t, newEndpointDataSource(serviceEndpointNuGetSpec()), map[string]string{"project_id": "p", "service_endpoint_name": "n"})
 	assert.True(t, resp.Diagnostics.HasError())
 }

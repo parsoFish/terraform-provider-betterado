@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -48,7 +48,7 @@ func testConfigurationFetch(s *terraform.State, tfNode string) (*testplan.TestCo
 	if err != nil {
 		return nil, "", fmt.Errorf("build ADO client: %w", err)
 	}
-	cfg, err := clients.TestPlanClient.GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+	cfg, err := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 		Project:             &projectID,
 		TestConfigurationId: &id,
 	})
@@ -84,21 +84,18 @@ func testConfigurationLiveFrom(cfg *testplan.TestConfiguration) testConfiguratio
 }
 
 // testConfigurationCheckLive polls the API (the service is eventually consistent
-// after a write) until the configuration equals want, and captures evidence once.
+// after a write) until the configuration equals want.
 func testConfigurationCheckLive(tfNode string, want testConfigurationLive) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		var last string
 		deadline := time.Now().Add(45 * time.Second)
 		for {
-			cfg, projectID, err := testConfigurationFetch(s, tfNode)
+			cfg, _, err := testConfigurationFetch(s, tfNode)
 			if err != nil {
 				return err
 			}
 			got := testConfigurationLiveFrom(cfg)
 			if got.String() == want.String() {
-				orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-				url := fmt.Sprintf("%s/%s/_apis/testplan/configurations/%d?api-version=7.1", orgURL, projectID, *cfg.Id)
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-test-configuration", url, cfg)
 				return nil
 			}
 			last = got.String()
@@ -126,7 +123,7 @@ func testConfigurationCheckDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			cfg, err := clients.TestPlanClient.GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+			cfg, err := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 				Project:             &projectID,
 				TestConfigurationId: &id,
 			})

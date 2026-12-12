@@ -78,7 +78,7 @@ func newSubscriptionFixture(t *testing.T) subscriptionFixture {
 	release := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	return subscriptionFixture{
 		r: &servicehookSubscriptionResource{client: &client.AggregatedClient{
-			ServiceHooksClient: org, ServiceHooksReleaseClient: release, Ctx: context.Background(),
+			ServiceHooksClient: org, ServiceHooksReleaseClient: release,
 		}},
 		org: org, release: release,
 	}
@@ -579,12 +579,6 @@ func TestUnitServicehookSubscription_Configure(t *testing.T) {
 	r.Configure(context.Background(), resource.ConfigureRequest{ProviderData: agg}, resp)
 	assert.False(t, resp.Diagnostics.HasError())
 	assert.Same(t, agg, r.client)
-}
-
-func TestUnitServicehookSubscription_Metadata(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewServicehookSubscriptionResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_servicehook_subscription", resp.TypeName)
 }
 
 // TestUnitServicehookSubscription_Create_ExternalPublishers covers the event

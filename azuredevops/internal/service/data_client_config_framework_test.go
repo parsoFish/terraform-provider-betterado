@@ -37,7 +37,6 @@ func clientConfigRead(t *testing.T, orgURL string, fake *clientConfigFakeOrganiz
 	ds := &ClientConfigDataSource{client: &client.AggregatedClient{
 		OrganizationURL:    orgURL,
 		OrganizationClient: fake,
-		Ctx:                ctx,
 	}}
 	schemaResp := &datasource.SchemaResponse{}
 	ds.Schema(ctx, datasource.SchemaRequest{}, schemaResp)
@@ -57,22 +56,6 @@ func clientConfigAttr(t *testing.T, state tfsdk.State, attr string) (string, boo
 		return "", false
 	}
 	return *v, true
-}
-
-func TestClientConfigSchema_ExposesTheCollectionFieldsAsComputed(t *testing.T) {
-	ds := NewClientConfigDataSource()
-	schemaResp := &datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError())
-	for _, name := range []string{
-		"id", "name", "organization_url", "owner_id", "status", "tenant_id",
-		"date_created", "last_updated", "preferred_region", "preferred_geography", "properties", "data",
-	} {
-		attr, ok := schemaResp.Schema.Attributes[name]
-		require.True(t, ok, name)
-		assert.True(t, attr.IsComputed(), name)
-		assert.False(t, attr.IsRequired(), name)
-	}
 }
 
 func TestClientConfigRead_MapsEveryField(t *testing.T) {
@@ -164,13 +147,15 @@ func TestClientConfigOrganizationName(t *testing.T) {
 		"https://dev.azure.com/Fabrikam":       "Fabrikam",
 		"https://dev.azure.com/Fabrikam/":      "Fabrikam",
 		"https://dev.azure.com/Fabrikam/extra": "Fabrikam",
+		"https://fabrikam.visualstudio.com":    "fabrikam",
+		"https://Fabrikam.visualstudio.com/":   "fabrikam",
 	}
 	for in, want := range good {
 		got, err := clientConfigOrganizationName(in)
 		require.NoError(t, err, in)
 		assert.Equal(t, want, got, in)
 	}
-	for _, bad := range []string{"", "https://dev.azure.com", "https://dev.azure.com/", "Fabrikam", "://x"} {
+	for _, bad := range []string{"", "https://dev.azure.com", "https://dev.azure.com/", "Fabrikam", "://x", "https://tfs.fabrikam.example/tfs/DefaultCollection"} {
 		_, err := clientConfigOrganizationName(bad)
 		assert.Error(t, err, "%q", bad)
 	}

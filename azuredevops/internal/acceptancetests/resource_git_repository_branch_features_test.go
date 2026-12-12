@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -61,7 +62,7 @@ func gitBranchAccRef(repoID, branchName string) (*git.GitRef, error) {
 	if err != nil {
 		return nil, fmt.Errorf("building direct client: %w", err)
 	}
-	refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+	refs, err := clients.GitReposClient.GetRefs(context.Background(), git.GetRefsArgs{
 		RepositoryId:    &repoID,
 		Filter:          converter.String("heads/" + branchName),
 		IncludeStatuses: converter.Bool(true),
@@ -216,7 +217,7 @@ resource "betterado_git_repository_branch" "test" {
 						t.Fatalf("building direct client: %v", err)
 					}
 					commitType := git.GitObjectTypeValues.Commit
-					if _, err := clients.GitReposClient.CreateAnnotatedTag(clients.Ctx, git.CreateAnnotatedTagArgs{
+					if _, err := clients.GitReposClient.CreateAnnotatedTag(context.Background(), git.CreateAnnotatedTagArgs{
 						TagObject: &git.GitAnnotatedTag{
 							Name:         &tagName,
 							Message:      converter.String("acceptance tag"),
@@ -287,7 +288,7 @@ func TestAccGitRepositoryBranch_statuses(t *testing.T) {
 						t.Fatalf("building direct client: %v", err)
 					}
 					state := git.GitStatusStateValues.Succeeded
-					if _, err := clients.GitReposClient.CreateCommitStatus(clients.Ctx, git.CreateCommitStatusArgs{
+					if _, err := clients.GitReposClient.CreateCommitStatus(context.Background(), git.CreateCommitStatusArgs{
 						GitCommitStatusToCreate: &git.GitStatus{
 							Context:     &git.GitStatusContext{Name: &statusName, Genre: converter.String("betterado-acceptance")},
 							State:       &state,
@@ -391,7 +392,7 @@ resource "betterado_git_repository_branch" "test" {
 					if err != nil {
 						t.Fatalf("building direct client: %v", err)
 					}
-					results, err := clients.GitReposClient.UpdateRefs(clients.Ctx, git.UpdateRefsArgs{
+					results, err := clients.GitReposClient.UpdateRefs(context.Background(), git.UpdateRefsArgs{
 						RefUpdates: &[]git.GitRefUpdate{{
 							Name:        converter.String("refs/heads/" + adoptName),
 							NewObjectId: &seedCommit,

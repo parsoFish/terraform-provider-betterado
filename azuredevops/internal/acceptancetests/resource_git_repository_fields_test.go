@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -47,7 +48,7 @@ func getGitRepoWithParent(s *terraform.State, node string) (*git.GitRepository, 
 	if err != nil {
 		return nil, fmt.Errorf("building direct client: %w", err)
 	}
-	return clients.GitReposClient.GetRepositoryWithParent(clients.Ctx, git.GetRepositoryWithParentArgs{
+	return clients.GitReposClient.GetRepositoryWithParent(context.Background(), git.GetRepositoryWithParentArgs{
 		RepositoryId:  converter.String(rs.Primary.ID),
 		IncludeParent: converter.Bool(true),
 		Project:       converter.String(rs.Primary.Attributes["project_id"]),
@@ -86,8 +87,6 @@ func checkGitRepoComputedFields(node string) resource.TestCheckFunc {
 				return fmt.Errorf("valid_remote_urls.%d = %q, the service says %q", i, got, u)
 			}
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git_repository-computed",
-			fmt.Sprintf("%s/_apis/git/repositories/%s?includeParent=true", os.Getenv("AZDO_ORG_SERVICE_URL"), repo.Id), repo)
 		return nil
 	}
 }
@@ -264,7 +263,7 @@ func checkGitForkBranches(node string, want, unwanted []string) resource.TestChe
 		if err != nil {
 			return err
 		}
-		refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+		refs, err := clients.GitReposClient.GetRefs(context.Background(), git.GetRefsArgs{
 			RepositoryId: converter.String(rs.Primary.ID),
 			Filter:       converter.String("heads/"),
 		})
@@ -368,7 +367,7 @@ func serviceEndpointStillServed(projectID, endpointID string) error {
 	if err != nil {
 		return fmt.Errorf("parsing service connection id %q: %w", endpointID, err)
 	}
-	endpoint, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
+	endpoint, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(), serviceendpoint.GetServiceEndpointDetailsArgs{
 		Project:    converter.String(projectID),
 		EndpointId: &id,
 	})
@@ -483,7 +482,7 @@ resource "betterado_git_repository" "test" {
     source_type = "Git"
     source_url = "`+gitPublicRepo+`"
     service_connection_id = "not-a-uuid"`),
-				ExpectError: regexp.MustCompile(`(?s)must\s+be\s+a\s+valid\s+UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"initialization\[0\]\.service_connection_id"\s+is\s+not\s+a\s+UUID`),
 			},
 			{
 				Config: block(fmt.Sprintf("name = %q", name), `init_type = "Clean"

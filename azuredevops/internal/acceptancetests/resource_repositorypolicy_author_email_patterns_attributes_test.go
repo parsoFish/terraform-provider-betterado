@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -21,7 +22,7 @@ import (
 // the state is still served by the API; the service can return a deleted object
 // for a few seconds, so it looks until the object is gone.
 func checkRepoPolicyAuthorEmailDestroyed(s *terraform.State) error {
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 	if err != nil {
 		return err
 	}
@@ -35,7 +36,7 @@ func checkRepoPolicyAuthorEmailDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+			cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 				Project:         &projectID,
 				ConfigurationId: &policyID,
 			})
@@ -55,8 +56,8 @@ func checkRepoPolicyAuthorEmailDestroyed(s *terraform.State) error {
 
 // checkRepoPolicyAuthorEmailAgainstAPI reads the configuration back from the
 // API and compares the patterns, the enterprise flag and the revision with what
-// the state holds. With captureEvidence it also records the live response once.
-func checkRepoPolicyAuthorEmailAgainstAPI(tfNode string, wantPatterns []string, wantEnterprise, captureEvidence bool) resource.TestCheckFunc {
+// the state holds.
+func checkRepoPolicyAuthorEmailAgainstAPI(tfNode string, wantPatterns []string, wantEnterprise bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -67,20 +68,16 @@ func checkRepoPolicyAuthorEmailAgainstAPI(tfNode string, wantPatterns []string, 
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return err
 		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+		cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 			Project:         &projectID,
 			ConfigurationId: &policyID,
 		})
 		if err != nil {
 			return err
-		}
-		if captureEvidence {
-			url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, policyID)
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-repository_policy_author_email_pattern", url, cfg)
 		}
 		settings, ok := cfg.Settings.(map[string]interface{})
 		if !ok {
@@ -148,7 +145,7 @@ func TestAccRepositoryPolicyAuthorEmailPatterns_attributes(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "revision", "1"),
 					resource.TestCheckResourceAttrSet(node, "created_by"),
 					resource.TestCheckResourceAttrSet(node, "created_date"),
-					checkRepoPolicyAuthorEmailAgainstAPI(node, []string{"*@example.com"}, true, true),
+					checkRepoPolicyAuthorEmailAgainstAPI(node, []string{"*@example.com"}, true),
 				),
 			},
 			{
@@ -163,7 +160,7 @@ func TestAccRepositoryPolicyAuthorEmailPatterns_attributes(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "revision", "2"),
 					resource.TestCheckResourceAttrSet(node, "created_by"),
 					resource.TestCheckResourceAttrSet(node, "created_date"),
-					checkRepoPolicyAuthorEmailAgainstAPI(node, []string{"*@example.com", "*@example.org"}, true, false),
+					checkRepoPolicyAuthorEmailAgainstAPI(node, []string{"*@example.com", "*@example.org"}, true),
 				),
 			},
 			{
@@ -177,7 +174,7 @@ func TestAccRepositoryPolicyAuthorEmailPatterns_attributes(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "false"),
 					resource.TestCheckResourceAttr(node, "revision", "3"),
-					checkRepoPolicyAuthorEmailAgainstAPI(node, []string{"*@example.com", "*@example.org"}, false, false),
+					checkRepoPolicyAuthorEmailAgainstAPI(node, []string{"*@example.com", "*@example.org"}, false),
 				),
 			},
 			{

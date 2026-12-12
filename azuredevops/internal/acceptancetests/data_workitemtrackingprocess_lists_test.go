@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -44,7 +43,7 @@ func TestAccWorkitemtrackingprocessLists_DataSource_All(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					checkNestedListHasAtLeast(tfNode, "lists", 1),
 					checkListsContains(tfNode, resNode, listName),
-					captureListsDataSourceEvidence(),
+					checkListsDataSourceReadsBack(),
 				),
 			},
 			{
@@ -94,11 +93,11 @@ func waitForListInListing(resNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("%s id %q: %w", resNode, res.Primary.ID, err)
 		}
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return err
 		}
-		ctx, cancel := context.WithTimeout(agg.Ctx, listsListingTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), listsListingTimeout)
 		defer cancel()
 		for {
 			metadata, err := agg.WorkItemTrackingProcessClient.GetListsMetadata(ctx, workitemtrackingprocess.GetListsMetadataArgs{})
@@ -138,20 +137,18 @@ func checkListsContains(tfNode, resNode, listName string) resource.TestCheckFunc
 	}
 }
 
-// captureListsDataSourceEvidence records the metadata listing the API returns.
-func captureListsDataSourceEvidence() resource.TestCheckFunc {
+// checkListsDataSourceReadsBack reads the lists metadata straight from the API.
+func checkListsDataSourceReadsBack() resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return err
 		}
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetListsMetadata(agg.Ctx, workitemtrackingprocess.GetListsMetadataArgs{})
+		_, err = agg.WorkItemTrackingProcessClient.GetListsMetadata(context.Background(), workitemtrackingprocess.GetListsMetadataArgs{})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/lists?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-lists", url, apiResponse)
 		return nil
 	}
 }

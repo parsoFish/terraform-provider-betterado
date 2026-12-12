@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -28,8 +28,10 @@ resource "betterado_task_hub_license" "test" {
 
 // TestAccTaskHubLicenseResource_purchasedCount sets the purchased self-hosted
 // parallel jobs of the release hub, changes the count, imports the resource and
-// restores the prior licence when the test ends. It skips unless the operator
-// opts in: the write is how parallel jobs are purchased.
+// checks that destroy puts back the licence values the hub had when the resource
+// adopted it (read back through the API); the prior licence is also restored when
+// the test ends, as a safety net. It skips unless the operator opts in: the write
+// is how parallel jobs are purchased.
 func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 	if os.Getenv(taskHubLicenseOptInEnv) == "" {
 		t.Skip(taskHubLicenseOptInEnv + " not set: writing the licence of a hub changes what the organisation is billed")
@@ -41,7 +43,7 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	prior, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
+	prior, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(context.Background(), hub)
 	if err != nil {
 		t.Fatalf("reading the licence of hub %s: %v", hub, err)
 	}
@@ -49,7 +51,7 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 		t.Fatalf("the service reports no purchased count for hub %s", hub)
 	}
 	t.Cleanup(func() {
-		if _, err := clients.TaskAgentOrgExtrasClient.UpdateHubLicense(clients.Ctx, hub, *prior); err != nil {
+		if _, err := clients.TaskAgentOrgExtrasClient.UpdateHubLicense(context.Background(), hub, *prior); err != nil {
 			t.Errorf("restoring the licence of hub %s: %v", hub, err)
 		}
 	})
@@ -78,7 +80,6 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "purchased_license_count", fmt.Sprint(base+2)),
 					checkTaskHubLicenseMatchesTheService(tfNode, hub),
-					captureTaskHubLicenseResourceEvidence(hub),
 				),
 			},
 			{
@@ -88,32 +89,58 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 				ImportStateVerify: true,
 			},
 		},
-		// The licence outlives the resource: destroying it must not change it.
+		// Destroy puts back the licence values recorded at adoption: read them back through the API.
 		CheckDestroy: func(_ *terraform.State) error {
-			now, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
-			if err != nil {
-				return fmt.Errorf("reading the licence of hub %s after destroy: %w", hub, err)
-			}
-			if now.PurchasedLicenseCount == nil || *now.PurchasedLicenseCount != base+2 {
-				return fmt.Errorf("destroying the resource changed the purchased count of hub %s", hub)
-			}
-			return nil
+			return testutils.EventuallyGone(func() error {
+				now, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(context.Background(), hub)
+				if err != nil {
+					return fmt.Errorf("reading the licence of hub %s after destroy: %w", hub, err)
+				}
+				if now.PurchasedLicenseCount == nil || *now.PurchasedLicenseCount != base {
+					return fmt.Errorf("the purchased count of hub %s is %v after destroy, it was %d before the resource adopted the licence", hub, now.PurchasedLicenseCount, base)
+				}
+				if prior.PurchasedHostedLicenseCount != nil && (now.PurchasedHostedLicenseCount == nil || *now.PurchasedHostedLicenseCount != *prior.PurchasedHostedLicenseCount) {
+					return fmt.Errorf("the purchased hosted count of hub %s is %v after destroy, it was %d before", hub, now.PurchasedHostedLicenseCount, *prior.PurchasedHostedLicenseCount)
+				}
+				if prior.HostedLicensesArePremium != nil && (now.HostedLicensesArePremium == nil || *now.HostedLicensesArePremium != *prior.HostedLicensesArePremium) {
+					return fmt.Errorf("hosted_licenses_are_premium of hub %s is %v after destroy, it was %t before", hub, now.HostedLicensesArePremium, *prior.HostedLicensesArePremium)
+				}
+				return nil
+			})
 		},
 	})
 }
 
-func captureTaskHubLicenseResourceEvidence(hub string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
+func checkTaskHubLicenseMatchesTheService(tfNode, hub string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s is not in the state", tfNode)
+		}
 		clients, err := getDirectClient()
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		details, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
+		details, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(context.Background(), hub)
 		if err != nil {
 			return fmt.Errorf("reading the licence of hub %s: %w", hub, err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-task-hub-license", fmt.Sprintf("%s/_apis/distributedtask/hublicense/%s?api-version=7.1-preview.3", orgURL, hub), details)
+		for attribute, want := range map[string]*int{
+			"total_license_count":            details.TotalLicenseCount,
+			"free_license_count":             details.FreeLicenseCount,
+			"free_hosted_license_count":      details.FreeHostedLicenseCount,
+			"purchased_license_count":        details.PurchasedLicenseCount,
+			"purchased_hosted_license_count": details.PurchasedHostedLicenseCount,
+			"total_private_license_count":    details.TotalPrivateLicenseCount,
+			"total_hosted_license_count":     details.TotalHostedLicenseCount,
+		} {
+			if want == nil {
+				continue
+			}
+			if got := res.Primary.Attributes[attribute]; got != fmt.Sprint(*want) {
+				return fmt.Errorf("%s is %s, the service reports %d", attribute, got, *want)
+			}
+		}
 		return nil
 	}
 }

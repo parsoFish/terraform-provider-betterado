@@ -2,14 +2,14 @@
 page_title: "betterado_pipeline_authorization Resource - betterado"
 subcategory: "Build"
 description: |-
-  Manages pipeline authorization for a resource in an Azure DevOps project.
+  Manages one entry of the pipeline authorisation of a resource (service connection, variable group, environment, agent queue, secure file or repository): it authorises one pipeline (or all pipelines, without pipeline_id) to use the resource and leaves every other entry alone. Do not manage the same resource with betterado_pipeline_permissions as well: that resource owns the whole set and revokes every pipeline it does not name, so the two undo each other on every apply.
 ---
 
 # betterado_pipeline_authorization (Resource)
 
-Manages pipeline authorization for a protected resource (such as a service connection,
-agent pool, environment, or variable group) in Azure DevOps. Authorized pipelines
-may access the resource without per-run approval prompts.
+Manages one entry of the pipeline authorisation of a resource (service connection, variable group, environment, agent queue, secure file or repository): it authorises one pipeline (or all pipelines, without `pipeline_id`) to use the resource and leaves every other entry alone. Do not manage the same resource with `betterado_pipeline_permissions` as well: that resource owns the whole set and revokes every pipeline it does not name, so the two undo each other on every apply.
+
+Authorised pipelines may access the resource without per-run approval prompts.
 
 ## Example Usage
 
@@ -19,8 +19,16 @@ may access the resource without per-run approval prompts.
 
 ## Import
 
-Pipeline authorizations are imported using `projectID/resourceType/resourceID/pipelineID`:
+Pipeline authorizations are imported using `<project_id>/<type>/<resource_id>` for an authorization of
+all pipelines, and `<project_id>/<type>/<resource_id>;pipeline_id=<pipeline_id>` for one pipeline. The
+optional `;pipeline_project_id=<project_id>` names the project the pipeline is in when it is not
+`project_id`.
 
 ```shell
-terraform import betterado_pipeline_authorization.example 00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001/42
+# The ID is quoted: a shell ends the command at a `;`.
+# All pipelines
+terraform import betterado_pipeline_authorization.example '00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001'
+
+# One pipeline
+terraform import betterado_pipeline_authorization.example '00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001;pipeline_id=42'
 ```

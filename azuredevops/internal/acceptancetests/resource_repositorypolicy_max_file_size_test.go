@@ -4,17 +4,11 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"regexp"
-	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 func TestAccRepositoryPolicyFileSize(t *testing.T) {
@@ -45,7 +39,6 @@ func testAccRepoPolicyFileSizeBasic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(fileSizeTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(fileSizeTfNode, "max_file_size", "1"),
-					captureRepoPolicyFileSizeEvidence(fileSizeTfNode),
 				),
 			}, {
 				ResourceName:      fileSizeTfNode,
@@ -55,52 +48,6 @@ func testAccRepoPolicyFileSizeBasic(t *testing.T) {
 			},
 		},
 	})
-}
-
-// captureRepoPolicyFileSizeEvidence performs a live GET of the created repository policy
-// configuration and writes it to .forge/live-evidence/acceptance-resource-repository_policy_max_file_size.json.
-// Best-effort: failure does not fail the test (always returns nil).
-func captureRepoPolicyFileSizeEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		if err := doCapturePolicyFileSizeEvidence(s, tfNode); err != nil {
-			_ = err
-		}
-		return nil
-	}
-}
-
-func doCapturePolicyFileSizeEvidence(s *terraform.State, tfNode string) error {
-	res, ok := s.RootModule().Resources[tfNode]
-	if !ok {
-		return nil
-	}
-	policyID, err := strconv.Atoi(res.Primary.ID)
-	if err != nil {
-		return err
-	}
-	projectID := res.Primary.Attributes["project_id"]
-
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
-	if err != nil {
-		return err
-	}
-
-	cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
-		Project:         &projectID,
-		ConfigurationId: &policyID,
-	})
-	if err != nil {
-		return err
-	}
-	if cfg == nil {
-		return nil
-	}
-
-	url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1",
-		orgURL, projectID, policyID)
-	return testutils.CaptureLiveEvidence("acceptance-resource-repository_policy_max_file_size", url, cfg)
 }
 
 func testAccRepoPolicyFileSizeUpdate(t *testing.T) {
@@ -135,7 +82,7 @@ func testAccRepoPolicyFileSizeUpdate(t *testing.T) {
 }
 
 func testAccProjectPolicyFileSizeBasic(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	fileSizeTfNode := "betterado_repository_policy_max_file_size.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -145,7 +92,7 @@ func testAccProjectPolicyFileSizeBasic(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyMaxFileSizeDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyFileSizeBasic(projectID, repoName),
+				Config: hclProjectPolicyFileSizeBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(fileSizeTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(fileSizeTfNode, "max_file_size", "1"),
@@ -161,7 +108,7 @@ func testAccProjectPolicyFileSizeBasic(t *testing.T) {
 }
 
 func testAccProjectPolicyFileSizeUpdate(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	fileSizeTfNode := "betterado_repository_policy_max_file_size.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -171,12 +118,12 @@ func testAccProjectPolicyFileSizeUpdate(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyMaxFileSizeDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyFileSizeBasic(projectID, repoName),
+				Config: hclProjectPolicyFileSizeBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(fileSizeTfNode, "enabled", "true"),
 				),
 			}, {
-				Config: hclProjectPolicyFileSizeUpdate(projectID, repoName),
+				Config: hclProjectPolicyFileSizeUpdate(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(fileSizeTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(fileSizeTfNode, "max_file_size", "2"),
@@ -231,32 +178,32 @@ resource "betterado_repository_policy_max_file_size" "test" {
 }`, repoBlock, projectID)
 }
 
-func hclProjectPolicyFileSizeBasic(projectID string, repoName string) string {
-	repoBlock := hclPolicyFileSizeResourceTemplate(projectID, repoName)
+func hclProjectPolicyFileSizeBasic(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_max_file_size" "test" {
-  project_id    = %[2]q
+  project_id    = betterado_project.test.id
   enabled       = true
   blocking      = true
   max_file_size = 1
   depends_on    = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
-func hclProjectPolicyFileSizeUpdate(projectID string, repoName string) string {
-	repoBlock := hclPolicyFileSizeResourceTemplate(projectID, repoName)
+func hclProjectPolicyFileSizeUpdate(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_max_file_size" "test" {
-  project_id    = %[2]q
+  project_id    = betterado_project.test.id
   enabled       = true
   blocking      = true
   max_file_size = 2
   depends_on    = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
 // TestAccRepositoryPolicyMaxFileSize_attributes sets every added attribute to a non-default
@@ -282,7 +229,6 @@ func TestAccRepositoryPolicyMaxFileSize_attributes(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "created_by"),
 					resource.TestCheckResourceAttrSet(node, "created_date"),
 					checkRepoPolicyMaxFileSizeAgainstAPI(node, 26214400, true, false),
-					captureRepoPolicyFileSizeEvidence(node),
 				),
 			},
 			{

@@ -3,7 +3,10 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -30,13 +33,9 @@ func NewTestResultDataSource() datasource.DataSource {
 	return &TestResultDataSource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *TestResultDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_test_result"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *TestResultDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -77,8 +76,6 @@ func (d *TestResultDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 		resp.Schema.Attributes[name] = attribute
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (d *TestResultDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -156,8 +153,6 @@ type testResultDataModel struct {
 	TestSuite           types.Object `tfsdk:"test_suite"`
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (d *TestResultDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model testResultDataModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
@@ -178,14 +173,14 @@ func (d *TestResultDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	}
 
 	details := testResultDetailsToInclude
-	result, err := d.client.TestClient.GetTestResultById(d.client.Ctx, test.GetTestResultByIdArgs{
+	result, err := d.client.TestClient.GetTestResultById(ctx, test.GetTestResultByIdArgs{
 		Project:          &projectID,
 		RunId:            &runID,
 		TestCaseResultId: &resultID,
 		DetailsToInclude: &details,
 	})
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.Diagnostics.AddError(
 				"Test result not found",
 				fmt.Sprintf("No test result found with id %d in run %d, project %s", resultID, runID, projectID),

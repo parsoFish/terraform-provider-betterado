@@ -83,7 +83,6 @@ data "betterado_build_definition" "ds_triggers" {
 					resource.TestCheckResourceAttr(ds, "jobs.#", "0"),
 					// build-105: whatever the service echoes for the agent specification, and nothing else.
 					checkBuildDefinitionDataSourceAgentSpecification(ds),
-					captureBuildDefinitionFrameworkDSEvidence(ds),
 				),
 			},
 			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},

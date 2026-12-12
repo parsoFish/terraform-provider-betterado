@@ -15,8 +15,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const svcEpAzureCREvidenceLabel = "acceptance-resource-serviceendpoint-azurecr"
-
 // azureCRFixture holds the throwaway Azure identifiers of one test. The
 // connections are created manually, so the service stores them without calling
 // Azure: nothing here has to exist.
@@ -83,6 +81,10 @@ func (f azureCRFixture) keyCredentials(key string) string {
 	return fmt.Sprintf("    serviceprincipalid  = %q\n    serviceprincipalkey = %q\n", f.principalID, key)
 }
 
+func (f azureCRFixture) federationCredentials() string {
+	return fmt.Sprintf("    serviceprincipalid = %q\n", f.principalID)
+}
+
 func azureCRDataSources() string {
 	return `
 data "betterado_serviceendpoint_azurecr" "by_id" {
@@ -107,19 +109,45 @@ var azureCRImportIgnore = []string{
 	"credentials.0.serviceprincipalcertificate",
 }
 
+// azureCRRealPrincipalEnv names what the ServicePrincipal test needs: a real
+// service principal of a real Entra tenant. The service checks the key (or the
+// certificate) of a ServicePrincipal connection against Entra when it is created,
+// and refuses a made-up principal with "Service endpoint is not ready". The
+// optional variables add the steps that rotate the key and switch to a
+// certificate.
+const (
+	azureCRTenantEnv      = "AZDO_TEST_AZURECR_TENANT_ID"
+	azureCRPrincipalEnv   = "AZDO_TEST_AZURECR_SERVICE_PRINCIPAL_ID"
+	azureCRKeyEnv         = "AZDO_TEST_AZURECR_SERVICE_PRINCIPAL_KEY"
+	azureCRSecondKeyEnv   = "AZDO_TEST_AZURECR_SERVICE_PRINCIPAL_KEY_2"
+	azureCRCertificateEnv = "AZDO_TEST_AZURECR_SERVICE_PRINCIPAL_CERTIFICATE"
+)
+
 // TestAccServiceEndpointAzureCR_manualServicePrincipal covers the manual
 // service principal connection: credentials with a key, a non-default
 // description and resource group, the computed values the service derives, the
-// data source by ID and by name, a changed key, a switch to a certificate and
-// a changed subscription (each replaces the connection: the service does not
-// update the authorization data or the subscription of an Azure Container
-// Registry connection), and import by project ID and by project name.
+// data source by ID and by name, a changed key and a switch to a certificate
+// (when the optional second key and certificate are supplied) and a changed
+// subscription (each replaces the connection: the service does not update the
+// authorization data or the subscription of an Azure Container Registry
+// connection), and import by project ID and by project name.
 //
-// The service cannot validate the throwaway principal, so it flags the
-// connection as failed (not ready) and refuses an update of it. That is why the
-// in-place update is covered by the workload identity federation test.
+// It needs a real service principal (see azureCRRealPrincipalEnv) and skips
+// without one. The expansion of the key and certificate, the replacement when
+// they change and the state built from the write are covered by the unit tests
+// of the resource (TestAzureCRExpand_Schemes, TestAzureCRCredentialsReplaceModifier,
+// TestAzureCRCreate_BuildsStateFromTheWriteResponse); the data source by
+// WorkloadIdentityFederation in TestAccServiceEndpointAzureCR_dataSource.
 func TestAccServiceEndpointAzureCR_manualServicePrincipal(t *testing.T) {
+	for _, v := range []string{azureCRTenantEnv, azureCRPrincipalEnv, azureCRKeyEnv} {
+		if os.Getenv(v) == "" {
+			t.Skipf("Skip test as `%s` is not set: the service validates the key of a ServicePrincipal connection against Entra", v)
+		}
+	}
+
 	f := newAzureCRFixture()
+	f.tenantID = os.Getenv(azureCRTenantEnv)
+	f.principalID = os.Getenv(azureCRPrincipalEnv)
 	name := testutils.GenerateResourceName()
 
 	resourceType := "betterado_serviceendpoint_azurecr"
@@ -127,130 +155,130 @@ func TestAccServiceEndpointAzureCR_manualServicePrincipal(t *testing.T) {
 	dsByID := "data." + resourceType + ".by_id"
 	dsByName := "data." + resourceType + ".by_name"
 	scope := fmt.Sprintf("/subscriptions/%s/resourceGroups/rg-first/providers/Microsoft.ContainerRegistry/registries/%s", f.subscriptionID, f.registryName)
-	certificate := fmt.Sprintf("    serviceprincipalid          = %q\n    serviceprincipalcertificate = \"not-a-real-certificate\"\n", f.principalID)
+	replaced := resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+		plancheck.ExpectResourceAction(node, plancheck.ResourceActionDestroyBeforeCreate),
+	}}
 
+	// credentials is what the connection carries at the step being built.
+	credentials := f.keyCredentials(os.Getenv(azureCRKeyEnv))
 	manual := azureCRManualConfig{
 		name: name, description: "first description", resourceGroup: "rg-first", subscriptionName: "first-sub",
-		credentials: f.keyCredentials("first-key"),
+		credentials: credentials,
 	}
 	first := f.hcl(manual)
 	manual.extra = azureCRDataSources()
 	withDataSources := f.hcl(manual)
-	rotatedKey := f.hcl(azureCRManualConfig{
-		name: name, description: "first description", resourceGroup: "rg-first", subscriptionName: "first-sub",
-		credentials: f.keyCredentials("second-key"),
-	})
-	withCertificate := f.hcl(azureCRManualConfig{
-		name: name, description: "first description", resourceGroup: "rg-first", subscriptionName: "first-sub", credentials: certificate,
-	})
-	otherSubscription := f.hcl(azureCRManualConfig{
-		name: name, description: "first description", resourceGroup: "rg-first", subscriptionName: "second-sub", credentials: certificate,
-	})
-	replaced := resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
-		plancheck.ExpectResourceAction(node, plancheck.ResourceActionDestroyBeforeCreate),
-	}}
+	manual.extra = ""
+
+	idempotent := func(config string) resource.TestStep {
+		return resource.TestStep{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false}
+	}
+	steps := []resource.TestStep{
+		{
+			Config: first,
+			Check: resource.ComposeTestCheckFunc(
+				resource.TestCheckResourceAttr(node, "service_endpoint_name", name),
+				resource.TestCheckResourceAttr(node, "description", "first description"),
+				resource.TestCheckResourceAttr(node, "service_endpoint_authentication_scheme", "ServicePrincipal"),
+				resource.TestCheckResourceAttr(node, "azurecr_spn_tenantid", f.tenantID),
+				resource.TestCheckResourceAttr(node, "azurecr_subscription_id", f.subscriptionID),
+				resource.TestCheckResourceAttr(node, "azurecr_subscription_name", "first-sub"),
+				resource.TestCheckResourceAttr(node, "azurecr_name", f.registryName),
+				resource.TestCheckResourceAttr(node, "resource_group", "rg-first"),
+				resource.TestCheckResourceAttr(node, "service_principal_id", f.principalID),
+				resource.TestCheckResourceAttr(node, "credentials.0.serviceprincipalid", f.principalID),
+				resource.TestCheckResourceAttr(node, "creation_mode", "Manual"),
+				resource.TestCheckResourceAttr(node, "login_server", f.registryName+".azurecr.io"),
+				resource.TestCheckResourceAttr(node, "registry_id", scope),
+				resource.TestCheckResourceAttr(node, "authorization.scheme", "ServicePrincipal"),
+			),
+		},
+		idempotent(first),
+		{
+			Config: withDataSources,
+			Check: resource.ComposeTestCheckFunc(
+				resource.TestCheckResourceAttrPair(dsByID, "service_endpoint_id", node, "id"),
+				resource.TestCheckResourceAttr(dsByID, "service_endpoint_name", name),
+				resource.TestCheckResourceAttr(dsByID, "description", "first description"),
+				resource.TestCheckResourceAttr(dsByID, "azurecr_name", f.registryName),
+				resource.TestCheckResourceAttr(dsByID, "resource_group", "rg-first"),
+				resource.TestCheckResourceAttr(dsByID, "azurecr_spn_tenantid", f.tenantID),
+				resource.TestCheckResourceAttr(dsByID, "azurecr_subscription_name", "first-sub"),
+				resource.TestCheckResourceAttr(dsByID, "service_principal_id", f.principalID),
+				resource.TestCheckResourceAttr(dsByID, "service_endpoint_authentication_scheme", "ServicePrincipal"),
+				resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
+				resource.TestCheckResourceAttr(dsByName, "description", "first description"),
+				resource.TestCheckResourceAttr(dsByName, "azurecr_name", f.registryName),
+			),
+		},
+		idempotent(withDataSources),
+	}
+
+	if secondKey := os.Getenv(azureCRSecondKeyEnv); secondKey != "" {
+		manual.credentials = f.keyCredentials(secondKey)
+		rotatedKey := f.hcl(manual)
+		steps = append(
+			steps,
+			resource.TestStep{
+				Config:           rotatedKey,
+				ConfigPlanChecks: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "credentials.0.serviceprincipalkey", secondKey),
+					resource.TestCheckResourceAttr(node, "creation_mode", "Manual"),
+				),
+			},
+			idempotent(rotatedKey),
+		)
+	}
+	if certificate := os.Getenv(azureCRCertificateEnv); certificate != "" {
+		manual.credentials = fmt.Sprintf("    serviceprincipalid          = %q\n    serviceprincipalcertificate = %q\n", f.principalID, certificate)
+		withCertificate := f.hcl(manual)
+		steps = append(
+			steps,
+			resource.TestStep{
+				Config:           withCertificate,
+				ConfigPlanChecks: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "credentials.0.serviceprincipalcertificate", certificate),
+					resource.TestCheckResourceAttr(node, "creation_mode", "Manual"),
+				),
+			},
+			idempotent(withCertificate),
+		)
+	}
+
+	manual.subscriptionName = "second-sub"
+	steps = append(
+		steps,
+		resource.TestStep{
+			Config:           f.hcl(manual),
+			ConfigPlanChecks: replaced,
+			Check: resource.ComposeTestCheckFunc(
+				resource.TestCheckResourceAttr(node, "azurecr_subscription_name", "second-sub"),
+				resource.TestCheckResourceAttr(node, "creation_mode", "Manual"),
+			),
+		},
+		resource.TestStep{
+			ResourceName:            node,
+			ImportState:             true,
+			ImportStateVerify:       true,
+			ImportStateIdFunc:       svcEpImportID(node),
+			ImportStateVerifyIgnore: azureCRImportIgnore,
+		},
+		resource.TestStep{
+			ResourceName:            node,
+			ImportState:             true,
+			ImportStateVerify:       true,
+			ImportStateIdFunc:       svcEpImportIDByProjectName(node),
+			ImportStateVerifyIgnore: azureCRImportIgnore,
+		},
+	)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
-		Steps: []resource.TestStep{
-			{
-				Config: first,
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "service_endpoint_name", name),
-					resource.TestCheckResourceAttr(node, "description", "first description"),
-					resource.TestCheckResourceAttr(node, "service_endpoint_authentication_scheme", "ServicePrincipal"),
-					resource.TestCheckResourceAttr(node, "azurecr_spn_tenantid", f.tenantID),
-					resource.TestCheckResourceAttr(node, "azurecr_subscription_id", f.subscriptionID),
-					resource.TestCheckResourceAttr(node, "azurecr_subscription_name", "first-sub"),
-					resource.TestCheckResourceAttr(node, "azurecr_name", f.registryName),
-					resource.TestCheckResourceAttr(node, "resource_group", "rg-first"),
-					resource.TestCheckResourceAttr(node, "service_principal_id", f.principalID),
-					resource.TestCheckResourceAttr(node, "credentials.0.serviceprincipalid", f.principalID),
-					resource.TestCheckResourceAttr(node, "creation_mode", "Manual"),
-					resource.TestCheckResourceAttr(node, "login_server", f.registryName+".azurecr.io"),
-					resource.TestCheckResourceAttr(node, "registry_id", scope),
-					resource.TestCheckResourceAttr(node, "authorization.scheme", "ServicePrincipal"),
-					captureSvcEpEvidence(svcEpAzureCREvidenceLabel, node),
-				),
-			},
-			{
-				Config:             first,
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config: withDataSources,
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrPair(dsByID, "service_endpoint_id", node, "id"),
-					resource.TestCheckResourceAttr(dsByID, "service_endpoint_name", name),
-					resource.TestCheckResourceAttr(dsByID, "description", "first description"),
-					resource.TestCheckResourceAttr(dsByID, "azurecr_name", f.registryName),
-					resource.TestCheckResourceAttr(dsByID, "resource_group", "rg-first"),
-					resource.TestCheckResourceAttr(dsByID, "azurecr_spn_tenantid", f.tenantID),
-					resource.TestCheckResourceAttr(dsByID, "azurecr_subscription_name", "first-sub"),
-					resource.TestCheckResourceAttr(dsByID, "service_principal_id", f.principalID),
-					resource.TestCheckResourceAttr(dsByID, "service_endpoint_authentication_scheme", "ServicePrincipal"),
-					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
-					resource.TestCheckResourceAttr(dsByName, "description", "first description"),
-					resource.TestCheckResourceAttr(dsByName, "azurecr_name", f.registryName),
-				),
-			},
-			{
-				Config:             withDataSources,
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config:           rotatedKey,
-				ConfigPlanChecks: replaced,
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "credentials.0.serviceprincipalkey", "second-key"),
-					resource.TestCheckResourceAttr(node, "creation_mode", "Manual"),
-				),
-			},
-			{
-				Config:             rotatedKey,
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config:           withCertificate,
-				ConfigPlanChecks: replaced,
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "credentials.0.serviceprincipalcertificate", "not-a-real-certificate"),
-					resource.TestCheckResourceAttr(node, "creation_mode", "Manual"),
-				),
-			},
-			{
-				Config:             withCertificate,
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config:           otherSubscription,
-				ConfigPlanChecks: replaced,
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "azurecr_subscription_name", "second-sub"),
-					resource.TestCheckResourceAttr(node, "creation_mode", "Manual"),
-				),
-			},
-			{
-				ResourceName:            node,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateIdFunc:       svcEpImportID(node),
-				ImportStateVerifyIgnore: azureCRImportIgnore,
-			},
-			{
-				ResourceName:            node,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateIdFunc:       svcEpImportIDByProjectName(node),
-				ImportStateVerifyIgnore: azureCRImportIgnore,
-			},
-		},
+		Steps:                    steps,
 	})
 }
 

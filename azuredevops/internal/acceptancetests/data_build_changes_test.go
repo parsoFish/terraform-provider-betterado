@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -148,15 +149,13 @@ func checkBuildChangesMatchAPI(tfNode string, run *build03AccRun) resource.TestC
 		if err != nil {
 			return err
 		}
-		list, err := clients.BuildClient.GetBuildChanges(clients.Ctx, build.GetBuildChangesArgs{
+		list, err := clients.BuildClient.GetBuildChanges(context.Background(), build.GetBuildChangesArgs{
 			Project: converter.String(SharedFixtureProjectName),
 			BuildId: converter.Int(run.BuildID),
 		})
 		if err != nil {
 			return fmt.Errorf("reading the changes of build %d: %w", run.BuildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-changes",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d/changes?api-version=7.1", build03AccOrgURL(), SharedFixtureProjectName, run.BuildID), list)
 		return checkBuildChangesRows(s, tfNode, list.Value, fmt.Sprintf("build %d", run.BuildID))
 	}
 }
@@ -169,7 +168,7 @@ func checkBuildChangesRangeMatchAPI(tfNode string, from, to *build03AccRun) reso
 		if err != nil {
 			return err
 		}
-		list, err := clients.BuildClient.GetChangesBetweenBuilds(clients.Ctx, build.GetChangesBetweenBuildsArgs{
+		list, err := clients.BuildClient.GetChangesBetweenBuilds(context.Background(), build.GetChangesBetweenBuildsArgs{
 			Project:     converter.String(SharedFixtureProjectName),
 			FromBuildId: converter.Int(from.BuildID),
 			ToBuildId:   converter.Int(to.BuildID),

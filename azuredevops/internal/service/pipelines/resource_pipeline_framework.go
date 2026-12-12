@@ -3,7 +3,6 @@ package pipelines
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -19,6 +18,8 @@ import (
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/statedefaults"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // ── Compile-time interface checks ─────────────────────────────────────────────
@@ -96,8 +97,6 @@ func (m useStateForUnknownModifier) PlanModifyString(_ context.Context, req plan
 	resp.PlanValue = req.StateValue
 }
 
-// ── Resource struct ───────────────────────────────────────────────────────────
-
 // PipelineResource is the terraform-plugin-framework implementation of betterado_pipeline.
 type PipelineResource struct {
 	client *client.AggregatedClient
@@ -108,16 +107,9 @@ func NewPipelineResource() resource.Resource {
 	return &PipelineResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *PipelineResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_pipeline"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
-
-// pipelineGUIDPattern matches a service connection id.
-var pipelineGUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -184,7 +176,7 @@ func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 					"Needed for repositories outside Azure Repos. Changing this forces a new resource.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(pipelineGUIDPattern, "must be a service connection ID (a GUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"yaml_path": schema.StringAttribute{
@@ -207,8 +199,6 @@ func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *PipelineResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -280,6 +270,9 @@ func (r *PipelineResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
+	// An imported pipeline has only its id in state: nothing about it was ever written by this
+	// provider, so nothing the service did not report is made up for it.
+	imported := model.Name.IsNull()
 	project := model.ProjectID.ValueString()
 	pipelineID, err := strconv.Atoi(model.ID.ValueString())
 	if err != nil {
@@ -301,6 +294,12 @@ func (r *PipelineResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPipeline(pipeline, model))...)
+	// repo_type is read from the service whenever it names one. A state written before repo_type
+	// existed holds null when the service names none; the default is what a new pipeline holds,
+	// and replacing the pipeline for it would be wrong. An import has no such state: stays null.
+	if !imported {
+		resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State, "repo_type")...)
+	}
 }
 
 func (r *PipelineResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -355,8 +354,6 @@ func (r *PipelineResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports `terraform import betterado_pipeline.x "<project_id>/<pipeline_id>"`.
 // Only the identifying attributes are set here; the Read that follows populates the rest.

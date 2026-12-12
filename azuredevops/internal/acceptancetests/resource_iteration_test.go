@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,7 +33,7 @@ func iterationResourceLive(s *terraform.State, tfNode string) (*workitemtracking
 		return nil, "", fmt.Errorf("building ADO client: %w", err)
 	}
 	structure := workitemtracking.TreeStructureGroupValues.Iterations
-	node, err := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+	node, err := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 		Project:        &projectID,
 		StructureGroup: &structure,
 		Path:           &apiPath,
@@ -48,7 +48,7 @@ func iterationResourceLive(s *terraform.State, tfNode string) (*workitemtracking
 // state's name, GUID and integer id.
 func checkIterationLive(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		node, projectID, err := iterationResourceLive(s, tfNode)
+		node, _, err := iterationResourceLive(s, tfNode)
 		if err != nil {
 			return err
 		}
@@ -70,9 +70,6 @@ func checkIterationLive(tfNode string) resource.TestCheckFunc {
 				return fmt.Errorf("%s: %w", stateKey, err)
 			}
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/wit/classificationnodes/iterations/%s?api-version=7.1", orgURL, projectID, strings.Trim(attrs["full_path"], "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-iteration", url, node)
 		return nil
 	}
 }
@@ -149,7 +146,7 @@ func checkIterationDestroyed(s *terraform.State) error {
 		projectID := res.Primary.Attributes["project_id"]
 		apiPath := strings.Trim(res.Primary.Attributes["full_path"], "/")
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+			_, getErr := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 				Project:        &projectID,
 				StructureGroup: &structure,
 				Path:           &apiPath,

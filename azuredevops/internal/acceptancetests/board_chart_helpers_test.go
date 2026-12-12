@@ -3,17 +3,19 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
+	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -29,7 +31,7 @@ const (
 // getBoardChartDirectClient builds an AggregatedClient from the AZDO env vars, for the
 // read-backs and the destroy check (the provider factories do not expose their client).
 func getBoardChartDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // hclBoardChartTeam is the fixture project's default team. A team created by a test has no
@@ -61,7 +63,7 @@ func boardChartAccLive(s *terraform.State, tfNode string) (*work.BoardChart, str
 	if err != nil {
 		return nil, "", fmt.Errorf("building ADO client: %w", err)
 	}
-	chart, err := clients.WorkClient.GetBoardChart(clients.Ctx, work.GetBoardChartArgs{
+	chart, err := clients.WorkClient.GetBoardChart(context.Background(), work.GetBoardChartArgs{
 		Project: converter.String(attrs["project_id"]),
 		Team:    converter.String(attrs["team_id"]),
 		Board:   converter.String(attrs["board"]),
@@ -95,43 +97,81 @@ func boardChartAccLiveSettings(chart *work.BoardChart) (start string, hideIn, hi
 	return start, hideIn, hideOut, nil
 }
 
-// checkBoardChartDestroyed asserts no chart of the state keeps settings of ours: once the
-// team is deleted the chart answers 404; until then it must hold the defaults.
-func checkBoardChartDestroyed(s *terraform.State) error {
+// boardChartAccPrior is the settings a chart held before a test changed them.
+type boardChartAccPrior struct {
+	projectID, teamID, board string
+	start                    string
+	hideIn, hideOut          bool
+}
+
+// boardChartAccRecord reads the chart the test is about to adopt and puts its settings back when
+// the test ends, whatever happened to Terraform. The resource adopts the chart on create and
+// restores it on destroy, and checkBoardChartRestored asserts it.
+func boardChartAccRecord(t *testing.T, board string) boardChartAccPrior {
+	t.Helper()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
 	clients, err := getBoardChartDirectClient()
 	if err != nil {
-		return fmt.Errorf("building ADO client: %w", err)
+		t.Fatalf("building ADO client: %v", err)
 	}
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "betterado_board_chart" {
-			continue
+	projectID := ResolveFixtureProjectID(t)
+	teamID := boardAdoptionAccDefaultTeamID(t, projectID)
+	chart, err := clients.WorkClient.GetBoardChart(context.Background(), work.GetBoardChartArgs{
+		Project: converter.String(projectID), Team: converter.String(teamID),
+		Board: converter.String(board), Name: converter.String(boardChartAccName),
+	})
+	if err != nil {
+		t.Fatalf("reading the %s chart of board %s before the test: %v", boardChartAccName, board, err)
+	}
+	start, hideIn, hideOut, err := boardChartAccLiveSettings(chart)
+	if err != nil {
+		t.Fatalf("reading the settings of the %s chart of board %s before the test: %v", boardChartAccName, board, err)
+	}
+	prior := boardChartAccPrior{projectID: projectID, teamID: teamID, board: board, start: start, hideIn: hideIn, hideOut: hideOut}
+	t.Cleanup(func() {
+		var startValue interface{}
+		if prior.start != "" {
+			startValue = prior.start
 		}
-		attrs := rs.Primary.Attributes
-		err := testutils.EventuallyGone(func() error {
-			chart, getErr := clients.WorkClient.GetBoardChart(clients.Ctx, work.GetBoardChartArgs{
-				Project: converter.String(attrs["project_id"]),
-				Team:    converter.String(attrs["team_id"]),
-				Board:   converter.String(attrs["board"]),
-				Name:    converter.String(attrs["name"]),
+		settings := map[string]interface{}{"startDate": startValue, "hideIncomingColumn": prior.hideIn, "hideOutgoingColumn": prior.hideOut}
+		if _, err := clients.WorkClient.UpdateBoardChart(context.Background(), work.UpdateBoardChartArgs{
+			Chart:   &work.BoardChart{Settings: &settings},
+			Project: converter.String(projectID), Team: converter.String(teamID),
+			Board: converter.String(board), Name: converter.String(boardChartAccName),
+		}); err != nil {
+			t.Errorf("restoring the chart of board %s (it must be put back by hand): %v", board, err)
+		}
+	})
+	return prior
+}
+
+// checkBoardChartRestored asserts that, once the resource is destroyed, the chart holds the
+// settings it held before the test: the prior value read back through the API (rule 6 of AGENTS.md).
+func checkBoardChartRestored(prior boardChartAccPrior) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		clients, err := getBoardChartDirectClient()
+		if err != nil {
+			return fmt.Errorf("building ADO client: %w", err)
+		}
+		return testutils.EventuallyGone(func() error {
+			chart, getErr := clients.WorkClient.GetBoardChart(context.Background(), work.GetBoardChartArgs{
+				Project: converter.String(prior.projectID), Team: converter.String(prior.teamID),
+				Board: converter.String(prior.board), Name: converter.String(boardChartAccName),
 			})
 			if getErr != nil {
-				if utils.ResponseWasNotFound(getErr) {
-					return nil
-				}
-				return fmt.Errorf("reading chart %s: %w", rs.Primary.ID, getErr)
+				return fmt.Errorf("reading the chart after destroy: %w", getErr)
 			}
 			start, hideIn, hideOut, parseErr := boardChartAccLiveSettings(chart)
 			if parseErr != nil {
 				return parseErr
 			}
-			if start != "" || hideIn || hideOut {
-				return fmt.Errorf("chart %s still holds settings (start %q, hideIncoming %t, hideOutgoing %t)", rs.Primary.ID, start, hideIn, hideOut)
+			if start != prior.start || hideIn != prior.hideIn || hideOut != prior.hideOut {
+				return fmt.Errorf("the chart holds (start %q, hideIncoming %t, hideOutgoing %t) after destroy, it held (%q, %t, %t) before",
+					start, hideIn, hideOut, prior.start, prior.hideIn, prior.hideOut)
 			}
 			return nil
 		})
-		if err != nil {
-			return err
-		}
 	}
-	return nil
 }

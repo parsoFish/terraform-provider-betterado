@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -185,15 +185,12 @@ func checkGraphSubjectMatchesAPI(tfNode string) resource.TestCheckFunc {
 				keys = append(keys, graph.GraphSubjectLookupKey{Descriptor: converter.String(v)})
 			}
 		}
-		found, err := clients.GraphClient.LookupSubjects(clients.Ctx, graph.LookupSubjectsArgs{
+		found, err := clients.GraphClient.LookupSubjects(context.Background(), graph.LookupSubjectsArgs{
 			SubjectLookup: &graph.GraphSubjectLookup{LookupKeys: &keys},
 		})
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-graph_subject",
-			fmt.Sprintf("%s/_apis/graph/subjectlookup?api-version=7.1-preview.1", orgURL), found)
 
 		str := func(p *string) string {
 			if p == nil {

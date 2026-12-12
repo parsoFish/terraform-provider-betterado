@@ -3,9 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -30,7 +29,6 @@ var releaseFolderTimestampPattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}
 //  4. idempotency again, then import by "<project_id>/<path>" with state verified
 //  5. destroy — CheckDestroy asks the API for the exact folder path
 //
-// Live evidence is captured during the read-back step via CaptureLiveEvidence.
 // It uses the shared fixture project so no project is created or leased.
 func TestAccReleaseFolderFramework(t *testing.T) {
 	name := testutils.GenerateResourceName()
@@ -42,7 +40,7 @@ func TestAccReleaseFolderFramework(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkReleaseFolderFrameworkDestroyed,
 		Steps: []resource.TestStep{
-			// Step 1: create + assert read-back + capture evidence
+			// Step 1: create + assert read-back
 			{
 				Config: hclReleaseFolderFramework(name, fixture.ProjectID, "Acceptance test framework folder", false),
 				Check: resource.ComposeTestCheckFunc(
@@ -52,7 +50,6 @@ func TestAccReleaseFolderFramework(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "created_by"),
 					resource.TestMatchResourceAttr(tfNode, "created_on", releaseFolderTimestampPattern),
-					captureReleaseFolderFrameworkEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency — no perpetual diff
@@ -190,7 +187,7 @@ func releaseFolderAccExists(projectID, path string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("build client: %w", err)
 	}
-	folders, err := clients.ReleaseClient.GetFolders(clients.Ctx,
+	folders, err := clients.ReleaseClient.GetFolders(context.Background(),
 		releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
@@ -231,34 +228,4 @@ func checkReleaseFolderFrameworkDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureReleaseFolderFrameworkEvidence performs a real live API GET of the
-// created release folder and persists the response as forge demo live-evidence.
-// Best-effort: a capture failure never fails the test.
-func captureReleaseFolderFrameworkEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		path := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil // best-effort; do not fail the test on evidence capture
-		}
-		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx,
-			releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
-		if err != nil || folders == nil || len(*folders) == 0 {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrmHost := strings.Replace(orgURL, "dev.azure.com", "vsrm.dev.azure.com", 1)
-		encodedPath := url.PathEscape(path)
-		apiURL := fmt.Sprintf("%s/%s/_apis/release/folders%s?api-version=7.1",
-			vsrmHost, projectID, encodedPath)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-release_folder", apiURL, (*folders)[0])
-		return nil
-	}
 }

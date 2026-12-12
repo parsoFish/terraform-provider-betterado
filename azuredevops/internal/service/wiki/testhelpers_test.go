@@ -49,7 +49,6 @@ func readDataSource(t *testing.T, ds datasource.DataSource, cfg map[string]strin
 	return resp
 }
 
-// resourceSchema returns the schema of a resource.
 func resourceSchema(t *testing.T, r resource.Resource) (resource.SchemaResponse, tftypes.Type) {
 	t.Helper()
 	ctx := context.Background()

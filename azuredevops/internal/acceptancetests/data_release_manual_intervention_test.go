@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -57,7 +58,7 @@ func TestAccDataReleaseManualIntervention_Basic(t *testing.T) {
 }
 
 // checkDataReleaseManualInterventionMatchesAPI compares the data source with the intervention as the
-// API returns it and captures the API response as live evidence.
+// API returns it.
 func checkDataReleaseManualInterventionMatchesAPI(tfDataNode string, fixture releaseRuntimeAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[tfDataNode]
@@ -68,7 +69,7 @@ func checkDataReleaseManualInterventionMatchesAPI(tfDataNode string, fixture rel
 		if err != nil {
 			return err
 		}
-		mi, err := clients.ReleaseClient.GetManualIntervention(clients.Ctx, releaseapi.GetManualInterventionArgs{
+		mi, err := clients.ReleaseClient.GetManualIntervention(context.Background(), releaseapi.GetManualInterventionArgs{
 			Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID, ManualInterventionId: &fixture.InterventionID,
 		})
 		if err != nil {
@@ -86,8 +87,6 @@ func checkDataReleaseManualInterventionMatchesAPI(tfDataNode string, fixture rel
 				return fmt.Errorf("%s = %q, the API says %q", attr, got, want)
 			}
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d/manualInterventions/%d?api-version=7.1", releaseRuntimeAccVsrmURL(), fixture.ProjectID, fixture.ReleaseID, fixture.InterventionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-manual-intervention", url, mi)
 		return nil
 	}
 }

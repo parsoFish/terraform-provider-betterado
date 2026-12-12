@@ -3,11 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -222,7 +221,7 @@ func usersDSCheckMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		scope := s.RootModule().Resources[tfNode].Primary.Attributes["scope_descriptor"]
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("building a direct client: %w", err)
 		}
@@ -234,7 +233,7 @@ func usersDSCheckMatchesAPI(tfNode string) resource.TestCheckFunc {
 			if token != "" {
 				args.ContinuationToken = &token
 			}
-			page, err := clients.GraphClient.ListUsers(clients.Ctx, args)
+			page, err := clients.GraphClient.ListUsers(context.Background(), args)
 			if err != nil {
 				return fmt.Errorf("listing users of scope %s: %w", scope, err)
 			}
@@ -252,7 +251,6 @@ func usersDSCheckMatchesAPI(tfNode string) resource.TestCheckFunc {
 		if len(apiUsers) == 0 {
 			return fmt.Errorf("the scope %s lists no user: nothing to compare", scope)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-users", usersDSEvidenceURL(scope), apiUsers)
 
 		if len(users) != len(apiUsers) {
 			return fmt.Errorf("state holds %d users, the API %d", len(users), len(apiUsers))
@@ -295,13 +293,6 @@ func usersDSValue(v *string) string {
 		return ""
 	}
 	return *v
-}
-
-// usersDSEvidenceURL is the Graph REST URL behind the scoped listing.
-func usersDSEvidenceURL(scope string) string {
-	org := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-	org = org[strings.LastIndex(org, "/")+1:]
-	return fmt.Sprintf("https://vssps.dev.azure.com/%s/_apis/graph/users?scopeDescriptor=%s&api-version=7.1-preview.1", org, url.QueryEscape(scope))
 }
 
 func hclDataUserAllSvc() string {

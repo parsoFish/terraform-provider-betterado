@@ -259,7 +259,7 @@ func (r *AgentQueueResource) Create(ctx context.Context, req resource.CreateRequ
 			Id: &poolID,
 		}
 		// Resolve pool name from pool ID
-		referencedPool, err := r.client.TaskAgentClient.GetAgentPool(r.client.Ctx, taskagent.GetAgentPoolArgs{
+		referencedPool, err := r.client.TaskAgentClient.GetAgentPool(ctx, taskagent.GetAgentPoolArgs{
 			PoolId: &poolID,
 		})
 		if err != nil {
@@ -272,7 +272,7 @@ func (r *AgentQueueResource) Create(ctx context.Context, req resource.CreateRequ
 		queue.Name = converter.String(model.Name.ValueString())
 	}
 
-	createdQueue, err := r.client.TaskAgentClient.AddAgentQueue(r.client.Ctx, taskagent.AddAgentQueueArgs{
+	createdQueue, err := r.client.TaskAgentClient.AddAgentQueue(ctx, taskagent.AddAgentQueueArgs{
 		Queue:              queue,
 		Project:            &projectID,
 		AuthorizePipelines: converter.Bool(authorize),
@@ -373,7 +373,7 @@ func (r *AgentQueueResource) Delete(ctx context.Context, req resource.DeleteRequ
 	}
 	projectID := model.ProjectID.ValueString()
 
-	if err := r.client.TaskAgentClient.DeleteAgentQueue(r.client.Ctx, taskagent.DeleteAgentQueueArgs{
+	if err := r.client.TaskAgentClient.DeleteAgentQueue(ctx, taskagent.DeleteAgentQueueArgs{
 		QueueId: &queueID,
 		Project: &projectID,
 	}); err != nil {
@@ -412,7 +412,7 @@ func (r *AgentQueueResource) readIntoModel(ctx context.Context, model *agentQueu
 	}
 	projectID := model.ProjectID.ValueString()
 
-	queue, err := r.client.TaskAgentClient.GetAgentQueue(r.client.Ctx, taskagent.GetAgentQueueArgs{
+	queue, err := r.client.TaskAgentClient.GetAgentQueue(ctx, taskagent.GetAgentQueueArgs{
 		QueueId: &queueID,
 		Project: &projectID,
 	})

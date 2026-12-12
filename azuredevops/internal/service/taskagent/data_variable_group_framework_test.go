@@ -38,7 +38,6 @@ func newVariableGroupDataSource(t *testing.T) (*VariableGroupDataSource, *azdosd
 	return &VariableGroupDataSource{client: &client.AggregatedClient{
 		TaskAgentClient: taskMock,
 		BuildClient:     buildMock,
-		Ctx:             context.Background(),
 	}}, taskMock, buildMock
 }
 
@@ -248,4 +247,14 @@ func TestVariableGroupDataSource_flattenKeyVault(t *testing.T) {
 	assert.Equal(t, testVGEndpointID, kv[0].ServiceEndpointID.ValueString())
 	assert.Equal(t, "2026-12-01T10:00:00Z", kv[0].LastRefreshedOn.ValueString())
 	assert.False(t, model.KeyVault.IsNull())
+}
+
+// The service never returns the value of a secret variable, so the data source's secret_value is always
+// empty; its description says so rather than promising a secret.
+func TestVariableGroupDataSource_SecretValueDescriptionSaysItIsAlwaysEmpty(t *testing.T) {
+	var resp datasource.SchemaResponse
+	NewVariableGroupDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
+	variable, ok := resp.Schema.Attributes["variable"].(schema.ListNestedAttribute)
+	require.True(t, ok)
+	require.Contains(t, variable.NestedObject.Attributes["secret_value"].GetDescription(), "Always empty")
 }

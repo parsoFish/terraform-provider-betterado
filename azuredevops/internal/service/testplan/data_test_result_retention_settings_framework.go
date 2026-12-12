@@ -28,7 +28,6 @@ type TestResultRetentionSettingsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTestResultRetentionSettingsDataSource returns a new datasource.DataSource.
 func NewTestResultRetentionSettingsDataSource() datasource.DataSource {
 	return &TestResultRetentionSettingsDataSource{}
 }

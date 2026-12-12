@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/ahmetb/go-linq"
@@ -19,6 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -37,7 +37,6 @@ type TeamMembersResource struct {
 	converge teamConvergeConfig
 }
 
-// NewTeamMembersResource returns a new resource.Resource.
 func NewTeamMembersResource() resource.Resource {
 	return &TeamMembersResource{}
 }
@@ -51,13 +50,9 @@ type teamMembersModel struct {
 	Members   types.Set    `tfsdk:"members"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TeamMembersResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_team_members"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TeamMembersResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -73,10 +68,7 @@ func (r *TeamMembersResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -86,10 +78,7 @@ func (r *TeamMembersResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Required:    true,
 				Description: "The UUID of the team.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -120,8 +109,6 @@ func (r *TeamMembersResource) Schema(_ context.Context, _ resource.SchemaRequest
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TeamMembersResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -161,12 +148,12 @@ func (r *TeamMembersResource) Create(ctx context.Context, req resource.CreateReq
 	model.Members.ElementsAs(ctx, &members, false)
 
 	if strings.EqualFold(model.Mode.ValueString(), "overwrite") {
-		if err := setTeamMembers(r.client, team, &members); err != nil {
+		if err := setTeamMembers(ctx, r.client, team, &members); err != nil {
 			resp.Diagnostics.AddError("setting team members (overwrite)", err.Error())
 			return
 		}
 	} else {
-		if err := addTeamMembers(r.client, team, linq.From(r.toIface(members)), true); err != nil {
+		if err := addTeamMembers(ctx, r.client, team, linq.From(r.toIface(members)), true); err != nil {
 			resp.Diagnostics.AddError("adding team members", err.Error())
 			return
 		}
@@ -230,7 +217,7 @@ func (r *TeamMembersResource) Update(ctx context.Context, req resource.UpdateReq
 	plan.Members.ElementsAs(ctx, &newMembers, false)
 
 	if strings.EqualFold(plan.Mode.ValueString(), "overwrite") {
-		if err := setTeamMembers(r.client, team, &newMembers); err != nil {
+		if err := setTeamMembers(ctx, r.client, team, &newMembers); err != nil {
 			resp.Diagnostics.AddError("updating team members (overwrite)", err.Error())
 			return
 		}
@@ -240,13 +227,13 @@ func (r *TeamMembersResource) Update(ctx context.Context, req resource.UpdateReq
 		toAdd := subtract(newMembers, oldMembers)
 		toRemove := subtract(oldMembers, newMembers)
 		if len(toAdd) > 0 {
-			if err := addTeamMembers(r.client, team, linq.From(r.toIface(toAdd)), true); err != nil {
+			if err := addTeamMembers(ctx, r.client, team, linq.From(r.toIface(toAdd)), true); err != nil {
 				resp.Diagnostics.AddError("adding team members", err.Error())
 				return
 			}
 		}
 		if len(toRemove) > 0 {
-			if err := removeTeamMembers(r.client, team, linq.From(r.toIface(toRemove))); err != nil {
+			if err := removeTeamMembers(ctx, r.client, team, linq.From(r.toIface(toRemove))); err != nil {
 				resp.Diagnostics.AddError("removing team members", err.Error())
 				return
 			}
@@ -285,14 +272,14 @@ func (r *TeamMembersResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	if strings.EqualFold("overwrite", model.Mode.ValueString()) {
-		if err := setTeamMembers(r.client, team, nil); err != nil {
+		if err := setTeamMembers(ctx, r.client, team, nil); err != nil {
 			resp.Diagnostics.AddError("removing all team members", err.Error())
 		}
 	} else {
 		var membersToRemove []string
 		model.Members.ElementsAs(ctx, &membersToRemove, false)
 		if len(membersToRemove) > 0 {
-			if err := removeTeamMembers(r.client, team, linq.From(r.toIface(membersToRemove))); err != nil {
+			if err := removeTeamMembers(ctx, r.client, team, linq.From(r.toIface(membersToRemove))); err != nil {
 				resp.Diagnostics.AddError("removing team members on delete", err.Error())
 			}
 		}
@@ -301,10 +288,10 @@ func (r *TeamMembersResource) Delete(ctx context.Context, req resource.DeleteReq
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-func (r *TeamMembersResource) getTeam(_ context.Context, model teamMembersModel) (*adocore.WebApiTeam, error) {
+func (r *TeamMembersResource) getTeam(ctx context.Context, model teamMembersModel) (*adocore.WebApiTeam, error) {
 	projectID := model.ProjectID.ValueString()
 	teamID := model.TeamID.ValueString()
-	return r.client.CoreClient.GetTeam(r.client.Ctx, adocore.GetTeamArgs{
+	return r.client.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{
 		ProjectId:      &projectID,
 		TeamId:         &teamID,
 		ExpandIdentity: converter.Bool(true),
@@ -313,17 +300,14 @@ func (r *TeamMembersResource) getTeam(_ context.Context, model teamMembersModel)
 
 func (r *TeamMembersResource) readIntoModel(ctx context.Context, model *teamMembersModel, team *adocore.WebApiTeam) error {
 	mode := model.Mode.ValueString()
-	allMembers, err := getTeamMembers(r.client, team)
+	allMembers, err := getTeamMembers(ctx, r.client, team)
 	if err != nil {
 		return err
 	}
 
 	var managed []string
 	model.Members.ElementsAs(ctx, &managed, false)
-	reported := make([]string, 0, allMembers.Len())
-	for _, m := range allMembers.List() {
-		reported = append(reported, m.(string))
-	}
+	reported := allMembers
 
 	// The service is authoritative: a managed member it no longer reports is
 	// dropped from state so that the plan re-adds it. Members written a moment

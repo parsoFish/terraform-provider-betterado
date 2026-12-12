@@ -48,15 +48,14 @@ func TestAccProjectPermissions_SetPermissions(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "permissions.DELETE_TEST_RESULTS", "Deny"),
 					// Computed read-back of the ACL.
 					resource.TestCheckResourceAttrSet(tf, "inherit_permissions"),
-					resource.TestCheckResourceAttr(tf, "effective_permissions.%", "4"),
+					resource.TestCheckResourceAttr(tf, "effective_permissions.%", "25"),
 					resource.TestCheckResourceAttr(tf, "effective_permissions.WORK_ITEM_MOVE", "allow"),
 					resource.TestCheckResourceAttr(tf, "effective_permissions.DELETE", "deny"),
-					resource.TestCheckResourceAttr(tf, "inherited_permissions.%", "4"),
+					resource.TestCheckResourceAttr(tf, "inherited_permissions.%", "25"),
 					// And what the service holds.
 					projectPermissionsAccCheckLive(tf, map[string]string{
 						"DELETE": "deny", "EDIT_BUILD_STATUS": "notset", "WORK_ITEM_MOVE": "allow", "DELETE_TEST_RESULTS": "deny",
 					}),
-					projectPermissionsAccCaptureEvidence(tf),
 				),
 			},
 			{
@@ -113,6 +112,12 @@ func TestAccProjectPermissions_Import(t *testing.T) {
 				ResourceName:      tf,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

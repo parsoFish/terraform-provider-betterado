@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	featuremanagementapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/stretchr/testify/assert"
@@ -61,27 +60,6 @@ func featureStatesTestResponse() *featuremanagementapi.ContributedFeatureStateQu
 				State:     &disabled,
 			},
 		},
-	}
-}
-
-func TestFeatureStatesMetadata(t *testing.T) {
-	resp := &datasource.MetadataResponse{}
-	NewFeatureStatesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_feature_states", resp.TypeName)
-}
-
-func TestFeatureStatesSchema(t *testing.T) {
-	resp := &datasource.SchemaResponse{}
-	NewFeatureStatesDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	attrs := resp.Schema.Attributes
-	for _, name := range []string{"feature_ids", "scope_values", "user_scope", "scope_name", "scope_value", "feature_states"} {
-		assert.Contains(t, attrs, name)
-	}
-	assert.True(t, attrs["feature_ids"].IsRequired())
-	assert.True(t, attrs["feature_states"].IsComputed())
-	for _, name := range []string{"scope_values", "user_scope", "scope_name", "scope_value"} {
-		assert.True(t, attrs[name].IsOptional(), name)
 	}
 }
 

@@ -3,15 +3,13 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
@@ -91,8 +89,8 @@ func buildDefinitionPermissionsLiveACE(s *terraform.State, node string) (*securi
 	if err != nil {
 		return nil, "", err
 	}
-	sn, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.Build,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.Build,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", err
 	}
@@ -136,8 +134,6 @@ func checkBuildDefinitionPermissionsLive(node string, computed bool, want map[st
 					return fmt.Errorf("inherited_permissions.%s in state is %q, the service reports %q", name, got, wantValue)
 				}
 			}
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-build_definition_permissions",
-				"_apis/accesscontrollists/"+uuid.UUID(securityhelper.SecurityNamespaceIDValues.Build).String()+"?includeExtendedInfo=true&token="+url.QueryEscape(token), details)
 			return nil
 		})
 	}
@@ -160,7 +156,7 @@ func checkBuildDefinitionPermissionsDestroyed(s *terraform.State) error {
 		}
 		projectID := rs.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			definition, err := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+			definition, err := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{
 				Project:      converter.String(projectID),
 				DefinitionId: converter.Int(definitionID),
 			})
@@ -243,12 +239,12 @@ func createBuildDefinitionPermissionsExternalDefinition(t *testing.T) (string, i
 	if err != nil {
 		t.Fatalf("direct client: %v", err)
 	}
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("looking up the shared fixture project: %v", err)
 	}
 	projectID := project.Id.String()
-	created, err := clients.BuildClient.CreateDefinition(clients.Ctx, build.CreateDefinitionArgs{
+	created, err := clients.BuildClient.CreateDefinition(context.Background(), build.CreateDefinitionArgs{
 		Project: converter.String(projectID),
 		Definition: &build.BuildDefinition{
 			Name: converter.String(testutils.GenerateResourceName()),
@@ -281,7 +277,7 @@ func deleteBuildDefinitionPermissionsExternalDefinition(t *testing.T, projectID 
 	if err != nil {
 		t.Fatalf("direct client: %v", err)
 	}
-	err = clients.BuildClient.DeleteDefinition(clients.Ctx, build.DeleteDefinitionArgs{
+	err = clients.BuildClient.DeleteDefinition(context.Background(), build.DeleteDefinitionArgs{
 		Project:      converter.String(projectID),
 		DefinitionId: converter.Int(definitionID),
 	})

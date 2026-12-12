@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -14,8 +15,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/filecontainers"
 )
 
-const fileContainersEvidenceLabel = "acceptance-data-file-containers"
-
 // fileContainersFixture returns the scope of the shared fixture project and the
 // oldest container in it, which stays while builds come and go.
 func fileContainersFixture(t *testing.T) (scope string, oldest filecontainers.Container) {
@@ -25,7 +24,7 @@ func fileContainersFixture(t *testing.T) (scope string, oldest filecontainers.Co
 		t.Fatalf("build client: %v", err)
 	}
 	scope = censusLongtail01SharedProjectID(t)
-	containers, err := clients.FileContainersClient.ListContainers(clients.Ctx, filecontainers.ListContainersArgs{Scope: scope})
+	containers, err := clients.FileContainersClient.ListContainers(context.Background(), filecontainers.ListContainersArgs{Scope: scope})
 	if err != nil {
 		t.Fatalf("listing the containers of the shared fixture project: %v", err)
 	}
@@ -96,12 +95,10 @@ func checkFileContainersMatchTheAPI(node, scope, artifactURI string) resource.Te
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.FileContainersClient.ListContainers(clients.Ctx, filecontainers.ListContainersArgs{Scope: scope, ArtifactURIs: artifactURI})
+		found, err := clients.FileContainersClient.ListContainers(context.Background(), filecontainers.ListContainersArgs{Scope: scope, ArtifactURIs: artifactURI})
 		if err != nil {
 			return fmt.Errorf("listing file containers: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(fileContainersEvidenceLabel,
-			os.Getenv("AZDO_ORG_SERVICE_URL")+"/_apis/resources/Containers?scope="+scope+"&api-version=7.1-preview.4", found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -35,7 +34,7 @@ func identitySnapshotTestRead(t *testing.T, mock *azdosdkmocks.MockIdentityClien
 	values["scope_id"] = tftypes.NewValue(tftypes.String, scopeID)
 	cfg := tfsdk.Config{Schema: sch.Schema, Raw: tftypes.NewValue(objType, values)}
 
-	ds := &identitySnapshotDataSource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}
+	ds := &identitySnapshotDataSource{client: &client.AggregatedClient{IdentityClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tftypes.NewValue(objType, nil)}}
 	ds.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)
 	var got identitySnapshotDataSourceModel
@@ -99,20 +98,6 @@ func TestIdentitySnapshotDataSource_Schema(t *testing.T) {
 	var meta datasource.MetadataResponse
 	(&identitySnapshotDataSource{}).Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
 	assert.Equal(t, "betterado_identity_snapshot", meta.TypeName)
-}
-
-func TestIdentitySnapshotUUIDValidator(t *testing.T) {
-	t.Parallel()
-	check := func(value types.String) bool {
-		resp := &validator.StringResponse{}
-		identitySnapshotUUIDValidator{}.ValidateString(context.Background(), validator.StringRequest{ConfigValue: value}, resp)
-		return resp.Diagnostics.HasError()
-	}
-	assert.False(t, check(types.StringValue(identitySnapshotTestScopeID)))
-	assert.False(t, check(types.StringNull()))
-	assert.False(t, check(types.StringUnknown()))
-	assert.True(t, check(types.StringValue("Fabrikam")))
-	assert.True(t, check(types.StringValue("")))
 }
 
 func TestIdentitySnapshotDataSource_ReadFlattensEveryField(t *testing.T) {

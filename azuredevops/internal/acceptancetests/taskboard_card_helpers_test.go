@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -47,7 +48,7 @@ func taskboardCardCheckTeamDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, listErr := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(taskboardCardTeamListTop),
 			})

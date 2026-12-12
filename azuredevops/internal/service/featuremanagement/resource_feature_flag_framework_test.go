@@ -6,7 +6,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	featuremanagementapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
@@ -18,45 +17,6 @@ import (
 )
 
 // ── Schema / Metadata smoke-tests ─────────────────────────────────────────────
-
-// TestFeatureFlagSchemaHasRequiredFields verifies that the schema declares
-// feature_id, scope_name, scope_value, and state as attributes (required or
-// optional) and overridden / reason as computed attributes.
-func TestFeatureFlagSchemaHasRequiredFields(t *testing.T) {
-	ctx := context.Background()
-	r := NewFeatureFlagResource()
-	require.NotNil(t, r)
-
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit error diagnostics: %v", schemaResp.Diagnostics)
-
-	attrs := schemaResp.Schema.Attributes
-
-	// Required attributes
-	for _, name := range []string{"feature_id", "scope_name", "scope_value", "state"} {
-		_, ok := attrs[name]
-		assert.True(t, ok, "schema must contain attribute %q", name)
-	}
-
-	// Computed attributes
-	for _, name := range []string{"overridden", "reason"} {
-		_, ok := attrs[name]
-		assert.True(t, ok, "schema must contain computed attribute %q", name)
-	}
-}
-
-// TestFeatureFlagMetadata verifies the resource type name.
-func TestFeatureFlagMetadata(t *testing.T) {
-	ctx := context.Background()
-	r := NewFeatureFlagResource()
-	require.NotNil(t, r)
-
-	metaResp := &resource.MetadataResponse{}
-	r.Metadata(ctx, resource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_feature_flag", metaResp.TypeName)
-}
 
 // ── CRUD unit tests using gomock (gate: -run TestFeatureFlagCRUD) ─────────────
 
@@ -242,38 +202,4 @@ func TestFeatureFlagCRUDUpdate(t *testing.T) {
 
 	assert.Equal(t, "disabled", model.State.ValueString())
 	assert.False(t, model.Overridden.ValueBool())
-}
-
-// TestFeatureFlagCRUDDelete verifies that deleteFeatureFlag calls
-// SetFeatureStateForScope with state "undefined" to restore the feature to its
-// default (removes Terraform management without disabling the feature).
-func TestFeatureFlagCRUDDelete(t *testing.T) {
-	featureFlagFastSettle(t)
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockFC := NewMockClient(ctrl)
-	ctx := context.Background()
-	model := testFeatureFlagModel()
-
-	undefinedState := featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined
-
-	mockFC.EXPECT().
-		SetFeatureStateForScope(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, args featuremanagementapi.SetFeatureStateForScopeArgs) (*featuremanagementapi.ContributedFeatureState, error) {
-			require.NotNil(t, args.Feature)
-			assert.Equal(t, featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined, *args.Feature.State)
-			assert.Equal(t, "ms.vss-work.agile", *args.FeatureId)
-			assert.Equal(t, "host", *args.UserScope)
-			assert.Equal(t, "project", *args.ScopeName)
-			assert.Equal(t, "00000000-0000-0000-0000-000000000001", *args.ScopeValue)
-			return &featuremanagementapi.ContributedFeatureState{State: &undefinedState}, nil
-		})
-	mockFC.EXPECT().
-		GetFeatureStateForScope(gomock.Any(), gomock.Any()).
-		Return(&featuremanagementapi.ContributedFeatureState{State: &undefinedState}, nil).
-		MinTimes(1)
-
-	diags := deleteFeatureFlag(ctx, mockFC, &model)
-	require.False(t, diags.HasError(), "deleteFeatureFlag must not error: %s", diags)
 }

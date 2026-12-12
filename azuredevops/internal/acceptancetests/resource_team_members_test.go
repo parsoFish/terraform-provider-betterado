@@ -3,15 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -58,11 +57,11 @@ func teamMembersAccRemoveReaders(t *testing.T, rec *teamMembersAccRecord) func()
 		if err != nil {
 			t.Fatalf("building client: %v", err)
 		}
-		ids, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(rec.readers)})
+		ids, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(rec.readers)})
 		if err != nil || ids == nil || len(*ids) != 1 || (*ids)[0].Id == nil {
 			t.Fatalf("resolving the readers group %q: %v", rec.readers, err)
 		}
-		if _, err := clients.IdentityClient.RemoveMember(clients.Ctx, identity.RemoveMemberArgs{
+		if _, err := clients.IdentityClient.RemoveMember(context.Background(), identity.RemoveMemberArgs{
 			ContainerId: converter.String(rec.teamID),
 			MemberId:    converter.String((*ids)[0].Id.String()),
 		}); err != nil {
@@ -149,33 +148,9 @@ func teamMembersAccCheckAbsent(rec *teamMembersAccRecord) resource.TestCheckFunc
 	}
 }
 
-// teamMembersAccEvidence captures the members API response for the evidence log.
-func teamMembersAccEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		clients, err := teamMembersAccClient()
-		if err != nil {
-			return nil
-		}
-		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
-		listed, err := clients.CoreClient.GetTeamMembersWithExtendedProperties(clients.Ctx, adocore.GetTeamMembersWithExtendedPropertiesArgs{
-			ProjectId: &projectID, TeamId: &teamID,
-		})
-		if err != nil || listed == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/_apis/projects/%s/teams/%s/members?api-version=7.1-preview.2", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, teamID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team-members", url, listed)
-		return nil
-	}
-}
-
 // TestAccTeamMembers_CreateAndUpdate manages members of a team in the
 // betterado-standing-demo fixture project in the default ("add") mode, so that
-// the captured evidence references the standing-demo project GUID in its URL.
+// it references the standing-demo project GUID.
 func TestAccTeamMembers_CreateAndUpdate(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
@@ -201,7 +176,6 @@ func TestAccTeamMembers_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckResourceAttr(teamMembersAccNode, "mode", "add"),
 					resource.TestCheckResourceAttr(teamMembersAccNode, "members.#", "1"),
 					teamMembersAccCheckLive(teamMembersAccNode, false),
-					teamMembersAccEvidence(teamMembersAccNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

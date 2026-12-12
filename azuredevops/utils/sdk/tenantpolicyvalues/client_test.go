@@ -82,18 +82,6 @@ func TestTenantPolicyValuesClient_ServiceErrorsAreReturned(t *testing.T) {
 	c := tenantPolicyValuesTestClient(t, http.StatusForbidden, `{"message":"no tenant admin"}`, &seen)
 	_, err := c.GetPolicy(context.Background(), "Policy.X")
 	require.ErrorContains(t, err, "no tenant admin")
-	err = c.SetPolicy(context.Background(), "Policy.X", true)
-	require.ErrorContains(t, err, "no tenant admin")
-}
-
-func TestTenantPolicyValuesClient_SetPolicySendsAPatch(t *testing.T) {
-	var seen tenantPolicyValuesSeen
-	c := tenantPolicyValuesTestClient(t, http.StatusOK, "", &seen)
-	require.NoError(t, c.SetPolicy(context.Background(), "Policy.AllowOrgAccessOutsideTenant", true))
-	assert.Equal(t, http.MethodPatch, seen.method)
-	assert.Equal(t, "/_apis/TenantPolicy/Policies/Policy.AllowOrgAccessOutsideTenant", seen.path)
-	assert.JSONEq(t, `{"policy":{"name":"Policy.AllowOrgAccessOutsideTenant","value":true}}`, seen.body)
-	assert.Contains(t, seen.contentType, "application/json")
 }
 
 func TestTenantPolicyValuesClient_RefusesAnEmptyName(t *testing.T) {
@@ -101,7 +89,6 @@ func TestTenantPolicyValuesClient_RefusesAnEmptyName(t *testing.T) {
 	c := tenantPolicyValuesTestClient(t, http.StatusOK, "null", &seen)
 	_, err := c.GetPolicy(context.Background(), " ")
 	require.Error(t, err)
-	require.Error(t, c.SetPolicy(context.Background(), "", true))
 	assert.Empty(t, seen.method, "nothing is sent")
 }
 
@@ -111,8 +98,16 @@ func TestTenantPolicyValuesVsspsBaseURL(t *testing.T) {
 	assert.Equal(t, "http://127.0.0.1:1234", vsspsBaseURL("http://127.0.0.1:1234/"))
 }
 
-func TestTenantPolicyValuesUnavailableClient(t *testing.T) {
-	_, err := UnavailableClient{}.GetPolicy(context.Background(), "x")
-	require.Error(t, err)
-	require.Error(t, UnavailableClient{}.SetPolicy(context.Background(), "x", true))
+// A cancelled apply (Ctrl-C) must stop the call the vendored SDK client makes: it fails with
+// context.Canceled and no request reaches the server.
+func TestTenantPolicyValuesClient_ACancelledContextStopsTheHTTPCall(t *testing.T) {
+	var seen tenantPolicyValuesSeen
+	c := tenantPolicyValuesTestClient(t, http.StatusOK, `{"name":"Policy.X","value":true}`, &seen)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := c.GetPolicy(ctx, "Policy.X")
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, seen.method, "no request is sent for a cancelled context")
 }

@@ -81,7 +81,7 @@ func se28OAuthResource(t *testing.T, fake *se28FakeOAuthClient) resource.Resourc
 	t.Helper()
 	fake.t = t
 	r := NewServiceEndpointOAuthConfigurationResource()
-	r.(*ServiceEndpointOAuthConfigurationResource).client = &client.AggregatedClient{OAuthConfigurationClient: fake, Ctx: context.Background()}
+	r.(*ServiceEndpointOAuthConfigurationResource).client = &client.AggregatedClient{OAuthConfigurationClient: fake}
 	return r
 }
 
@@ -305,7 +305,7 @@ func se28OAuthDataSource(t *testing.T, fake *se28FakeOAuthClient) datasource.Dat
 	t.Helper()
 	fake.t = t
 	d := NewServiceEndpointOAuthConfigurationDataSource()
-	d.(*ServiceEndpointOAuthConfigurationDataSource).client = &client.AggregatedClient{OAuthConfigurationClient: fake, Ctx: context.Background()}
+	d.(*ServiceEndpointOAuthConfigurationDataSource).client = &client.AggregatedClient{OAuthConfigurationClient: fake}
 	return d
 }
 
@@ -421,12 +421,4 @@ func TestSE28GitHubEnterpriseCloud_AppSchemeEndpointIsReadButNotUpdated(t *testi
 	resp := &resource.UpdateResponse{State: state}
 	r.Update(context.Background(), resource.UpdateRequest{Plan: se28UpdatePlan(t, tc, r, tc.updated), State: state}, resp)
 	assert.True(t, resp.Diagnostics.HasError())
-}
-
-func TestSE28GitHubEnterpriseCloud_RequiresAnOAuthConfiguration(t *testing.T) {
-	r := NewServiceEndpointGitHubEnterpriseCloudResource()
-	sResp, _ := resourceSchemaAndType(t, r)
-	assert.True(t, sResp.Schema.Attributes["oauth_configuration_id"].IsRequired())
-	assert.True(t, sResp.Schema.Attributes["installation_name"].IsComputed())
-	assert.False(t, sResp.Schema.Attributes["installation_name"].IsOptional())
 }

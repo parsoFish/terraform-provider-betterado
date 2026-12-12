@@ -39,7 +39,6 @@ func TestAccServiceEndpointCargo_token(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "url", "https://first.crates.example.com/index"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
 					resource.TestCheckNoResourceAttr(node, "username"),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-cargo", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

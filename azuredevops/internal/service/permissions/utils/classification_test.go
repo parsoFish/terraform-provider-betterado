@@ -30,13 +30,12 @@ func TestClassificationNode_CreateIterationToken_RootIteration(t *testing.T) {
 	workitemtrackingClient := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
 	clients := &client.AggregatedClient{
 		WorkItemTrackingClient: workitemtrackingClient,
-		Ctx:                    context.Background(),
 	}
 
 	for _, path := range []string{"", "/", "    ", "    /", "/   "} {
 		workitemtrackingClient.
 			EXPECT().
-			GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+			GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 				Project:        &iterationProjectID,
 				Path:           nil,
 				StructureGroup: &workitemtracking.TreeStructureGroupValues.Iterations,
@@ -47,7 +46,7 @@ func TestClassificationNode_CreateIterationToken_RootIteration(t *testing.T) {
 			}, nil).
 			Times(1)
 
-		token, err := CreateClassificationNodeSecurityToken(clients.Ctx, clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, path)
+		token, err := CreateClassificationNodeSecurityToken(context.Background(), clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, path)
 		assert.Nil(t, err)
 		ref := fmt.Sprintf("%s%s", aclClassificationNodeTokenPrefix, iterationRootID)
 		assert.Equal(t, ref, token)
@@ -61,13 +60,12 @@ func TestClassificationNode_CreateIterationToken_HandleError(t *testing.T) {
 	workitemtrackingClient := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
 	clients := &client.AggregatedClient{
 		WorkItemTrackingClient: workitemtrackingClient,
-		Ctx:                    context.Background(),
 	}
 
 	const errMsg = "@@GetClassificationNode@@failed"
 	workitemtrackingClient.
 		EXPECT().
-		GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+		GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 			Project:        &iterationProjectID,
 			Path:           nil,
 			StructureGroup: &workitemtracking.TreeStructureGroupValues.Iterations,
@@ -76,7 +74,7 @@ func TestClassificationNode_CreateIterationToken_HandleError(t *testing.T) {
 		Return(nil, fmt.Errorf("%s", errMsg)).
 		Times(1)
 
-	token, err := CreateClassificationNodeSecurityToken(clients.Ctx, clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, "/")
+	token, err := CreateClassificationNodeSecurityToken(context.Background(), clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, "/")
 	assert.Empty(t, token)
 	assert.NotNil(t, err)
 }
@@ -88,14 +86,13 @@ func TestClassificationNode_CreateIterationToken_HandleErrorInPath(t *testing.T)
 	workitemtrackingClient := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
 	clients := &client.AggregatedClient{
 		WorkItemTrackingClient: workitemtrackingClient,
-		Ctx:                    context.Background(),
 	}
 
 	errMsg := "@@GetClassificationNode@@failed"
 
 	workitemtrackingClient.
 		EXPECT().
-		GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+		GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 			Project:        &iterationProjectID,
 			Path:           nil,
 			StructureGroup: &workitemtracking.TreeStructureGroupValues.Iterations,
@@ -109,7 +106,7 @@ func TestClassificationNode_CreateIterationToken_HandleErrorInPath(t *testing.T)
 
 	workitemtrackingClient.
 		EXPECT().
-		GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+		GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 			Project:        &iterationProjectID,
 			Path:           converter.String("iteration"),
 			StructureGroup: &workitemtracking.TreeStructureGroupValues.Iterations,
@@ -118,7 +115,7 @@ func TestClassificationNode_CreateIterationToken_HandleErrorInPath(t *testing.T)
 		Return(nil, fmt.Errorf("%s", errMsg)).
 		Times(1)
 
-	token, err := CreateClassificationNodeSecurityToken(clients.Ctx, clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, "/iteration")
+	token, err := CreateClassificationNodeSecurityToken(context.Background(), clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, "/iteration")
 	assert.Empty(t, token)
 	assert.NotNil(t, err)
 }
@@ -130,12 +127,11 @@ func TestClassificationNode_CreateIterationToken_HandleNoChildren(t *testing.T) 
 	workitemtrackingClient := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
 	clients := &client.AggregatedClient{
 		WorkItemTrackingClient: workitemtrackingClient,
-		Ctx:                    context.Background(),
 	}
 
 	workitemtrackingClient.
 		EXPECT().
-		GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+		GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 			Project:        &iterationProjectID,
 			Path:           nil,
 			StructureGroup: &workitemtracking.TreeStructureGroupValues.Iterations,
@@ -146,7 +142,7 @@ func TestClassificationNode_CreateIterationToken_HandleNoChildren(t *testing.T) 
 		}, nil).
 		Times(1)
 
-	token, err := CreateClassificationNodeSecurityToken(clients.Ctx, clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, "/iteration")
+	token, err := CreateClassificationNodeSecurityToken(context.Background(), clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, "/iteration")
 	assert.Empty(t, token)
 	assert.NotNil(t, err)
 }
@@ -158,12 +154,11 @@ func TestClassificationNode_CreateIterationToken_ValidToken(t *testing.T) {
 	workitemtrackingClient := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
 	clients := &client.AggregatedClient{
 		WorkItemTrackingClient: workitemtrackingClient,
-		Ctx:                    context.Background(),
 	}
 
 	workitemtrackingClient.
 		EXPECT().
-		GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+		GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 			Project:        &iterationProjectID,
 			Path:           nil,
 			StructureGroup: &workitemtracking.TreeStructureGroupValues.Iterations,
@@ -189,7 +184,7 @@ func TestClassificationNode_CreateIterationToken_ValidToken(t *testing.T) {
 		idList[i] = uuid.New().String()
 		workitemtrackingClient.
 			EXPECT().
-			GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+			GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 				Project:        &iterationProjectID,
 				Path:           converter.String(path),
 				StructureGroup: &workitemtracking.TreeStructureGroupValues.Iterations,
@@ -204,7 +199,7 @@ func TestClassificationNode_CreateIterationToken_ValidToken(t *testing.T) {
 		idList[i] = aclClassificationNodeTokenPrefix + idList[i]
 	}
 
-	token, err := CreateClassificationNodeSecurityToken(clients.Ctx, clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, path)
+	token, err := CreateClassificationNodeSecurityToken(context.Background(), clients.WorkItemTrackingClient, workitemtracking.TreeStructureGroupValues.Iterations, iterationProjectID, path)
 	assert.Nil(t, err)
 	ref := fmt.Sprintf("%s%s:%s", aclClassificationNodeTokenPrefix, iterationRootID, strings.Join(idList, ":"))
 	assert.Equal(t, ref, token)

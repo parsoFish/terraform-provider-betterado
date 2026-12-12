@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -103,7 +104,7 @@ func boardOptionsAccCheckBoard(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		board, err := clients.WorkClient.GetBoard(clients.Ctx, adowork.GetBoardArgs{
+		_, err = clients.WorkClient.GetBoard(context.Background(), adowork.GetBoardArgs{
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 			Id:      converter.String(attrs["board"]),
@@ -111,8 +112,6 @@ func boardOptionsAccCheckBoard(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("reading the board: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-board-options",
-			boardListsAccURL(attrs["project_id"]+"/"+attrs["team_id"]+"/_apis/work/boards/"+attrs["board"]+"?api-version=7.1-preview.1"), board)
 		return nil
 	}
 }
@@ -129,7 +128,7 @@ func boardOptionsAccCheckBoardRemains(s *terraform.State) error {
 			return err
 		}
 		return testutils.EventuallyGone(func() error {
-			board, err := clients.WorkClient.GetBoard(clients.Ctx, adowork.GetBoardArgs{
+			board, err := clients.WorkClient.GetBoard(context.Background(), adowork.GetBoardArgs{
 				Project: converter.String(rs.Primary.Attributes["project_id"]),
 				Team:    converter.String(rs.Primary.Attributes["team_id"]),
 				Id:      converter.String(rs.Primary.Attributes["board"]),

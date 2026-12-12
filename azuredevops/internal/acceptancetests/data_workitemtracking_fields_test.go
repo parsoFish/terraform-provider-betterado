@@ -4,13 +4,9 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -28,29 +24,6 @@ data "betterado_workitemtracking_fields" "project" {
 
 data "betterado_workitemtracking_fields" "organization" {}
 `, SharedFixtureProjectName)
-}
-
-// witFieldsCaptureEvidence reads the project's fields from the API and keeps the
-// response as live evidence. Best-effort: it never fails the test.
-func witFieldsCaptureEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		fields, err := clients.WorkItemTrackingClient.GetWorkItemFields(clients.Ctx, workitemtracking.GetWorkItemFieldsArgs{Project: &projectID})
-		if err != nil || fields == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/fields?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtracking-fields", url, fields)
-		return nil
-	}
 }
 
 // TestAccWorkItemTrackingFieldsDataSource_Read lists the fields of a project and
@@ -90,7 +63,6 @@ func TestAccWorkItemTrackingFieldsDataSource_Read(t *testing.T) {
 						"picklist_id":            "",
 						"is_picklist_suggested":  "false",
 					}),
-					witFieldsCaptureEvidence(projectNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

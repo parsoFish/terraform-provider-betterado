@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -95,7 +96,7 @@ func checkBuildFoldersMatchAPI(tfNode, path string, order build.FolderQueryOrder
 		if err != nil {
 			return err
 		}
-		want, err := clients.BuildClient.GetFolders(clients.Ctx, build.GetFoldersArgs{
+		want, err := clients.BuildClient.GetFolders(context.Background(), build.GetFoldersArgs{
 			Project:    converter.String(SharedFixtureProjectName),
 			Path:       converter.String(path),
 			QueryOrder: &order,
@@ -103,8 +104,6 @@ func checkBuildFoldersMatchAPI(tfNode, path string, order build.FolderQueryOrder
 		if err != nil {
 			return fmt.Errorf("reading the folders under %s: %w", path, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-folders",
-			build05AccOrgURL()+"/"+SharedFixtureProjectName+"/_apis/build/folders/"+path+"?api-version=7.1-preview.2", want)
 		if want == nil || len(*want) == 0 {
 			return fmt.Errorf("the API lists no folder under %s", path)
 		}
@@ -147,7 +146,7 @@ func checkBuildFoldersDestroyed(s *terraform.State) error {
 		}
 		path, project := rs.Primary.Attributes["path"], rs.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			folders, getErr := clients.BuildClient.GetFolders(clients.Ctx, build.GetFoldersArgs{
+			folders, getErr := clients.BuildClient.GetFolders(context.Background(), build.GetFoldersArgs{
 				Project: converter.String(project),
 				Path:    converter.String(path),
 			})

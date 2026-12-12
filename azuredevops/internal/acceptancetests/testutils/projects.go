@@ -12,12 +12,11 @@ import (
 )
 
 // getProjectClient returns an AggregatedClient suitable for project lookups.
-// When the SDKv2 provider singleton has not been configured (e.g. tests using
-// ProtoV6ProviderFactories / GetProviderFactories), Meta() is nil; in
-// that case we build a fresh client directly from the environment.
+// When PreCheck has not built the shared check client, it builds a fresh one
+// directly from the environment.
 func getProjectClient() (*client.AggregatedClient, error) {
-	if meta := GetProvider().Meta(); meta != nil {
-		return meta.(*client.AggregatedClient), nil
+	if c := GetCheckClient(); c != nil {
+		return c, nil
 	}
 	return GetDirectClient()
 }
@@ -119,7 +118,7 @@ func checkProjectsGone(s *terraform.State, read func(id string) error, timeout, 
 }
 
 func readProject(clients *client.AggregatedClient, identifier string) (*core.TeamProject, error) {
-	return clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+	return clients.CoreClient.GetProject(checkContext(), core.GetProjectArgs{
 		ProjectId:           &identifier,
 		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),

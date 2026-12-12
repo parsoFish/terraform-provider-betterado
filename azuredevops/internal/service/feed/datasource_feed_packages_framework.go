@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance at compile time.
@@ -85,7 +86,7 @@ func (d *feedPackagesDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 			"project_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the project for a project-scoped feed. Omit for an organisation-scoped feed.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"protocol_type": schema.StringAttribute{
 				Optional:    true,
@@ -121,7 +122,7 @@ func (d *feedPackagesDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 			"direct_upstream_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "Only list packages that came from this upstream source (UUID).",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"packages": schema.ListNestedAttribute{
 				Computed:    true,

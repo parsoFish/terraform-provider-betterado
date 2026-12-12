@@ -22,7 +22,6 @@ type releaseOrgPipelineSettingsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewReleaseOrganizationPipelineSettingsDataSource returns a new data source.
 func NewReleaseOrganizationPipelineSettingsDataSource() datasource.DataSource {
 	return &releaseOrgPipelineSettingsDataSource{}
 }

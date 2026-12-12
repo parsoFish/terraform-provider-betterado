@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/stretchr/testify/assert"
@@ -41,25 +40,12 @@ func test09RecycleBinInput() testPlansRecycleBinDataModel {
 	}
 }
 
-func TestUnitTestPlansRecycleBinDataSource_Schema(t *testing.T) {
-	ds := NewTestPlansRecycleBinDataSource()
-	meta := datasource.MetadataResponse{}
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_test_plans_recycle_bin", meta.TypeName)
-
-	s := datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &s)
-	require.False(t, s.Diagnostics.HasError(), "%v", s.Diagnostics)
-	assert.True(t, s.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, s.Schema.Attributes["plans"].IsComputed())
-}
-
 func TestUnitTestPlansRecycleBinDataSource_ReadPagesThroughDeletedPlans(t *testing.T) {
 	fake := &test09RecycleBinFake{pages: []*testplanrecyclebin.Page{
 		{Plans: []testplan.TestPlan{test09PlanFixture(31, "Gone one")}, ContinuationToken: "t2"},
 		{Plans: []testplan.TestPlan{test09PlanFixture(32, "Gone two")}},
 	}}
-	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake, Ctx: context.Background()}}
+	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake}}
 
 	in := test09RecycleBinInput()
 	var out testPlansRecycleBinDataModel
@@ -75,7 +61,7 @@ func TestUnitTestPlansRecycleBinDataSource_ReadPagesThroughDeletedPlans(t *testi
 
 func TestUnitTestPlansRecycleBinDataSource_ReadEmptyBinIsAnEmptyList(t *testing.T) {
 	fake := &test09RecycleBinFake{pages: []*testplanrecyclebin.Page{{}}}
-	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake, Ctx: context.Background()}}
+	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake}}
 
 	in := test09RecycleBinInput()
 	var out testPlansRecycleBinDataModel
@@ -88,7 +74,7 @@ func TestUnitTestPlansRecycleBinDataSource_ReadEmptyBinIsAnEmptyList(t *testing.
 
 func TestUnitTestPlansRecycleBinDataSource_ReadReturnsTheAPIError(t *testing.T) {
 	fake := &test09RecycleBinFake{err: errors.New("not served")}
-	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake, Ctx: context.Background()}}
+	ds := &TestPlansRecycleBinDataSource{client: &client.AggregatedClient{TestPlanRecycleBinClient: fake}}
 
 	in := test09RecycleBinInput()
 	var out testPlansRecycleBinDataModel

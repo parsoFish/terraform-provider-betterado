@@ -39,7 +39,6 @@ func testAccRepoPolicyEnforceConsistentCaseBasic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(caseEnforceTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(caseEnforceTfNode, "enforce_consistent_case", "true"),
-					captureRepoPolicyCaseEnforcementEvidence(caseEnforceTfNode),
 				),
 			}, {
 				ResourceName:      caseEnforceTfNode,
@@ -83,7 +82,7 @@ func testAccRepoPolicyEnforceConsistentCaseUpdate(t *testing.T) {
 }
 
 func testAccProjectPolicyEnforceConsistentCaseBasic(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	caseEnforceTfNode := "betterado_repository_policy_case_enforcement.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -93,7 +92,7 @@ func testAccProjectPolicyEnforceConsistentCaseBasic(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyCaseEnforcementDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyEnforceConsistentCaseBasic(projectID, repoName),
+				Config: hclProjectPolicyEnforceConsistentCaseBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(caseEnforceTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(caseEnforceTfNode, "enforce_consistent_case", "true"),
@@ -109,7 +108,7 @@ func testAccProjectPolicyEnforceConsistentCaseBasic(t *testing.T) {
 }
 
 func testAccProjectPolicyEnforceConsistentCaseUpdate(t *testing.T) {
-	projectID := SharedFixtureProjectID(t)
+	projectName := testutils.GenerateResourceName()
 	caseEnforceTfNode := "betterado_repository_policy_case_enforcement.test"
 	repoName := testutils.GenerateResourceName()
 
@@ -119,12 +118,12 @@ func testAccProjectPolicyEnforceConsistentCaseUpdate(t *testing.T) {
 		CheckDestroy:             checkRepoPolicyCaseEnforcementDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectPolicyEnforceConsistentCaseBasic(projectID, repoName),
+				Config: hclProjectPolicyEnforceConsistentCaseBasic(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(caseEnforceTfNode, "enabled", "true"),
 				),
 			}, {
-				Config: hclProjectPolicyEnforceConsistentCaseUpdate(projectID, repoName),
+				Config: hclProjectPolicyEnforceConsistentCaseUpdate(projectName, repoName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(caseEnforceTfNode, "enabled", "true"),
 					resource.TestCheckResourceAttr(caseEnforceTfNode, "enforce_consistent_case", "false"),
@@ -181,33 +180,33 @@ resource "betterado_repository_policy_case_enforcement" "test" {
 }`, repoBlock, projectID)
 }
 
-func hclProjectPolicyEnforceConsistentCaseBasic(projectID string, repoName string) string {
-	repoBlock := hclPolicyEnforceConsistentCaseResourceTemplate(projectID, repoName)
+func hclProjectPolicyEnforceConsistentCaseBasic(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_case_enforcement" "test" {
-  project_id              = %[2]q
+  project_id              = betterado_project.test.id
   enabled                 = true
   blocking                = true
   enforce_consistent_case = true
   depends_on              = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
-func hclProjectPolicyEnforceConsistentCaseUpdate(projectID string, repoName string) string {
-	repoBlock := hclPolicyEnforceConsistentCaseResourceTemplate(projectID, repoName)
+func hclProjectPolicyEnforceConsistentCaseUpdate(projectName string, repoName string) string {
+	repoBlock := hclProjectWidePolicyProjectAndRepo(projectName, repoName)
 	return fmt.Sprintf(`
 %s
 
 resource "betterado_repository_policy_case_enforcement" "test" {
-  project_id = %[2]q
+  project_id = betterado_project.test.id
 
   enabled                 = true
   blocking                = true
   enforce_consistent_case = false
   depends_on              = [betterado_git_repository.test]
-}`, repoBlock, projectID)
+}`, repoBlock)
 }
 
 // TestAccRepositoryPolicyCaseEnforcement_attributes sets every added attribute to a
@@ -256,7 +255,6 @@ func TestAccRepositoryPolicyCaseEnforcement_attributes(t *testing.T) {
 						"copilotReviewEffortLevel":        float64(1),
 						"gvfsOnly":                        nil,
 					}, false),
-					captureRepoPolicyCaseEnforcementEvidence(node),
 				),
 			},
 			{

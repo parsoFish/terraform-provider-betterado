@@ -13,6 +13,8 @@ import (
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
@@ -97,22 +99,37 @@ func diagnosticsParametersEmpty(p *notification.UpdateSubscripitonDiagnosticsPar
 	return p.DeliveryTracing == nil && p.EvaluationTracing == nil
 }
 
-// resetDiagnosticsParameters switches the writable diagnostic settings off.
-func resetDiagnosticsParameters() *notification.UpdateSubscripitonDiagnosticsParameters {
-	off := func() *notification.UpdateSubscripitonTracingParameters {
-		v := false
-		return &notification.UpdateSubscripitonTracingParameters{Enabled: &v}
+// diagnosticsPrior is the adoption record: the two writable switches. Delivery results are
+// read-only and the dates and entry counts belong to the service's tracing run, so none of
+// them is recorded.
+type diagnosticsPrior struct {
+	DeliveryTracing   bool `json:"delivery_tracing"`
+	EvaluationTracing bool `json:"evaluation_tracing"`
+}
+
+// diagnosticsPriorOf reads the two switches from the service's answer. The service omits a
+// setting that is switched off.
+func diagnosticsPriorOf(d *notification.SubscriptionDiagnostics) diagnosticsPrior {
+	on := func(t *notification.SubscriptionTracing) bool { return t != nil && t.Enabled != nil && *t.Enabled }
+	if d == nil {
+		return diagnosticsPrior{}
 	}
+	return diagnosticsPrior{DeliveryTracing: on(d.DeliveryTracing), EvaluationTracing: on(d.EvaluationTracing)}
+}
+
+// diagnosticsParametersFor is the PUT body that sets both writable switches to the recorded values.
+func diagnosticsParametersFor(p diagnosticsPrior) *notification.UpdateSubscripitonDiagnosticsParameters {
+	delivery, evaluation := p.DeliveryTracing, p.EvaluationTracing
 	return &notification.UpdateSubscripitonDiagnosticsParameters{
-		DeliveryTracing:   off(),
-		EvaluationTracing: off(),
+		DeliveryTracing:   &notification.UpdateSubscripitonTracingParameters{Enabled: &delivery},
+		EvaluationTracing: &notification.UpdateSubscripitonTracingParameters{Enabled: &evaluation},
 	}
 }
 
 // flattenTracing converts one API setting to an object value. The service
 // omits a setting that is switched off, so a missing one is an object with
 // enabled = false and no dates or counts.
-func flattenTracing(t *notification.SubscriptionTracing) (types.Object, diag.Diagnostics) {
+func flattenTracing(ctx context.Context, t *notification.SubscriptionTracing) (types.Object, diag.Diagnostics) {
 	if t == nil {
 		t = &notification.SubscriptionTracing{}
 	}
@@ -123,23 +140,23 @@ func flattenTracing(t *notification.SubscriptionTracing) (types.Object, diag.Dia
 		MaxTracedEntries: intPointerValue(t.MaxTracedEntries),
 		TracedEntries:    intPointerValue(t.TracedEntries),
 	}
-	return types.ObjectValueFrom(context.Background(), tracingAttrTypes, m)
+	return types.ObjectValueFrom(ctx, tracingAttrTypes, m)
 }
 
 // flattenDiagnostics writes the API object into the model, keeping id and
 // subscription_id as they are.
-func flattenDiagnostics(subscriptionID string, d *notification.SubscriptionDiagnostics, model *subscriptionDiagnosticsModel) diag.Diagnostics {
+func flattenDiagnostics(ctx context.Context, subscriptionID string, d *notification.SubscriptionDiagnostics, model *subscriptionDiagnosticsModel) diag.Diagnostics {
 	var diags, dd diag.Diagnostics
 	if d == nil {
 		d = &notification.SubscriptionDiagnostics{}
 	}
 	model.ID = types.StringValue(subscriptionID)
 	model.SubscriptionID = types.StringValue(subscriptionID)
-	model.DeliveryResults, dd = flattenTracing(d.DeliveryResults)
+	model.DeliveryResults, dd = flattenTracing(ctx, d.DeliveryResults)
 	diags.Append(dd...)
-	model.DeliveryTracing, dd = flattenTracing(d.DeliveryTracing)
+	model.DeliveryTracing, dd = flattenTracing(ctx, d.DeliveryTracing)
 	diags.Append(dd...)
-	model.EvaluationTracing, dd = flattenTracing(d.EvaluationTracing)
+	model.EvaluationTracing, dd = flattenTracing(ctx, d.EvaluationTracing)
 	diags.Append(dd...)
 	return diags
 }
@@ -167,6 +184,12 @@ func diagnosticsReflect(want *notification.UpdateSubscripitonDiagnosticsParamete
 // complete and shows what was written, otherwise the GET is polled (bounded,
 // honouring ctx) until it does.
 func putDiagnostics(ctx context.Context, c servicehooks.Client, subscriptionID string, params *notification.UpdateSubscripitonDiagnosticsParameters) (*notification.SubscriptionDiagnostics, error) {
+	return putDiagnosticsThen(ctx, c, subscriptionID, params, nil)
+}
+
+// putDiagnosticsThen is putDiagnostics with a hook that runs as soon as the service has accepted
+// the write, before the poll that can still fail.
+func putDiagnosticsThen(ctx context.Context, c servicehooks.Client, subscriptionID string, params *notification.UpdateSubscripitonDiagnosticsParameters, accepted func()) (*notification.SubscriptionDiagnostics, error) {
 	written, err := c.UpdateSubscriptionDiagnostics(ctx, servicehooks.UpdateSubscriptionDiagnosticsArgs{
 		SubscriptionId:   &subscriptionID,
 		UpdateParameters: params,
@@ -174,30 +197,32 @@ func putDiagnostics(ctx context.Context, c servicehooks.Client, subscriptionID s
 	if err != nil {
 		return nil, err
 	}
+	if accepted != nil {
+		accepted()
+	}
 	// The service's PUT response carries only the settings that were written; it
 	// omits delivery_results, so it is trusted only when complete.
 	if written != nil && written.DeliveryResults != nil && diagnosticsReflect(params, written) {
 		return written, nil
 	}
 
-	deadline := time.Now().Add(diagnosticsSettleWait.timeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("diagnostics of subscription %s to reflect the written settings", subscriptionID),
+		Timeout:  diagnosticsSettleWait.timeout,
+		Interval: diagnosticsSettleWait.interval,
+	}, func(ctx context.Context) (*notification.SubscriptionDiagnostics, bool, error) {
 		got, err := c.GetSubscriptionDiagnostics(ctx, servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subscriptionID})
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if diagnosticsReflect(params, got) {
-			return got, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("diagnostics of subscription %s did not reflect the written settings within %s", subscriptionID, diagnosticsSettleWait.timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(diagnosticsSettleWait.interval):
-		}
+		return got, diagnosticsReflect(params, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("diagnostics of subscription %s did not reflect the written settings within %s", subscriptionID, t.Timeout)
+		})
 	}
+	return got, nil
 }
 
 // flattenTime renders an API timestamp as RFC 3339 in UTC; absent or zero is null.

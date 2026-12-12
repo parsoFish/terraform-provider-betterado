@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -90,7 +89,7 @@ func checkGitMergeBasesAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		bases, err := clients.GitReposClient.GetMergeBases(clients.Ctx, git.GetMergeBasesArgs{
+		bases, err := clients.GitReposClient.GetMergeBases(context.Background(), git.GetMergeBasesArgs{
 			Project:            converter.String(attrs["project_id"]),
 			RepositoryNameOrId: converter.String(attrs["repository_id"]),
 			CommitId:           converter.String(attrs["commit_id"]),
@@ -102,9 +101,6 @@ func checkGitMergeBasesAgainstTheService() resource.TestCheckFunc {
 		if bases == nil || len(*bases) != 1 || (*bases)[0].CommitId == nil || *(*bases)[0].CommitId != attrs["merge_base_commit_ids.0"] {
 			return fmt.Errorf("the service lists merge bases %v, the data source %s", bases, attrs["merge_base_commit_ids.0"])
 		}
-		url := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/commits/%s/mergebases?otherCommitId=%s&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], attrs["repository_id"], attrs["commit_id"], attrs["other_commit_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_merge_bases", url, bases)
 		return nil
 	}
 }

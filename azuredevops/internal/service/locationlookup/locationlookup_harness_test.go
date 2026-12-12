@@ -21,13 +21,10 @@ import (
 type locationLookupFakeClient struct {
 	sdklocation.Client
 
-	area        *sdklocation.ResourceAreaInfo
-	areaErr     error
-	areaArgs    *sdklocation.GetResourceAreaArgs
-	byHostArgs  *sdklocation.GetResourceAreaByHostArgs
-	definitions *[]sdklocation.ServiceDefinition
-	listErr     error
-	listArgs    *sdklocation.GetServiceDefinitionsArgs
+	area       *sdklocation.ResourceAreaInfo
+	areaErr    error
+	areaArgs   *sdklocation.GetResourceAreaArgs
+	byHostArgs *sdklocation.GetResourceAreaByHostArgs
 }
 
 func (f *locationLookupFakeClient) GetResourceArea(_ context.Context, args sdklocation.GetResourceAreaArgs) (*sdklocation.ResourceAreaInfo, error) {
@@ -38,11 +35,6 @@ func (f *locationLookupFakeClient) GetResourceArea(_ context.Context, args sdklo
 func (f *locationLookupFakeClient) GetResourceAreaByHost(_ context.Context, args sdklocation.GetResourceAreaByHostArgs) (*sdklocation.ResourceAreaInfo, error) {
 	f.byHostArgs = &args
 	return f.area, f.areaErr
-}
-
-func (f *locationLookupFakeClient) GetServiceDefinitions(_ context.Context, args sdklocation.GetServiceDefinitionsArgs) (*[]sdklocation.ServiceDefinition, error) {
-	f.listArgs = &args
-	return f.definitions, f.listErr
 }
 
 // locationLookupRead configures the data source with the fake, builds a config

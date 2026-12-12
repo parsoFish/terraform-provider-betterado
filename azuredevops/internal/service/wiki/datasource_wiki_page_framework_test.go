@@ -26,7 +26,7 @@ func newPageDataSource(t *testing.T) (*WikiPageDataSource, *azdosdkmocks.MockWik
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	m := azdosdkmocks.NewMockWikiClient(ctrl)
-	return &WikiPageDataSource{client: &client.AggregatedClient{WikiClient: m, Ctx: context.Background()}}, m
+	return &WikiPageDataSource{client: &client.AggregatedClient{WikiClient: m}}, m
 }
 
 func pageDsSchema(t *testing.T, d *WikiPageDataSource) datasource.SchemaResponse {

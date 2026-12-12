@@ -4,16 +4,15 @@ import (
 	"context"
 	"fmt"
 	"sync"
-	"time"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // dashboardWidgetSettleTimeout bounds how long a write waits for a read to show it.
-var dashboardWidgetSettleTimeout = time.Minute
+var dashboardWidgetSettleTimeout = retry.DefaultTimeout
 
 // dashboardWidgetMismatch names the first attribute of the widget the service holds
 // that differs from the body that was written, or "" when the read reflects the write.
@@ -75,26 +74,31 @@ func dashboardWidgetVersionOf(v *azdodashboard.SemanticVersion) azdodashboard.Se
 // either: it is built from the read that reflects the write. A timeout is an error
 // that names the attribute still differing.
 func dashboardWidgetAwait(ctx context.Context, c *client.AggregatedClient, args azdodashboard.GetWidgetArgs, want *azdodashboard.Widget) (*azdodashboard.Widget, error) {
-	var settled *azdodashboard.Widget
-	err := retry.RetryContext(ctx, dashboardWidgetSettleTimeout, func() *retry.RetryError {
+	var lacking string
+	settled, err := retry.UntilValue(ctx, retry.Options{
+		What:      "the widget to show what was written",
+		Timeout:   dashboardWidgetSettleTimeout,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*azdodashboard.Widget, bool, error) {
 		got, err := c.DashboardClient.GetWidget(ctx, args)
 		if err != nil {
-			if utils.ResponseWasNotFound(err) {
-				return retry.RetryableError(fmt.Errorf("the widget is not readable yet: %w", err))
-			}
-			return retry.NonRetryableError(err)
+			lacking = "the widget is not readable yet"
+			return nil, false, err
 		}
 		if got == nil {
-			return retry.RetryableError(fmt.Errorf("the service returned no widget"))
+			lacking = "the service returned no widget"
+			return nil, false, nil
 		}
 		if attribute := dashboardWidgetMismatch(got, want); attribute != "" {
-			return retry.RetryableError(fmt.Errorf("the service does not show the written %s", attribute))
+			lacking = fmt.Sprintf("the service does not show the written %s", attribute)
+			return got, false, nil
 		}
-		settled = got
-		return nil
+		return got, true, nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("timed out after %s waiting for the widget to show what was written: %s", t.Timeout, lacking)
+		})
 	}
 	return settled, nil
 }

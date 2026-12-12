@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/statedefaults"
 )
 
 // envelopeResource gives a typed service endpoint resource the envelope
@@ -78,13 +79,13 @@ func envelopePackageOf(v any) string {
 // WithEnvelopeResources wraps the resource constructors that make service
 // endpoints; every other constructor is returned as it is. The provider name is
 // the one used for type names.
-func WithEnvelopeResources(providerTypeName string, ctors []func() resource.Resource) []func() resource.Resource {
+func WithEnvelopeResources(ctx context.Context, providerTypeName string, ctors []func() resource.Resource) []func() resource.Resource {
 	out := make([]func() resource.Resource, 0, len(ctors))
 	for _, ctor := range ctors {
 		ctor := ctor
 		sample := ctor()
 		var meta resource.MetadataResponse
-		sample.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: providerTypeName}, &meta)
+		sample.Metadata(ctx, resource.MetadataRequest{ProviderTypeName: providerTypeName}, &meta)
 		suffix := strings.TrimPrefix(meta.TypeName, providerTypeName+"_")
 		if !envelopeAppliesTo(envelopePackageOf(sample), suffix) {
 			out = append(out, ctor)
@@ -395,6 +396,7 @@ func (e *envelopeResource) setEnvelope(ctx context.Context, state *tfsdk.State, 
 // state's when unset.
 var envelopeStableAttrs = map[string]bool{
 	envAttrCreatedBy: true, envAttrCreationDate: true, envAttrOwner: true, envAttrIsDisabled: true,
+	envAttrIsShared: true, envAttrReadersGroup: true,
 }
 
 // plannedValue returns a known, non-null planned value of an envelope attribute.
@@ -439,6 +441,13 @@ func (e *envelopeResource) nullUnknownExtras(ctx context.Context, raw tftypes.Va
 		}
 	}
 	return tftypes.NewValue(outerType, all), nil
+}
+
+// envelopeProviderOnlyAttributes are the attributes of a service endpoint that the service has no
+// field for: delete_service_principal is a flag of the provider and the Azure ML workspace pair is
+// not returned as an attribute of its own.
+var envelopeProviderOnlyAttributes = []string{
+	"delete_service_principal", "azurerm_ml_workspace_location", "azurerm_ml_workspace_name",
 }
 
 // ── CRUD ─────────────────────────────────────────────────────────────────────
@@ -492,6 +501,10 @@ func (e *envelopeResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 	resp.State.Raw = raw
 	resp.Diagnostics.Append(e.setEnvelope(ctx, &resp.State, call.captured(), nil)...)
+	// A flag only the provider holds is null in a state written before it existed and the service
+	// returns nothing for it: give it the value a new connection has, so the first plan after an
+	// upgrade is empty. Nothing else is filled: what the service can report keeps what it reported.
+	resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State, envelopeProviderOnlyAttributes...)...)
 }
 
 func (e *envelopeResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

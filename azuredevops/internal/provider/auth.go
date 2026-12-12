@@ -48,7 +48,7 @@ type FrameworkAuthConfig struct {
 }
 
 // multiEnvLookup returns the value of the first env var in vars that is
-// non-empty, mimicking SDKv2 MultiEnvDefaultFunc semantics.
+// non-empty, as provider 2.0.2 did.
 func multiEnvLookup(vars ...string) string {
 	for _, v := range vars {
 		if val := os.Getenv(v); val != "" {
@@ -79,8 +79,8 @@ func parseBoolEnv(name string) (val bool, set bool, warning string) {
 }
 
 // applyEnvFallbacks fills in zero-value fields on cfg using the canonical
-// environment variables, matching SDKv2 MultiEnvDefaultFunc / EnvDefaultFunc
-// semantics (ARM_* / AZURE_* precedence).
+// environment variables, keeping the ARM_* / AZURE_*
+// precedence of provider 2.0.2.
 //
 // It returns a slice of human-readable warning strings for any env vars that
 // were set but could not be parsed (e.g. ARM_USE_CLI=flase). Callers should
@@ -89,7 +89,7 @@ func parseBoolEnv(name string) (val bool, set bool, warning string) {
 // UseCLI behaviour:
 //   - If cfg.UseCLI is non-nil (explicit HCL value), it is left unchanged.
 //   - If cfg.UseCLI is nil, ARM_USE_CLI is checked; if unset, defaults to true
-//     (matching SDKv2's EnvDefaultFunc("ARM_USE_CLI", true) behaviour).
+//     (as in provider 2.0.2).
 func applyEnvFallbacks(cfg *FrameworkAuthConfig) []string {
 	var warnings []string
 
@@ -179,7 +179,7 @@ func applyEnvFallbacks(cfg *FrameworkAuthConfig) []string {
 			cfg.UseCLI = &v
 		} else {
 			// Default to true when neither HCL nor env var supplies a value,
-			// matching SDKv2 EnvDefaultFunc("ARM_USE_CLI", true) behaviour.
+			// as in provider 2.0.2.
 			t := true
 			cfg.UseCLI = &t
 		}
@@ -198,8 +198,7 @@ func useCLIValue(cfg *FrameworkAuthConfig) bool {
 }
 
 // resolveFrameworkAuthProvider accepts a FrameworkAuthConfig (decoded from the
-// HCL provider block) and returns an azuredevops.AuthProvider. It mirrors the
-// credential-priority logic of GetAuthProvider in the SDKv2 provider:
+// HCL provider block) and returns an azuredevops.AuthProvider. Credential priority:
 //
 //  1. PAT — fastest path; no AAD round-trip.
 //  2. AAD (client-secret / cert / OIDC / MSI / CLI) via aztfauth.NewCredential.
@@ -209,8 +208,7 @@ func useCLIValue(cfg *FrameworkAuthConfig) bool {
 // ambient environment.
 //
 // Any diagnostic warnings from env-var parsing (e.g. malformed booleans) are
-// logged via the standard logger. Callers that want framework diagnostics should
-// call applyEnvFallbacks themselves and inspect the returned warnings.
+// returned for the caller to report.
 func resolveFrameworkAuthProvider(_ context.Context, cfg FrameworkAuthConfig) (azuredevops.AuthProvider, []string, error) {
 	warnings := applyEnvFallbacks(&cfg)
 

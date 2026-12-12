@@ -44,7 +44,6 @@ func (c *ClientImpl) sdk(ctx context.Context) (pypiapi.Client, error) {
 	return cl, nil
 }
 
-// GetPackageVersion implements Client.
 func (c *ClientImpl) GetPackageVersion(ctx context.Context, args pypiapi.GetPackageVersionArgs) (*pypiapi.Package, error) {
 	cl, err := c.sdk(ctx)
 	if err != nil {

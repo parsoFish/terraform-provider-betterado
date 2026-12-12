@@ -23,7 +23,7 @@ import (
 func requiredTemplateNewDataSource(t *testing.T) (*RequiredTemplateDataSource, *azdosdkmocks.MockPipelineschecksextrasClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPipelineschecksextrasClient(gomock.NewController(t))
-	return &RequiredTemplateDataSource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock, Ctx: context.Background()}}, mock
+	return &RequiredTemplateDataSource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock}}, mock
 }
 
 func requiredTemplateReadDataSource(t *testing.T, ds datasource.DataSource, cfg map[string]string) *datasource.ReadResponse {

@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -52,7 +52,7 @@ func TestAccVariableGroupsDataSource_basic(t *testing.T) {
 
 					variableGroupsListContains(managed, name),
 					resource.TestCheckResourceAttr(missing, "variable_groups.#", "0"),
-					captureVariableGroupsEvidence(tfRes),
+					checkVariableGroupsOnService(tfRes),
 				),
 			},
 			{
@@ -124,9 +124,9 @@ func variableGroupsListContains(node, name string) resource.TestCheckFunc {
 	}
 }
 
-// captureVariableGroupsEvidence reads the project's variable groups straight from the API, checks
-// that the group is among them, and records the response as live evidence.
-func captureVariableGroupsEvidence(tfRes string) resource.TestCheckFunc {
+// checkVariableGroupsOnService reads the project's variable groups straight from the API and
+// checks that the group is among them.
+func checkVariableGroupsOnService(tfRes string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfRes]
 		if !ok {
@@ -137,7 +137,7 @@ func captureVariableGroupsEvidence(tfRes string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		groups, err := clients.TaskAgentClient.GetVariableGroups(clients.Ctx, taskagent.GetVariableGroupsArgs{Project: &projectID})
+		groups, err := clients.TaskAgentClient.GetVariableGroups(context.Background(), taskagent.GetVariableGroupsArgs{Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("reading the variable groups of project %s: %v", projectID, err)
 		}
@@ -146,8 +146,6 @@ func captureVariableGroupsEvidence(tfRes string) resource.TestCheckFunc {
 			for _, g := range *groups {
 				if g.Name != nil && *g.Name == res.Primary.Attributes["name"] {
 					found = true
-					_ = testutils.CaptureLiveEvidence("acceptance-data-variable-groups",
-						fmt.Sprintf("%s/%s/_apis/distributedtask/variablegroups?api-version=7.1-preview.2", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID), g)
 				}
 			}
 		}

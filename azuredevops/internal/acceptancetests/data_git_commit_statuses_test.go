@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -81,7 +81,7 @@ func postGitCommitStatuses(tfNode, contextName string) resource.TestCheckFunc {
 			return err
 		}
 		post := func(name string, state git.GitStatusState, description string) error {
-			_, postErr := clients.GitReposClient.CreateCommitStatus(clients.Ctx, git.CreateCommitStatusArgs{
+			_, postErr := clients.GitReposClient.CreateCommitStatus(context.Background(), git.CreateCommitStatusArgs{
 				RepositoryId: converter.String(repositoryID),
 				CommitId:     converter.String(commitID),
 				GitCommitStatusToCreate: &git.GitStatus{
@@ -107,7 +107,7 @@ func postGitCommitStatuses(tfNode, contextName string) resource.TestCheckFunc {
 		}
 		// The service is eventually consistent: wait until all three are listed.
 		return testutils.EventuallyGone(func() error {
-			got, listErr := clients.GitReposClient.GetStatuses(clients.Ctx, git.GetStatusesArgs{
+			got, listErr := clients.GitReposClient.GetStatuses(context.Background(), git.GetStatusesArgs{
 				RepositoryId: converter.String(repositoryID),
 				CommitId:     converter.String(commitID),
 			})
@@ -132,7 +132,7 @@ func checkGitCommitStatusesLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		got, err := clients.GitReposClient.GetStatuses(clients.Ctx, git.GetStatusesArgs{
+		got, err := clients.GitReposClient.GetStatuses(context.Background(), git.GetStatusesArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			CommitId:     converter.String(rs.Primary.Attributes["commit_id"]),
 		})
@@ -142,9 +142,6 @@ func checkGitCommitStatusesLive(tfNode string) resource.TestCheckFunc {
 		if got == nil || fmt.Sprint(len(*got)) != rs.Primary.Attributes["statuses.#"] {
 			return fmt.Errorf("statuses.# is %s in state, the API lists %v", rs.Primary.Attributes["statuses.#"], got)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/git/repositories/%s/commits/%s/statuses?api-version=7.1", orgURL, rs.Primary.Attributes["repository_id"], rs.Primary.Attributes["commit_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git-commit-statuses", url, got)
 		return nil
 	}
 }

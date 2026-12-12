@@ -18,6 +18,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
 const (
@@ -25,20 +27,12 @@ const (
 	apiVersion = "7.1"
 	// registrationPath is the route, relative to the VSSPS host.
 	registrationPath = "/_apis/DelegatedAuth/Registration"
-
-	azureDevOpsHost    = "https://dev.azure.com/"
-	azureDevOpsVsspsAt = "https://vssps.dev.azure.com/"
-	legacyHostSuffix   = ".visualstudio.com"
-	legacyVsspsSuffix  = ".vssps.visualstudio.com"
-	httpsScheme        = "https://"
 )
 
-// Client reads and writes OAuth application registrations.
+// Client reads OAuth application registrations. It never writes: the service
+// answered the one create the provider tried with "Registration details is required."
 type Client interface {
-	CreateRegistration(ctx context.Context, args CreateRegistrationArgs) (*delegatedauthorization.Registration, error)
-	UpdateRegistration(ctx context.Context, args UpdateRegistrationArgs) (*delegatedauthorization.Registration, error)
 	GetRegistration(ctx context.Context, args GetRegistrationArgs) (*delegatedauthorization.Registration, error)
-	DeleteRegistration(ctx context.Context, args DeleteRegistrationArgs) error
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -48,21 +42,20 @@ type ClientImpl struct {
 }
 
 // BaseURLForOrganization returns the VSSPS base URL of the organisation an
-// organisation service URL names. A URL that is not an Azure DevOps Services
-// address is returned unchanged.
+// organisation service URL names, in either Azure DevOps Services form. A URL that
+// is not an Azure DevOps Services address is returned unchanged (in lower case,
+// without a trailing slash).
 func BaseURLForOrganization(organizationURL string) string {
-	s := strings.ToLower(strings.TrimRight(organizationURL, "/"))
-	if rest, ok := strings.CutPrefix(s, azureDevOpsHost); ok {
-		org, _, _ := strings.Cut(rest, "/")
-		return azureDevOpsVsspsAt + org
+	lowered := strings.ToLower(strings.TrimRight(organizationURL, "/"))
+	org, err := orgurl.Parse(organizationURL)
+	if err != nil {
+		return lowered
 	}
-	if strings.HasPrefix(s, httpsScheme) {
-		host, _, _ := strings.Cut(strings.TrimPrefix(s, httpsScheme), "/")
-		if org, ok := strings.CutSuffix(host, legacyHostSuffix); ok && !strings.Contains(org, ".") {
-			return httpsScheme + org + legacyVsspsSuffix
-		}
+	vssps, err := org.ServiceURL("vssps")
+	if err != nil {
+		return lowered
 	}
-	return s
+	return strings.ToLower(vssps)
 }
 
 // NewClient builds a Client on the organisation's VSSPS host, authenticating
@@ -85,39 +78,6 @@ func NewClientWithBaseURL(connection *azuredevops.Connection, baseURL string) Cl
 	return &ClientImpl{Client: *vssps.GetClientByUrl(baseURL), BaseURL: strings.TrimRight(baseURL, "/")}
 }
 
-// CreateRegistrationArgs are the arguments of CreateRegistration.
-type CreateRegistrationArgs struct {
-	// (required) The registration to create.
-	Registration *delegatedauthorization.Registration
-}
-
-// CreateRegistration registers an OAuth application. The response carries the
-// client secret the service mints; callers must not keep it.
-func (c *ClientImpl) CreateRegistration(ctx context.Context, args CreateRegistrationArgs) (*delegatedauthorization.Registration, error) {
-	if args.Registration == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Registration"}
-	}
-	return c.send(ctx, http.MethodPost, registrationPath, args.Registration)
-}
-
-// UpdateRegistrationArgs are the arguments of UpdateRegistration.
-type UpdateRegistrationArgs struct {
-	// (required) The registration to write; its RegistrationId names the target.
-	Registration *delegatedauthorization.Registration
-}
-
-// UpdateRegistration replaces the writable fields of a registration. The
-// service may answer with the registration or with an empty body (nil).
-func (c *ClientImpl) UpdateRegistration(ctx context.Context, args UpdateRegistrationArgs) (*delegatedauthorization.Registration, error) {
-	if args.Registration == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Registration"}
-	}
-	if args.Registration.RegistrationId == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Registration.RegistrationId"}
-	}
-	return c.send(ctx, http.MethodPut, registrationPath, args.Registration)
-}
-
 // GetRegistrationArgs are the arguments of GetRegistration.
 type GetRegistrationArgs struct {
 	// (required) The registration (client) id.
@@ -130,38 +90,13 @@ func (c *ClientImpl) GetRegistration(ctx context.Context, args GetRegistrationAr
 	if args.RegistrationId == nil {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.RegistrationId"}
 	}
-	return c.send(ctx, http.MethodGet, registrationPath+"/"+args.RegistrationId.String(), nil)
+	return c.get(ctx, registrationPath+"/"+args.RegistrationId.String())
 }
 
-// DeleteRegistrationArgs are the arguments of DeleteRegistration.
-type DeleteRegistrationArgs struct {
-	// (required) The registration (client) id.
-	RegistrationId *uuid.UUID
-}
-
-// DeleteRegistration deletes a registration.
-func (c *ClientImpl) DeleteRegistration(ctx context.Context, args DeleteRegistrationArgs) error {
-	if args.RegistrationId == nil {
-		return &azuredevops.ArgumentNilError{ArgumentName: "args.RegistrationId"}
-	}
-	_, err := c.send(ctx, http.MethodDelete, registrationPath+"/"+args.RegistrationId.String(), nil)
-	return err
-}
-
-// send issues one request and decodes the registration in the response, nil
-// when the body is empty.
-func (c *ClientImpl) send(ctx context.Context, method, path string, body *delegatedauthorization.Registration) (*delegatedauthorization.Registration, error) {
-	var reader io.Reader
-	mediaType := ""
-	if body != nil {
-		payload, err := json.Marshal(body)
-		if err != nil {
-			return nil, fmt.Errorf("encoding the registration: %w", err)
-		}
-		reader = bytes.NewReader(payload)
-		mediaType = "application/json"
-	}
-	req, err := c.Client.CreateRequestMessage(ctx, method, c.BaseURL+path, apiVersion, reader, mediaType, "application/json", nil)
+// get issues one GET and decodes the registration in the response, nil when
+// the body is empty.
+func (c *ClientImpl) get(ctx context.Context, path string) (*delegatedauthorization.Registration, error) {
+	req, err := c.Client.CreateRequestMessage(ctx, http.MethodGet, c.BaseURL+path, apiVersion, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}

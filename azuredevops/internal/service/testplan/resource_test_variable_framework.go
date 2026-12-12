@@ -3,8 +3,11 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
@@ -38,13 +41,9 @@ func NewTestVariableResource() resource.Resource {
 	return &TestVariableResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TestVariableResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_test_variable"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TestVariableResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -78,8 +77,6 @@ func (r *TestVariableResource) Schema(_ context.Context, _ resource.SchemaReques
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TestVariableResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -123,7 +120,7 @@ func (r *TestVariableResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	created, err := r.client.TestPlanClient.CreateTestVariable(r.client.Ctx, testplan.CreateTestVariableArgs{
+	created, err := r.client.TestPlanClient.CreateTestVariable(ctx, testplan.CreateTestVariableArgs{
 		TestVariableCreateUpdateParameters: createParams,
 		Project:                            &projectID,
 	})
@@ -153,12 +150,12 @@ func (r *TestVariableResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	v, err := r.client.TestPlanClient.GetTestVariableById(r.client.Ctx, testplan.GetTestVariableByIdArgs{
+	v, err := r.client.TestPlanClient.GetTestVariableById(ctx, testplan.GetTestVariableByIdArgs{
 		Project:        &projectID,
 		TestVariableId: &varID,
 	})
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -203,7 +200,7 @@ func (r *TestVariableResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	updated, err := r.client.TestPlanClient.UpdateTestVariable(r.client.Ctx, testplan.UpdateTestVariableArgs{
+	updated, err := r.client.TestPlanClient.UpdateTestVariable(ctx, testplan.UpdateTestVariableArgs{
 		TestVariableCreateUpdateParameters: updateParams,
 		Project:                            &projectID,
 		TestVariableId:                     &varID,
@@ -235,7 +232,7 @@ func (r *TestVariableResource) Delete(ctx context.Context, req resource.DeleteRe
 		return
 	}
 
-	err = r.client.TestPlanClient.DeleteTestVariable(r.client.Ctx, testplan.DeleteTestVariableArgs{
+	err = r.client.TestPlanClient.DeleteTestVariable(ctx, testplan.DeleteTestVariableArgs{
 		Project:        &projectID,
 		TestVariableId: &varID,
 	})
@@ -243,8 +240,6 @@ func (r *TestVariableResource) Delete(ctx context.Context, req resource.DeleteRe
 		resp.Diagnostics.AddError("Error deleting test variable", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports import by "<project_id>/<variable_id>".
 func (r *TestVariableResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

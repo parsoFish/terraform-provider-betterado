@@ -3,12 +3,12 @@
 page_title: "betterado_hub_license Data Source - betterado"
 subcategory: ""
 description: |-
-  Use this data source to read the pipeline licence (parallel job) counts of a hub of the organization. It only reads the counts; purchasing parallel jobs is not managed.
+  Use this data source to read the pipeline licence (parallel job) counts of a hub of the organization. It only reads the counts; purchasing parallel jobs is not managed. It reads the licence the betterado_task_hub_license resource manages.
 ---
 
 # betterado_hub_license (Data Source)
 
-Use this data source to read the pipeline licence (parallel job) counts of a hub of the organization. It only reads the counts; purchasing parallel jobs is not managed.
+Use this data source to read the pipeline licence (parallel job) counts of a hub of the organization. It only reads the counts; purchasing parallel jobs is not managed. It reads the licence the `betterado_task_hub_license` resource manages.
 
 ## Example Usage
 

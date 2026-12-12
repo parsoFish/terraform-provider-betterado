@@ -197,7 +197,6 @@ func TestAccServiceEndpointNexus_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "username", "first-user"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
-					captureSvcEpEvidence("acceptance-resource-nexus", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

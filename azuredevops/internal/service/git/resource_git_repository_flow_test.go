@@ -71,7 +71,7 @@ func newRepoResource(t *testing.T) (*gitRepositoryResource, *azdosdkmocks.MockGi
 	seMock := azdosdkmocks.NewMockServiceendpointClient(ctrl)
 	r, ok := NewGitRepositoryResource().(*gitRepositoryResource)
 	require.True(t, ok)
-	r.client = &client.AggregatedClient{GitReposClient: gitMock, ServiceEndpointClient: seMock, Ctx: context.Background()}
+	r.client = &client.AggregatedClient{GitReposClient: gitMock, ServiceEndpointClient: seMock}
 	return r, gitMock, seMock
 }
 
@@ -105,12 +105,18 @@ func TestFlattenGitRepository_newComputedFields(t *testing.T) {
 	assert.Equal(t, testParentUUID.String(), m.ParentRepositoryID.ValueString())
 }
 
-func TestFlattenGitRepository_nonForkHasNoParent(t *testing.T) {
+// The service stores a parent only for a fork. For any other repository the value is what the
+// configuration says (2.0.2 made every configuration carry one), so Read keeps it; an imported
+// repository has none to keep.
+func TestFlattenGitRepository_nonForkKeepsConfiguredParent(t *testing.T) {
 	prev := nullRepoModel()
 	prev.ParentRepositoryID = types.StringValue(testParentUUID.String())
 	m := flattenGitRepositoryFramework(apiRepo("r", false), prev)
-	assert.True(t, m.ParentRepository.IsNull())
-	assert.True(t, m.ParentRepositoryID.IsNull(), "a repository the service reports without a parent drifts to null")
+	assert.True(t, m.ParentRepository.IsNull(), "the service reports no parent object")
+	assert.Equal(t, testParentUUID.String(), m.ParentRepositoryID.ValueString())
+
+	imported := flattenGitRepositoryFramework(apiRepo("r", false), nullRepoModel())
+	assert.True(t, imported.ParentRepositoryID.IsNull())
 }
 
 func TestFlattenGitRepository_parentIDKeepsConfiguredSpelling(t *testing.T) {
@@ -138,7 +144,7 @@ func TestFlattenGitRepository_forkWithoutReportedParentKeepsStoredID(t *testing.
 func TestImportParameters(t *testing.T) {
 	t.Run("git source carries the overwrite flag", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
-		p, err := r.importParameters(&repoInitializationMeta{
+		p, err := r.importParameters(context.Background(), &repoInitializationMeta{
 			sourceType: "Git", sourceURL: testSourceURL, sourceOverwrite: converter.Bool(true),
 		}, testProjectUUID.String())
 		require.NoError(t, err)
@@ -151,7 +157,7 @@ func TestImportParameters(t *testing.T) {
 
 	t.Run("overwrite is not sent unless configured", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
-		p, err := r.importParameters(&repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL}, testProjectUUID.String())
+		p, err := r.importParameters(context.Background(), &repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL}, testProjectUUID.String())
 		require.NoError(t, err)
 		assert.Nil(t, p.GitSource.Overwrite)
 	})
@@ -159,20 +165,20 @@ func TestImportParameters(t *testing.T) {
 	t.Run("a supplied service connection is kept by default and honours the flag", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
 		meta := &repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL, serviceConnectionID: testEndpointID.String()}
-		p, err := r.importParameters(meta, testProjectUUID.String())
+		p, err := r.importParameters(context.Background(), meta, testProjectUUID.String())
 		require.NoError(t, err)
 		assert.Equal(t, testEndpointID, *p.ServiceEndpointId)
 		assert.False(t, *p.DeleteServiceEndpointAfterImportIsDone)
 
 		meta.deleteServiceEndpointAfterImport = converter.Bool(true)
-		p, err = r.importParameters(meta, testProjectUUID.String())
+		p, err = r.importParameters(context.Background(), meta, testProjectUUID.String())
 		require.NoError(t, err)
 		assert.True(t, *p.DeleteServiceEndpointAfterImportIsDone)
 	})
 
 	t.Run("a malformed service connection id is an error, not a panic", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
-		_, err := r.importParameters(&repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL, serviceConnectionID: "nope"}, testProjectUUID.String())
+		_, err := r.importParameters(context.Background(), &repoInitializationMeta{sourceType: "Git", sourceURL: testSourceURL, serviceConnectionID: "nope"}, testProjectUUID.String())
 		require.Error(t, err)
 	})
 
@@ -188,7 +194,7 @@ func TestImportParameters(t *testing.T) {
 					created = args
 					return &serviceendpoint.ServiceEndpoint{Id: &testEndpointID}, nil
 				})
-			p, err := r.importParameters(&repoInitializationMeta{
+			p, err := r.importParameters(context.Background(), &repoInitializationMeta{
 				sourceType: "Git", sourceURL: testSourceURL, userName: "u", password: "p", deleteServiceEndpointAfterImport: tt.flag,
 			}, testProjectUUID.String())
 			require.NoError(t, err)
@@ -200,7 +206,7 @@ func TestImportParameters(t *testing.T) {
 
 	t.Run("tfvc source carries path and history settings", func(t *testing.T) {
 		r, _, _ := newRepoResource(t)
-		p, err := r.importParameters(&repoInitializationMeta{
+		p, err := r.importParameters(context.Background(), &repoInitializationMeta{
 			sourceType: "Tfvc", tfvcPath: "$/Project/Folder", tfvcImportHistory: converter.Bool(true), tfvcImportHistoryDurationInDays: converter.Int(45),
 		}, testProjectUUID.String())
 		require.NoError(t, err)
@@ -221,7 +227,7 @@ func TestInitializeRepository_tfvcImportRequest(t *testing.T) {
 			return &git.GitImportRequest{}, nil
 		})
 	repo := apiRepo("r", false)
-	err := r.initializeRepository(&repoInitializationMeta{
+	err := r.initializeRepository(context.Background(), &repoInitializationMeta{
 		initType: "Import", sourceType: "Tfvc", tfvcPath: "$/P", tfvcImportHistory: converter.Bool(false),
 	}, repo, testProjectUUID.String())
 	require.NoError(t, err)
@@ -462,4 +468,44 @@ func TestCreate_importFailureIsReportedAndTheRepositoryRemoved(t *testing.T) {
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}}
 	r.Create(ctx, resource.CreateRequest{Plan: p, Config: repoConfig(t, m)}, resp)
 	require.True(t, resp.Diagnostics.HasError())
+}
+
+// A failed import is cleaned up even when the apply was cancelled, and a failed cleanup is
+// reported together with the import's own error.
+func TestCreate_importFailureCleansUpOnACancelledRequestAndReportsBothErrors(t *testing.T) {
+	s := repoSchema(t)
+	r, gitMock, _ := newRepoResource(t)
+	m := nullRepoModel()
+	m.ProjectID, m.Name, m.Disabled = types.StringValue(testProjectUUID.String()), types.StringValue("x"), types.BoolValue(false)
+	m.DefaultBranch = types.StringUnknown()
+	m.Initialization = initList(t, mutated("Import", func(b *initializationModel) {
+		b.SourceType, b.SourceURL = types.StringValue("Git"), types.StringValue(testSourceURL)
+	}))
+	ctx, cancel := context.WithCancel(context.Background())
+	p := tfsdk.Plan{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}
+	require.False(t, p.Set(ctx, &m).HasError())
+
+	gitMock.EXPECT().CreateRepository(gomock.Any(), gomock.Any()).Return(apiRepo("x", false), nil)
+	gitMock.EXPECT().CreateImportRequest(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, git.CreateImportRequestArgs) (*git.GitImportRequest, error) {
+			cancel() // Ctrl-C while the import is being queued
+			return nil, errors.New("import boom")
+		},
+	)
+	var cleanupCtxErr error
+	gitMock.EXPECT().DeleteRepository(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, _ git.DeleteRepositoryArgs) error {
+			cleanupCtxErr = ctx.Err()
+			return errors.New("cleanup boom")
+		},
+	)
+
+	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
+	r.Create(ctx, resource.CreateRequest{Plan: p, Config: repoConfig(t, m)}, resp)
+
+	require.True(t, resp.Diagnostics.HasError())
+	assert.NoError(t, cleanupCtxErr, "the cleanup does not run on the cancelled request")
+	detail := resp.Diagnostics.Errors()[0].Detail() + resp.Diagnostics.Errors()[0].Summary()
+	assert.Contains(t, detail, "import boom")
+	assert.Contains(t, detail, "cleanup boom")
 }

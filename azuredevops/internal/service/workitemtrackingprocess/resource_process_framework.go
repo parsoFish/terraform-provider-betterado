@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -19,6 +20,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -28,7 +31,7 @@ var (
 	_ resource.ResourceWithImportState = &processResource{}
 )
 
-// ── Inline defaults (booldefault / stringdefault sub-packages not vendored) ──
+// ── Inline defaults ──
 
 type staticStringDefault struct{ value string }
 
@@ -63,7 +66,6 @@ func (s staticBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolRequest
 }
 
 // processUseStateForUnknown implements UseStateForUnknown for string attributes.
-// (stringplanmodifier sub-package is not vendored in this project.)
 type processUseStateForUnknown struct{}
 
 func processUseStateForUnknownMod() planmodifier.String { return processUseStateForUnknown{} }
@@ -87,7 +89,6 @@ func (processUseStateForUnknown) PlanModifyString(_ context.Context, req planmod
 }
 
 // processRequiresReplace implements RequiresReplace for string attributes.
-// (stringplanmodifier sub-package is not vendored in this project.)
 type processRequiresReplace struct{}
 
 func processRequiresReplaceMod() planmodifier.String { return processRequiresReplace{} }
@@ -114,28 +115,11 @@ func (processRequiresReplace) PlanModifyString(_ context.Context, req planmodifi
 
 // processNonWhiteSpaceValidator is a package-level alias that uses
 // terraform-plugin-framework-validators/stringvalidator.RegexMatches to
-// reject values that are empty or whitespace-only. Mirrors the SDKv2
-// validation.StringIsNotWhiteSpace behaviour.
+// reject values that are empty or whitespace-only, as provider 2.0.2 did.
 var processNonWhiteSpaceValidator = stringvalidator.RegexMatches(
 	regexp.MustCompile(`\S`),
 	"value must contain at least one non-whitespace character",
 )
-
-// processUUIDRegexp matches a UUID in xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx form.
-// Used with stringvalidator.RegexMatches (from terraform-plugin-framework-validators)
-// to restore the SDKv2 validation.IsUUID behaviour.
-var processUUIDRegexp = regexp.MustCompile(
-	`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`,
-)
-
-// processUUIDValidator uses terraform-plugin-framework-validators to validate
-// that a string attribute is a well-formed UUID.
-var processUUIDValidator = stringvalidator.RegexMatches(
-	processUUIDRegexp,
-	"value must be a valid UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
-)
-
-// ── Resource struct ───────────────────────────────────────────────────────────
 
 // processResource is the terraform-plugin-framework implementation of
 // betterado_workitemtrackingprocess_process.
@@ -143,12 +127,9 @@ type processResource struct {
 	client *client.AggregatedClient
 }
 
-// NewProcessResource returns a new resource.Resource.
 func NewProcessResource() resource.Resource {
 	return &processResource{}
 }
-
-// ── Model ─────────────────────────────────────────────────────────────────────
 
 type processResourceModel struct {
 	ID                  types.String `tfsdk:"id"`
@@ -162,13 +143,9 @@ type processResourceModel struct {
 	Projects            types.List   `tfsdk:"projects"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *processResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_process"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *processResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -198,7 +175,7 @@ func (r *processResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{
 					processRequiresReplaceMod(),
 				},
-				Validators: []validator.String{processUUIDValidator},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"reference_name": schema.StringAttribute{
 				Optional:    true,
@@ -257,8 +234,6 @@ func (r *processResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (r *processResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -274,8 +249,6 @@ func (r *processResource) Configure(_ context.Context, req resource.ConfigureReq
 	r.client = c
 }
 
-// ── Create ────────────────────────────────────────────────────────────────────
-
 func (r *processResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_process Create: provider client not configured")
@@ -287,11 +260,15 @@ func (r *processResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	parentProcessUUID, parentProcessUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("parent_process_type_id"), model.ParentProcessTypeID.ValueString())
+	if !parentProcessUUIDParsed {
+		return
+	}
 
 	createModel := &workitemtrackingprocess.CreateProcessModel{
 		Name:                converter.String(model.Name.ValueString()),
 		Description:         converter.String(model.Description.ValueString()),
-		ParentProcessTypeId: converter.UUID(model.ParentProcessTypeID.ValueString()),
+		ParentProcessTypeId: parentProcessUUID,
 	}
 	if !model.ReferenceName.IsNull() && !model.ReferenceName.IsUnknown() && model.ReferenceName.ValueString() != "" {
 		createModel.ReferenceName = converter.String(model.ReferenceName.ValueString())
@@ -354,8 +331,6 @@ func (r *processResource) Create(ctx context.Context, req resource.CreateRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *processResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_process Read: provider client not configured")
@@ -367,10 +342,14 @@ func (r *processResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	processID := model.ID.ValueString()
 	process, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
-		ProcessTypeId: converter.UUID(processID),
+		ProcessTypeId: processUUID,
 		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 	})
 	if err != nil {
@@ -385,8 +364,6 @@ func (r *processResource) Read(ctx context.Context, req resource.ReadRequest, re
 	resp.Diagnostics.Append(r.flattenProcess(&model, process)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *processResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -403,6 +380,9 @@ func (r *processResource) Update(ctx context.Context, req resource.UpdateRequest
 	var stateModel processResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &stateModel)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), stateModel.ID.ValueString()); !parsed {
 		return
 	}
 
@@ -448,8 +428,6 @@ func (r *processResource) Update(ctx context.Context, req resource.UpdateRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *processResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_process Delete: provider client not configured")
@@ -461,24 +439,30 @@ func (r *processResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	idUUID, idUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !idUUIDParsed {
+		return
+	}
 
 	err := r.client.WorkItemTrackingProcessClient.DeleteProcessById(ctx, workitemtrackingprocess.DeleteProcessByIdArgs{
-		ProcessTypeId: converter.UUID(model.ID.ValueString()),
+		ProcessTypeId: idUUID,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting process: %s", err))
 	}
 }
 
-// ── ImportState ───────────────────────────────────────────────────────────────
-
 func (r *processResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), req.ID)
+	if !processUUIDParsed {
+		return
+	}
 	processID := req.ID
 	model := processResourceModel{
 		ID: types.StringValue(processID),
 	}
 	process, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
-		ProcessTypeId: converter.UUID(processID),
+		ProcessTypeId: processUUID,
 		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 	})
 	if err != nil {
@@ -493,33 +477,34 @@ func (r *processResource) ImportState(ctx context.Context, req resource.ImportSt
 
 // processMinPollInterval is the minimum time to wait between polls when waiting
 // for eventual consistency after a process update. Set to 0 in tests.
-var processMinPollInterval = 2 * time.Second
+var processMinPollInterval time.Duration // zero: the retry package's default
 
 // waitForProcessIsEnabled polls GetProcessByItsId until the is_enabled field
 // matches wantEnabled, or the timeout elapses. This handles the ADO eventual
 // consistency issue where the read API lags behind a PATCH update.
 // Returns the final ProcessInfo on success.
 func (r *processResource) waitForProcessIsEnabled(ctx context.Context, processTypeID *uuid.UUID, wantEnabled bool) (*workitemtrackingprocess.ProcessInfo, error) {
-	raw, err := pollUntilConsistent(ctx, 2*time.Minute, processMinPollInterval, 2, func() (interface{}, string, error) {
+	p, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("process is_enabled=%v", wantEnabled),
+		Timeout:  processSettleTimeout,
+		Interval: processMinPollInterval,
+		Stable:   2,
+	}, func(ctx context.Context) (*workitemtrackingprocess.ProcessInfo, bool, error) {
 		p, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
 			ProcessTypeId: processTypeID,
 			Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 		})
 		if err != nil {
-			return nil, "", err
+			return nil, false, err
 		}
 		// isEnabled=nil from ADO means disabled (omitempty on the API response).
-		gotEnabled := p.IsEnabled != nil && *p.IsEnabled
-		if gotEnabled == wantEnabled {
-			return p, "consistent", nil
-		}
-		return p, "inconsistent", nil
+		return p, (p.IsEnabled != nil && *p.IsEnabled) == wantEnabled, nil
 	})
 	if err != nil {
 		// Timeout: return a soft error so caller can fall back to the plan value.
-		return nil, fmt.Errorf("timed out waiting for process is_enabled=%v: %w", wantEnabled, err)
+		return nil, retry.Wrapf(err, "waiting for process is_enabled=%v", wantEnabled)
 	}
-	return raw.(*workitemtrackingprocess.ProcessInfo), nil
+	return p, nil
 }
 
 func (r *processResource) flattenProcess(model *processResourceModel, process *workitemtrackingprocess.ProcessInfo) diag.Diagnostics {
@@ -559,3 +544,6 @@ func (r *processResource) flattenProcess(model *processResourceModel, process *w
 	model.Projects = projects
 	return diags
 }
+
+// processSettleTimeout bounds how long a write waits for is_enabled to read back.
+const processSettleTimeout = 2 * time.Minute

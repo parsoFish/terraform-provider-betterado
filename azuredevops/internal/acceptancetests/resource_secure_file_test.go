@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,7 +23,7 @@ import (
 // secureFileDirectClient builds an AggregatedClient from the AZDO env vars, for the
 // read-back and destroy checks.
 func secureFileDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // secureFileContent returns base64 content for a throwaway file.
@@ -103,24 +102,6 @@ func checkSecureFileLive(node, name string, props map[string]string, allowAccess
 	}
 }
 
-func checkSecureFileEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		c, projectID, id, err := secureFileLive(s, node)
-		if err != nil {
-			return nil
-		}
-		fileID := uuid.MustParse(id)
-		file, err := (*c).GetSecureFile(context.Background(), &securefiles.GetSecureFileArgs{Project: &projectID, SecureFileID: &fileID})
-		if err != nil || file == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/securefiles/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-secure-file", url, file)
-		return nil
-	}
-}
-
 func checkSecureFileDestroyed(s *terraform.State) error {
 	clients, err := secureFileDirectClient()
 	if err != nil {
@@ -133,7 +114,7 @@ func checkSecureFileDestroyed(s *terraform.State) error {
 		projectID, id := res.Primary.Attributes["project_id"], res.Primary.ID
 		fileID := uuid.MustParse(id)
 		if err := testutils.EventuallyGone(func() error {
-			file, getErr := clients.SecureFilesClient.GetSecureFile(clients.Ctx, &securefiles.GetSecureFileArgs{Project: &projectID, SecureFileID: &fileID})
+			file, getErr := clients.SecureFilesClient.GetSecureFile(context.Background(), &securefiles.GetSecureFileArgs{Project: &projectID, SecureFileID: &fileID})
 			if getErr != nil {
 				return nil // 404: gone
 			}
@@ -177,7 +158,6 @@ func TestAccSecureFileResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "properties.purpose", "signing"),
 					resource.TestCheckResourceAttrSet(tf, "created_by"),
 					resource.TestCheckResourceAttrSet(tf, "created_on"),
-					checkSecureFileEvidence(tf),
 					checkSecureFileLive(tf, name, map[string]string{"thumbprint": "ABC123", "purpose": "signing"}, true),
 				),
 			},

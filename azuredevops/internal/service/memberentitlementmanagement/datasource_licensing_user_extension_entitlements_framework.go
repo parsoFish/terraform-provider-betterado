@@ -2,16 +2,15 @@ package memberentitlementmanagement
 
 import (
 	"context"
-	"regexp"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/entitlementreads"
 )
 
@@ -20,9 +19,6 @@ var (
 	_ datasource.DataSource              = (*LicensingUserExtensionEntitlementsDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*LicensingUserExtensionEntitlementsDataSource)(nil)
 )
-
-// licensingUserExtensionUUIDPattern matches the textual form of a UUID.
-var licensingUserExtensionUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // LicensingUserExtensionEntitlementsDataSource is the terraform-plugin-framework
 // implementation of the betterado_licensing_user_extension_entitlements data source.
@@ -66,7 +62,7 @@ func (d *LicensingUserExtensionEntitlementsDataSource) Schema(_ context.Context,
 			"user_id": schema.StringAttribute{
 				Required:    true,
 				Description: "Id (a UUID) of the user, as in the id of a betterado_user_entitlements entry.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(licensingUserExtensionUUIDPattern, "must be a UUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"extensions": schema.ListNestedAttribute{
 				Computed:    true,
@@ -112,7 +108,7 @@ func (d *LicensingUserExtensionEntitlementsDataSource) Read(ctx context.Context,
 		resp.Diagnostics.AddAttributeError(path.Root("user_id"), "Invalid user_id", err.Error())
 		return
 	}
-	extensions, err := d.client.EntitlementReadsClient.GetExtensionsAssignedToUser(d.client.Ctx, entitlementreads.GetExtensionsAssignedToUserArgs{
+	extensions, err := d.client.EntitlementReadsClient.GetExtensionsAssignedToUser(ctx, entitlementreads.GetExtensionsAssignedToUserArgs{
 		UserId: &userID,
 	})
 	if err != nil {

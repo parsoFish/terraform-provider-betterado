@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -86,7 +87,7 @@ func (r *ServicePrincipalResource) Schema(_ context.Context, _ resource.SchemaRe
 				Required:      true,
 				Description:   "The object id of the service principal in Microsoft Entra ID. Changing it creates a new service principal.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []schemavalidator.String{uuidString()},
+				Validators:    []schemavalidator.String{validate.UUIDString()},
 			},
 			"service_principal_id": schema.StringAttribute{
 				Optional:    true,
@@ -96,7 +97,7 @@ func (r *ServicePrincipalResource) Schema(_ context.Context, _ resource.SchemaRe
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplaceIfConfigured(),
 				},
-				Validators: []schemavalidator.String{uuidString()},
+				Validators: []schemavalidator.String{validate.UUIDString()},
 			},
 			"member_of": schema.SetAttribute{
 				Optional:    true,
@@ -164,7 +165,7 @@ func (r *ServicePrincipalResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	created, err := r.client.GraphClient.CreateServicePrincipal(r.client.Ctx, graph.CreateServicePrincipalArgs{
+	created, err := r.client.GraphClient.CreateServicePrincipal(ctx, graph.CreateServicePrincipalArgs{
 		CreationContext:  creationContext,
 		GroupDescriptors: parents,
 	})
@@ -197,7 +198,7 @@ func (r *ServicePrincipalResource) Read(ctx context.Context, req resource.ReadRe
 	}
 
 	descriptor := state.ID.ValueString()
-	sp, err := getServicePrincipal(r.client, &descriptor)
+	sp, err := getServicePrincipal(ctx, r.client, &descriptor)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -238,7 +239,7 @@ func (r *ServicePrincipalResource) Update(ctx context.Context, req resource.Upda
 		return
 	}
 
-	sp, err := getServicePrincipal(r.client, &descriptor)
+	sp, err := getServicePrincipal(ctx, r.client, &descriptor)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read service principal",
 			fmt.Sprintf("Reading service principal %q after the update: %v", descriptor, err))
@@ -261,7 +262,7 @@ func (r *ServicePrincipalResource) Delete(ctx context.Context, req resource.Dele
 	}
 
 	descriptor := state.ID.ValueString()
-	err := r.client.GraphClient.DeleteServicePrincipal(r.client.Ctx, graph.DeleteServicePrincipalArgs{
+	err := r.client.GraphClient.DeleteServicePrincipal(ctx, graph.DeleteServicePrincipalArgs{
 		ServicePrincipalDescriptor: &descriptor,
 	})
 	if err != nil && !utils.ResponseWasNotFound(err) {
@@ -275,7 +276,7 @@ func (r *ServicePrincipalResource) Delete(ctx context.Context, req resource.Dele
 // model whose member_of says which memberships are managed.
 func (r *ServicePrincipalResource) flattenWithReads(ctx context.Context, prior servicePrincipalResourceModel, sp *graph.GraphServicePrincipal) (servicePrincipalResourceModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	storageKey, err := servicePrincipalStorageKey(r.client, sp.Descriptor)
+	storageKey, err := servicePrincipalStorageKey(ctx, r.client, sp.Descriptor)
 	if err != nil {
 		diags.AddError("Failed to read service principal storage key", err.Error())
 		return servicePrincipalResourceModel{}, diags
@@ -283,7 +284,7 @@ func (r *ServicePrincipalResource) flattenWithReads(ctx context.Context, prior s
 
 	memberOf := types.SetNull(types.StringType)
 	if known(prior.MemberOf) {
-		actual, err := groupReadParents(*sp.Descriptor, r.client)
+		actual, err := groupReadParents(ctx, *sp.Descriptor, r.client)
 		if err != nil {
 			diags.AddError("Failed to read service principal group memberships", err.Error())
 			return servicePrincipalResourceModel{}, diags
@@ -384,5 +385,5 @@ func servicePrincipalUpdateMemberOf(ctx context.Context, clients *client.Aggrega
 			toRemove = append(toRemove, parentMembership(parent, descriptor))
 		}
 	}
-	return applyMembershipUpdate(clients, &toAdd, &toRemove)
+	return applyMembershipUpdate(ctx, clients, &toAdd, &toRemove)
 }

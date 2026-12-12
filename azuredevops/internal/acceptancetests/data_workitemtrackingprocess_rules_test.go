@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -42,7 +42,7 @@ func TestAccWorkitemtrackingprocessRules_DataSource_Get(t *testing.T) {
 					checkNestedListHasAtLeast(systemNode, "rules", 1),
 					checkNestedListAnyHas(systemNode, "rules", "customization_type", "system"),
 					checkNestedListEntry(systemNode, "rules", "conditions.0.condition_type", "whenNotChanged", map[string]string{"is_enabled": "true"}),
-					captureRulesDataSourceEvidence(tfNode),
+					checkRulesDataSourceReadBack(tfNode),
 				),
 			},
 			{
@@ -112,8 +112,9 @@ func checkRulesContainCustom(tfNode, ruleNode string) resource.TestCheckFunc {
 	}
 }
 
-// captureRulesDataSourceEvidence records the rules the API returns.
-func captureRulesDataSourceEvidence(tfNode string) resource.TestCheckFunc {
+// checkRulesDataSourceReadBack reads the rules of the work item type straight from the API and
+// fails when the data source is not in the state, the client cannot be built or the read fails.
+func checkRulesDataSourceReadBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -122,19 +123,17 @@ func captureRulesDataSourceEvidence(tfNode string) resource.TestCheckFunc {
 		processID := res.Primary.Attributes["process_id"]
 		witRefName := res.Primary.Attributes["work_item_type_id"]
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return err
 		}
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRules(agg.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeRulesArgs{
+		_, err = agg.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRules(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeRulesArgs{
 			ProcessId:  converter.UUID(processID),
 			WitRefName: converter.String(witRefName),
 		})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/rules?api-version=7.1-preview.2", strings.TrimRight(orgURL, "/"), processID, witRefName)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-rules", url, apiResponse)
 		return nil
 	}
 }

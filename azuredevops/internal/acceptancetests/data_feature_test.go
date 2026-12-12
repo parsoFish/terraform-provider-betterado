@@ -3,11 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -204,11 +203,11 @@ func featureDefinitionAPIClient(serviceHost string) (featuremanagementapi.Client
 	if serviceHost == "" || serviceHost == "dev" {
 		return clients.FeatureManagementClient, nil
 	}
-	return clients.FeatureManagementHostClient(serviceHost)
+	return clients.FeatureManagementHostClient(context.Background(), serviceHost)
 }
 
 // checkFeatureDefinitionMatchesAPI compares the data source with a direct GET of the
-// definition and captures that response as live evidence.
+// definition.
 func checkFeatureDefinitionMatchesAPI(tfNode, featureID, serviceHost string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -221,18 +220,14 @@ func checkFeatureDefinitionMatchesAPI(tfNode, featureID, serviceHost string) res
 		if err != nil {
 			return err
 		}
-		clients, err := getDirectClient()
+		_, err = getDirectClient()
 		if err != nil {
 			return err
 		}
-		feature, err := fm.GetFeature(clients.Ctx, featuremanagementapi.GetFeatureArgs{FeatureId: converter.String(featureID)})
+		feature, err := fm.GetFeature(context.Background(), featuremanagementapi.GetFeatureArgs{FeatureId: converter.String(featureID)})
 		if err != nil {
 			return fmt.Errorf("GetFeature(%s): %w", featureID, err)
 		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feature",
-			fmt.Sprintf("%s/_apis/FeatureManagement/Features/%s?api-version=7.1-preview.1", orgURL, featureID), feature)
 
 		if want := featureDefinitionDeref(feature.Name); attrs["name"] != want {
 			return fmt.Errorf("name: state %q, API %q", attrs["name"], want)

@@ -102,7 +102,7 @@ func newTeamMembersHarness(t *testing.T, reported ...[]string) *teamMembersHarne
 	projectID, teamID := uuid.New(), uuid.New()
 	h := &teamMembersHarness{
 		res: &TeamMembersResource{
-			client:   &client.AggregatedClient{CoreClient: coreMock, IdentityClient: idMock, Ctx: context.Background()},
+			client:   &client.AggregatedClient{CoreClient: coreMock, IdentityClient: idMock},
 			converge: teamMembersFastConverge,
 		},
 		core: coreMock,

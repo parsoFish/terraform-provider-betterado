@@ -78,7 +78,7 @@ func (d *PolicyTypesDataSource) Read(ctx context.Context, req datasource.ReadReq
 	}
 	projectID := model.ProjectID.ValueString()
 
-	got, err := d.client.PolicyClient.GetPolicyTypes(d.client.Ctx, policy.GetPolicyTypesArgs{Project: &projectID})
+	got, err := d.client.PolicyClient.GetPolicyTypes(ctx, policy.GetPolicyTypesArgs{Project: &projectID})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading policy types",
 			fmt.Sprintf("listing policy types of project %s: %s", projectID, err))

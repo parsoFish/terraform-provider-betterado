@@ -19,7 +19,7 @@ import (
 )
 
 func resourceUsageDataSourceFixture(fake *taskagent23FakeUsageClient) *ResourceUsageDataSource {
-	return &ResourceUsageDataSource{client: &client.AggregatedClient{TaskAgentUsageClient: fake, Ctx: context.Background()}}
+	return &ResourceUsageDataSource{client: &client.AggregatedClient{TaskAgentUsageClient: fake}}
 }
 
 func resourceUsageConfig() resourceUsageDataModel {
@@ -32,7 +32,7 @@ func resourceUsageConfig() resourceUsageDataModel {
 func TestUnitResourceUsageDataSource_Read_WithoutALimitTheLimitIsNull(t *testing.T) {
 	fake := &taskagent23FakeUsageClient{usage: &taskagent.ResourceUsage{UsedCount: converter.Int(0)}}
 
-	resp := taskagent23ReadDataSource(t, resourceUsageDataSourceFixture(fake), resourceUsageConfig())
+	resp := dataSourceRead(t, resourceUsageDataSourceFixture(fake), resourceUsageConfig())
 	var got resourceUsageDataModel
 	taskagent23State(t, resp, &got)
 
@@ -62,7 +62,7 @@ func TestUnitResourceUsageDataSource_Read_PassesTheArgumentsAndFlattensTheLimit(
 	cfg.PoolIsHosted = types.BoolValue(false)
 	cfg.IncludeRunningRequests = types.BoolValue(true)
 
-	resp := taskagent23ReadDataSource(t, resourceUsageDataSourceFixture(fake), cfg)
+	resp := dataSourceRead(t, resourceUsageDataSourceFixture(fake), cfg)
 	var got resourceUsageDataModel
 	taskagent23State(t, resp, &got)
 
@@ -93,9 +93,9 @@ func TestUnitResourceUsageDataSource_Read_FlattensTheRunningRequestsOrderedByReq
 	fake := &taskagent23FakeUsageClient{usage: &taskagent.ResourceUsage{
 		UsedCount: converter.Int(2),
 		RunningRequests: &[]taskagent.TaskAgentJobRequest{
-			{RequestId: converter.UInt64(20)},
+			{RequestId: converter.ToPtr(uint64(20))},
 			{
-				RequestId: converter.UInt64(10), JobId: &jobID, JobName: converter.String("build"), PlanId: &planID, PlanType: converter.String("Build"),
+				RequestId: converter.ToPtr(uint64(10)), JobId: &jobID, JobName: converter.String("build"), PlanId: &planID, PlanType: converter.String("Build"),
 				ScopeId: &scope, PoolId: converter.Int(4), QueueId: converter.Int(5), Priority: converter.Int(1),
 				Definition:    &taskagent.TaskOrchestrationOwner{Id: converter.Int(77), Name: converter.String("ci")},
 				Owner:         &taskagent.TaskOrchestrationOwner{Id: converter.Int(88), Name: converter.String("run 88")},
@@ -105,7 +105,7 @@ func TestUnitResourceUsageDataSource_Read_FlattensTheRunningRequestsOrderedByReq
 		},
 	}}
 
-	resp := taskagent23ReadDataSource(t, resourceUsageDataSourceFixture(fake), resourceUsageConfig())
+	resp := dataSourceRead(t, resourceUsageDataSourceFixture(fake), resourceUsageConfig())
 	var got resourceUsageDataModel
 	taskagent23State(t, resp, &got)
 
@@ -130,7 +130,7 @@ func TestUnitResourceUsageDataSource_Read_FlattensTheRunningRequestsOrderedByReq
 
 func TestUnitResourceUsageDataSource_Read_ReturnsTheApiError(t *testing.T) {
 	fake := &taskagent23FakeUsageClient{err: errors.New("preview version required")}
-	resp := taskagent23ReadDataSource(t, resourceUsageDataSourceFixture(fake), resourceUsageConfig())
+	resp := dataSourceRead(t, resourceUsageDataSourceFixture(fake), resourceUsageConfig())
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "preview version required")
 }

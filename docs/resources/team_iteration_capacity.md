@@ -3,12 +3,12 @@
 page_title: "betterado_team_iteration_capacity Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the whole capacity of one iteration of a team: every member's activities (hours per day) and days off, written in one authoritative replace. Members of the team that the resource does not list are reset to no capacity, and destroying the resource resets every member. Do not manage the same iteration with betterado_team_member_capacity: the two would overwrite each other. The members must already belong to the team and the iteration must already be one of the team's iterations.
+  Adopts the capacity an iteration of a team already has when it is created, recording what every member holds, and puts the recorded capacity back when it is destroyed; a resource that was imported has no record, so destroying it leaves the capacities as they are. The resource manages the whole capacity of the iteration: every member's activities (hours per day) and days off, written in one authoritative replace. Members of the team that the resource does not list are reset to no capacity while it exists. Do not manage the same iteration with betterado_team_member_capacity: the two would overwrite each other. The members must already belong to the team and the iteration must already be one of the team's iterations.
 ---
 
 # betterado_team_iteration_capacity (Resource)
 
-Manages the whole capacity of one iteration of a team: every member's activities (hours per day) and days off, written in one authoritative replace. Members of the team that the resource does not list are reset to no capacity, and destroying the resource resets every member. Do not manage the same iteration with `betterado_team_member_capacity`: the two would overwrite each other. The members must already belong to the team and the iteration must already be one of the team's iterations.
+Adopts the capacity an iteration of a team already has when it is created, recording what every member holds, and puts the recorded capacity back when it is destroyed; a resource that was imported has no record, so destroying it leaves the capacities as they are. The resource manages the whole capacity of the iteration: every member's activities (hours per day) and days off, written in one authoritative replace. Members of the team that the resource does not list are reset to no capacity while it exists. Do not manage the same iteration with `betterado_team_member_capacity`: the two would overwrite each other. The members must already belong to the team and the iteration must already be one of the team's iterations.
 
 ## Example Usage
 

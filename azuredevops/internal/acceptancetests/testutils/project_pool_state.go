@@ -2,12 +2,12 @@ package testutils
 
 // The project pool's memory across test processes (see the top of project_pool.go).
 //
-// With AZDO_TEST_PROJECT_POOL_STATE set to a directory, the pool keeps two
-// append-only text files in it, one project id per line: "rejected" (restored
-// fixtures that turned out unusable) and "served" (fixtures a plan was served from).
-// Concurrent test processes share them: every line is one short O_APPEND write.
-// The files can only narrow or order the candidates; what may be restored is still
-// decided by poolFixtureNameRE alone.
+// With AZDO_TEST_PROJECT_POOL_STATE set to a directory, the pool keeps one append-only
+// text file in it, "rejected": the standing projects that turned out unusable (another
+// template, a default team that cannot be renamed), one id and the time per line.
+// Concurrent test processes share it: every line is one short O_APPEND write. The file
+// can only narrow the candidates; which project may be leased is still decided by
+// the standing range alone.
 
 import (
 	"errors"
@@ -29,13 +29,12 @@ const ProjectPoolStateEnvVar = "AZDO_TEST_PROJECT_POOL_STATE"
 
 const (
 	poolStateRejectedFile = "rejected"
-	poolStateServedFile   = "served"
 	poolStateDirMode      = 0o700
 	poolStateFileMode     = 0o600
 	// poolStateIDLength is the length of a canonical UUID: only those lines count.
 	poolStateIDLength = 36
 	// poolStateRejectedTTL is how long a rejected line keeps its id out of the picks:
-	// a failed restore looks like a lag in the service, not a property of the fixture,
+	// a failed claim looks like a lag in the service, not a property of the project,
 	// so the entry only keeps a just-failed project out of the next few picks.
 	poolStateRejectedTTL = 30 * time.Minute
 	// poolStateClockSkew is how far ahead of this machine's clock a line's time may be.
@@ -44,7 +43,7 @@ const (
 
 // poolState reads and appends the state files of one directory. A nil *poolState is
 // the pool without persistence: every method is then a no-op. A line of the rejected
-// file is "<uuid> <unix seconds>"; one of the served file is the bare "<uuid>".
+// file is "<uuid> <unix seconds>".
 type poolState struct {
 	dir string
 	now func() time.Time // the clock; tests replace it
@@ -94,11 +93,6 @@ func (s *poolState) rejectedIDs() map[uuid.UUID]struct{} {
 	})
 }
 
-// servedIDs returns the ids in the served file (a new map).
-func (s *poolState) servedIDs() map[uuid.UUID]struct{} {
-	return s.read(poolStateServedFile, poolStateParseID)
-}
-
 // recordRejected appends id to the rejected file.
 func (s *poolState) recordRejected(id uuid.UUID) {
 	if s == nil {
@@ -106,9 +100,6 @@ func (s *poolState) recordRejected(id uuid.UUID) {
 	}
 	s.append(poolStateRejectedFile, id, fmt.Sprintf("%s %d\n", id, s.now().Unix()))
 }
-
-// recordServed appends id to the served file, once per id per process.
-func (s *poolState) recordServed(id uuid.UUID) { s.append(poolStateServedFile, id, id.String()+"\n") }
 
 // failedOnce reports whether persistence was given up after an I/O error.
 func (s *poolState) failedOnce() bool {

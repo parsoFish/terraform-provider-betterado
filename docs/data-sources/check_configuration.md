@@ -59,7 +59,6 @@ output "check_type_name" {
 - `issue` (Attributes) The error or warning the service reports for the check configuration; null when it reports none. (see [below for nested schema](#nestedatt--issue))
 - `modified_by` (String) The display name of the identity that last modified the check.
 - `modified_on` (String) The time the check was last modified (RFC 3339, UTC).
-- `settings_json` (String, Sensitive) The settings of the check as JSON (keys sorted). Sensitive: the settings of some check types, such as request headers, can carry secrets.
 - `target_resource_id` (String) The id of the resource the check is configured on.
 - `target_resource_type` (String) The type of the resource the check is configured on: endpoint, environment, queue, repository, securefile or variablegroup.
 - `timeout` (Number) Minutes before the check times out; null for a check type that has none.

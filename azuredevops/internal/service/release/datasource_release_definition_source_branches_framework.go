@@ -81,7 +81,7 @@ func (d *releaseDefinitionSourceBranchesDataSource) Read(ctx context.Context, re
 
 	projectID := model.ProjectID.ValueString()
 	definitionID := int(model.ReleaseDefinitionID.ValueInt64())
-	branches, err := d.client.ReleaseTrackingClient.GetSourceBranches(d.client.Ctx, releasetracking.GetSourceBranchesArgs{
+	branches, err := d.client.ReleaseTrackingClient.GetSourceBranches(ctx, releasetracking.GetSourceBranchesArgs{
 		Project:      &projectID,
 		DefinitionID: &definitionID,
 	})

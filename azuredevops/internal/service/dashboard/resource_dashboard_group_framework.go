@@ -3,7 +3,6 @@ package dashboard
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -14,10 +13,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardgroup"
 )
 
@@ -27,8 +29,9 @@ var (
 	_ resource.ResourceWithImportState = (*DashboardGroupResource)(nil)
 )
 
-// dashboardGroupUUID is the canonical form of a project, team or dashboard id.
-var dashboardGroupUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+// dashboardGroupPriorKey is the private-state key that holds the names and positions the managed
+// dashboards had when the resource adopted the group.
+const dashboardGroupPriorKey = "prior_entries"
 
 // dashboardGroupNameMaxLength is the longest dashboard name the service accepts (VS402422).
 const dashboardGroupNameMaxLength = 32
@@ -39,7 +42,7 @@ func dashboardGroupNameValidators() []validator.String {
 
 func dashboardGroupIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(dashboardGroupUUID, "must be an id in the form 00000000-0000-0000-0000-000000000000"),
+		validate.UUIDStringCanonical(),
 	}
 }
 
@@ -65,8 +68,9 @@ func (r *DashboardGroupResource) Metadata(_ context.Context, _ resource.Metadata
 func (r *DashboardGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the name and position of the dashboards in the dashboard group of a team. " +
-			"The group exists with the team: creating this resource adopts it, and destroying it only removes it from state " +
-			"(the dashboards go with the team). Dashboards of the team that are not listed in `dashboard_entries` are left as they are. " +
+			"The group exists with the team, so creating this resource adopts it (the current name and position of every listed dashboard is recorded) " +
+			"and destroying it puts the recorded names and positions back. An imported resource has no recorded values: destroying it leaves the dashboards as they are. " +
+			"Dashboards of the team that are not listed in `dashboard_entries` are left as they are. " +
 			"Do not set the same dashboard's name or position here and in `betterado_dashboard`: the two would overwrite each other.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -145,16 +149,34 @@ func (r *DashboardGroupResource) Configure(_ context.Context, req resource.Confi
 }
 
 func (r *DashboardGroupResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(ctx, req.Plan, resp.Private, &resp.State)...)
+}
+
+// create adopts the dashboard group: it records the name and position every listed dashboard has
+// now, writes the plan, and saves state as soon as the service accepted the write, before the wait
+// for a read to show it, so a failed wait cannot lose the record.
+func (r *DashboardGroupResource) create(ctx context.Context, planned tfsdk.Plan, private adoption.Store, state *tfsdk.State) diag.Diagnostics {
+	var diags diag.Diagnostics
 	var plan dashboardGroupResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
+	diags.Append(planned.Get(ctx, &plan)...)
+	if diags.HasError() {
+		return diags
 	}
-	state, ok := r.apply(ctx, plan, &resp.Diagnostics, "Creating the dashboard group")
-	if !ok {
-		return
+	next, ok := r.applyThen(ctx, plan, &diags, "Creating the dashboard group", dashboardGroupApplyHooks{
+		read: func(current *azdodashboard.DashboardGroup, desired []dashboardGroupEntryModel) diag.Diagnostics {
+			return adoption.Record(ctx, private, dashboardGroupPriorKey, dashboardGroupPriorOf(current, desired, false))
+		},
+		accepted: func() {
+			kept := plan
+			kept.ID = types.StringValue(dashboardGroupID(plan.ProjectID.ValueString(), plan.TeamID.ValueString()))
+			diags.Append(adoption.Keep(ctx, state, &kept)...)
+		},
+	})
+	if !ok || diags.HasError() {
+		return diags
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	diags.Append(state.Set(ctx, &next)...)
+	return diags
 }
 
 func (r *DashboardGroupResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -163,16 +185,30 @@ func (r *DashboardGroupResource) Update(ctx context.Context, req resource.Update
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, ok := r.apply(ctx, plan, &resp.Diagnostics, "Updating the dashboard group")
+	// Dashboards the configuration starts to manage now are adopted like the first ones: the
+	// record is extended with what the group holds for them before the write.
+	state, ok := r.applyThen(ctx, plan, &resp.Diagnostics, "Updating the dashboard group", dashboardGroupApplyHooks{
+		read: func(current *azdodashboard.DashboardGroup, desired []dashboardGroupEntryModel) diag.Diagnostics {
+			return dashboardGroupExtendRecord(ctx, resp.Private, current, desired)
+		},
+	})
 	if !ok {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// apply writes the planned names and positions and returns the state the service shows afterwards.
-// It reads the group first and sends it back whole, because the service removes the dashboards a write omits.
-func (r *DashboardGroupResource) apply(ctx context.Context, plan dashboardGroupResourceModel, diags *diag.Diagnostics, summary string) (dashboardGroupResourceModel, bool) {
+// dashboardGroupApplyHooks are the points of a write where Create saves what would be lost if a
+// later step failed. Both are optional.
+type dashboardGroupApplyHooks struct {
+	// read runs with the group as it is before the write and the entries the plan manages.
+	read func(current *azdodashboard.DashboardGroup, desired []dashboardGroupEntryModel) diag.Diagnostics
+	// accepted runs as soon as the service accepted the write, before the wait that can fail.
+	accepted func()
+}
+
+// applyThen is apply with hooks.
+func (r *DashboardGroupResource) applyThen(ctx context.Context, plan dashboardGroupResourceModel, diags *diag.Diagnostics, summary string, hooks dashboardGroupApplyHooks) (dashboardGroupResourceModel, bool) {
 	project, team := plan.ProjectID.ValueString(), plan.TeamID.ValueString()
 	read := func(ctx context.Context) (*azdodashboard.DashboardGroup, error) {
 		return r.client.DashboardGroupClient.GetDashboardGroup(ctx, dashboardgroup.GetDashboardGroupArgs{Project: &project, Team: &team})
@@ -190,6 +226,13 @@ func (r *DashboardGroupResource) apply(ctx context.Context, plan dashboardGroupR
 		return plan, false
 	}
 
+	if hooks.read != nil {
+		if d := hooks.read(current, desired); d.HasError() {
+			diags.Append(d...)
+			return plan, false
+		}
+	}
+
 	group := current
 	if len(desired) > 0 {
 		body, wanted, err := dashboardGroupBuildWrite(current, desired)
@@ -201,6 +244,9 @@ func (r *DashboardGroupResource) apply(ctx context.Context, plan dashboardGroupR
 			diags.AddError(summary, fmt.Sprintf("writing the dashboard group of team %s: %s", team, err))
 			return plan, false
 		}
+		if hooks.accepted != nil {
+			hooks.accepted()
+		}
 		// The write's response omits attributes the read has (the dashboard scope, the team permission), and a read
 		// straight after the write can still answer the old values: wait for the read to show what was written.
 		group, err = dashboardGroupAwait(ctx, read, wanted, r.awaitInterval, r.awaitTimeout)
@@ -211,7 +257,7 @@ func (r *DashboardGroupResource) apply(ctx context.Context, plan dashboardGroupR
 	}
 
 	// A planned list is reported back as planned (which dashboards, in which order); only an unset one reports all.
-	entries, d := dashboardGroupFlattenEntries(group, dashboardGroupDesiredIDs(desired), plan.DashboardEntries.IsNull() || plan.DashboardEntries.IsUnknown())
+	entries, d := dashboardGroupFlattenEntries(ctx, group, dashboardGroupDesiredIDs(desired), plan.DashboardEntries.IsNull() || plan.DashboardEntries.IsUnknown())
 	diags.Append(d...)
 	if d.HasError() {
 		return plan, false
@@ -249,7 +295,7 @@ func (r *DashboardGroupResource) Read(ctx context.Context, req resource.ReadRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	entries, diags := dashboardGroupFlattenEntries(group, dashboardGroupDesiredIDs(managed), state.DashboardEntries.IsNull() || state.DashboardEntries.IsUnknown())
+	entries, diags := dashboardGroupFlattenEntries(ctx, group, dashboardGroupDesiredIDs(managed), state.DashboardEntries.IsNull() || state.DashboardEntries.IsUnknown())
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -261,8 +307,57 @@ func (r *DashboardGroupResource) Read(ctx context.Context, req resource.ReadRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete only forgets the group: it belongs to the team and goes with it.
-func (r *DashboardGroupResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+// Delete puts the names and positions of the managed dashboards back to what they were when the
+// resource adopted the group. A resource without that record (an imported one) leaves them as
+// they are.
+func (r *DashboardGroupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state dashboardGroupResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.restore(ctx, state.ProjectID.ValueString(), state.TeamID.ValueString(), req.Private)...)
+}
+
+func (r *DashboardGroupResource) restore(ctx context.Context, project, team string, private adoption.Store) diag.Diagnostics {
+	read := func(ctx context.Context) (*azdodashboard.DashboardGroup, error) {
+		return r.client.DashboardGroupClient.GetDashboardGroup(ctx, dashboardgroup.GetDashboardGroupArgs{Project: &project, Team: &team})
+	}
+	return adoption.Restore(ctx, private, adoption.Plan[dashboardGroupPrior]{
+		What:     fmt.Sprintf("dashboards of the dashboard group of team %s", team),
+		Key:      dashboardGroupPriorKey,
+		Timeout:  r.awaitTimeout,
+		Interval: r.awaitInterval,
+		Put: func(ctx context.Context, want dashboardGroupPrior) error {
+			group, err := read(ctx)
+			if err != nil {
+				return err
+			}
+			// A dashboard that no longer exists has nothing to restore.
+			present := dashboardGroupPriorPresent(want, group)
+			if len(present) == 0 {
+				return nil
+			}
+			body, wanted, err := dashboardGroupBuildWrite(group, present)
+			if err != nil {
+				return err
+			}
+			if _, err := r.client.DashboardGroupClient.ReplaceDashboardGroup(ctx, dashboardgroup.ReplaceDashboardGroupArgs{Group: body, Project: &project, Team: &team}); err != nil {
+				return err
+			}
+			_, err = dashboardGroupAwait(ctx, read, wanted, r.awaitInterval, r.awaitTimeout)
+			return err
+		},
+		Get: func(ctx context.Context) (dashboardGroupPrior, error) {
+			group, err := read(ctx)
+			if err != nil {
+				return dashboardGroupPrior{}, err
+			}
+			return dashboardGroupPriorOf(group, nil, true), nil
+		},
+		Matches: dashboardGroupPriorMatches,
+		Gone:    utils.ResponseWasNotFound,
+	})
 }
 
 func (r *DashboardGroupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

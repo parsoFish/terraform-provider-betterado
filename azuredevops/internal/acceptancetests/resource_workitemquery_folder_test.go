@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -18,12 +19,12 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-// getQueryFolderDirectClient builds an AggregatedClient directly from AZDO env vars for
-// use in CheckDestroy and evidence helpers (ProtoV6ProviderFactories does not expose Meta).
+// getQueryFolderDirectClient builds an AggregatedClient directly from AZDO env vars for use
+// in CheckDestroy and read-back helpers (ProtoV6ProviderFactories does not expose Meta).
 func getQueryFolderDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // checkQueryFolderDestroyed verifies all betterado_workitemquery_folder resources in state have
@@ -40,7 +41,7 @@ func checkQueryFolderDestroyed(s *terraform.State) error {
 		id := res.Primary.ID
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+			_, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{
 				Project: &projectID,
 				Query:   &id,
 			})
@@ -56,37 +57,6 @@ func checkQueryFolderDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureQueryFolderEvidence performs a live API GET of the created folder and persists
-// the response as forge demo live-evidence. Best-effort: failure never fails the test.
-func captureQueryFolderEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getQueryFolderDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		q, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
-			Project: &projectID,
-			Query:   &id,
-		})
-		if err != nil || q == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/queries/%s?api-version=7.1", orgURL, projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemquery-folder", url, q)
-		return nil
-	}
 }
 
 // queryFolderImportID builds the "<project_id>/<folder_id>" import ID of a folder in state.
@@ -139,7 +109,7 @@ func queryFolderLive(tfNode string, s *terraform.State) (*workitemtracking.Query
 	projectID := res.Primary.Attributes["project_id"]
 	id := res.Primary.ID
 	depth := 1
-	return clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+	return clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{
 		Project: &projectID,
 		Query:   &id,
 		Depth:   &depth,
@@ -169,7 +139,7 @@ func queryFolderDeleteOutOfBand(tfNode string, ref *string) func() {
 			panic(fmt.Sprintf("queryFolderDeleteOutOfBand: %v", err))
 		}
 		projectID := queryFolderProjectID(clients)
-		if err := clients.WorkItemTrackingClient.DeleteQuery(clients.Ctx, workitemtracking.DeleteQueryArgs{
+		if err := clients.WorkItemTrackingClient.DeleteQuery(context.Background(), workitemtracking.DeleteQueryArgs{
 			Project: &projectID,
 			Query:   ref,
 		}); err != nil {
@@ -181,7 +151,7 @@ func queryFolderDeleteOutOfBand(tfNode string, ref *string) func() {
 // queryFolderProjectID resolves the shared fixture project id.
 func queryFolderProjectID(clients *client.AggregatedClient) string {
 	name := SharedFixtureProjectName
-	p, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: &name})
+	p, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: &name})
 	if err != nil || p == nil || p.Id == nil {
 		panic(fmt.Sprintf("queryFolderProjectID: cannot resolve %s: %v", name, err))
 	}
@@ -189,8 +159,8 @@ func queryFolderProjectID(clients *client.AggregatedClient) string {
 }
 
 // TestAccWorkItemQueryFolder_UnderArea creates a work item query folder under "My Queries" in the
-// shared fixture project, performs a full read-back (path, flags, audit metadata), captures
-// live evidence, verifies idempotency, renames it in place, then imports it and destroys.
+// shared fixture project, performs a full read-back (path, flags, audit metadata), verifies
+// idempotency, renames it in place, then imports it and destroys.
 func TestAccWorkItemQueryFolder_UnderArea(t *testing.T) {
 	folderName := testutils.GenerateResourceName()
 	renamed := testutils.GenerateResourceName()
@@ -219,7 +189,6 @@ func TestAccWorkItemQueryFolder_UnderArea(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "last_modified_by"),
 					resource.TestCheckResourceAttrSet(tfNode, "last_modified_date"),
 					queryFolderRememberID(tfNode, &firstID),
-					captureQueryFolderEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

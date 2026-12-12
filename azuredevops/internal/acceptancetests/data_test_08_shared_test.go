@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -17,7 +17,7 @@ import (
 
 // dataTest08TestPlansWriteEnv names the opt-in variable for tests that need a test plan:
 // creating one needs a Basic + Test Plans licence (or the test write scope) on the
-// credential, which the shared campaign credential does not have.
+// credential, which the shared live-test credential does not have.
 const dataTest08TestPlansWriteEnv = "AZDO_TEST_TESTPLANS_WRITE"
 
 func dataTest08SkipWithoutTestPlansWrite(t *testing.T) {
@@ -25,11 +25,6 @@ func dataTest08SkipWithoutTestPlansWrite(t *testing.T) {
 	if os.Getenv(dataTest08TestPlansWriteEnv) == "" {
 		t.Skipf("Skip test due to %s not set (creating a test plan needs a Basic + Test Plans licence)", dataTest08TestPlansWriteEnv)
 	}
-}
-
-// dataTest08OrgURL returns the organisation URL without a trailing slash.
-func dataTest08OrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 }
 
 // dataTest08ResourceInt reads the numeric id of a resource node from the state.
@@ -49,7 +44,7 @@ func dataTest08AddTestCaseToSuite(t *testing.T, projectID string, planID, suiteI
 	if err != nil {
 		t.Fatalf("building the direct client: %v", err)
 	}
-	_, err = clients.TestPlanClient.AddTestCasesToSuite(clients.Ctx, testplan.AddTestCasesToSuiteArgs{
+	_, err = clients.TestPlanClient.AddTestCasesToSuite(context.Background(), testplan.AddTestCasesToSuiteArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 		SuiteId: &suiteID,
@@ -76,7 +71,7 @@ func dataTest08SetupTestCase(t *testing.T, varName, title string) int {
 	project := SharedFixtureProjectName
 	workItemType := "Test Case"
 	titlePath, titleOp := "/fields/System.Title", webapi.OperationValues.Add
-	created, err := clients.WorkItemTrackingClient.CreateWorkItem(clients.Ctx, workitemtracking.CreateWorkItemArgs{
+	created, err := clients.WorkItemTrackingClient.CreateWorkItem(context.Background(), workitemtracking.CreateWorkItemArgs{
 		Project:  &project,
 		Type:     &workItemType,
 		Document: &[]webapi.JsonPatchOperation{{Op: &titleOp, Path: &titlePath, Value: title}},
@@ -89,7 +84,7 @@ func dataTest08SetupTestCase(t *testing.T, varName, title string) int {
 	}
 	id := *created.Id
 	t.Cleanup(func() {
-		if err := clients.TestPlanClient.DeleteTestCase(clients.Ctx, testplan.DeleteTestCaseArgs{Project: &project, TestCaseId: &id}); err != nil {
+		if err := clients.TestPlanClient.DeleteTestCase(context.Background(), testplan.DeleteTestCaseArgs{Project: &project, TestCaseId: &id}); err != nil {
 			t.Errorf("deleting test case %d (title %q): %v", id, title, err)
 		}
 	})

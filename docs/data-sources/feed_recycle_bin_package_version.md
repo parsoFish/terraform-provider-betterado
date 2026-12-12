@@ -13,6 +13,15 @@ Reads one package version from the recycle bin of an Azure DevOps Artifacts feed
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
+resource "betterado_feed" "example" {
+  name       = "fabrikam-packages"
+  project_id = betterado_project.example.id
+}
+
 # Both ids are GUIDs: the package's, and the version's (not the version string).
 data "betterado_feed_recycle_bin_package_version" "example" {
   feed_id            = betterado_feed.example.id

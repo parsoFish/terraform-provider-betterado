@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -44,8 +43,6 @@ func featureAvailabilityFlagAccReadBack(name, email, wantExplicit string) resour
 		if err != nil {
 			return fmt.Errorf("reading feature flag %q: %w", name, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feature-availability-flag",
-			fmt.Sprintf("%s/_apis/FeatureFlags/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), name), flag)
 		if got := featureAvailabilityFlagAccDeref(flag.ExplicitState); got != wantExplicit {
 			return fmt.Errorf("the service reports explicit state %q, want %q", got, wantExplicit)
 		}
@@ -65,9 +62,9 @@ func featureAvailabilityFlagAccReadBack(name, email, wantExplicit string) resour
 	}
 }
 
-// featureAvailabilityFlagAccCheckReset verifies that, once destroyed, the flag is
-// back to the explicit state Undefined.
-func featureAvailabilityFlagAccCheckReset(email string) resource.TestCheckFunc {
+// featureAvailabilityFlagAccCheckRestored verifies, through the API, that once destroyed the flag
+// is back to the explicit state it had before the resource adopted it.
+func featureAvailabilityFlagAccCheckRestored(email, prior string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		for _, rs := range s.RootModule().Resources {
 			if rs.Type != "betterado_feature_availability_flag" {
@@ -79,8 +76,8 @@ func featureAvailabilityFlagAccCheckReset(email string) resource.TestCheckFunc {
 				if err != nil {
 					return fmt.Errorf("reading feature flag %q: %w", name, err)
 				}
-				if got := featureAvailabilityFlagAccDeref(flag.ExplicitState); got != "Undefined" {
-					return fmt.Errorf("feature flag %q still has explicit state %q after destroy", name, got)
+				if got := featureAvailabilityFlagAccDeref(flag.ExplicitState); got != prior {
+					return fmt.Errorf("feature flag %q has explicit state %q after destroy, it had %q before the resource adopted it", name, got, prior)
 				}
 				return nil
 			})
@@ -95,14 +92,14 @@ func featureAvailabilityFlagAccCheckReset(email string) resource.TestCheckFunc {
 // TestAccFeatureAvailabilityFlag_basic sets a service flag's explicit state to the
 // state it already evaluates to (so nothing changes for the organization), reads
 // it back, imports it, updates it to Undefined and back, and checks that destroy
-// resets it to Undefined.
+// puts back the explicit state the flag had before the resource adopted it.
 func TestAccFeatureAvailabilityFlag_basic(t *testing.T) {
 	testutils.PreCheck(t, nil)
-	name, effective := featureAvailabilityFlagAccPrecheckHostFlag(t)
+	name, effective, prior := featureAvailabilityFlagAccPrecheckHostFlag(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             featureAvailabilityFlagAccCheckReset(""),
+		CheckDestroy:             featureAvailabilityFlagAccCheckRestored("", prior),
 		Steps: []resource.TestStep{
 			{
 				Config: hclFeatureAvailabilityFlag(name, effective, ""),
@@ -158,12 +155,12 @@ func TestAccFeatureAvailabilityFlag_applicationLevel(t *testing.T) {
 		t.Skipf("%s not set", featureAvailabilityFlagAppLevelEnv)
 	}
 	testutils.PreCheck(t, nil)
-	name, effective := featureAvailabilityFlagAccPrecheckHostFlag(t)
+	name, effective, prior := featureAvailabilityFlagAccPrecheckHostFlag(t)
 	extra := "set_at_application_level_also = true"
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             featureAvailabilityFlagAccCheckReset(""),
+		CheckDestroy:             featureAvailabilityFlagAccCheckRestored("", prior),
 		Steps: []resource.TestStep{
 			{
 				Config: hclFeatureAvailabilityFlag(name, effective, extra),
@@ -214,7 +211,7 @@ func TestAccFeatureAvailabilityFlag_userScoped(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             featureAvailabilityFlagAccCheckReset(email),
+		CheckDestroy:             featureAvailabilityFlagAccCheckRestored(email, priorState),
 		Steps: []resource.TestStep{
 			{
 				Config: hclFeatureAvailabilityFlag(name, first, extra),

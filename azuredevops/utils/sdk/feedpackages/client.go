@@ -84,7 +84,6 @@ func NewClient(connection *azuredevops.Connection) *ClientImpl {
 	return &ClientImpl{connection: connection}
 }
 
-// GetFeedIds implements Client.
 func (c *ClientImpl) GetFeedIds(ctx context.Context, project string) ([]feed.FeedIdsResult, error) {
 	cl, err := c.feedHTTP(ctx)
 	if err != nil {
@@ -100,7 +99,7 @@ func (c *ClientImpl) GetFeedIds(ctx context.Context, project string) ([]feed.Fee
 	}
 	resp, err := cl.Send(ctx, http.MethodGet, locationID, "7.1-preview.1", routeValues, nil, nil, "", "application/json", nil)
 	if err != nil {
-		return nil, asWrappedErrorValue(err)
+		return nil, err
 	}
 	var result []feed.FeedIdsResult
 	if err := cl.UnmarshalCollectionBody(resp, &result); err != nil {
@@ -109,7 +108,6 @@ func (c *ClientImpl) GetFeedIds(ctx context.Context, project string) ([]feed.Fee
 	return result, nil
 }
 
-// GetNpmPackageVersion implements Client.
 func (c *ClientImpl) GetNpmPackageVersion(ctx context.Context, args NpmVersionArgs) (*npm.Package, error) {
 	cl, err := c.npmClient(ctx)
 	if err != nil {
@@ -128,27 +126,25 @@ func (c *ClientImpl) GetNpmPackageVersion(ctx context.Context, args NpmVersionAr
 			PackageVersion: &args.Version, Project: project,
 		})
 	}
-	return pkg, asWrappedErrorValue(err)
+	return pkg, err
 }
 
-// GetNugetPackageVersion implements Client.
 func (c *ClientImpl) GetNugetPackageVersion(ctx context.Context, args nuget.GetPackageVersionArgs) (*nuget.Package, error) {
 	cl, err := c.nugetClient(ctx)
 	if err != nil {
 		return nil, err
 	}
 	pkg, err := cl.GetPackageVersion(ctx, args)
-	return pkg, asWrappedErrorValue(err)
+	return pkg, err
 }
 
-// GetMavenPackageVersion implements Client.
 func (c *ClientImpl) GetMavenPackageVersion(ctx context.Context, args maven.GetPackageVersionArgs) (*maven.Package, error) {
 	cl, err := c.mavenClient(ctx)
 	if err != nil {
 		return nil, err
 	}
 	pkg, err := cl.GetPackageVersion(ctx, args)
-	return pkg, asWrappedErrorValue(err)
+	return pkg, err
 }
 
 // SplitNpmScope splits "@scope/name" into ("scope", "name", true). An unscoped

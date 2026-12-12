@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -245,7 +246,7 @@ func TestAccWorkItemQuery_RestoredWhenDeleted(t *testing.T) {
 			t.Fatalf("building client: %v", err)
 		}
 		projectName := SharedFixtureProjectName
-		err = clients.WorkItemTrackingClient.DeleteQuery(clients.Ctx, workitemtracking.DeleteQueryArgs{
+		err = clients.WorkItemTrackingClient.DeleteQuery(context.Background(), workitemtracking.DeleteQueryArgs{
 			Project: &projectName,
 			Query:   &id,
 		})
@@ -312,7 +313,7 @@ func workItemQueryExistsInAPI(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		id, projectID := res.Primary.ID, res.Primary.Attributes["project_id"]
-		_, err = clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+		_, err = clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{
 			Project: &projectID,
 			Query:   &id,
 		})

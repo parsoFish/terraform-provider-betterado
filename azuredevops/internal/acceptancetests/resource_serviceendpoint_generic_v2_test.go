@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	svcEpGenericV2Type     = "betterado_serviceendpoint_generic_v2"
-	svcEpGenericV2Node     = svcEpGenericV2Type + ".test"
-	svcEpGenericV2Evidence = "acceptance-resource-serviceendpoint-generic-v2"
+	svcEpGenericV2Type = "betterado_serviceendpoint_generic_v2"
+	svcEpGenericV2Node = svcEpGenericV2Type + ".test"
 )
 
 // checkSvcEpGenericV2Envelope asserts the server-computed fields every endpoint carries.
@@ -52,7 +51,6 @@ func TestAccServiceEndpointGenericV2_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(svcEpGenericV2Node, "shared_project_ids.#", "0"),
 					resource.TestCheckResourceAttrSet(svcEpGenericV2Node, "id"),
 					checkSvcEpGenericV2Envelope(svcEpGenericV2Node, false),
-					captureSvcEpEvidence(svcEpGenericV2Evidence, svcEpGenericV2Node),
 				),
 			},
 			{

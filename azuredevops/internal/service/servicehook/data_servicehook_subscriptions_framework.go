@@ -86,6 +86,7 @@ func (d *servicehookSubscriptionsDataSource) Schema(_ context.Context, _ datasou
 			},
 			"consumer_inputs": schema.MapAttribute{
 				Optional:    true,
+				Sensitive:   true,
 				ElementType: types.StringType,
 				Description: "Only subscriptions whose consumer inputs include all of these. The service does not return secret inputs, so they cannot be matched.",
 				Validators:  []validator.Map{mapvalidator.KeysAre(stringvalidator.LengthAtLeast(1))},
@@ -104,8 +105,8 @@ func (d *servicehookSubscriptionsDataSource) Schema(_ context.Context, _ datasou
 						Description: "Every input of the publisher event type the service returns.",
 					},
 					"consumer_inputs": schema.MapAttribute{
-						Computed: true, ElementType: types.StringType,
-						Description: "Every non-secret input of the consumer action the service returns that has a value.",
+						Computed: true, Sensitive: true, ElementType: types.StringType,
+						Description: "Every non-secret input of the consumer action the service returns that has a value. The service returns an input it does not class as secret in clear text even when its value is a credential (the `url` of a Slack, Teams or Zapier subscription, `httpHeaders` of a webhook), so keep such values out of the configuration of the subscription.",
 					},
 					"status":             computed("The status of the subscription."),
 					"resource_version":   computed("The version of the event payload resource the consumer receives."),
@@ -147,7 +148,7 @@ func (d *servicehookSubscriptionsDataSource) Read(ctx context.Context, req datas
 		return
 	}
 
-	listed, err := listAllSubscriptions(d.client, subscriptionFilter{
+	listed, err := listAllSubscriptions(ctx, d.client, subscriptionFilter{
 		publisherID:      model.PublisherID.ValueString(),
 		eventType:        model.EventType.ValueString(),
 		consumerID:       model.ConsumerID.ValueString(),
@@ -220,7 +221,7 @@ func (f subscriptionFilter) args() servicehooks.ListSubscriptionsArgs {
 // subscription lives only on the host that serves its publisher: with a
 // publisher set that host is asked, without one both hosts are and the results
 // are merged. The result is ordered by subscription id.
-func listAllSubscriptions(c *client.AggregatedClient, filter subscriptionFilter) ([]servicehooks.Subscription, error) {
+func listAllSubscriptions(ctx context.Context, c *client.AggregatedClient, filter subscriptionFilter) ([]servicehooks.Subscription, error) {
 	if c.ServiceHooksClient == nil {
 		return nil, fmt.Errorf("provider has no service hooks client")
 	}
@@ -245,7 +246,7 @@ func listAllSubscriptions(c *client.AggregatedClient, filter subscriptionFilter)
 	seen := map[string]struct{}{}
 	var out []servicehooks.Subscription
 	for _, h := range hosts {
-		listed, err := h.client.ListSubscriptions(c.Ctx, filter.args())
+		listed, err := h.client.ListSubscriptions(ctx, filter.args())
 		if err != nil {
 			return nil, fmt.Errorf("listing the subscriptions of the %s host: %w", h.name, err)
 		}

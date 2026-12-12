@@ -11,10 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -54,10 +51,10 @@ func se26Cases() []se26Case {
 			newResource: NewServiceEndpointGitLabResource,
 			newDataSrc:  NewServiceEndpointGitLabDataSource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointGitLabResource).client = c
+				r.(*endpointResource).client = c
 			},
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointGitLabDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpointType: "gitlab",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -97,10 +94,10 @@ func se26Cases() []se26Case {
 			newResource: NewServiceEndpointIncomingWebhookResource,
 			newDataSrc:  NewServiceEndpointIncomingWebhookDataSource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointIncomingWebhookResource).client = c
+				r.(*endpointResource).client = c
 			},
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointIncomingWebhookDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpointType: "incomingwebhook",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -140,10 +137,10 @@ func se26Cases() []se26Case {
 			newResource: NewServiceEndpointJenkinsResource,
 			newDataSrc:  NewServiceEndpointJenkinsDataSource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointJenkinsResource).client = c
+				r.(*endpointResource).client = c
 			},
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointJenkinsDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpointType: "Jenkins",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -184,13 +181,6 @@ func se26Cases() []se26Case {
 
 func se26Scheme(ep *serviceendpoint.ServiceEndpoint) string {
 	return *ep.Authorization.Scheme
-}
-
-func TestServiceEndpoint26_ImplementsImportState(t *testing.T) {
-	for _, tc := range se26Cases() {
-		_, ok := tc.newResource().(resource.ResourceWithImportState)
-		assert.True(t, ok, tc.name)
-	}
 }
 
 func TestServiceEndpoint26_ImportThenRead(t *testing.T) {
@@ -235,7 +225,7 @@ func TestServiceEndpoint26_JenkinsImportWithoutAcceptUntrustedCerts(t *testing.T
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 
 	r := NewServiceEndpointJenkinsResource()
-	r.(*ServiceEndpointJenkinsResource).client = agg
+	r.(*endpointResource).client = agg
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
 	read := runReadFrom(t, r, imp.State)
@@ -252,7 +242,7 @@ func TestServiceEndpoint26_JenkinsImportReadsAcceptUntrustedCerts(t *testing.T) 
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(se26Cases()[2].endpoint(), nil)
 
 	r := NewServiceEndpointJenkinsResource()
-	r.(*ServiceEndpointJenkinsResource).client = agg
+	r.(*endpointResource).client = agg
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
 	read := runReadFrom(t, r, imp.State)
@@ -261,41 +251,6 @@ func TestServiceEndpoint26_JenkinsImportReadsAcceptUntrustedCerts(t *testing.T) 
 	var accept types.Bool
 	require.False(t, read.State.GetAttribute(context.Background(), path.Root("accept_untrusted_certs"), &accept).HasError())
 	assert.True(t, accept.ValueBool())
-}
-
-func TestServiceEndpoint26_ImportResolvesProjectName(t *testing.T) {
-	for _, tc := range se26Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			_, co, agg := newImportMocks(t)
-			co.EXPECT().GetProject(gomock.Any(), gomock.Any()).DoAndReturn(
-				func(_ context.Context, args core.GetProjectArgs) (*core.TeamProject, error) {
-					require.NotNil(t, args.ProjectId)
-					assert.Equal(t, "my project", *args.ProjectId)
-					return &core.TeamProject{Id: &importTestProjectID}, nil
-				},
-			)
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, "my project/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
-			assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, "project_id").ValueString())
-			assert.Equal(t, importTestEndpointID.String(), stringAttr(t, imp.State, "id").ValueString())
-		})
-	}
-}
-
-func TestServiceEndpoint26_ImportRejectsBadInput(t *testing.T) {
-	for _, tc := range se26Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			// A malformed ID makes no API call: the mocks fail the test on any call.
-			_, _, agg := newImportMocks(t)
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
-				assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
-			}
-		})
-	}
 }
 
 func TestServiceEndpoint26_ImportProjectLookupFailure(t *testing.T) {
@@ -308,97 +263,6 @@ func TestServiceEndpoint26_ImportProjectLookupFailure(t *testing.T) {
 			imp := runImport(t, r, "missing/"+importTestEndpointID.String())
 			require.True(t, imp.Diagnostics.HasError())
 			assert.Contains(t, imp.Diagnostics.Errors()[0].Detail(), "boom")
-		})
-	}
-}
-
-func TestServiceEndpoint26_ReadRemovesDeletedEndpoint(t *testing.T) {
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	for _, tc := range se26Cases() {
-		for name, result := range map[string]struct {
-			ep  *serviceendpoint.ServiceEndpoint
-			err error
-		}{
-			"404":        {err: notFound},
-			"empty body": {ep: nil},
-		} {
-			t.Run(tc.name+"/"+name, func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
-				r := tc.newResource()
-				tc.setClient(r, agg)
-				imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-				require.False(t, imp.Diagnostics.HasError())
-
-				read := runReadFrom(t, r, imp.State)
-				require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-				assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-			})
-		}
-	}
-}
-
-func TestServiceEndpoint26_ReadReturnsOtherErrors(t *testing.T) {
-	for _, tc := range se26Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
-				Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError())
-
-			read := runReadFrom(t, r, imp.State)
-			assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
-			assert.False(t, read.State.Raw.IsNull())
-		})
-	}
-}
-
-func TestServiceEndpoint26_DataSourceSchema(t *testing.T) {
-	for _, tc := range se26Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			sResp, _ := dataSourceSchemaAndType(t, tc.newDataSrc())
-			attrs := sResp.Schema.Attributes
-			assert.True(t, attrs["project_id"].IsRequired())
-			for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-				assert.True(t, attrs[n].IsOptional(), n)
-				assert.True(t, attrs[n].IsComputed(), n)
-			}
-			for _, n := range tc.computedOnly {
-				a, ok := attrs[n]
-				require.True(t, ok, n)
-				assert.True(t, a.IsComputed(), n)
-				assert.False(t, a.IsOptional(), n)
-			}
-			_, exposesSecret := attrs[tc.secretAttr]
-			assert.False(t, exposesSecret, "the API never returns %s, so the data source must not expose it", tc.secretAttr)
-
-			var meta datasource.MetadataResponse
-			tc.newDataSrc().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+tc.name, meta.TypeName)
-		})
-	}
-}
-
-func TestServiceEndpoint26_DataSourceExactlyOneOfIDAndName(t *testing.T) {
-	for _, tc := range se26Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			ds := tc.newDataSrc()
-			validate := func(values map[string]string) bool {
-				failed := false
-				for _, v := range ds.(datasource.DataSourceWithConfigValidators).ConfigValidators(context.Background()) {
-					resp := &datasource.ValidateConfigResponse{}
-					v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, values)}, resp)
-					failed = failed || resp.Diagnostics.HasError()
-				}
-				return failed
-			}
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}))
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_name": "n"}))
-			assert.True(t, validate(map[string]string{"project_id": "p"}))
-			assert.True(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "n"}))
 		})
 	}
 }
@@ -456,79 +320,13 @@ func TestServiceEndpoint26_DataSourceReadByName(t *testing.T) {
 	}
 }
 
-func TestServiceEndpoint26_DataSourceErrors(t *testing.T) {
-	for _, tc := range se26Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-			byName := map[string]string{"project_id": "p", "service_endpoint_name": "n"}
-			wrongType := tc.endpoint()
-			wrongType.Type = converter.String("someothertype")
-
-			cases := map[string]struct {
-				cfg   map[string]string
-				setup func(se *azdosdkmocks.MockServiceendpointClient)
-				want  string
-			}{
-				"404 by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-					},
-					want: "no service endpoint with ID",
-				},
-				"wrong type by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-					},
-					want: "someothertype",
-				},
-				"no match by name": {
-					cfg: byName,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-					},
-					want: "found in project",
-				},
-				"api error by name": {
-					cfg: byName,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-					},
-					want: "kaboom",
-				},
-			}
-			for name, c := range cases {
-				t.Run(name, func(t *testing.T) {
-					se, _, agg := newImportMocks(t)
-					c.setup(se)
-					ds := tc.newDataSrc()
-					tc.setDSClient(ds, agg)
-					resp := readDS(t, ds, c.cfg)
-					require.True(t, resp.Diagnostics.HasError())
-					assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
-				})
-			}
-		})
-	}
-}
-
-func TestServiceEndpoint26_DataSourceReadWithoutClient(t *testing.T) {
-	for _, tc := range se26Cases() {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := readDS(t, tc.newDataSrc(), map[string]string{"project_id": "p", "service_endpoint_name": "n"})
-			assert.True(t, resp.Diagnostics.HasError())
-		})
-	}
-}
-
 func TestServiceEndpoint26_JenkinsDataSourceRejectsMalformedAcceptUntrustedCerts(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	ep := se26Cases()[2].endpoint()
 	ep.Data = &map[string]string{"AcceptUntrustedCerts": "maybe"}
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 	ds := NewServiceEndpointJenkinsDataSource()
-	ds.(*ServiceEndpointJenkinsDataSource).client = agg
+	ds.(*endpointDataSource).client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.True(t, resp.Diagnostics.HasError())

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -39,15 +40,13 @@ data "betterado_extension_authorization" "test" {
 						if err != nil {
 							return err
 						}
-						auth, err := clients.ExtensionMgmtDataClient.GetAuthorization(clients.Ctx, &extensionmgmtdata.AuthorizationArgs{
+						auth, err := clients.ExtensionMgmtDataClient.GetAuthorization(context.Background(), &extensionmgmtdata.AuthorizationArgs{
 							ExtensionArgs:  extensionmgmtdata.ExtensionArgs{PublisherName: &host.Publisher, ExtensionName: &host.Extension},
 							RegistrationID: &host.RegistrationID,
 						})
 						if err != nil {
 							return err
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-data-extension-authorization",
-							extensionMgmtURL("InstalledExtensions/"+host.Publisher+"/"+host.Extension+"/Authorizations/"+host.RegistrationID), auth)
 						want := 0
 						if auth.Scopes != nil {
 							want = len(*auth.Scopes)

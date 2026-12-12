@@ -35,10 +35,10 @@ func TestLicensingExtensionStatusDataSource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
 
 	reads.EXPECT().
-		GetExtensionStatusForUsers(clients.Ctx, entitlementreads.GetExtensionStatusForUsersArgs{ExtensionId: converter.String("ms.feed")}).
+		GetExtensionStatusForUsers(context.Background(), entitlementreads.GetExtensionStatusForUsersArgs{ExtensionId: converter.String("ms.feed")}).
 		Return(map[string]entitlementreads.ExtensionAssignmentDetails{
 			"b-user": {AssignmentStatus: converter.String("assigned"), SourceCollectionName: converter.String("Fabrikam")},
 			"a-user": {AssignmentStatus: converter.String("notAssigned")},
@@ -64,8 +64,8 @@ func TestLicensingExtensionStatusDataSource_Read_NoUsersYieldsEmptyList(t *testi
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetExtensionStatusForUsers(clients.Ctx, gomock.Any()).Return(nil, nil).Times(1)
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().GetExtensionStatusForUsers(context.Background(), gomock.Any()).Return(nil, nil).Times(1)
 
 	var out licensingExtensionStatusDataModel
 	resp := entitlementReadsTestRead(t, NewLicensingExtensionStatusDataSource(), clients, &licensingExtensionStatusDataModel{
@@ -80,8 +80,8 @@ func TestLicensingExtensionStatusDataSource_Read_ServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetExtensionStatusForUsers(clients.Ctx, gomock.Any()).Return(nil, errors.New("boom")).Times(1)
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().GetExtensionStatusForUsers(context.Background(), gomock.Any()).Return(nil, errors.New("boom")).Times(1)
 
 	resp := entitlementReadsTestRead(t, NewLicensingExtensionStatusDataSource(), clients, &licensingExtensionStatusDataModel{
 		ExtensionID: types.StringValue("ms.feed"),
@@ -104,11 +104,11 @@ func TestLicensingUserExtensionEntitlementsDataSource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
 
 	userID := uuid.MustParse("11111111-2222-3333-4444-555555555555")
 	reads.EXPECT().
-		GetExtensionsAssignedToUser(clients.Ctx, entitlementreads.GetExtensionsAssignedToUserArgs{UserId: &userID}).
+		GetExtensionsAssignedToUser(context.Background(), entitlementreads.GetExtensionsAssignedToUserArgs{UserId: &userID}).
 		Return([]entitlementreads.UserExtension{
 			{
 				ExtensionID:        "ms.feed",
@@ -140,8 +140,8 @@ func TestLicensingUserExtensionEntitlementsDataSource_Read_NoneYieldsEmptyList(t
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetExtensionsAssignedToUser(clients.Ctx, gomock.Any()).Return(nil, nil).Times(1)
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().GetExtensionsAssignedToUser(context.Background(), gomock.Any()).Return(nil, nil).Times(1)
 
 	var out licensingUserExtensionEntitlementsDataModel
 	resp := entitlementReadsTestRead(t, NewLicensingUserExtensionEntitlementsDataSource(), clients, &licensingUserExtensionEntitlementsDataModel{
@@ -156,8 +156,8 @@ func TestLicensingUserExtensionEntitlementsDataSource_Read_ServiceError(t *testi
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetExtensionsAssignedToUser(clients.Ctx, gomock.Any()).Return(nil, errors.New("boom")).Times(1)
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().GetExtensionsAssignedToUser(context.Background(), gomock.Any()).Return(nil, errors.New("boom")).Times(1)
 
 	resp := entitlementReadsTestRead(t, NewLicensingUserExtensionEntitlementsDataSource(), clients, &licensingUserExtensionEntitlementsDataModel{
 		UserID: types.StringValue("11111111-2222-3333-4444-555555555555"),

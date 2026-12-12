@@ -119,7 +119,7 @@ func newUserRes(t *testing.T) (*userResource, *azdosdkmocks.MockGraphClient) {
 	userConvergeInterval, userConvergeTimeout = time.Millisecond, 200*time.Millisecond
 	t.Cleanup(func() { userConvergeInterval, userConvergeTimeout = fastInterval, fastTimeout })
 	mock := azdosdkmocks.NewMockGraphClient(gomock.NewController(t))
-	return &userResource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}, mock
+	return &userResource{client: &client.AggregatedClient{GraphClient: mock}}, mock
 }
 
 func userResCreate(t *testing.T, r *userResource, plan userResourceModel) (*resource.CreateResponse, userResourceModel) {

@@ -25,8 +25,8 @@ const (
 	commerceMetersApiVersion = "7.1-preview.2"
 )
 
-// Client reads the commerce state of the organisation: the package of offer meters, the usage of
-// each meter and an offer subscription. Every method is a read.
+// Client reads the commerce state of the organisation: the package of offer meters, and the usage of
+// each meter. Every method is a read.
 type Client interface {
 	// [Preview API] Get the commerce package: the offer meters, the subscriptions bought for them and the configuration.
 	GetCommercePackage(context.Context, GetCommercePackageArgs) (*ICommercePackage, error)
@@ -34,9 +34,6 @@ type Client interface {
 	GetMeters(context.Context, GetMetersArgs) (*[]ISubscriptionResource, error)
 	// [Preview API] Get the usage of one meter.
 	GetMeter(context.Context, GetMeterArgs) (*ISubscriptionResource, error)
-	// [Preview API] Get the subscription of one offer. The service currently answers
-	// 400 "Deprecated SPS API" for it in Azure DevOps Services.
-	GetOfferSubscription(context.Context, GetOfferSubscriptionArgs) (*IOfferSubscription, error)
 }
 
 type ClientImpl struct {
@@ -109,30 +106,5 @@ func (client *ClientImpl) GetMeter(ctx context.Context, args GetMeterArgs) (*ISu
 // Arguments for the GetMeter function
 type GetMeterArgs struct {
 	// (required) Name of the meter, for example "build".
-	ResourceName *ResourceName
-}
-
-// [Preview API] Get the subscription of one offer.
-func (client *ClientImpl) GetOfferSubscription(ctx context.Context, args GetOfferSubscriptionArgs) (*IOfferSubscription, error) {
-	routeValues := make(map[string]string)
-	if args.ResourceName == nil || *args.ResourceName == "" {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.ResourceName"}
-	}
-	routeValues["resourceName"] = string(*args.ResourceName)
-
-	locationId, _ := uuid.Parse("e8950ce5-80bc-421f-b093-033c18fd3d79")
-	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, commercePackageApiVersion, routeValues, nil, nil, "", "application/json", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var responseValue IOfferSubscription
-	err = client.Client.UnmarshalBody(resp, &responseValue)
-	return &responseValue, err
-}
-
-// Arguments for the GetOfferSubscription function
-type GetOfferSubscriptionArgs struct {
-	// (required) Name of the offer meter.
 	ResourceName *ResourceName
 }

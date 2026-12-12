@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -151,13 +152,9 @@ func (m wiqBoolUseStateForUnknown) PlanModifyBool(ctx context.Context, req planm
 	resp.PlanValue = req.StateValue
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *WorkItemQueryResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_workitemquery"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *WorkItemQueryResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -177,7 +174,7 @@ func (r *WorkItemQueryResource) Schema(_ context.Context, _ resource.SchemaReque
 					wiqStringRequiresReplace{},
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -191,7 +188,7 @@ func (r *WorkItemQueryResource) Schema(_ context.Context, _ resource.SchemaReque
 				Optional:    true,
 				Description: "The ID of the parent folder. Mutually exclusive with 'area'. Changing it moves the query to the new folder in place.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"area": schema.StringAttribute{
@@ -325,8 +322,6 @@ func (workItemQueryOnlyFalse) ValidateBool(_ context.Context, req validator.Bool
 		"is_deleted only accepts false (it restores a soft-deleted query). Destroy the resource to delete the query.")
 }
 
-// ── ConfigValidators ──────────────────────────────────────────────────────────
-
 // ConfigValidators uses resourcevalidator.ExactlyOneOf from terraform-plugin-framework-validators
 // to enforce that exactly one of parent_id or area is set.
 func (r *WorkItemQueryResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
@@ -337,8 +332,6 @@ func (r *WorkItemQueryResource) ConfigValidators(_ context.Context) []resource.C
 		),
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *WorkItemQueryResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {

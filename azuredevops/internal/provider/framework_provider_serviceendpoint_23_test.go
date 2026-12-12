@@ -29,7 +29,6 @@ func TestFrameworkProvider_HasServiceEndpoint23(t *testing.T) {
 	for _, typeName := range []string{
 		"betterado_serviceendpoint_visualstudiomarketplace",
 		"betterado_serviceendpoint_artifactory",
-		"betterado_serviceendpoint_azuredevops",
 	} {
 		foundResource := false
 		for _, factory := range withResources.Resources(context.Background()) {

@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -55,7 +56,7 @@ func (d *ProjectFeaturesDataSource) Schema(_ context.Context, _ datasource.Schem
 				Required:    true,
 				Description: "The id (a UUID) of the project to read the feature states of.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(projectIDPattern, "must be a project id (a UUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"features": schema.MapAttribute{
@@ -92,7 +93,7 @@ func (d *ProjectFeaturesDataSource) Read(ctx context.Context, req datasource.Rea
 	projectID := model.ProjectID.ValueString()
 	states, err := getProjectFeatureStates(ctx, d.client.FeatureManagementClient, projectID)
 	if err != nil {
-		if projectFeaturesWasNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("project not found",
 				fmt.Sprintf("Project %q does not exist", projectID))
 			return

@@ -10,6 +10,7 @@ import (
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ── API calls ─────────────────────────────────────────────────────────────────
@@ -30,8 +31,8 @@ func notificationSubscriberGet(ctx context.Context, c *client.AggregatedClient, 
 // serve what it just wrote: a read straight after a write can return the old
 // settings. They are variables so tests can shorten them.
 var (
-	notificationSubscriberSettleTimeout  = 60 * time.Second
-	notificationSubscriberSettleInterval = 2 * time.Second
+	notificationSubscriberSettleTimeout  time.Duration // zero: the retry package's default
+	notificationSubscriberSettleInterval time.Duration // zero: the retry package's default
 )
 
 // notificationSubscriberPatch writes the settings and waits until a read serves
@@ -39,6 +40,12 @@ var (
 // write's own response: that response can itself carry the old settings. The
 // returned object is the read that matched, and state is built from it.
 func notificationSubscriberPatch(ctx context.Context, c *client.AggregatedClient, id string, params *notificationapi.NotificationSubscriberUpdateParameters) (*notificationapi.NotificationSubscriber, error) {
+	return notificationSubscriberPatchThen(ctx, c, id, params, nil)
+}
+
+// notificationSubscriberPatchThen is notificationSubscriberPatch with a hook that runs as soon
+// as the service has accepted the write, before the wait that can still fail.
+func notificationSubscriberPatchThen(ctx context.Context, c *client.AggregatedClient, id string, params *notificationapi.NotificationSubscriberUpdateParameters, written func()) (*notificationapi.NotificationSubscriber, error) {
 	subscriberID, err := uuid.Parse(id)
 	if err != nil {
 		return nil, fmt.Errorf("invalid subscriber id %q: %w", id, err)
@@ -49,6 +56,9 @@ func notificationSubscriberPatch(ctx context.Context, c *client.AggregatedClient
 	}); err != nil {
 		return nil, err
 	}
+	if written != nil {
+		written()
+	}
 	return notificationSubscriberWaitFor(ctx, c, id, params)
 }
 
@@ -57,27 +67,25 @@ func notificationSubscriberPatch(ctx context.Context, c *client.AggregatedClient
 // It stops with an error at the timeout, when the context ends, or on a read
 // error.
 func notificationSubscriberWaitFor(ctx context.Context, c *client.AggregatedClient, id string, sent *notificationapi.NotificationSubscriberUpdateParameters) (*notificationapi.NotificationSubscriber, error) {
-	deadline := time.Now().Add(notificationSubscriberSettleTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("subscriber %s to reflect the write", id),
+		Timeout:  notificationSubscriberSettleTimeout,
+		Interval: notificationSubscriberSettleInterval,
+	}, func(ctx context.Context) (*notificationapi.NotificationSubscriber, bool, error) {
 		got, err := notificationSubscriberGet(ctx, c, id)
 		if err != nil {
-			return nil, fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, err)
+			return nil, false, fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, err)
 		}
-		if notificationSubscriberServes(got, sent) {
-			return got, nil
-		}
-		if !time.Now().Before(deadline) {
+		return got, notificationSubscriberServes(got, sent), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
 			have := notificationSubscriberPriorOf(got)
-			return nil, fmt.Errorf("subscriber %s still serves delivery preference %q and email %q after %s; the write sent %s",
-				id, have.DeliveryPreference, have.PreferredEmailAddress,
-				notificationSubscriberSettleTimeout, notificationSubscriberDescribeSent(sent))
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, ctx.Err())
-		case <-time.After(notificationSubscriberSettleInterval):
-		}
+			return fmt.Sprintf("subscriber %s still serves delivery preference %q and email %q after %s; the write sent %s",
+				id, have.DeliveryPreference, have.PreferredEmailAddress, t.Timeout, notificationSubscriberDescribeSent(sent))
+		})
 	}
+	return got, nil
 }
 
 // notificationSubscriberServes reports whether s carries every value set in sent.
@@ -105,22 +113,36 @@ func notificationSubscriberDescribeSent(sent *notificationapi.NotificationSubscr
 	return fmt.Sprintf("delivery preference %s and email %s", pref, email)
 }
 
-// notificationSubscriberCreate adopts the subscriber: it records the settings
-// found, applies the configured ones and returns state built from the write's
-// own settled read (the service can serve a stale read straight after a write,
-// and a stale write response).
-func notificationSubscriberCreate(ctx context.Context, c *client.AggregatedClient, plan *notificationSubscriberModel) (notificationSubscriberPrior, *notificationSubscriberModel, error) {
+// notificationSubscriberAdoptHooks are the points of an adoption where the resource saves what
+// would be lost if a later step failed. Both are optional.
+type notificationSubscriberAdoptHooks struct {
+	// recorded runs once the existing settings are read, before anything is written.
+	recorded func(prior notificationSubscriberPrior) error
+	// written runs as soon as the service accepted the write, before the wait that can fail.
+	written func()
+}
+
+// notificationSubscriberAdopt adopts the subscriber: it records the settings found, applies the
+// configured ones and returns state built from the write's own settled read (the service can serve
+// a stale read straight after a write, and a stale write response). The hooks let the resource save
+// the record and the state before the wait that follows the write.
+func notificationSubscriberAdopt(ctx context.Context, c *client.AggregatedClient, plan *notificationSubscriberModel, hooks notificationSubscriberAdoptHooks) (notificationSubscriberPrior, *notificationSubscriberModel, error) {
 	id := plan.SubscriberID.ValueString()
 	current, err := notificationSubscriberGet(ctx, c, id)
 	if err != nil {
 		return notificationSubscriberPrior{}, nil, fmt.Errorf("reading subscriber %s: %w", id, err)
 	}
 	prior := notificationSubscriberPriorOf(current)
+	if hooks.recorded != nil {
+		if err := hooks.recorded(prior); err != nil {
+			return prior, nil, err
+		}
+	}
 
 	params := notificationSubscriberExpand(plan, current)
 	result := current
 	if params != nil {
-		result, err = notificationSubscriberPatch(ctx, c, id, params)
+		result, err = notificationSubscriberPatchThen(ctx, c, id, params, hooks.written)
 		if err != nil {
 			return prior, nil, fmt.Errorf("updating subscriber %s: %w", id, err)
 		}

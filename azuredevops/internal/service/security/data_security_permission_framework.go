@@ -3,7 +3,6 @@ package security
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -13,13 +12,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
 	_ datasource.DataSource              = &securityPermissionDataSource{}
 	_ datasource.DataSourceWithConfigure = &securityPermissionDataSource{}
-
-	securityPermissionUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
 // securityPermissionDataSource is the terraform-plugin-framework data source
@@ -62,7 +60,7 @@ func (d *securityPermissionDataSource) Schema(_ context.Context, _ datasource.Sc
 				Required:    true,
 				Description: "The ID of the security namespace.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(securityPermissionUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"token": schema.StringAttribute{
@@ -128,18 +126,18 @@ func (d *securityPermissionDataSource) Read(ctx context.Context, req datasource.
 	token := model.Token.ValueString()
 	principal := model.Principal.ValueString()
 
-	descriptor, err := resolveIdentityDescriptor(d.client, principal)
+	descriptor, err := resolveIdentityDescriptor(ctx, d.client, principal)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("resolving principal %q: %s", principal, err))
 		return
 	}
-	actions, err := securityACLActionMap(d.client, namespaceID)
+	actions, err := securityACLActionMap(ctx, d.client, namespaceID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 	withInfo := true
-	acls, err := d.client.SecurityClient.QueryAccessControlLists(d.client.Ctx, security.QueryAccessControlListsArgs{
+	acls, err := d.client.SecurityClient.QueryAccessControlLists(ctx, security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &token,
 		Descriptors:         &descriptor,

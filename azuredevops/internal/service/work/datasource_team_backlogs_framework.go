@@ -3,9 +3,7 @@ package work
 import (
 	"context"
 	"fmt"
-	"regexp"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -16,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -24,8 +23,6 @@ var (
 	_ datasource.DataSourceWithConfigure = (*TeamBacklogsDataSource)(nil)
 )
 
-var teamBacklogsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // TeamBacklogsDataSource implements the betterado_team_backlogs data source: every
 // backlog level (Epics, Features, Stories, Tasks, ...) of a team, as the team's
 // process defines them. Read-only; the API has no write route for a backlog level.
@@ -33,7 +30,6 @@ type TeamBacklogsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamBacklogsDataSource returns a new datasource.DataSource.
 func NewTeamBacklogsDataSource() datasource.DataSource {
 	return &TeamBacklogsDataSource{}
 }
@@ -102,7 +98,7 @@ func (d *TeamBacklogsDataSource) Metadata(_ context.Context, _ datasource.Metada
 }
 
 func (d *TeamBacklogsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(teamBacklogsUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	witRef := map[string]schema.Attribute{
 		"name": schema.StringAttribute{Computed: true, Description: "The name of the work item type."},
 	}
@@ -195,7 +191,7 @@ func (d *TeamBacklogsDataSource) Read(ctx context.Context, req datasource.ReadRe
 		return
 	}
 
-	levels, err := d.client.WorkClient.GetBacklogs(d.client.Ctx, adowork.GetBacklogsArgs{
+	levels, err := d.client.WorkClient.GetBacklogs(ctx, adowork.GetBacklogsArgs{
 		Project: converter.String(cfg.ProjectID.ValueString()),
 		Team:    converter.String(cfg.TeamID.ValueString()),
 	})

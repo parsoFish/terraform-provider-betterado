@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -131,8 +132,7 @@ data "betterado_team_backlog" "features" {
 }
 
 // checkTeamBacklogMatchesService compares every attribute of the data source
-// with what the service returns for the same backlog level, and captures the
-// response as live evidence.
+// with what the service returns for the same backlog level.
 func checkTeamBacklogMatchesService(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -144,7 +144,7 @@ func checkTeamBacklogMatchesService(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		level, err := clients.WorkClient.GetBacklog(clients.Ctx, adowork.GetBacklogArgs{
+		level, err := clients.WorkClient.GetBacklog(context.Background(), adowork.GetBacklogArgs{
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 			Id:      converter.String(attrs["backlog_id"]),
@@ -154,11 +154,6 @@ func checkTeamBacklogMatchesService(tfNode string) resource.TestCheckFunc {
 		}
 		if level == nil || level.Id == nil {
 			return fmt.Errorf("the service returned no backlog level %s", attrs["backlog_id"])
-		}
-		if tfNode == "data.betterado_team_backlog.stories" {
-			url := fmt.Sprintf("%s/%s/%s/_apis/work/backlogs/%s?api-version=7.1-preview.1",
-				os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"], attrs["team_id"], attrs["backlog_id"])
-			_ = testutils.CaptureLiveEvidence("acceptance-data-team-backlog", url, level)
 		}
 
 		want := map[string]string{"id": *level.Id}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"reflect"
@@ -61,7 +62,7 @@ const (
 // state is still served by the API; the service can return a deleted object for a few
 // seconds, so it looks until the object is gone.
 func checkRepoPolicyCaseEnforcementDestroyed(s *terraform.State) error {
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 	if err != nil {
 		return err
 	}
@@ -75,7 +76,7 @@ func checkRepoPolicyCaseEnforcementDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+			cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 				Project:         &projectID,
 				ConfigurationId: &policyID,
 			})
@@ -93,35 +94,16 @@ func checkRepoPolicyCaseEnforcementDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// captureRepoPolicyCaseEnforcementEvidence performs a live GET of the created policy
-// configuration and writes it to the live-evidence file. Best-effort: it never fails the test.
-func captureRepoPolicyCaseEnforcementEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		cfg, err := getRepoPolicyCaseEnforcement(res.Primary.Attributes["project_id"], res.Primary.ID)
-		if err != nil || cfg == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%s?api-version=7.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), res.Primary.Attributes["project_id"], res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-repository_policy_case_enforcement", url, cfg)
-		return nil
-	}
-}
-
 func getRepoPolicyCaseEnforcement(projectID, id string) (*policy.PolicyConfiguration, error) {
 	policyID, err := strconv.Atoi(id)
 	if err != nil {
 		return nil, err
 	}
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 	if err != nil {
 		return nil, err
 	}
-	return clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+	return clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 		Project:         &projectID,
 		ConfigurationId: &policyID,
 	})

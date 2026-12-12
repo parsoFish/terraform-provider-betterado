@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 	"time"
 
@@ -86,7 +85,7 @@ func releaseTrackingAccSetup(t *testing.T, startStage bool) releaseTrackingAccFi
 		EnvironmentOptions:  environmentOptions("Never", false, false, false),
 		ExecutionPolicy:     executionPolicy(1, 0),
 	}
-	definition, err := clients.ReleaseClient.CreateReleaseDefinition(clients.Ctx, releaseapi.CreateReleaseDefinitionArgs{
+	definition, err := clients.ReleaseClient.CreateReleaseDefinition(context.Background(), releaseapi.CreateReleaseDefinitionArgs{
 		Project: &projectID,
 		ReleaseDefinition: &releaseapi.ReleaseDefinition{
 			Name:         converter.String(testutils.GenerateResourceName() + "-reltrack"),
@@ -99,7 +98,7 @@ func releaseTrackingAccSetup(t *testing.T, startStage bool) releaseTrackingAccFi
 	definitionID := *definition.Id
 	t.Cleanup(func() {
 		// ForceDelete also cancels what is in progress and removes the releases of the definition.
-		if err := clients.ReleaseClient.DeleteReleaseDefinition(clients.Ctx, releaseapi.DeleteReleaseDefinitionArgs{
+		if err := clients.ReleaseClient.DeleteReleaseDefinition(context.Background(), releaseapi.DeleteReleaseDefinitionArgs{
 			Project: &projectID, DefinitionId: &definitionID, ForceDelete: converter.Bool(true),
 		}); err != nil {
 			t.Logf("fixture cleanup: DeleteReleaseDefinition(%d): %v", definitionID, err)
@@ -107,7 +106,7 @@ func releaseTrackingAccSetup(t *testing.T, startStage bool) releaseTrackingAccFi
 	})
 
 	manual := releaseapi.ReleaseReasonValues.Manual
-	created, err := clients.ReleaseClient.CreateRelease(clients.Ctx, releaseapi.CreateReleaseArgs{
+	created, err := clients.ReleaseClient.CreateRelease(context.Background(), releaseapi.CreateReleaseArgs{
 		Project: &projectID,
 		ReleaseStartMetadata: &releaseapi.ReleaseStartMetadata{
 			DefinitionId:       &definitionID,
@@ -138,7 +137,7 @@ func releaseTrackingAccSetup(t *testing.T, startStage bool) releaseTrackingAccFi
 func releaseTrackingAccStartStage(t *testing.T, clients *client.AggregatedClient, fixture releaseTrackingAccFixture) int {
 	t.Helper()
 	inProgress := releaseapi.EnvironmentStatusValues.InProgress
-	if _, err := clients.ReleaseClient.UpdateReleaseEnvironment(clients.Ctx, releaseapi.UpdateReleaseEnvironmentArgs{
+	if _, err := clients.ReleaseClient.UpdateReleaseEnvironment(context.Background(), releaseapi.UpdateReleaseEnvironmentArgs{
 		Project:               &fixture.ProjectID,
 		ReleaseId:             &fixture.ReleaseID,
 		EnvironmentId:         &fixture.EnvironmentID,
@@ -148,7 +147,7 @@ func releaseTrackingAccStartStage(t *testing.T, clients *client.AggregatedClient
 	}
 	deadline := time.Now().Add(releaseTrackingAccDeployWait)
 	for {
-		environment, err := clients.ReleaseClient.GetReleaseEnvironment(clients.Ctx, releaseapi.GetReleaseEnvironmentArgs{
+		environment, err := clients.ReleaseClient.GetReleaseEnvironment(context.Background(), releaseapi.GetReleaseEnvironmentArgs{
 			Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID, EnvironmentId: &fixture.EnvironmentID,
 		})
 		if err != nil {
@@ -168,11 +167,6 @@ func releaseTrackingAccStartStage(t *testing.T, clients *client.AggregatedClient
 		}
 		time.Sleep(3 * time.Second)
 	}
-}
-
-// releaseTrackingAccVsrmURL is the base URL of the release (vsrm) host.
-func releaseTrackingAccVsrmURL() string {
-	return strings.Replace(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "//dev.azure.com", "//vsrm.dev.azure.com", 1)
 }
 
 // releaseTrackingAccVsrmClient is an HTTP client bound to the release (vsrm) host, for the routes the SDK has no method for.
@@ -206,7 +200,7 @@ func releaseTrackingAccCheckDefinitionKept(fixture releaseTrackingAccFixture) fu
 		if err != nil {
 			return err
 		}
-		definition, err := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, releaseapi.GetReleaseDefinitionArgs{
+		definition, err := clients.ReleaseClient.GetReleaseDefinition(context.Background(), releaseapi.GetReleaseDefinitionArgs{
 			Project: &fixture.ProjectID, DefinitionId: &fixture.DefinitionID,
 		})
 		if err != nil {

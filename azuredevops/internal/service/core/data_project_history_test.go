@@ -31,7 +31,7 @@ func projectHistoryRead(t *testing.T, minRevision *int64, setup func(m *azdosdkm
 	t.Helper()
 	m := azdosdkmocks.NewMockProjecthistoryClient(gomock.NewController(t))
 	setup(m)
-	d := &ProjectHistoryDataSource{client: &client.AggregatedClient{ProjectHistoryClient: m, Ctx: context.Background()}}
+	d := &ProjectHistoryDataSource{client: &client.AggregatedClient{ProjectHistoryClient: m}}
 
 	schemaResp := &datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)

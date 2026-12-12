@@ -3,11 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -69,7 +68,7 @@ func checkTfvcItemAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		item, err := clients.TfvcClient.GetItem(clients.Ctx, tfvc.GetItemArgs{
+		item, err := clients.TfvcClient.GetItem(context.Background(), tfvc.GetItemArgs{
 			Project: converter.String(attrs["project_id"]),
 			Path:    converter.String("$/"),
 		})
@@ -82,8 +81,6 @@ func checkTfvcItemAgainstTheService() resource.TestCheckFunc {
 		if got, want := attrs["changeset_id"], strconv.Itoa(*item.Version); got != want {
 			return fmt.Errorf("the item is at changeset %s, the service says %s", got, want)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/tfvc/items?path=$/&api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-tfvc_item", url, item)
 		return nil
 	}
 }

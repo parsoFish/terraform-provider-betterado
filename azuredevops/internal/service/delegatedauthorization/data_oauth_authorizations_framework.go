@@ -3,12 +3,10 @@ package delegatedauthorization
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"sort"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -19,6 +17,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	sdk "github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -26,8 +25,6 @@ var (
 	_ datasource.DataSource              = (*oauthAuthorizationsDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*oauthAuthorizationsDataSource)(nil)
 )
-
-var oauthAuthorizationsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // NewOAuthAuthorizationsDataSource is the constructor for the framework provider.
 func NewOAuthAuthorizationsDataSource() datasource.DataSource {
@@ -81,7 +78,7 @@ func (d *oauthAuthorizationsDataSource) Schema(_ context.Context, _ datasource.S
 				Computed:    true,
 				Description: "The ID (UUID) of the user whose authorizations to list. Defaults to the signed-in user.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(oauthAuthorizationsUUIDPattern, "must be a UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"authorizations": schema.ListNestedAttribute{
@@ -156,7 +153,7 @@ func (d *oauthAuthorizationsDataSource) Read(ctx context.Context, req datasource
 		return
 	}
 
-	list, diags := oauthAuthorizationsFlatten(ctx, found)
+	list, diags := oauthAuthorizationsFlatten(found)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -172,7 +169,7 @@ func (d *oauthAuthorizationsDataSource) Read(ctx context.Context, req datasource
 
 // oauthAuthorizationsFlatten maps the authorizations of the API to the list
 // attribute, ordered by authorization ID. A field the service leaves out is null.
-func oauthAuthorizationsFlatten(ctx context.Context, found []sdk.Authorization) (types.List, diag.Diagnostics) {
+func oauthAuthorizationsFlatten(found []sdk.Authorization) (types.List, diag.Diagnostics) {
 	sorted := append([]sdk.Authorization(nil), found...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		return oauthAuthorizationsUUIDText(sorted[i].AuthorizationId) < oauthAuthorizationsUUIDText(sorted[j].AuthorizationId)

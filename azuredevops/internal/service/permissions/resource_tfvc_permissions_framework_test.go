@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -22,6 +24,16 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/stretchr/testify/require"
 )
+
+type tfvcPermissionsModel struct {
+	Timeouts    timeouts.Value `tfsdk:"timeouts"`
+	ID          types.String   `tfsdk:"id"`
+	ProjectID   types.String   `tfsdk:"project_id"`
+	Path        types.String   `tfsdk:"path"`
+	Principal   types.String   `tfsdk:"principal"`
+	Permissions types.Map      `tfsdk:"permissions"`
+	Replace     types.Bool     `tfsdk:"replace"`
+}
 
 const (
 	tfvcPermsProject    = "7b3a1c52-8a1f-4a63-b4a5-0c2f1f0f6e11"
@@ -146,7 +158,7 @@ func tfvcPermsResource(t *testing.T, f *tfvcPermsSecurityFake) (resource.Resourc
 	r.Schema(context.Background(), resource.SchemaRequest{}, &sr)
 	var cr resource.ConfigureResponse
 	r.(resource.ResourceWithConfigure).Configure(context.Background(), resource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{Ctx: context.Background(), SecurityClient: f, IdentityClient: tfvcPermsIdentityFake{}},
+		ProviderData: &client.AggregatedClient{SecurityClient: f, IdentityClient: tfvcPermsIdentityFake{}},
 	}, &cr)
 	require.False(t, cr.Diagnostics.HasError(), "%v", cr.Diagnostics)
 	return r, sr
@@ -163,6 +175,7 @@ func tfvcPermsModel(path string, perms map[string]string, replace bool) tfvcPerm
 		pth = types.StringValue(path)
 	}
 	return tfvcPermissionsModel{
+		Timeouts:    aclPermissionsNullTimeouts(),
 		ID:          types.StringUnknown(),
 		ProjectID:   types.StringValue(tfvcPermsProject),
 		Path:        pth,
@@ -431,10 +444,4 @@ func TestTfvcPermissionsDeleteClearsTheManagedBits(t *testing.T) {
 	ace := f.acls["$/"+tfvcPermsProject+"/src"][tfvcPermsDescriptor]
 	require.Equal(t, 0, *ace.Allow)
 	require.Equal(t, 0, *ace.Deny)
-}
-
-func TestTfvcPermissionsRegistersTheTypeName(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewTfvcPermissionsResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	require.Equal(t, "betterado_tfvc_permissions", resp.TypeName)
 }

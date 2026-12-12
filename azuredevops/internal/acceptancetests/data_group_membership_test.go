@@ -4,18 +4,13 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccGroupMembershipData_basic reads the members of a group (direction down,
@@ -79,7 +74,6 @@ func TestAccGroupMembershipData_up(t *testing.T) {
 					resource.TestCheckResourceAttrPair(batchNode, "members.0", "betterado_group.child", "descriptor"),
 					resource.TestCheckResourceAttrPair(batchNode, "container_descriptors.0", "betterado_group.parent", "descriptor"),
 					resource.TestCheckResourceAttrPair(batchNode, "memberships.0.subject_descriptor", "betterado_group.parent", "descriptor"),
-					captureGroupMembershipDataEvidence("betterado_group.parent"),
 				),
 			},
 			{
@@ -146,33 +140,6 @@ func checkGroupMembershipDataEdge(dataNode, memberNode, containerNode string) re
 			}
 		}
 		return fmt.Errorf("%s.memberships has no edge %s -> %s", dataNode, memberNode, containerNode)
-	}
-}
-
-// captureGroupMembershipDataEvidence lists the group's memberships through the API
-// and persists the response as live evidence. Best-effort: it never fails the test.
-func captureGroupMembershipDataEvidence(groupNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[groupNode]
-		if !ok {
-			return nil
-		}
-		descriptor := res.Primary.Attributes["descriptor"]
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
-		if err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
-			SubjectDescriptor: converter.String(descriptor),
-			Direction:         &graph.GraphTraversalDirectionValues.Down,
-			Depth:             converter.Int(1),
-		})
-		if err != nil || memberships == nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		url := fmt.Sprintf("%s/_apis/graph/memberships/%s?direction=down&depth=1&api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), descriptor)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-group_membership", url, memberships)
-		return nil
 	}
 }
 

@@ -182,7 +182,7 @@ func (r *RequiredTemplateResource) Create(ctx context.Context, req resource.Crea
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(r.client.Ctx, pipelineschecksextras.AddCheckConfigurationArgs{
+	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(ctx, pipelineschecksextras.AddCheckConfigurationArgs{
 		Project: converter.String(model.ProjectID.ValueString()), Configuration: check,
 	})
 	if err != nil {
@@ -232,7 +232,7 @@ func (r *RequiredTemplateResource) Update(ctx context.Context, req resource.Upda
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
+	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
 		Project: converter.String(plan.ProjectID.ValueString()), Configuration: check, Id: check.Id,
 	})
 	if err != nil {
@@ -258,7 +258,7 @@ func (r *RequiredTemplateResource) Delete(ctx context.Context, req resource.Dele
 		return
 	}
 	projectID := model.ProjectID.ValueString()
-	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(r.client.Ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
+	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 	}); err != nil {
 		// A check that is already gone is the state Terraform wants.
@@ -279,7 +279,7 @@ func (r *RequiredTemplateResource) readIntoModel(ctx context.Context, model *req
 		diags.AddError("Invalid check ID", err.Error())
 		return diags
 	}
-	check, notFound, err := readCheckFromAPI(r.client, model.ProjectID.ValueString(), id)
+	check, notFound, err := readCheckFromAPI(ctx, r.client, model.ProjectID.ValueString(), id)
 	if err != nil {
 		diags.AddError("Error reading required template check", err.Error())
 		return diags

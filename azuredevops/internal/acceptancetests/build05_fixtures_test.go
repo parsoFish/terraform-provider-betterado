@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -32,11 +32,6 @@ func build05AccEnabled(t *testing.T) {
 		t.Skip("TF_ACC not set")
 	}
 	testutils.PreCheck(t, nil)
-}
-
-// build05AccOrgURL is the organisation URL without a trailing slash.
-func build05AccOrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 }
 
 // build05AccAttr returns an attribute of a node of the Terraform state, or an error naming it.
@@ -77,7 +72,7 @@ func build05AccCompletedRun(t *testing.T) int {
 	}
 	status := build.BuildStatusValues.Completed
 	order := build.BuildQueryOrderValues.QueueTimeAscending
-	got, err := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
+	got, err := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{
 		Project:      converter.String(SharedFixtureProjectName),
 		StatusFilter: &status,
 		QueryOrder:   &order,
@@ -90,7 +85,7 @@ func build05AccCompletedRun(t *testing.T) int {
 		if b.Id == nil {
 			continue
 		}
-		logs, logsErr := clients.BuildClient.GetBuildLogs(clients.Ctx, build.GetBuildLogsArgs{
+		logs, logsErr := clients.BuildClient.GetBuildLogs(context.Background(), build.GetBuildLogsArgs{
 			Project: converter.String(SharedFixtureProjectName),
 			BuildId: b.Id,
 		})

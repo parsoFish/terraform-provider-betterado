@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -20,10 +22,61 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type statusCheckModel struct {
+	ID                  types.String `tfsdk:"id"`
+	ProjectID           types.String `tfsdk:"project_id"`
+	Enabled             types.Bool   `tfsdk:"enabled"`
+	Blocking            types.Bool   `tfsdk:"blocking"`
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+	Settings            types.List   `tfsdk:"settings"`
+}
+
+type statusCheckSettingsModel struct {
+	Name               types.String `tfsdk:"name"`
+	Genre              types.String `tfsdk:"genre"`
+	AuthorID           types.String `tfsdk:"author_id"`
+	InvalidateOnUpdate types.Bool   `tfsdk:"invalidate_on_update"`
+	Applicability      types.String `tfsdk:"applicability"`
+	FilenamePatterns   types.List   `tfsdk:"filename_patterns"`
+	DisplayName        types.String `tfsdk:"display_name"`
+	Scope              types.List   `tfsdk:"scope"`
+}
+
+func statusCheckSettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"name":                 types.StringType,
+		"genre":                types.StringType,
+		"author_id":            types.StringType,
+		"invalidate_on_update": types.BoolType,
+		"applicability":        types.StringType,
+		"filename_patterns":    types.ListType{ElemType: types.StringType},
+		"display_name":         types.StringType,
+		"scope":                types.ListType{ElemType: types.ObjectType{AttrTypes: scopeAttrTypes()}},
+	}
+}
+
+func expandStatusCheck(ctx context.Context, m *statusCheckModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, statusCheckSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenStatusCheck(ctx context.Context, m *statusCheckModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, statusCheckSpec, m, pc, *projectID)
+}
 
 const statusCheckTestProject = "11111111-1111-1111-1111-111111111111"
 
@@ -110,7 +163,7 @@ func statusCheckTestAPI(id, revision int, name string) *policy.PolicyConfigurati
 }
 
 type statusCheckTestHarness struct {
-	r      *StatusCheckResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema schema.Schema
 }
@@ -120,7 +173,7 @@ func newStatusCheckTestHarness(t *testing.T) statusCheckTestHarness {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
 	return statusCheckTestHarness{
-		r:      &StatusCheckResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}},
+		r:      policytest.NewResource(statusCheckSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: statusCheckTestSchema(t),
 	}
@@ -425,4 +478,16 @@ func TestUnitStatusCheckDataSource_SchemaMatchesTheModel(t *testing.T) {
 	model, diags := statusCheckDataModelFromAPI(context.Background(), statusCheckTestAPI(41, 1, "ci"), statusCheckTestProject, 41)
 	require.False(t, diags.HasError(), "%v", diags)
 	require.False(t, st.Set(context.Background(), &model).HasError(), "the decoded model fits the data source schema")
+}
+
+func TestUnitStatusCheck_Create_ServiceReturnsNoIDKeepsItsDiagnostic(t *testing.T) {
+	h := newStatusCheckTestHarness(t)
+	h.mock.EXPECT().CreatePolicyConfiguration(gomock.Any(), gomock.Any()).Return(&policy.PolicyConfiguration{}, nil)
+
+	plan := h.state(t, statusCheckTestModel(t, "ci"))
+	resp := &resource.CreateResponse{State: tfsdk.State{Schema: h.schema}}
+	h.r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: h.schema, Raw: plan.Raw}}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Equal(t, "Error creating branch policy status check", resp.Diagnostics.Errors()[0].Summary())
+	assert.Equal(t, "the service returned no policy configuration id", resp.Diagnostics.Errors()[0].Detail())
 }

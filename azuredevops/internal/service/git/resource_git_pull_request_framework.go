@@ -105,8 +105,6 @@ func (r *gitPullRequestResource) ValidateConfig(ctx context.Context, req resourc
 	}
 }
 
-// ---------- Create -----------------------------------------------------------
-
 func (r *gitPullRequestResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan gitPullRequestModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -158,7 +156,7 @@ func (r *gitPullRequestResource) Create(ctx context.Context, req resource.Create
 	unwritten.Labels = types.SetUnknown(types.StringType)
 	unwritten.Properties = types.MapUnknown(types.StringType)
 	unwritten.WorkItemIDs = types.SetUnknown(types.Int64Type)
-	base, diags := flattenGitPullRequest(unwritten, created, true)
+	base, diags := flattenGitPullRequest(ctx, unwritten, created, true)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -188,8 +186,6 @@ func (r *gitPullRequestResource) Create(ctx context.Context, req resource.Create
 	}
 }
 
-// ---------- Read -------------------------------------------------------------
-
 func (r *gitPullRequestResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state gitPullRequestModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -217,7 +213,7 @@ func (r *gitPullRequestResource) Read(ctx context.Context, req resource.ReadRequ
 		resp.Diagnostics.AddError("Error reading pull request", err.Error())
 		return
 	}
-	next, diags := flattenGitPullRequest(state, pr, false)
+	next, diags := flattenGitPullRequest(ctx, state, pr, false)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -225,8 +221,6 @@ func (r *gitPullRequestResource) Read(ctx context.Context, req resource.ReadRequ
 	next.Properties = gitPullRequestPropertyValue(props)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
-
-// ---------- Update -----------------------------------------------------------
 
 func (r *gitPullRequestResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state gitPullRequestModel
@@ -247,8 +241,6 @@ func (r *gitPullRequestResource) Update(ctx context.Context, req resource.Update
 		resp.Diagnostics.Append(resp.State.Set(ctx, next)...)
 	}
 }
-
-// ---------- Delete -----------------------------------------------------------
 
 // Delete abandons the pull request: the service cannot delete one.
 func (r *gitPullRequestResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -283,8 +275,6 @@ func (r *gitPullRequestResource) Delete(ctx context.Context, req resource.Delete
 		resp.Diagnostics.AddError("Error abandoning pull request", fmt.Sprintf("Abandoning pull request %s: %v", ref, err))
 	}
 }
-
-// ---------- ImportState ------------------------------------------------------
 
 func (r *gitPullRequestResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	repo, idText, ok := strings.Cut(req.ID, "/")
@@ -461,7 +451,7 @@ func (r *gitPullRequestResource) applyChanges(
 		written = pr
 	}
 
-	next, d := flattenGitPullRequest(plan, written, true)
+	next, d := flattenGitPullRequest(ctx, plan, written, true)
 	diags.Append(d...)
 	if diags.HasError() {
 		return nil, diags

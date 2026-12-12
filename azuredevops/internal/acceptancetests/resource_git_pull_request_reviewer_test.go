@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -36,7 +37,6 @@ func TestAccGitPullRequestReviewer_basic(t *testing.T) {
   is_flagged  = true
 `),
 				Check: resource.ComposeTestCheckFunc(
-					captureGitPullRequestReviewerEvidence(),
 					resource.TestCheckResourceAttrPair(gitPullRequestReviewerNode, "reviewer_id", "betterado_git_pull_request.test", "created_by.id"),
 					resource.TestCheckResourceAttrPair(gitPullRequestReviewerNode, "pull_request_id", "betterado_git_pull_request.test", "pull_request_id"),
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "is_required", "true"),
@@ -216,7 +216,7 @@ func TestAccGitPullRequestReviewer_rejectsAMalformedReviewerID(t *testing.T) {
 			{
 				Config:      hclGitPullRequestReviewerFor(repoName, strconv.Quote("someone@example.test"), ``),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`Invalid reviewer ID`),
+				ExpectError: regexp.MustCompile(`(?s)Invalid\s+UUID.*"someone@example\.test"\s+given\s+for\s+"reviewer_id"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})
@@ -300,7 +300,7 @@ func gitPullRequestReviewerFetch(attrs map[string]string) (*git.IdentityRefWithV
 	if err != nil {
 		return nil, fmt.Errorf("building direct client: %w", err)
 	}
-	return clients.GitReposClient.GetPullRequestReviewer(clients.Ctx, git.GetPullRequestReviewerArgs{
+	return clients.GitReposClient.GetPullRequestReviewer(context.Background(), git.GetPullRequestReviewerArgs{
 		Project:       converter.String(attrs["project_id"]),
 		RepositoryId:  converter.String(attrs["repository_id"]),
 		PullRequestId: converter.Int(id),
@@ -319,25 +319,6 @@ func checkGitPullRequestReviewerLive(check func(rv *git.IdentityRefWithVote) err
 			return err
 		}
 		return check(rv)
-	}
-}
-
-func captureGitPullRequestReviewerEvidence() resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[gitPullRequestReviewerNode]
-		if !ok {
-			return fmt.Errorf("%s not found in the state", gitPullRequestReviewerNode)
-		}
-		attrs := res.Primary.Attributes
-		rv, err := gitPullRequestReviewerFetch(attrs)
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/pullRequests/%s/reviewers/%s?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			attrs["project_id"], attrs["repository_id"], attrs["pull_request_id"], attrs["reviewer_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git_pull_request_reviewer", url, rv)
-		return nil
 	}
 }
 

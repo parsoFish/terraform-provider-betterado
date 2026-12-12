@@ -3,25 +3,23 @@
 package acceptancetests
 
 import (
-	"fmt"
+	"context"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	sdkroles "github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 )
 
 const secRoleEnvironmentScope = "distributedtask.environmentreferencerole"
 
 // secRoleDirectClient builds an AggregatedClient from the AZDO env vars; the
-// ProtoV6 provider does not expose Meta(), so read-back helpers build their own.
+// provider the test harness starts runs in another process, so read-back helpers build their own.
 func secRoleDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -64,7 +62,6 @@ func TestAccAzureDevOpsSecurityroles_DataSource_Securityrole_Definitions(t *test
 						"allow_permissions": "1",
 						"description":       "Reader can only view the environment.",
 					}),
-					captureSecurityRoleDefinitionsEvidence(),
 				),
 			},
 			{
@@ -75,24 +72,4 @@ func TestAccAzureDevOpsSecurityroles_DataSource_Securityrole_Definitions(t *test
 			},
 		},
 	})
-}
-
-// captureSecurityRoleDefinitionsEvidence records the live role definitions as
-// demo evidence. Best-effort: a failure never fails the test.
-func captureSecurityRoleDefinitionsEvidence() resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := secRoleDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		scope := secRoleEnvironmentScope
-		defs, err := clients.SecurityRolesClient.ListSecurityRoleDefinitions(clients.Ctx, &sdkroles.ListSecurityRoleDefinitionsArgs{Scope: &scope})
-		if err != nil || defs == nil {
-			return nil //nolint:nilerr
-		}
-		url := fmt.Sprintf("%s/_apis/securityroles/scopes/%s/roledefinitions?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), scope)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-securityrole-definitions", url, *defs)
-		return nil
-	}
 }

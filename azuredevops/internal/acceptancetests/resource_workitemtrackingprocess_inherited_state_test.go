@@ -1,9 +1,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -193,12 +193,11 @@ resource "betterado_workitemtrackingprocess_workitemtype" "test" {
 
 func checkInheritedStateReverted(processIdStr *string, witRefName *string, stateId *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		// Build the client directly from env vars — GetProvider().Meta() is nil when using
-		// ProtoV6ProviderFactories (muxed provider) since the singleton is never configured.
+		// Build the client directly from env vars.
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 		authProvider := azuredevops.NewAuthProviderPAT(pat)
-		clients, err := client.GetAzdoClient(authProvider, orgURL)
+		clients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 		if err != nil {
 			return fmt.Errorf("checkInheritedStateReverted: building client: %w", err)
 		}
@@ -213,7 +212,7 @@ func checkInheritedStateReverted(processIdStr *string, witRefName *string, state
 			return fmt.Errorf("invalid state_id: %w", err)
 		}
 
-		state, err := clients.WorkItemTrackingProcessClient.GetStateDefinition(clients.Ctx, workitemtrackingprocess.GetStateDefinitionArgs{
+		state, err := clients.WorkItemTrackingProcessClient.GetStateDefinition(context.Background(), workitemtrackingprocess.GetStateDefinitionArgs{
 			ProcessId:  &processId,
 			WitRefName: witRefName,
 			StateId:    &stateUUID,
@@ -256,7 +255,7 @@ func inheritedStateMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("resource not found: %s", tfNode)
 		}
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return fmt.Errorf("inheritedStateMatchesAPI: building client: %w", err)
 		}
@@ -269,7 +268,7 @@ func inheritedStateMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		witRefName := rs.Primary.Attributes["work_item_type_id"]
-		api, err := clients.WorkItemTrackingProcessClient.GetStateDefinition(clients.Ctx, workitemtrackingprocess.GetStateDefinitionArgs{
+		api, err := clients.WorkItemTrackingProcessClient.GetStateDefinition(context.Background(), workitemtrackingprocess.GetStateDefinitionArgs{
 			ProcessId: &processID, WitRefName: &witRefName, StateId: &stateID,
 		})
 		if err != nil {
@@ -289,8 +288,6 @@ func inheritedStateMatchesAPI(tfNode string) resource.TestCheckFunc {
 				return fmt.Errorf("%s = %q in state, the service reports %q", attribute, got, expected)
 			}
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/states/%s?api-version=7.1", strings.TrimRight(orgURL, "/"), processID, witRefName, stateID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-inherited-state", url, api)
 		return nil
 	}
 }

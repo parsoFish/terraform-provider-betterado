@@ -2,9 +2,7 @@ package work
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
@@ -16,11 +14,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -31,11 +33,6 @@ var (
 )
 
 const (
-	// boardCardSettingsSettleTimeout bounds the wait for the service to show a
-	// write; boardCardSettingsSettleInterval is the pause between reads.
-	boardCardSettingsSettleTimeout  = 60 * time.Second
-	boardCardSettingsSettleInterval = 2 * time.Second
-
 	// boardCardSettingsPriorKey names the private state entry that records the
 	// card fields the board had when the resource first managed it.
 	boardCardSettingsPriorKey = "board_card_settings_prior"
@@ -51,7 +48,6 @@ type BoardCardSettingsResource struct {
 	settleInterval time.Duration
 }
 
-// NewBoardCardSettingsResource returns a new resource.Resource.
 func NewBoardCardSettingsResource() resource.Resource {
 	return &BoardCardSettingsResource{}
 }
@@ -69,7 +65,7 @@ func (r *BoardCardSettingsResource) Metadata(_ context.Context, _ resource.Metad
 }
 
 func (r *BoardCardSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(boardCardSettingsUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	requiresReplace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		Description: "Manages which fields are shown on the cards of one Kanban board of an Azure DevOps team. " +
@@ -145,16 +141,16 @@ func (r *BoardCardSettingsResource) Configure(_ context.Context, req resource.Co
 	r.client = agg
 }
 
-func (r *BoardCardSettingsResource) get(project, team, board string) (*adowork.BoardCardSettings, error) {
-	return r.client.WorkClient.GetBoardCardSettings(r.client.Ctx, adowork.GetBoardCardSettingsArgs{
+func (r *BoardCardSettingsResource) get(ctx context.Context, project, team, board string) (*adowork.BoardCardSettings, error) {
+	return r.client.WorkClient.GetBoardCardSettings(ctx, adowork.GetBoardCardSettingsArgs{
 		Project: converter.String(project),
 		Team:    converter.String(team),
 		Board:   converter.String(board),
 	})
 }
 
-func (r *BoardCardSettingsResource) put(project, team, board string, cards map[string][]adowork.FieldSetting) (*adowork.BoardCardSettings, error) {
-	return r.client.WorkClient.UpdateBoardCardSettings(r.client.Ctx, adowork.UpdateBoardCardSettingsArgs{
+func (r *BoardCardSettingsResource) put(ctx context.Context, project, team, board string, cards map[string][]adowork.FieldSetting) (*adowork.BoardCardSettings, error) {
+	return r.client.WorkClient.UpdateBoardCardSettings(ctx, adowork.UpdateBoardCardSettingsArgs{
 		Project:                 converter.String(project),
 		Team:                    converter.String(team),
 		Board:                   converter.String(board),
@@ -170,7 +166,7 @@ func (r *BoardCardSettingsResource) Create(ctx context.Context, req resource.Cre
 	}
 	project, team, board := plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString()
 
-	prior, err := r.get(project, team, board)
+	prior, err := r.get(ctx, project, team, board)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("creating board card settings", fmt.Sprintf("board %q of team %q in project %q does not exist", board, team, project))
@@ -179,14 +175,12 @@ func (r *BoardCardSettingsResource) Create(ctx context.Context, req resource.Cre
 		resp.Diagnostics.AddError("creating board card settings", fmt.Sprintf("Get card settings of board %q of team %q: %v", board, team, err))
 		return
 	}
-	record, err := boardCardSettingsRecordPrior(prior)
-	if err != nil {
-		resp.Diagnostics.AddError("creating board card settings", err.Error())
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, boardCardSettingsPriorKey, boardCardSettingsRecordable(prior))...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(resp.Private.SetKey(ctx, boardCardSettingsPriorKey, record)...)
 
-	state, ok := r.write(ctx, plan, "creating", &resp.Diagnostics)
+	state, ok := r.write(ctx, plan, "creating", &resp.Diagnostics, &resp.State)
 	if !ok {
 		return
 	}
@@ -199,7 +193,7 @@ func (r *BoardCardSettingsResource) Update(ctx context.Context, req resource.Upd
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, ok := r.write(ctx, plan, "updating", &resp.Diagnostics)
+	state, ok := r.write(ctx, plan, "updating", &resp.Diagnostics, nil)
 	if !ok {
 		return
 	}
@@ -208,8 +202,10 @@ func (r *BoardCardSettingsResource) Update(ctx context.Context, req resource.Upd
 
 // write sets the planned fields and returns the state built from the service's
 // own answer to the write. An answer that does not yet show the write is read
-// again until it does, within the settle timeout.
-func (r *BoardCardSettingsResource) write(ctx context.Context, plan boardCardSettingsResourceModel, action string, diags *diag.Diagnostics) (boardCardSettingsResourceModel, bool) {
+// again until it does, within the settle timeout. When kept is not nil the plan
+// is saved to it as soon as the service has accepted the write, before the wait,
+// so that a failed wait still leaves the resource tracked with its record.
+func (r *BoardCardSettingsResource) write(ctx context.Context, plan boardCardSettingsResourceModel, action string, diags *diag.Diagnostics, kept *tfsdk.State) (boardCardSettingsResourceModel, bool) {
 	title := action + " board card settings"
 	cards, expandDiags := boardCardSettingsExpand(ctx, plan.Cards)
 	diags.Append(expandDiags...)
@@ -218,10 +214,18 @@ func (r *BoardCardSettingsResource) write(ctx context.Context, plan boardCardSet
 	}
 
 	project, team, board := plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString()
-	got, err := r.put(project, team, board, cards)
+	got, err := r.put(ctx, project, team, board, cards)
 	if err != nil {
 		diags.AddError(title, fmt.Sprintf("Put card settings of board %q of team %q: %v", board, team, err))
 		return plan, false
+	}
+	if kept != nil {
+		provisional := plan
+		provisional.ID = types.StringValue(boardCardSettingsID(project, team, board))
+		diags.Append(adoption.Keep(ctx, kept, &provisional)...)
+		if diags.HasError() {
+			return plan, false
+		}
 	}
 	if !boardCardSettingsSettled(cards, got) {
 		got, err = r.settle(ctx, project, team, board, cards)
@@ -247,34 +251,26 @@ func (r *BoardCardSettingsResource) write(ctx context.Context, plan boardCardSet
 
 // settle reads the card settings until they show what was written.
 func (r *BoardCardSettingsResource) settle(ctx context.Context, project, team, board string, want map[string][]adowork.FieldSetting) (*adowork.BoardCardSettings, error) {
-	timeout, interval := r.settleTimeout, r.settleInterval
-	if timeout == 0 {
-		timeout = boardCardSettingsSettleTimeout
+	o := retry.Options{
+		What:     fmt.Sprintf("card settings of board %q of team %q to show the write", board, team),
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
 	}
-	if interval == 0 {
-		interval = boardCardSettingsSettleInterval
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		got, err := r.get(project, team, board)
+	var last string
+	got, err := retry.UntilValue(ctx, o, func(context.Context) (*adowork.BoardCardSettings, bool, error) {
+		got, err := r.get(ctx, project, team, board)
 		if err != nil {
-			return nil, fmt.Errorf("get card settings of board %q of team %q: %w", board, team, err)
+			return nil, false, fmt.Errorf("get card settings of board %q of team %q: %w", board, team, err)
 		}
-		if boardCardSettingsSettled(want, got) {
-			return got, nil
-		}
-		last := boardCardSettingsSummary(got)
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("card settings of board %q of team %q: %w", board, team, ctx.Err())
-		case <-deadline.C:
-			return nil, fmt.Errorf("card settings of board %q of team %q: the service still shows %s %s after the write", board, team, last, timeout)
-		case <-ticker.C:
-		}
+		last = boardCardSettingsSummary(got)
+		return got, boardCardSettingsSettled(want, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("card settings of board %q of team %q: the service still shows %s %s after the write", board, team, last, timeout.Timeout)
+		})
 	}
+	return got, nil
 }
 
 func (r *BoardCardSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -285,7 +281,7 @@ func (r *BoardCardSettingsResource) Read(ctx context.Context, req resource.ReadR
 	}
 	project, team, board := state.ProjectID.ValueString(), state.TeamID.ValueString(), state.Board.ValueString()
 
-	got, err := r.get(project, team, board)
+	got, err := r.get(ctx, project, team, board)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -305,8 +301,9 @@ func (r *BoardCardSettingsResource) Read(ctx context.Context, req resource.ReadR
 }
 
 // Delete puts the card settings back to what they were when the resource first
-// managed them. The card settings of a board cannot be deleted, so a resource
-// without that record (an imported one) leaves them as they are.
+// managed them and reads them back. The card settings of a board cannot be
+// deleted, so a resource without that record (an imported one) leaves them as
+// they are.
 func (r *BoardCardSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state boardCardSettingsResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -314,30 +311,30 @@ func (r *BoardCardSettingsResource) Delete(ctx context.Context, req resource.Del
 		return
 	}
 	project, team, board := state.ProjectID.ValueString(), state.TeamID.ValueString(), state.Board.ValueString()
-
-	raw, diags := req.Private.GetKey(ctx, boardCardSettingsPriorKey)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if len(raw) == 0 {
-		log.Printf("[DEBUG] betterado_board_card_settings: no prior card settings recorded for board %s of team %s, leaving them as they are", board, team)
-		return
-	}
-	var restore map[string][]adowork.FieldSetting
-	if err := json.Unmarshal(raw, &restore); err != nil {
-		resp.Diagnostics.AddError("deleting board card settings", fmt.Sprintf("Reading the recorded prior card settings: %v", err))
-		return
-	}
-	if len(restore) == 0 {
-		return
-	}
-	if _, err := r.put(project, team, board, restore); err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("deleting board card settings", fmt.Sprintf("Restore card settings of board %q of team %q: %v", board, team, err))
-	}
+	resp.Diagnostics.Append(adoption.Restore(ctx, req.Private, adoption.Plan[map[string][]adowork.FieldSetting]{
+		What: fmt.Sprintf("card settings of board %q of team %q", board, team),
+		Key:  boardCardSettingsPriorKey,
+		Put: func(_ context.Context, recorded map[string][]adowork.FieldSetting) error {
+			if len(recorded) == 0 {
+				return nil
+			}
+			_, err := r.put(ctx, project, team, board, recorded)
+			return err
+		},
+		Get: func(_ context.Context) (map[string][]adowork.FieldSetting, error) {
+			got, err := r.get(ctx, project, team, board)
+			if err != nil {
+				return nil, err
+			}
+			return boardCardSettingsRecordable(got), nil
+		},
+		Matches: func(want, got map[string][]adowork.FieldSetting) bool {
+			return boardCardSettingsSettled(want, &adowork.BoardCardSettings{Cards: &got})
+		},
+		Gone:     utils.ResponseWasNotFound,
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
+	})...)
 }
 
 func (r *BoardCardSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -352,16 +349,11 @@ func (r *BoardCardSettingsResource) ImportState(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("board"), board)...)
 }
 
-// boardCardSettingsRecordPrior serialises the card fields a board has now, for
-// Delete to put back.
-func boardCardSettingsRecordPrior(prior *adowork.BoardCardSettings) ([]byte, error) {
-	cards := map[string][]adowork.FieldSetting{}
+// boardCardSettingsRecordable returns the card fields a board has now, as they
+// are recorded for Delete to put back.
+func boardCardSettingsRecordable(prior *adowork.BoardCardSettings) map[string][]adowork.FieldSetting {
 	if prior != nil && prior.Cards != nil {
-		cards = *prior.Cards
+		return *prior.Cards
 	}
-	raw, err := json.Marshal(cards)
-	if err != nil {
-		return nil, fmt.Errorf("recording the prior card settings: %w", err)
-	}
-	return raw, nil
+	return map[string][]adowork.FieldSetting{}
 }

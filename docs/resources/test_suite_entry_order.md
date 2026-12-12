@@ -3,12 +3,12 @@
 page_title: "betterado_test_suite_entry_order Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the order of the entries (child suites and test cases) of a test suite. The list must name every entry of the suite. Destroying the resource leaves the order as it is.
+  Manages the order of the entries (child suites and test cases) of a test suite. A suite always has an order, so creating the resource adopts it (it records the current order) and destroying the resource restores the recorded order; a resource that was imported has no recorded order and leaves the suite as it is. The list must name every entry of the suite.
 ---
 
 # betterado_test_suite_entry_order (Resource)
 
-Manages the order of the entries (child suites and test cases) of a test suite. The list must name every entry of the suite. Destroying the resource leaves the order as it is.
+Manages the order of the entries (child suites and test cases) of a test suite. A suite always has an order, so creating the resource adopts it (it records the current order) and destroying the resource restores the recorded order; a resource that was imported has no recorded order and leaves the suite as it is. The list must name every entry of the suite.
 
 ## Example Usage
 
@@ -50,6 +50,11 @@ resource "betterado_test_suite_entry_order" "example" {
       entry_type = "suite"
     },
   ]
+}
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
 }
 ```
 

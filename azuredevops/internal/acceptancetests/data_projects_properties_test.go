@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -101,7 +102,7 @@ data "betterado_projects_properties" "test" {
   project_ids = ["not-a-uuid"]
 }
 `,
-				ExpectError: regexp.MustCompile(`must be a project id`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_ids"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})
@@ -159,12 +160,10 @@ func checkProjectPropertiesMatchTheProjectRoute(tfNode string, keys []string) re
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		api, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{ProjectId: &projectID, Keys: &keys})
+		api, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{ProjectId: &projectID, Keys: &keys})
 		if err != nil {
 			return fmt.Errorf("reading project properties: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-project-properties",
-			fmt.Sprintf("%s/_apis/projectsproperties?projectIds=%s&properties=%s&api-version=7.1-preview.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, keys[0]), api)
 		if api == nil || len(*api) != len(keys) {
 			return fmt.Errorf("the project route returned %v properties, want %d", api, len(keys))
 		}
@@ -213,7 +212,7 @@ func checkProjectPropertiesTagOfCreatedProject(tfNode, tagKey string) resource.T
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		api, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{ProjectId: &projectID, Keys: &[]string{tagKey}})
+		api, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{ProjectId: &projectID, Keys: &[]string{tagKey}})
 		if err != nil {
 			return fmt.Errorf("reading the created project's properties: %w", err)
 		}

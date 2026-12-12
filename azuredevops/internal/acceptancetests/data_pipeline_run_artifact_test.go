@@ -3,16 +3,13 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
-
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
 const pipelineRunArtifactNode = "data.betterado_pipeline_run_artifact.test"
@@ -46,7 +43,7 @@ data "betterado_pipeline_run_artifact" "test" {
 					return fmt.Errorf("building the direct client: %w", err)
 				}
 				name := pipelineRunFixtureArtifactName
-				artifact, err := clients.PipelinesClient.GetArtifact(clients.Ctx, adoPipelines.GetArtifactArgs{
+				artifact, err := clients.PipelinesClient.GetArtifact(context.Background(), adoPipelines.GetArtifactArgs{
 					Project: &fixture.projectID, PipelineId: &fixture.pipelineID, RunId: &fixture.runID, ArtifactName: &name,
 				})
 				if err != nil {
@@ -55,9 +52,6 @@ data "betterado_pipeline_run_artifact" "test" {
 				if artifact == nil || artifact.Name == nil || *artifact.Name != attrs["name"] {
 					return fmt.Errorf("the data source has artifact %q, the service %v", attrs["name"], artifact)
 				}
-				orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-				url := fmt.Sprintf("%s/%s/_apis/pipelines/%d/runs/%d/artifacts?artifactName=%s&api-version=7.1-preview.1", orgURL, fixture.projectID, fixture.pipelineID, fixture.runID, name)
-				_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline_run_artifact", url, artifact)
 				return nil
 			}
 		})

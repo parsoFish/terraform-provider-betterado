@@ -65,7 +65,7 @@ func (r *BuildDefinitionResource) readIntoModel(
 		return fmt.Errorf("invalid build definition ID %q: %w", defIDStr, err)
 	}
 
-	def, apiErr := r.client.BuildClient.GetDefinition(r.client.Ctx, build.GetDefinitionArgs{
+	def, apiErr := r.client.BuildClient.GetDefinition(ctx, build.GetDefinitionArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
 		// latestBuild and latestCompletedBuild are only returned on request.
@@ -75,7 +75,7 @@ func (r *BuildDefinitionResource) readIntoModel(
 	})
 	if apiErr != nil {
 		if utils.ResponseWasNotFound(apiErr) {
-			removeResource(r.client.Ctx)
+			removeResource(ctx)
 			return nil
 		}
 		return fmt.Errorf("reading build definition (id: %s): %w", defIDStr, apiErr)

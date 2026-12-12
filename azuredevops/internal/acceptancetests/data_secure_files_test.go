@@ -118,8 +118,6 @@ func secureFilesDataSourceMatchesAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-secure-files",
-			fmt.Sprintf("%s/%s/_apis/distributedtask/securefiles?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), res.Primary.Attributes["project_id"]), listed)
 
 		got, err := strconv.Atoi(res.Primary.Attributes["secure_files.#"])
 		if err != nil {

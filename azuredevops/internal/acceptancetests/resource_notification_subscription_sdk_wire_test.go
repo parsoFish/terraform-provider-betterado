@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
@@ -59,7 +59,7 @@ func TestAccNotificationSubscriptionSDKWire_filterAndChannel(t *testing.T) {
 	value1 := marker + "-type-one"
 	value2 := marker + "-type-two"
 
-	created, err := clients.NotificationClient.CreateSubscription(clients.Ctx, notificationapi.CreateSubscriptionArgs{
+	created, err := clients.NotificationClient.CreateSubscription(context.Background(), notificationapi.CreateSubscriptionArgs{
 		CreateParameters: &notificationapi.NotificationSubscriptionCreateParameters{
 			Filter:  &notificationapi.ISubscriptionFilter{EventType: &eventType, Type: &filterType, Criteria: criteriaFor(value1)},
 			Channel: &notificationapi.ISubscriptionChannel{Type: &channelType, Address: &address, UseCustomAddress: &useCustom},
@@ -74,7 +74,7 @@ func TestAccNotificationSubscriptionSDKWire_filterAndChannel(t *testing.T) {
 	}
 	subID := *created.Id
 	t.Cleanup(func() {
-		if delErr := clients.NotificationClient.DeleteSubscription(clients.Ctx, notificationapi.DeleteSubscriptionArgs{SubscriptionId: &subID}); delErr != nil && !utils.ResponseWasNotFound(delErr) {
+		if delErr := clients.NotificationClient.DeleteSubscription(context.Background(), notificationapi.DeleteSubscriptionArgs{SubscriptionId: &subID}); delErr != nil && !utils.ResponseWasNotFound(delErr) {
 			t.Errorf("delete subscription %s: %v", subID, delErr)
 		}
 		if goneErr := testutils.EventuallyGone(func() error { return notificationSDKWireGone(clients, subID) }); goneErr != nil {
@@ -88,7 +88,7 @@ func TestAccNotificationSubscriptionSDKWire_filterAndChannel(t *testing.T) {
 		var readErr error
 		// The service is eventually consistent after a write: poll until the read reflects it.
 		pollErr := testutils.EventuallyGone(func() error {
-			got, readErr = clients.NotificationClient.GetSubscription(clients.Ctx, notificationapi.GetSubscriptionArgs{SubscriptionId: &subID})
+			got, readErr = clients.NotificationClient.GetSubscription(context.Background(), notificationapi.GetSubscriptionArgs{SubscriptionId: &subID})
 			if readErr != nil {
 				return readErr
 			}
@@ -100,9 +100,6 @@ func TestAccNotificationSubscriptionSDKWire_filterAndChannel(t *testing.T) {
 		if pollErr != nil {
 			t.Fatalf("read back subscription %s: %v", subID, pollErr)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-notification-subscription-sdk-wire",
-			fmt.Sprintf("%s/_apis/notification/subscriptions/%s?api-version=7.1-preview.1", orgURL, subID), got)
 	}
 
 	// Step 1: what Create sent is what the service returns.
@@ -114,7 +111,7 @@ func TestAccNotificationSubscriptionSDKWire_filterAndChannel(t *testing.T) {
 	// Step 3: update through the typed update parameters: new criteria. The
 	// service answers a criteria update that carries no scope with a
 	// NullReferenceException (TF400898), so the scope is sent.
-	_, err = clients.NotificationClient.UpdateSubscription(clients.Ctx, notificationapi.UpdateSubscriptionArgs{
+	_, err = clients.NotificationClient.UpdateSubscription(context.Background(), notificationapi.UpdateSubscriptionArgs{
 		SubscriptionId: &subID,
 		UpdateParameters: &notificationapi.NotificationSubscriptionUpdateParameters{
 			Filter:  &notificationapi.ISubscriptionFilter{EventType: &eventType, Type: &filterType, Criteria: criteriaFor(value2)},
@@ -130,7 +127,7 @@ func TestAccNotificationSubscriptionSDKWire_filterAndChannel(t *testing.T) {
 	// Step 4: the custom-address switch turned off; the service then returns
 	// no address.
 	notCustom := false
-	_, err = clients.NotificationClient.UpdateSubscription(clients.Ctx, notificationapi.UpdateSubscriptionArgs{
+	_, err = clients.NotificationClient.UpdateSubscription(context.Background(), notificationapi.UpdateSubscriptionArgs{
 		SubscriptionId: &subID,
 		UpdateParameters: &notificationapi.NotificationSubscriptionUpdateParameters{
 			Channel: &notificationapi.ISubscriptionChannel{Type: &channelType, UseCustomAddress: &notCustom},
@@ -171,7 +168,7 @@ func notificationSDKWireGone(clients *client.AggregatedClient, subID string) err
 	if subID == "" {
 		return fmt.Errorf("empty subscription id")
 	}
-	sub, err := clients.NotificationClient.GetSubscription(clients.Ctx, notificationapi.GetSubscriptionArgs{SubscriptionId: &subID})
+	sub, err := clients.NotificationClient.GetSubscription(context.Background(), notificationapi.GetSubscriptionArgs{SubscriptionId: &subID})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return nil
@@ -202,7 +199,7 @@ func notificationSDKWireMemberAddress(t *testing.T, clients *client.AggregatedCl
 		if token != "" {
 			args.ContinuationToken = &token
 		}
-		page, err := clients.GraphClient.ListUsers(clients.Ctx, args)
+		page, err := clients.GraphClient.ListUsers(context.Background(), args)
 		if err != nil {
 			t.Fatalf("list users: %v", err)
 		}

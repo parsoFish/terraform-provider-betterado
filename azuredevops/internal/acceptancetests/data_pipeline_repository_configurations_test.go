@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -68,7 +69,7 @@ func checkPipelineRepositoryConfigurationsAgainstTheService(s *terraform.State) 
 		return fmt.Errorf("building the direct client: %w", err)
 	}
 	repositoryType, branch := attrs["repository_type"], attrs["branch"]
-	files, err := clients.CixClient.GetConfigurations(clients.Ctx, cix.GetConfigurationsArgs{
+	files, err := clients.CixClient.GetConfigurations(context.Background(), cix.GetConfigurationsArgs{
 		Project: pipelineRepoAnalysisStringPtr(attrs["project_id"]), RepositoryType: &repositoryType, RepositoryId: pipelineRepoAnalysisStringPtr(attrs["repository_id"]), Branch: &branch,
 	})
 	if err != nil {
@@ -83,7 +84,5 @@ func checkPipelineRepositoryConfigurationsAgainstTheService(s *terraform.State) 
 			return fmt.Errorf("configuration %d differs: data source %q, service %v", i, attrs[prefix+"path"], file.Path)
 		}
 	}
-	_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline_repository_configurations",
-		pipelineRepoAnalysisEvidenceURL(attrs["project_id"], "configurations", attrs["repository_id"]), files)
 	return nil
 }

@@ -38,7 +38,7 @@ data "betterado_servicehook_notification" "one" {
 		Steps: []resource.TestStep{
 			{
 				Config: config,
-				Check:  checkNotificationDelivered("acceptance-data-servicehook-notification"),
+				Check:  checkNotificationDelivered(),
 			},
 			{
 				Config: withData,
@@ -58,7 +58,8 @@ data "betterado_servicehook_notification" "one" {
 					resource.TestCheckResourceAttr(one, "details.publisher_id", "tfs"),
 					resource.TestCheckResourceAttr(one, "details.event_type", "workitem.created"),
 					resource.TestCheckResourceAttr(one, "details.publisher_inputs.projectId", projectID),
-					resource.TestCheckResourceAttrSet(one, "details.request"),
+					resource.TestCheckNoResourceAttr(one, "details.request"),
+					resource.TestCheckNoResourceAttr(one, "details.consumer_inputs"),
 				),
 			},
 			{Config: withData, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -91,7 +92,7 @@ data "betterado_servicehook_notification" "bad" {
 }
 `,
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)subscription_id must be a valid UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"subscription_id"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})

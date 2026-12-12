@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -53,8 +54,7 @@ func TestAccDataReleaseApprovalHistory_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseApprovalHistoryMatchesAPI compares the data source with the API's answer, and captures
-// the API response as live evidence.
+// checkDataReleaseApprovalHistoryMatchesAPI compares the data source with the API's answer.
 func checkDataReleaseApprovalHistoryMatchesAPI(tfDataNode string, fixture releaseInstanceAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[tfDataNode]
@@ -65,7 +65,7 @@ func checkDataReleaseApprovalHistoryMatchesAPI(tfDataNode string, fixture releas
 		if err != nil {
 			return err
 		}
-		approval, err := clients.ReleaseInstanceReadsClient.GetApprovalHistory(clients.Ctx, releaseinstancereads.GetApprovalHistoryArgs{
+		approval, err := clients.ReleaseInstanceReadsClient.GetApprovalHistory(context.Background(), releaseinstancereads.GetApprovalHistoryArgs{
 			Project: &fixture.ProjectID, ApprovalStepId: &fixture.ApprovalStepID,
 		})
 		if err != nil {
@@ -84,8 +84,6 @@ func checkDataReleaseApprovalHistoryMatchesAPI(tfDataNode string, fixture releas
 		if got := ds.Primary.Attributes["history.#"]; got != strconv.Itoa(wantHistory) {
 			return fmt.Errorf("history.# = %q, the API lists %d", got, wantHistory)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/approvals/%d/history?api-version=7.1", releaseInstanceAccVsrmURL(), fixture.ProjectID, fixture.ApprovalStepID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-approval-history", url, approval)
 		return nil
 	}
 }

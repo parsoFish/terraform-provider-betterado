@@ -93,7 +93,7 @@ func (r *servicehookSubscriptionResource) Schema(_ context.Context, _ resource.S
 			"consumer_inputs": schema.MapAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
-				Description: "Inputs of the consumer action, for example `url` for `webHooks`. Only the keys set here are tracked.",
+				Description: "Inputs of the consumer action, for example `url` for `webHooks`. Only the keys set here are tracked. The service stores and returns an input it does not class as secret in clear text, shown in plans and state, even when its value is a credential (the `url` of a Slack, Teams or Zapier subscription, `httpHeaders` of a webhook): set such a value in `sensitive_consumer_inputs`.",
 			},
 			"sensitive_consumer_inputs": schema.MapAttribute{
 				Optional:    true,
@@ -190,7 +190,7 @@ func (r *servicehookSubscriptionResource) Create(ctx context.Context, req resour
 		resp.Diagnostics.AddError("Create error", err.Error())
 		return
 	}
-	created, err := hooks.CreateSubscription(r.client.Ctx, servicehooks.CreateSubscriptionArgs{Subscription: body})
+	created, err := hooks.CreateSubscription(ctx, servicehooks.CreateSubscriptionArgs{Subscription: body})
 	if err != nil {
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("creating servicehook subscription: %s", err))
 		return
@@ -222,7 +222,7 @@ func (r *servicehookSubscriptionResource) Read(ctx context.Context, req resource
 	// Only an import leaves the publisher unset: that is when every returned
 	// input is kept and both hosts may have to be asked.
 	importing := model.PublisherID.IsNull()
-	sub, err := getSubscription(r.client.Ctx, r.client, id, model.PublisherID.ValueString())
+	sub, err := getSubscription(ctx, r.client, id, model.PublisherID.ValueString())
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -263,7 +263,7 @@ func (r *servicehookSubscriptionResource) Update(ctx context.Context, req resour
 		resp.Diagnostics.AddError("Update error", err.Error())
 		return
 	}
-	updated, err := hooks.ReplaceSubscription(r.client.Ctx, servicehooks.ReplaceSubscriptionArgs{
+	updated, err := hooks.ReplaceSubscription(ctx, servicehooks.ReplaceSubscriptionArgs{
 		Subscription:   body,
 		SubscriptionId: body.Id,
 	})
@@ -299,7 +299,7 @@ func (r *servicehookSubscriptionResource) Delete(ctx context.Context, req resour
 		resp.Diagnostics.AddError("Delete error", err.Error())
 		return
 	}
-	if err := hooks.DeleteSubscription(r.client.Ctx, servicehooks.DeleteSubscriptionArgs{SubscriptionId: &id}); err != nil {
+	if err := hooks.DeleteSubscription(ctx, servicehooks.DeleteSubscriptionArgs{SubscriptionId: &id}); err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return
 		}

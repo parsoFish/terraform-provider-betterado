@@ -9,7 +9,6 @@ package universalpackages
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 
@@ -42,24 +41,22 @@ func NewClient(connection *azuredevops.Connection) *ClientImpl {
 	return &ClientImpl{connection: connection}
 }
 
-// GetPackageMetadata implements Client.
 func (c *ClientImpl) GetPackageMetadata(ctx context.Context, args upackpackaging.GetPackageMetadataArgs) (*upackpackaging.UPackPackageMetadata, error) {
 	cl, err := c.metadataClient(ctx)
 	if err != nil {
 		return nil, err
 	}
 	meta, err := cl.GetPackageMetadata(ctx, args)
-	return meta, asWrappedErrorValue(err)
+	return meta, err
 }
 
-// GetPackageVersion implements Client.
 func (c *ClientImpl) GetPackageVersion(ctx context.Context, args universal.GetPackageVersionArgs) (*universal.Package, error) {
 	cl, err := c.universalClient(ctx)
 	if err != nil {
 		return nil, err
 	}
 	pkg, err := cl.GetPackageVersion(ctx, args)
-	return pkg, asWrappedErrorValue(err)
+	return pkg, err
 }
 
 func (c *ClientImpl) metadataClient(ctx context.Context) (upackpackaging.Client, error) {
@@ -86,14 +83,4 @@ func (c *ClientImpl) universalClient(ctx context.Context) (universal.Client, err
 		c.universal = cl
 	}
 	return c.universal, nil
-}
-
-// asWrappedErrorValue turns the *WrappedError the SDK returns into the value
-// form the provider's status helpers (utils.ResponseWasNotFound) recognise.
-func asWrappedErrorValue(err error) error {
-	var p *azuredevops.WrappedError
-	if errors.As(err, &p) && p != nil {
-		return *p
-	}
-	return err
 }

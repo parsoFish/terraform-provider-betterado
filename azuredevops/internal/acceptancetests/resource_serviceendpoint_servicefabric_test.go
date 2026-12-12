@@ -11,8 +11,7 @@ import (
 )
 
 const (
-	svcEpServiceFabricType          = "betterado_serviceendpoint_servicefabric"
-	svcEpServiceFabricEvidenceLabel = "acceptance-resource-serviceendpoint-servicefabric"
+	svcEpServiceFabricType = "betterado_serviceendpoint_servicefabric"
 )
 
 // svcEpServiceFabricNode is the address of the endpoint every config below declares.
@@ -117,7 +116,6 @@ func TestAccServiceEndpointServiceFabric_CertificateCreateAndUpdate(t *testing.T
 				resource.TestCheckResourceAttr(svcEpServiceFabricNode, "certificate.0.server_certificate_thumbprint", "0123456789ABCDEF"),
 				resource.TestCheckResourceAttr(svcEpServiceFabricNode, "certificate.0.client_certificate", "dGVzdA=="),
 				testutils.CheckServiceEndpointExistsWithName(svcEpServiceFabricNode, nameFirst),
-				captureSvcEpEvidence(svcEpServiceFabricEvidenceLabel, svcEpServiceFabricNode),
 			),
 		},
 		{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

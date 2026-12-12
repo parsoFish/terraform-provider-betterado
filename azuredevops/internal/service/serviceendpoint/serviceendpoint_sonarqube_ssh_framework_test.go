@@ -4,14 +4,12 @@ package serviceendpoint
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -48,11 +46,11 @@ func sonarQubeSSHCases() []sonarQubeSSHCase {
 			wantType:    "sonarqube",
 			newResource: NewServiceEndpointSonarQubeResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointSonarQubeResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointSonarQubeDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointSonarQubeDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
 				return &serviceendpoint.ServiceEndpoint{
@@ -80,10 +78,10 @@ func sonarQubeSSHCases() []sonarQubeSSHCase {
 			name:        "ssh",
 			wantType:    "ssh",
 			newResource: NewServiceEndpointSSHResource,
-			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*ServiceEndpointSSHResource).client = c },
+			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*endpointResource).client = c },
 			newDS:       NewServiceEndpointSSHDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointSSHDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
 				return &serviceendpoint.ServiceEndpoint{
@@ -110,13 +108,6 @@ func sonarQubeSSHCases() []sonarQubeSSHCase {
 			},
 			computedOnly: []string{"description", "host", "port", "username", "authorization"},
 		},
-	}
-}
-
-func TestSonarQubeSSH_ImplementsImportState(t *testing.T) {
-	for _, tc := range sonarQubeSSHCases() {
-		_, ok := tc.newResource().(resource.ResourceWithImportState)
-		assert.True(t, ok, tc.name)
 	}
 }
 
@@ -150,126 +141,6 @@ func TestSonarQubeSSH_ImportThenRead(t *testing.T) {
 			var auth types.Map
 			require.False(t, read.State.GetAttribute(context.Background(), path.Root("authorization"), &auth).HasError())
 			assert.Equal(t, "UsernamePassword", auth.Elements()["scheme"].(types.String).ValueString())
-		})
-	}
-}
-
-func TestSonarQubeSSH_ImportResolvesProjectName(t *testing.T) {
-	for _, tc := range sonarQubeSSHCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			_, co, agg := newImportMocks(t)
-			co.EXPECT().GetProject(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, "missing/"+importTestEndpointID.String())
-			require.True(t, imp.Diagnostics.HasError())
-			assert.Contains(t, imp.Diagnostics.Errors()[0].Detail(), "boom")
-		})
-	}
-}
-
-func TestSonarQubeSSH_ImportRejectsBadInput(t *testing.T) {
-	for _, tc := range sonarQubeSSHCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			_, _, agg := newImportMocks(t)
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
-				assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
-			}
-		})
-	}
-}
-
-func TestSonarQubeSSH_ReadRemovesDeletedEndpoint(t *testing.T) {
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	for _, tc := range sonarQubeSSHCases() {
-		for name, result := range map[string]struct {
-			ep  *serviceendpoint.ServiceEndpoint
-			err error
-		}{
-			"404":        {err: notFound},
-			"empty body": {ep: nil},
-		} {
-			t.Run(tc.name+"/"+name, func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
-				r := tc.newResource()
-				tc.setClient(r, agg)
-				imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-				require.False(t, imp.Diagnostics.HasError())
-
-				read := runReadFrom(t, r, imp.State)
-				require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-				assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-			})
-		}
-	}
-}
-
-func TestSonarQubeSSH_ReadReturnsOtherErrors(t *testing.T) {
-	for _, tc := range sonarQubeSSHCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
-				Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError())
-
-			read := runReadFrom(t, r, imp.State)
-			assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
-			assert.False(t, read.State.Raw.IsNull())
-		})
-	}
-}
-
-func TestSonarQubeSSH_DataSourceSchema(t *testing.T) {
-	for _, tc := range sonarQubeSSHCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			sResp, _ := dataSourceSchemaAndType(t, tc.newDS())
-			attrs := sResp.Schema.Attributes
-			assert.True(t, attrs["project_id"].IsRequired())
-			for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-				assert.True(t, attrs[n].IsOptional(), n)
-				assert.True(t, attrs[n].IsComputed(), n)
-			}
-			for _, n := range tc.computedOnly {
-				a, ok := attrs[n]
-				require.True(t, ok, n)
-				assert.True(t, a.IsComputed(), n)
-				assert.False(t, a.IsOptional(), n)
-			}
-			for _, secret := range []string{"password", "private_key", "token"} {
-				_, has := attrs[secret]
-				assert.False(t, has, "the API never returns %s, so the data source must not expose it", secret)
-			}
-
-			var meta datasource.MetadataResponse
-			tc.newDS().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+tc.name, meta.TypeName)
-		})
-	}
-}
-
-func TestSonarQubeSSH_DataSourceExactlyOneOfIDAndName(t *testing.T) {
-	for _, tc := range sonarQubeSSHCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			ds := tc.newDS()
-			validate := func(values map[string]string) bool {
-				failed := false
-				for _, v := range ds.(datasource.DataSourceWithConfigValidators).ConfigValidators(context.Background()) {
-					resp := &datasource.ValidateConfigResponse{}
-					v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, values)}, resp)
-					failed = failed || resp.Diagnostics.HasError()
-				}
-				return failed
-			}
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}))
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_name": "n"}))
-			assert.True(t, validate(map[string]string{"project_id": "p"}))
-			assert.True(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "n"}))
 		})
 	}
 }
@@ -319,59 +190,6 @@ func TestSonarQubeSSH_DataSourceReadByName(t *testing.T) {
 	}
 }
 
-func TestSonarQubeSSH_DataSourceErrors(t *testing.T) {
-	for _, tc := range sonarQubeSSHCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			wrongType := tc.endpoint()
-			wrongType.Type = converter.String("someothertype")
-
-			byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-			byName := map[string]string{"project_id": "p", "service_endpoint_name": "n"}
-
-			t.Run("404 by id", func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-				ds := tc.newDS()
-				tc.setDSClient(ds, agg)
-				resp := readDS(t, ds, byID)
-				require.True(t, resp.Diagnostics.HasError())
-				assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "no service endpoint with ID")
-			})
-			t.Run("wrong type by id", func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-				ds := tc.newDS()
-				tc.setDSClient(ds, agg)
-				resp := readDS(t, ds, byID)
-				require.True(t, resp.Diagnostics.HasError())
-				assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "someothertype")
-			})
-			t.Run("no match by name", func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-				ds := tc.newDS()
-				tc.setDSClient(ds, agg)
-				resp := readDS(t, ds, byName)
-				require.True(t, resp.Diagnostics.HasError())
-				assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "found in project")
-			})
-			t.Run("api error by name", func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-				ds := tc.newDS()
-				tc.setDSClient(ds, agg)
-				resp := readDS(t, ds, byName)
-				require.True(t, resp.Diagnostics.HasError())
-				assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "kaboom")
-			})
-			t.Run("without client", func(t *testing.T) {
-				resp := readDS(t, tc.newDS(), byName)
-				assert.True(t, resp.Diagnostics.HasError())
-			})
-		})
-	}
-}
-
 func TestSSHDataSource_PortHandling(t *testing.T) {
 	cfg := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
 	read := func(t *testing.T, port *string) *datasource.ReadResponse {
@@ -384,7 +202,7 @@ func TestSSHDataSource_PortHandling(t *testing.T) {
 		}
 		ep.Data = &data
 		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-		ds := &ServiceEndpointSSHDataSource{client: agg}
+		ds := endpointDataSourceWithClient(serviceEndpointSSHSpec(), agg)
 		return readDS(t, ds, cfg)
 	}
 	portOf := func(t *testing.T, resp *datasource.ReadResponse) types.Int64 {

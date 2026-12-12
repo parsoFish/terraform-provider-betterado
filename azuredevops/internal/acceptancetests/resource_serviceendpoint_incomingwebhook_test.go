@@ -206,7 +206,6 @@ func TestAccServiceEndpointIncomingWebhook_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(dsByID, "description", "first description"),
 					resource.TestCheckResourceAttr(dsByID, "authorization.scheme", "None"),
 					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
-					captureSvcEpEvidence("acceptance-resource-incomingwebhook", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

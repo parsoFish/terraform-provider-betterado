@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -18,12 +17,6 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestUsersSummaryDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewUsersSummaryDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_users_summary", resp.TypeName)
-}
-
 func TestUsersSummaryDataSource_Configure(t *testing.T) {
 	entitlementReadsTestConfigure(t, NewUsersSummaryDataSource())
 }
@@ -32,7 +25,7 @@ func TestUsersSummaryDataSource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
 
 	express := &entitlementreads.AccessLevel{
 		AccountLicenseType: converter.String("express"),
@@ -41,7 +34,7 @@ func TestUsersSummaryDataSource_Read(t *testing.T) {
 		Status:             converter.String("active"),
 	}
 	reads.EXPECT().
-		GetUsersSummary(clients.Ctx, entitlementreads.GetUsersSummaryArgs{Select: converter.String("Licenses,Groups")}).
+		GetUsersSummary(context.Background(), entitlementreads.GetUsersSummaryArgs{Select: converter.String("Licenses,Groups")}).
 		Return(&entitlementreads.UsersSummary{
 			Licenses: &[]entitlementreads.LicenseSummary{{
 				AccountLicenseType:        converter.String("express"),
@@ -99,8 +92,8 @@ func TestUsersSummaryDataSource_Read_EmptySummaryYieldsEmptyListsAndNullDefault(
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetUsersSummary(clients.Ctx, entitlementreads.GetUsersSummaryArgs{}).
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().GetUsersSummary(context.Background(), entitlementreads.GetUsersSummaryArgs{}).
 		Return(&entitlementreads.UsersSummary{}, nil).Times(1)
 
 	var out usersSummaryDataModel
@@ -118,8 +111,8 @@ func TestUsersSummaryDataSource_Read_ServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockEntitlementreadsClient(ctrl)
-	clients := &client.AggregatedClient{EntitlementReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetUsersSummary(clients.Ctx, entitlementreads.GetUsersSummaryArgs{}).
+	clients := &client.AggregatedClient{EntitlementReadsClient: reads}
+	reads.EXPECT().GetUsersSummary(context.Background(), entitlementreads.GetUsersSummaryArgs{}).
 		Return(nil, errors.New("boom")).Times(1)
 
 	resp := entitlementReadsTestRead(t, NewUsersSummaryDataSource(), clients, &usersSummaryDataModel{}, nil)

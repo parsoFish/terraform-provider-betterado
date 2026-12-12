@@ -151,11 +151,11 @@ func (d *WorkItemRecyclebinDataSource) Read(ctx context.Context, req datasource.
 		err   error
 	)
 	if model.WorkItemID.IsNull() {
-		items, err = d.readAll(project)
+		items, err = d.readAll(ctx, project)
 		model.ID = types.StringValue(project)
 	} else {
 		var item workItemRecyclebinItemModel
-		item, err = d.readOne(project, int(model.WorkItemID.ValueInt64()))
+		item, err = d.readOne(ctx, project, int(model.WorkItemID.ValueInt64()))
 		items = []workItemRecyclebinItemModel{item}
 		model.ID = types.StringValue(fmt.Sprintf("%s/%d", project, model.WorkItemID.ValueInt64()))
 	}
@@ -170,8 +170,8 @@ func (d *WorkItemRecyclebinDataSource) Read(ctx context.Context, req datasource.
 
 // readAll lists the recycle bin: the shallow list gives the IDs, the detail
 // endpoint is then asked for them in batches.
-func (d *WorkItemRecyclebinDataSource) readAll(project string) ([]workItemRecyclebinItemModel, error) {
-	refs, err := d.client.WorkItemTrackingClient.GetDeletedWorkItemShallowReferences(d.client.Ctx,
+func (d *WorkItemRecyclebinDataSource) readAll(ctx context.Context, project string) ([]workItemRecyclebinItemModel, error) {
+	refs, err := d.client.WorkItemTrackingClient.GetDeletedWorkItemShallowReferences(ctx,
 		workitemtracking.GetDeletedWorkItemShallowReferencesArgs{Project: &project})
 	if err != nil {
 		return nil, fmt.Errorf("listing the recycle bin of project %q: %+v", project, err)
@@ -189,7 +189,7 @@ func (d *WorkItemRecyclebinDataSource) readAll(project string) ([]workItemRecycl
 	items := make([]workItemRecyclebinItemModel, 0, len(ids))
 	for start := 0; start < len(ids); start += workItemRecyclebinBatchSize {
 		batch := ids[start:min(start+workItemRecyclebinBatchSize, len(ids))]
-		details, err := d.client.WorkItemTrackingClient.GetDeletedWorkItems(d.client.Ctx,
+		details, err := d.client.WorkItemTrackingClient.GetDeletedWorkItems(ctx,
 			workitemtracking.GetDeletedWorkItemsArgs{Project: &project, Ids: &batch})
 		if err != nil {
 			return nil, fmt.Errorf("reading deleted work items of project %q: %+v", project, err)
@@ -229,8 +229,8 @@ func (d *WorkItemRecyclebinDataSource) readAll(project string) ([]workItemRecycl
 }
 
 // readOne reads a single deleted work item, with the fields it had.
-func (d *WorkItemRecyclebinDataSource) readOne(project string, id int) (workItemRecyclebinItemModel, error) {
-	deleted, err := d.client.WorkItemTrackingClient.GetDeletedWorkItem(d.client.Ctx,
+func (d *WorkItemRecyclebinDataSource) readOne(ctx context.Context, project string, id int) (workItemRecyclebinItemModel, error) {
+	deleted, err := d.client.WorkItemTrackingClient.GetDeletedWorkItem(ctx,
 		workitemtracking.GetDeletedWorkItemArgs{Project: &project, Id: &id})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {

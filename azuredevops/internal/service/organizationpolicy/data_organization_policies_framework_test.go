@@ -38,10 +38,6 @@ func (f *organizationPoliciesFakeClient) GetPolicyInformation(context.Context, a
 	return nil, errors.New("the data source never reads policy information")
 }
 
-func (f *organizationPoliciesFakeClient) UpdatePolicy(context.Context, adoorganizationpolicy.UpdatePolicyArgs) error {
-	return errors.New("the data source never writes")
-}
-
 func organizationPoliciesValue(text string) *adoorganizationpolicy.PolicyValue {
 	v := adoorganizationpolicy.PolicyValue(text)
 	return &v
@@ -78,12 +74,6 @@ func organizationPoliciesRead(t *testing.T, c *client.AggregatedClient, names []
 	return resp, sResp
 }
 
-func TestOrganizationPoliciesDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewOrganizationPoliciesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_organization_policies", resp.TypeName)
-}
-
 func TestOrganizationPoliciesDataSource_ReadsEveryNameOrderedByName(t *testing.T) {
 	fake := &organizationPoliciesFakeClient{policies: map[string]*adoorganizationpolicy.Policy{
 		"Policy.DisallowSecureShell": {
@@ -95,7 +85,7 @@ func TestOrganizationPoliciesDataSource_ReadsEveryNameOrderedByName(t *testing.T
 			EffectiveValue: organizationPoliciesValue("True"),
 		},
 	}}
-	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake, Ctx: context.Background()},
+	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake},
 		[]string{"Policy.DisallowSecureShell", "Policy.AllowAnonymousAccess"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.ElementsMatch(t, []string{"Policy.AllowAnonymousAccess", "Policy.DisallowSecureShell"}, fake.asked)
@@ -118,7 +108,7 @@ func TestOrganizationPoliciesDataSource_ReadsEveryNameOrderedByName(t *testing.T
 
 func TestOrganizationPoliciesDataSource_AnEmptyAnswerKeepsTheNameAsked(t *testing.T) {
 	fake := &organizationPoliciesFakeClient{policies: map[string]*adoorganizationpolicy.Policy{"Policy.Unlisted": {}}}
-	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake, Ctx: context.Background()}, []string{"Policy.Unlisted"})
+	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake}, []string{"Policy.Unlisted"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var policies []organizationPoliciesEntry
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("policies"), &policies).HasError())
@@ -130,7 +120,7 @@ func TestOrganizationPoliciesDataSource_AnEmptyAnswerKeepsTheNameAsked(t *testin
 
 func TestOrganizationPoliciesDataSource_AFailedReadNamesThePolicy(t *testing.T) {
 	fake := &organizationPoliciesFakeClient{policies: map[string]*adoorganizationpolicy.Policy{}, failOn: "Policy.LogAuditEvents"}
-	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake, Ctx: context.Background()}, []string{"Policy.LogAuditEvents"})
+	resp, _ := organizationPoliciesRead(t, &client.AggregatedClient{OrganizationPolicyClient: fake}, []string{"Policy.LogAuditEvents"})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "Policy.LogAuditEvents")
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "service says no")

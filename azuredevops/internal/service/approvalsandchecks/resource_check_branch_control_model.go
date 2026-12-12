@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -27,8 +28,8 @@ const branchControlTimeoutMax = 2147483647
 // the service to serve the configuration it just stored when the write's own response is
 // incomplete. They are variables so the unit tests can shorten them.
 var (
-	branchControlSettleTimeout  = 30 * time.Second
-	branchControlSettleInterval = 2 * time.Second
+	branchControlSettleTimeout  time.Duration // zero: the retry package's default
+	branchControlSettleInterval time.Duration // zero: the retry package's default
 )
 
 // branchControlModel is the Terraform model shared by the branch control check resource and
@@ -278,22 +279,21 @@ func branchControlAfterWrite(ctx context.Context, c *client.AggregatedClient, pr
 	if written == nil || written.Id == nil {
 		return nil, fmt.Errorf("the service returned no check configuration id for the write")
 	}
-	deadline := time.Now().Add(branchControlSettleTimeout)
-	for {
-		check, notFound, err := readCheckFromAPI(c, projectID, *written.Id)
+	check, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("check configuration %d to reach version %d", *written.Id, minVersion),
+		Timeout:  branchControlSettleTimeout,
+		Interval: branchControlSettleInterval,
+	}, func(context.Context) (*pipelineschecksextras.CheckConfiguration, bool, error) {
+		check, notFound, err := readCheckFromAPI(ctx, c, projectID, *written.Id)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if !notFound && branchControlWriteComplete(check, minVersion) {
-			return check, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("check configuration %d did not reach version %d within %s of the write", *written.Id, minVersion, branchControlSettleTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(branchControlSettleInterval):
-		}
+		return check, !notFound && branchControlWriteComplete(check, minVersion), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("check configuration %d did not reach version %d within %s of the write", *written.Id, minVersion, t.Timeout)
+		})
 	}
+	return check, nil
 }

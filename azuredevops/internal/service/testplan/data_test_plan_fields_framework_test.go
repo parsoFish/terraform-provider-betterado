@@ -19,21 +19,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
-func TestUnitTestPlanDataFields_SchemaExposesEveryField(t *testing.T) {
-	var resp datasource.SchemaResponse
-	NewTestPlanDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	for _, name := range []string{
-		"description", "state", "owner", "build_id", "build_definition_id", "build_definition_name",
-		"release_definition_id", "release_environment_definition_id", "sync_outcome_across_suites",
-		"revision", "updated_by", "updated_date", "previous_build_id", "root_suite_id", "root_suite_name",
-	} {
-		a, ok := resp.Schema.Attributes[name]
-		require.True(t, ok, name)
-		assert.True(t, a.IsComputed() && !a.IsOptional() && !a.IsRequired(), "%s is Computed only", name)
-	}
-}
-
 func TestUnitTestPlanDataFields_Flatten(t *testing.T) {
 	var m testPlanDataModel
 	flattenTestPlanData(&m, testPlanFieldsAPIPlan())
@@ -64,7 +49,7 @@ func testPlanDataFieldsRead(t *testing.T, readErr error) datasource.ReadResponse
 	} else {
 		m.EXPECT().GetTestPlanById(gomock.Any(), gomock.Any()).Return(testPlanFieldsAPIPlan(), nil)
 	}
-	d := &TestPlanDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	d := &TestPlanDataSource{client: &client.AggregatedClient{TestPlanClient: m}}
 
 	var sr datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sr)

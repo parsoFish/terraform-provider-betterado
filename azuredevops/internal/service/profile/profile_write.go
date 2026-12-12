@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
@@ -195,25 +197,26 @@ func profileUnreflected(w profileWrite, p *vspsProfile) string {
 // profileWaitReflects reads the profile until it shows everything in w, or the
 // timeout passes. It returns the profile it last read.
 func profileWaitReflects(ctx context.Context, read func(context.Context) (*vspsProfile, error), w profileWrite, interval, timeout time.Duration) (*vspsProfile, error) {
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
+	var pending string
+	p, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the profile to show the written value",
+		Timeout:  timeout,
+		Interval: interval,
+	}, func(ctx context.Context) (*vspsProfile, bool, error) {
 		p, err := read(ctx)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		pending := profileUnreflected(w, p)
-		if pending == "" {
-			return p, nil
+		pending = profileUnreflected(w, p)
+		return p, pending == "", nil
+	})
+	if err != nil {
+		if retry.IsTimeout(err) && !retry.ContextEnded(err) {
+			return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+				return fmt.Sprintf("timed out after %s waiting for %s to show the written value", t.Timeout, pending)
+			})
 		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for %s to show the written value: %w", pending, ctx.Err())
-		case <-deadline.C:
-			return nil, fmt.Errorf("timed out after %s waiting for %s to show the written value", timeout, pending)
-		case <-ticker.C:
-		}
+		return nil, err
 	}
+	return p, nil
 }

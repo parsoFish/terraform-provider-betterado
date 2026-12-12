@@ -3,7 +3,6 @@ package release
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -15,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasereads"
@@ -25,9 +25,6 @@ var (
 	_ datasource.DataSourceWithConfigure        = &releaseDefinitionEnvironmentsDataSource{}
 	_ datasource.DataSourceWithConfigValidators = &releaseDefinitionEnvironmentsDataSource{}
 )
-
-// releaseDefinitionEnvironmentsGUID matches a GUID.
-var releaseDefinitionEnvironmentsGUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // releaseDefinitionEnvironmentsDataSource is the data source for
 // betterado_release_definition_environments.
@@ -83,7 +80,7 @@ func (d *releaseDefinitionEnvironmentsDataSource) Schema(_ context.Context, _ da
 			"task_group_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID (a GUID) of a task group; lists the environments that use it.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(releaseDefinitionEnvironmentsGUID, "must be a GUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"property_filters": schema.ListAttribute{
 				Optional:    true,

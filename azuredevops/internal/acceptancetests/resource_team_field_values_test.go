@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -107,7 +108,7 @@ func teamFieldValuesAccLive(s *terraform.State, tfNode string) (*adowork.TeamFie
 		return nil, "", fmt.Errorf("building the client: %w", err)
 	}
 	projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
-	got, err := clients.WorkClient.GetTeamFieldValues(clients.Ctx, adowork.GetTeamFieldValuesArgs{
+	got, err := clients.WorkClient.GetTeamFieldValues(context.Background(), adowork.GetTeamFieldValuesArgs{
 		Project: converter.String(projectID),
 		Team:    converter.String(teamID),
 	})
@@ -123,11 +124,10 @@ func teamFieldValuesAccLive(s *terraform.State, tfNode string) (*adowork.TeamFie
 // and each area path with its include_children.
 func teamFieldValuesAccCheckLive(tfNode, wantDefault string, want map[string]bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		got, url, err := teamFieldValuesAccLive(s, tfNode)
+		got, _, err := teamFieldValuesAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team-field-values", url, got)
 		if got.DefaultValue == nil || !strings.EqualFold(*got.DefaultValue, wantDefault) {
 			return fmt.Errorf("live defaultValue = %v, want %q", got.DefaultValue, wantDefault)
 		}
@@ -167,8 +167,8 @@ func teamFieldValuesAccImportID(tfNode string) resource.ImportStateIdFunc {
 }
 
 // teamFieldValuesAccCheckDestroyed asserts through the API that the teams of the test are
-// gone. The resource leaves the area paths on the team (the service refuses a team
-// without any), so they go with the team. A deleted team disappears from the project's
+// gone. A team created by the test starts with no area path and the service refuses a
+// team without any, so destroying the resource leaves them on the team and they go with it. A deleted team disappears from the project's
 // team list at once, but a GET by id can keep serving it for minutes, so the list is
 // the authority, as it is for betterado_team.
 func teamFieldValuesAccCheckDestroyed(s *terraform.State) error {
@@ -182,7 +182,7 @@ func teamFieldValuesAccCheckDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
 		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, listErr := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(teamTopForDestroyCheck),
 			})
@@ -213,7 +213,7 @@ func TestAccTeamFieldValuesResource_basic(t *testing.T) {
 	tf := "betterado_team_field_values.test"
 	one, two := teamFieldValuesAccAreaPath(areaOne), teamFieldValuesAccAreaPath(areaTwo)
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamFieldValuesAccCheckDestroyed,
@@ -265,7 +265,7 @@ func TestAccTeamFieldValuesResource_basic(t *testing.T) {
 // TestAccTeamFieldValuesResource_defaultMustBeAValue asserts the provider rejects, at
 // plan time, a default that is not one of the area paths.
 func TestAccTeamFieldValuesResource_defaultMustBeAValue(t *testing.T) {
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
@@ -285,6 +285,177 @@ resource "betterado_team_field_values" "test" {
 `,
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`Default is not one of the area paths`),
+			},
+		},
+	})
+}
+
+// teamFieldValuesAccPrior is what the fixture project's default team owned before the test
+// changed it. Destroying the resource must put it back.
+type teamFieldValuesAccPrior struct {
+	project, team string
+	defaultValue  string
+	values        map[string]bool
+	recorded      bool
+}
+
+func teamFieldValuesAccSummary(got *adowork.TeamFieldValues) (string, map[string]bool) {
+	values := map[string]bool{}
+	defaultValue := ""
+	if got == nil {
+		return defaultValue, values
+	}
+	if got.DefaultValue != nil {
+		defaultValue = strings.ToLower(*got.DefaultValue)
+	}
+	if got.Values != nil {
+		for _, v := range *got.Values {
+			if v.Value != nil {
+				values[strings.ToLower(*v.Value)] = v.IncludeChildren != nil && *v.IncludeChildren
+			}
+		}
+	}
+	return defaultValue, values
+}
+
+// teamFieldValuesAccRecordPrior is a step check, run on a configuration that only looks the
+// default team up: it reads the area paths through the API before the resource exists and
+// puts them back when the test ends whatever Terraform did.
+func teamFieldValuesAccRecordPrior(t *testing.T, p *teamFieldValuesAccPrior) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		for node, dest := range map[string]*string{"data.betterado_project.project": &p.project, "data.betterado_team.default": &p.team} {
+			rs, ok := s.RootModule().Resources[node]
+			if !ok {
+				return fmt.Errorf("%s not found in state", node)
+			}
+			*dest = rs.Primary.ID
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
+		}
+		args := adowork.GetTeamFieldValuesArgs{Project: converter.String(p.project), Team: converter.String(p.team)}
+		got, err := clients.WorkClient.GetTeamFieldValues(context.Background(), args)
+		if err != nil {
+			return fmt.Errorf("reading the area paths before the test: %w", err)
+		}
+		p.defaultValue, p.values = teamFieldValuesAccSummary(got)
+		p.recorded = true
+		t.Cleanup(func() {
+			if got == nil || got.Values == nil || len(*got.Values) == 0 {
+				return
+			}
+			if _, err := clients.WorkClient.UpdateTeamFieldValues(context.Background(), adowork.UpdateTeamFieldValuesArgs{
+				Project: args.Project, Team: args.Team,
+				Patch: &adowork.TeamFieldValuesPatch{DefaultValue: got.DefaultValue, Values: got.Values},
+			}); err != nil {
+				t.Errorf("restoring the area paths of team %s: %v", p.team, err)
+			}
+		})
+		return nil
+	}
+}
+
+// teamFieldValuesAccCheckRestored is the destroy check: it reads the area paths through the
+// API and asserts the destroyed resource put back what the team owned before.
+func teamFieldValuesAccCheckRestored(p *teamFieldValuesAccPrior) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		if !p.recorded {
+			return fmt.Errorf("the area paths were not recorded before the test, so the restore cannot be checked")
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
+		}
+		return testutils.EventuallyGone(func() error {
+			got, err := clients.WorkClient.GetTeamFieldValues(context.Background(), adowork.GetTeamFieldValuesArgs{
+				Project: converter.String(p.project), Team: converter.String(p.team),
+			})
+			if err != nil {
+				return err
+			}
+			defaultValue, values := teamFieldValuesAccSummary(got)
+			if defaultValue != p.defaultValue || fmt.Sprint(values) != fmt.Sprint(p.values) {
+				return fmt.Errorf("after destroy the default team owns %v (default %q), it owned %v (default %q) before", values, defaultValue, p.values, p.defaultValue)
+			}
+			return nil
+		})
+	}
+}
+
+// teamFieldValuesAccDefaultTeamLookup finds the fixture project's default team.
+func teamFieldValuesAccDefaultTeamLookup() string {
+	return fmt.Sprintf(`
+data "betterado_project" "project" {
+  name = %[1]q
+}
+
+data "betterado_team" "default" {
+  project_id = data.betterado_project.project.id
+  name       = "${data.betterado_project.project.name} Team"
+}
+`, SharedFixtureProjectName)
+}
+
+// TestAccTeamFieldValuesResource_restoresTheAdoptedAreaPaths lets the resource adopt the
+// area paths of the fixture project's default team, replaces them, and destroys it: the
+// area paths the team owned are read back through the API.
+func TestAccTeamFieldValuesResource_restoresTheAdoptedAreaPaths(t *testing.T) {
+	areaOne, areaTwo := testutils.GenerateResourceName(), testutils.GenerateResourceName()
+	var prior teamFieldValuesAccPrior
+	tf := "betterado_team_field_values.test"
+	one, two := teamFieldValuesAccAreaPath(areaOne), teamFieldValuesAccAreaPath(areaTwo)
+
+	config := teamFieldValuesAccDefaultTeamLookup() + fmt.Sprintf(`
+resource "betterado_area" "one" {
+  project_id = data.betterado_project.project.id
+  name       = %q
+}
+
+resource "betterado_area" "two" {
+  project_id = data.betterado_project.project.id
+  name       = %q
+}
+
+resource "betterado_team_field_values" "test" {
+  project_id    = data.betterado_project.project.id
+  team_id       = data.betterado_team.default.id
+  default_value = "${data.betterado_project.project.name}\\${betterado_area.one.name}"
+
+  values = [
+    {
+      value            = "${data.betterado_project.project.name}\\${betterado_area.one.name}"
+      include_children = true
+    },
+    {
+      value = "${data.betterado_project.project.name}\\${betterado_area.two.name}"
+    },
+  ]
+}
+`, areaOne, areaTwo)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             teamFieldValuesAccCheckRestored(&prior),
+		Steps: []resource.TestStep{
+			// Record what the team owns before the resource adopts it.
+			{
+				Config: teamFieldValuesAccDefaultTeamLookup(),
+				Check:  teamFieldValuesAccRecordPrior(t, &prior),
+			},
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tf, "default_value", one),
+					resource.TestCheckResourceAttr(tf, "values.#", "2"),
+					teamFieldValuesAccCheckLive(tf, one, map[string]bool{one: true, two: false}),
+				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

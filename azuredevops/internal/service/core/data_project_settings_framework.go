@@ -26,7 +26,6 @@ type ProjectSettingsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectSettingsDataSource returns a new datasource.DataSource.
 func NewProjectSettingsDataSource() datasource.DataSource {
 	return &ProjectSettingsDataSource{}
 }
@@ -81,7 +80,7 @@ func (d *ProjectSettingsDataSource) Read(ctx context.Context, req datasource.Rea
 		return
 	}
 
-	settings, err := d.client.CoreExtrasClient.GetProjectSettings(d.client.Ctx, &coreextras.GetProjectSettingsArgs{
+	settings, err := d.client.CoreExtrasClient.GetProjectSettings(ctx, &coreextras.GetProjectSettingsArgs{
 		Project: converter.String(model.ProjectID.ValueString()),
 	})
 	if err != nil {

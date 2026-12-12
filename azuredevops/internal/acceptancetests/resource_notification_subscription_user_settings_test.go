@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -24,7 +25,7 @@ const notificationUserSettingsAccNode = "betterado_notification_subscription_use
 func notificationUserSettingsAccCaller(t *testing.T, clients *client.AggregatedClient) string {
 	t.Helper()
 	url := strings.TrimRight(clients.OrganizationURL, "/") + "/_apis/connectionData"
-	req, err := http.NewRequestWithContext(clients.Ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 	if err != nil {
 		t.Fatalf("building the connectionData request: %v", err)
 	}
@@ -59,7 +60,7 @@ func notificationUserSettingsAccOptedOutOf(clients *client.AggregatedClient, sub
 	if err != nil {
 		return nil, err
 	}
-	subs, err := clients.NotificationClient.ListSubscriptions(clients.Ctx, notificationapi.ListSubscriptionsArgs{TargetId: &user})
+	subs, err := clients.NotificationClient.ListSubscriptions(context.Background(), notificationapi.ListSubscriptionsArgs{TargetId: &user})
 	if err != nil {
 		return nil, err
 	}
@@ -75,12 +76,12 @@ func notificationUserSettingsAccOptedOutOf(clients *client.AggregatedClient, sub
 }
 
 // notificationUserSettingsAccPick returns a shared subscription the caller can opt out of
-// and is opted in to now, so that destroying the resource (which opts back in) returns the
-// organisation to the state the test found. The state is restored on cleanup regardless.
-func notificationUserSettingsAccPick(t *testing.T, clients *client.AggregatedClient, caller string) string {
+// and is opted in to now, with the opted-out value found (the one destroy must put back, as the
+// test sets the other). The value found is restored on cleanup regardless, as a safety net.
+func notificationUserSettingsAccPick(t *testing.T, clients *client.AggregatedClient, caller string) (string, bool) {
 	t.Helper()
 	user := uuid.MustParse(caller)
-	subs, err := clients.NotificationClient.ListSubscriptions(clients.Ctx, notificationapi.ListSubscriptionsArgs{TargetId: &user})
+	subs, err := clients.NotificationClient.ListSubscriptions(context.Background(), notificationapi.ListSubscriptionsArgs{TargetId: &user})
 	if err != nil {
 		t.Fatalf("listing subscriptions: %v", err)
 	}
@@ -89,10 +90,10 @@ func notificationUserSettingsAccPick(t *testing.T, clients *client.AggregatedCli
 			if sub.Id == nil || sub.UserSettings == nil || sub.UserSettings.OptedOut == nil || *sub.UserSettings.OptedOut {
 				continue
 			}
-			subscriptionID := *sub.Id
+			subscriptionID, prior := *sub.Id, *sub.UserSettings.OptedOut
 			t.Cleanup(func() {
-				restore := false
-				_, restoreErr := clients.NotificationClient.UpdateSubscriptionUserSettings(clients.Ctx, notificationapi.UpdateSubscriptionUserSettingsArgs{
+				restore := prior
+				_, restoreErr := clients.NotificationClient.UpdateSubscriptionUserSettings(context.Background(), notificationapi.UpdateSubscriptionUserSettingsArgs{
 					SubscriptionId: &subscriptionID,
 					UserId:         &user,
 					UserSettings:   &notificationapi.SubscriptionUserSettings{OptedOut: &restore},
@@ -101,11 +102,11 @@ func notificationUserSettingsAccPick(t *testing.T, clients *client.AggregatedCli
 					t.Errorf("restoring the user settings of %s: %v", subscriptionID, restoreErr)
 				}
 			})
-			return subscriptionID
+			return subscriptionID, prior
 		}
 	}
 	t.Skip("no shared subscription the caller can opt out of and is opted in to")
-	return ""
+	return "", false
 }
 
 func hclNotificationSubscriptionUserSettings(subscriptionID, userID string, optedOut bool) string {
@@ -137,17 +138,15 @@ func notificationUserSettingsAccOptedOut(subscriptionID, userID string, want boo
 			if *got != want {
 				return fmt.Errorf("subscription %s: API optedOut = %t, want %t", subscriptionID, *got, want)
 			}
-			orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-notification-subscription-user-settings",
-				fmt.Sprintf("%s/_apis/notification/subscriptions?targetId=%s&api-version=7.1-preview.1", orgURL, userID), got)
 			return nil
 		})
 	}
 }
 
 // TestAccNotificationSubscriptionUserSettings_basic opts the authenticated user out of a
-// default (shared) subscription, changes it back, imports it, and checks destroy leaves the
-// user opted in. The prior state is restored on cleanup.
+// default (shared) subscription, changes it back, imports it, and checks destroy puts back the
+// choice the user had when the resource adopted it (read back through the API). The prior choice
+// is also restored on cleanup, as a safety net.
 func TestAccNotificationSubscriptionUserSettings_basic(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live acceptance test")
@@ -157,12 +156,12 @@ func TestAccNotificationSubscriptionUserSettings_basic(t *testing.T) {
 		t.Fatalf("building the client: %v", err)
 	}
 	caller := notificationUserSettingsAccCaller(t, clients)
-	subscriptionID := notificationUserSettingsAccPick(t, clients, caller)
+	subscriptionID, prior := notificationUserSettingsAccPick(t, clients, caller)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             notificationUserSettingsAccCheckDestroyed(subscriptionID, caller),
+		CheckDestroy:             notificationUserSettingsAccCheckDestroyed(subscriptionID, caller, prior),
 		Steps: []resource.TestStep{
 			// Step 1: opt out (the non-default value) and read it back through the API.
 			{
@@ -204,8 +203,9 @@ func TestAccNotificationSubscriptionUserSettings_basic(t *testing.T) {
 	})
 }
 
-// notificationUserSettingsAccCheckDestroyed asserts destroy opted the user back in.
-func notificationUserSettingsAccCheckDestroyed(subscriptionID, userID string) resource.TestCheckFunc {
+// notificationUserSettingsAccCheckDestroyed asserts destroy put back the choice the user had
+// before the resource adopted it, reading it through the API.
+func notificationUserSettingsAccCheckDestroyed(subscriptionID, userID string, prior bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		managed := false
 		for _, rs := range s.RootModule().Resources {
@@ -225,8 +225,11 @@ func notificationUserSettingsAccCheckDestroyed(subscriptionID, userID string) re
 			if err != nil {
 				return fmt.Errorf("listing the subscriptions of %s after destroy: %w", userID, err)
 			}
-			if got != nil && *got {
-				return fmt.Errorf("subscription %s: the user is still opted out after destroy", subscriptionID)
+			if got == nil {
+				return fmt.Errorf("subscription %s returned no user settings for %s after destroy", subscriptionID, userID)
+			}
+			if *got != prior {
+				return fmt.Errorf("subscription %s: optedOut is %t after destroy, it was %t before the resource adopted it", subscriptionID, *got, prior)
 			}
 			return nil
 		})

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -106,21 +107,19 @@ func checkBuildArtifactsMatchAPI(tfNode string, run *build03AccRun, name string)
 			return err
 		}
 		var want []build.BuildArtifact
-		evidenceURL := fmt.Sprintf("%s/%s/_apis/build/builds/%d/artifacts", build03AccOrgURL(), SharedFixtureProjectName, run.BuildID)
 		if name == "" {
-			list, listErr := clients.BuildClient.GetArtifacts(clients.Ctx, build.GetArtifactsArgs{
+			list, listErr := clients.BuildClient.GetArtifacts(context.Background(), build.GetArtifactsArgs{
 				Project: converter.String(SharedFixtureProjectName),
 				BuildId: converter.Int(run.BuildID),
 			})
 			if listErr != nil {
 				return fmt.Errorf("reading the artifacts of build %d: %w", run.BuildID, listErr)
 			}
-			_ = testutils.CaptureLiveEvidence("acceptance-data-build-artifacts", evidenceURL+"?api-version=7.1", list)
 			if list != nil {
 				want = *list
 			}
 		} else {
-			one, getErr := clients.BuildClient.GetArtifact(clients.Ctx, build.GetArtifactArgs{
+			one, getErr := clients.BuildClient.GetArtifact(context.Background(), build.GetArtifactArgs{
 				Project:      converter.String(SharedFixtureProjectName),
 				BuildId:      converter.Int(run.BuildID),
 				ArtifactName: converter.String(name),

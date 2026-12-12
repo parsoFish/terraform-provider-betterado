@@ -5,13 +5,13 @@ package workitemtrackingprocess
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -23,6 +23,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -111,8 +113,6 @@ func (d controlStaticBoolDefault) DefaultBool(_ context.Context, _ defaults.Bool
 	resp.PlanValue = types.BoolValue(d.value)
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type controlResource struct {
 	client *client.AggregatedClient
 }
@@ -121,8 +121,6 @@ type controlResource struct {
 func NewControlResource() resource.Resource {
 	return &controlResource{}
 }
-
-// ── Models ─────────────────────────────────────────────────────────────────────
 
 type controlContributionModel struct {
 	ContributionID        types.String `tfsdk:"contribution_id"`
@@ -161,13 +159,9 @@ var controlContributionAttrTypes = map[string]attr.Type{
 
 var controlContributionObjectType = types.ObjectType{AttrTypes: controlContributionAttrTypes}
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_control"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *controlResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -182,6 +176,7 @@ func (r *controlResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					controlRequiresReplaceString{},
@@ -303,8 +298,6 @@ func (r *controlResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -317,8 +310,6 @@ func (r *controlResource) Configure(_ context.Context, req resource.ConfigureReq
 	r.client = c
 }
 
-// ── Create ─────────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_control Create: provider client not configured")
@@ -330,6 +321,10 @@ func (r *controlResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	controlBody, diags := expandControl(ctx, model)
 	resp.Diagnostics.Append(diags...)
@@ -339,7 +334,6 @@ func (r *controlResource) Create(ctx context.Context, req resource.CreateRequest
 	control := *controlBody
 	control.Id = converter.String(model.ControlID.ValueString())
 
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 
@@ -377,8 +371,6 @@ func (r *controlResource) Create(ctx context.Context, req resource.CreateRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_control Read: provider client not configured")
@@ -388,6 +380,9 @@ func (r *controlResource) Read(ctx context.Context, req resource.ReadRequest, re
 	var model controlResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
 		return
 	}
 
@@ -403,8 +398,6 @@ func (r *controlResource) Read(ctx context.Context, req resource.ReadRequest, re
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ─────────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_control Update: provider client not configured")
@@ -417,10 +410,13 @@ func (r *controlResource) Update(ctx context.Context, req resource.UpdateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	plan.ID = currentState.ID
 	controlID := plan.ID.ValueString()
-	processID := converter.UUID(plan.ProcessID.ValueString())
 	witRefName := plan.WorkItemTypeID.ValueString()
 	groupID := plan.GroupID.ValueString()
 
@@ -469,8 +465,6 @@ func (r *controlResource) Update(ctx context.Context, req resource.UpdateRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *controlResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_control Delete: provider client not configured")
@@ -482,9 +476,12 @@ func (r *controlResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	controlID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 
@@ -500,8 +497,6 @@ func (r *controlResource) Delete(ctx context.Context, req resource.DeleteRequest
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting control: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 func (r *controlResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, "/", 4)
@@ -534,8 +529,11 @@ func (r *controlResource) ImportState(ctx context.Context, req resource.ImportSt
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 func (r *controlResource) readControlIntoModel(ctx context.Context, model *controlResourceModel) error {
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return uuidErr
+	}
 	controlID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 
@@ -571,9 +569,6 @@ func (r *controlResource) readControlIntoModel(ctx context.Context, model *contr
 // controlWriteTimeout bounds how long Update waits for the layout to show a write.
 const controlWriteTimeout = 2 * time.Minute
 
-// errControlWriteNotVisible marks a read that does not yet reflect the written control.
-var errControlWriteNotVisible = errors.New("the layout does not yet show the written control")
-
 // controlWriteVisible reports whether the read-back control carries the fields a
 // write sets deterministically (label, visibility, read-only). Order is
 // left out: the service normalises positions.
@@ -591,18 +586,16 @@ func controlWriteVisible(written, read controlResourceModel) bool {
 // is not found in its group or the read still shows the state before the write.
 func (r *controlResource) waitForControlWrite(ctx context.Context, model *controlResourceModel) error {
 	written := *model
-	var latest controlResourceModel
-	err := utils.RetryOnCondition(ctx, controlWriteTimeout, func() error {
-		latest = written
+	latest, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("control %s to show the write", written.ID.ValueString()),
+		Timeout:   controlWriteTimeout,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (controlResourceModel, bool, error) {
+		latest := written
 		if err := r.readControlIntoModel(ctx, &latest); err != nil {
-			return err
+			return latest, false, err
 		}
-		if !controlWriteVisible(written, latest) {
-			return errControlWriteNotVisible
-		}
-		return nil
-	}, func(err error) bool {
-		return errors.Is(err, errControlWriteNotVisible) || utils.ResponseWasNotFound(err)
+		return latest, controlWriteVisible(written, latest), nil
 	})
 	if err != nil {
 		return fmt.Errorf("reading back control %s after the write: %w", written.ID.ValueString(), err)

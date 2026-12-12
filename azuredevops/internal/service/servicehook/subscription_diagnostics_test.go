@@ -84,7 +84,7 @@ func configuredResource(t *testing.T, ctrl *gomock.Controller) (resource.Resourc
 	mock := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	var cresp resource.ConfigureResponse
 	r.(resource.ResourceWithConfigure).Configure(context.Background(), resource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{ServiceHooksClient: mock, Ctx: context.Background()},
+		ProviderData: &client.AggregatedClient{ServiceHooksClient: mock},
 	}, &cresp)
 	require.False(t, cresp.Diagnostics.HasError())
 	return r, mock, schemaResp
@@ -201,7 +201,7 @@ func TestSubscriptionDiagnostics_Expand(t *testing.T) {
 
 func TestSubscriptionDiagnostics_Flatten(t *testing.T) {
 	var m subscriptionDiagnosticsModel
-	diags := flattenDiagnostics(subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(false, true), &m)
+	diags := flattenDiagnostics(context.Background(), subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(false, true), &m)
 	require.False(t, diags.HasError())
 	assert.Equal(t, subscriptionDiagnosticsTestSubscriptionID, m.ID.ValueString())
 
@@ -228,7 +228,7 @@ func TestSubscriptionDiagnostics_Flatten(t *testing.T) {
 	assert.True(t, off.TracedEntries.IsNull())
 
 	var empty subscriptionDiagnosticsModel
-	require.False(t, flattenDiagnostics(subscriptionDiagnosticsTestSubscriptionID, nil, &empty).HasError())
+	require.False(t, flattenDiagnostics(context.Background(), subscriptionDiagnosticsTestSubscriptionID, nil, &empty).HasError())
 	assert.False(t, empty.DeliveryResults.IsNull())
 }
 
@@ -314,9 +314,23 @@ func TestPutDiagnostics_TimeoutAndCancellation(t *testing.T) {
 	})
 }
 
+// diagnosticsTestCreate runs Create's logic with an in-memory private state (the framework's own
+// type cannot be built outside the framework).
+func diagnosticsTestCreate(t *testing.T, r resource.Resource, plan tfsdk.Plan, resp *resource.CreateResponse) {
+	t.Helper()
+	resp.Diagnostics.Append(r.(*servicehookSubscriptionDiagnosticsResource).create(context.Background(), plan, diagnosticsTestStore{}, &resp.State)...)
+}
+
+// diagnosticsTestPrior expects the read of the existing diagnostics that Create makes before it
+// writes (the adoption record).
+func diagnosticsTestPrior(mock *azdosdkmocks.MockServicehooksClient, delivery, evaluation bool) {
+	mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(serverDiagnostics(delivery, evaluation), nil).Times(1)
+}
+
 func TestSubscriptionDiagnostics_Create(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	r, mock, schemaResp := configuredResource(t, ctrl)
+	diagnosticsTestPrior(mock, false, false)
 
 	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.UpdateSubscriptionDiagnosticsArgs) (*notification.SubscriptionDiagnostics, error) {
@@ -330,7 +344,7 @@ func TestSubscriptionDiagnostics_Create(t *testing.T) {
 	)
 
 	resp := resource.CreateResponse{State: stateFor(t, schemaResp, nil)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: planFor(t, schemaResp, plannedModel(t, nil, boolPtr(true), nil))}, &resp)
+	diagnosticsTestCreate(t, r, planFor(t, schemaResp, plannedModel(t, nil, boolPtr(true), nil)), &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%s", resp.Diagnostics)
 
 	var got subscriptionDiagnosticsModel
@@ -346,10 +360,10 @@ func TestSubscriptionDiagnostics_Create(t *testing.T) {
 func TestSubscriptionDiagnostics_CreateWithoutSettingsOnlyReads(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	r, mock, schemaResp := configuredResource(t, ctrl)
-	mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(serverDiagnostics(false, false), nil)
+	mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(serverDiagnostics(false, false), nil).Times(2) // the adoption read, then the read that stands in for a write
 
 	resp := resource.CreateResponse{State: stateFor(t, schemaResp, nil)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: planFor(t, schemaResp, plannedModel(t, nil, nil, nil))}, &resp)
+	diagnosticsTestCreate(t, r, planFor(t, schemaResp, plannedModel(t, nil, nil, nil)), &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%s", resp.Diagnostics)
 }
 
@@ -368,7 +382,7 @@ func TestSubscriptionDiagnostics_UpdateUsesWriteResponseNotStaleRead(t *testing.
 	)
 
 	var prior subscriptionDiagnosticsModel
-	require.False(t, flattenDiagnostics(subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(true, false), &prior).HasError())
+	require.False(t, flattenDiagnostics(context.Background(), subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(true, false), &prior).HasError())
 	resp := resource.UpdateResponse{State: stateFor(t, schemaResp, &prior)}
 	r.Update(context.Background(), resource.UpdateRequest{
 		Plan:  planFor(t, schemaResp, plannedModel(t, nil, boolPtr(true), boolPtr(true))),
@@ -386,9 +400,10 @@ func TestSubscriptionDiagnostics_UpdateUsesWriteResponseNotStaleRead(t *testing.
 func TestSubscriptionDiagnostics_WriteErrorIsReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	r, mock, schemaResp := configuredResource(t, ctrl)
+	diagnosticsTestPrior(mock, false, false)
 	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 	resp := resource.CreateResponse{State: stateFor(t, schemaResp, nil)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: planFor(t, schemaResp, plannedModel(t, nil, boolPtr(true), nil))}, &resp)
+	diagnosticsTestCreate(t, r, planFor(t, schemaResp, plannedModel(t, nil, boolPtr(true), nil)), &resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }
@@ -400,7 +415,7 @@ func notFoundErr() error {
 
 func TestSubscriptionDiagnostics_Read(t *testing.T) {
 	var prior subscriptionDiagnosticsModel
-	require.False(t, flattenDiagnostics(subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(false, false), &prior).HasError())
+	require.False(t, flattenDiagnostics(context.Background(), subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(false, false), &prior).HasError())
 
 	t.Run("404 removes the resource", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
@@ -435,46 +450,6 @@ func TestSubscriptionDiagnostics_Read(t *testing.T) {
 	})
 }
 
-func TestSubscriptionDiagnostics_DeleteSwitchesTracingOff(t *testing.T) {
-	var prior subscriptionDiagnosticsModel
-	require.False(t, flattenDiagnostics(subscriptionDiagnosticsTestSubscriptionID, serverDiagnostics(true, true), &prior).HasError())
-
-	t.Run("switches both tracing settings off and leaves delivery results alone", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		r, mock, schemaResp := configuredResource(t, ctrl)
-		mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).DoAndReturn(
-			func(_ context.Context, args servicehooks.UpdateSubscriptionDiagnosticsArgs) (*notification.SubscriptionDiagnostics, error) {
-				p := args.UpdateParameters
-				assert.Nil(t, p.DeliveryResults, "the service rejects writes to delivery results")
-				for _, s := range []*notification.UpdateSubscripitonTracingParameters{p.DeliveryTracing, p.EvaluationTracing} {
-					require.NotNil(t, s)
-					assert.False(t, *s.Enabled)
-				}
-				return serverDiagnostics(false, false), nil
-			},
-		)
-		resp := resource.DeleteResponse{State: stateFor(t, schemaResp, &prior)}
-		r.Delete(context.Background(), resource.DeleteRequest{State: stateFor(t, schemaResp, &prior)}, &resp)
-		require.False(t, resp.Diagnostics.HasError(), "%s", resp.Diagnostics)
-	})
-	t.Run("a subscription already gone is not an error", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		r, mock, schemaResp := configuredResource(t, ctrl)
-		mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(nil, notFoundErr())
-		resp := resource.DeleteResponse{State: stateFor(t, schemaResp, &prior)}
-		r.Delete(context.Background(), resource.DeleteRequest{State: stateFor(t, schemaResp, &prior)}, &resp)
-		require.False(t, resp.Diagnostics.HasError())
-	})
-	t.Run("other errors surface", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		r, mock, schemaResp := configuredResource(t, ctrl)
-		mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(nil, errors.New("denied"))
-		resp := resource.DeleteResponse{State: stateFor(t, schemaResp, &prior)}
-		r.Delete(context.Background(), resource.DeleteRequest{State: stateFor(t, schemaResp, &prior)}, &resp)
-		require.True(t, resp.Diagnostics.HasError())
-	})
-}
-
 func TestSubscriptionDiagnostics_ImportState(t *testing.T) {
 	r, schemaResp := diagnosticsResourceSchema(t)
 	imp := r.(resource.ResourceWithImportState)
@@ -496,7 +471,7 @@ func TestSubscriptionDiagnosticsDataSource_Read(t *testing.T) {
 	mock := azdosdkmocks.NewMockServicehooksClient(ctrl)
 	ds := NewServicehookSubscriptionDiagnosticsDataSource()
 	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{ServiceHooksClient: mock, Ctx: context.Background()},
+		ProviderData: &client.AggregatedClient{ServiceHooksClient: mock},
 	}, &datasource.ConfigureResponse{})
 
 	var schemaResp datasource.SchemaResponse

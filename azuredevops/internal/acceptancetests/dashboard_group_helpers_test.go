@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -17,36 +18,35 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardgroup"
 )
 
-// dashboardGroupAccClient builds an AggregatedClient from the AZDO env vars; the mux provider factory does
-// not wire a provider singleton whose Meta the checks could use.
+// dashboardGroupAccClient builds an AggregatedClient from the AZDO env vars; the provider the test
+// harness starts runs in another process.
 func dashboardGroupAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
 }
 
 // dashboardGroupAccRead reads the group of the team in the named resource from the service.
-func dashboardGroupAccRead(s *terraform.State, node string) (*azdodashboard.DashboardGroup, string, error) {
+func dashboardGroupAccRead(s *terraform.State, node string) (*azdodashboard.DashboardGroup, error) {
 	res, ok := s.RootModule().Resources[node]
 	if !ok {
-		return nil, "", fmt.Errorf("did not find %s in the Terraform state", node)
+		return nil, fmt.Errorf("did not find %s in the Terraform state", node)
 	}
 	clients, err := dashboardGroupAccClient()
 	if err != nil {
-		return nil, "", fmt.Errorf("getting client: %w", err)
+		return nil, fmt.Errorf("getting client: %w", err)
 	}
 	project, team := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
-	group, err := clients.DashboardGroupClient.GetDashboardGroup(clients.Ctx, dashboardgroup.GetDashboardGroupArgs{
+	group, err := clients.DashboardGroupClient.GetDashboardGroup(context.Background(), dashboardgroup.GetDashboardGroupArgs{
 		Project: converter.String(project),
 		Team:    converter.String(team),
 	})
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	url := fmt.Sprintf("%s/%s/%s/_apis/dashboard/dashboards?api-version=%s",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, team, dashboardgroup.APIVersion)
-	return group, url, nil
+	return group, nil
 }
 
 // dashboardGroupTeamListTop bounds the team list read by the destroy check (the shared project holds a few
@@ -67,7 +67,7 @@ func checkDashboardGroupDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := res.Primary.Attributes["project_id"], res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			teams, err := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, err := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(dashboardGroupTeamListTop),
 			})

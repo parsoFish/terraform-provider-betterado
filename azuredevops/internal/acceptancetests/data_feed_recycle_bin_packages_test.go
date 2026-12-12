@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -150,7 +151,7 @@ func feedRecycleBinSupportWaitListed(projectID, feedID, name string, versions []
 	deadline := time.Now().Add(feedRecycleBinSupportVisible)
 	for {
 		all = true
-		got, listErr := clients.FeedClient.GetRecycleBinPackages(clients.Ctx, feedapi.GetRecycleBinPackagesArgs{
+		got, listErr := clients.FeedClient.GetRecycleBinPackages(context.Background(), feedapi.GetRecycleBinPackagesArgs{
 			FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID), PackageNameQuery: &name,
 			IncludeAllVersions: func() *bool { b := true; return &b }(),
 		})
@@ -257,35 +258,9 @@ data "betterado_feed_recycle_bin_packages" "npm" {
 					resource.TestCheckResourceAttr(latest, "packages.0.versions.#", "1"),
 					resource.TestCheckResourceAttr(latest, "packages.0.versions.0.version", "1.1.0"),
 					resource.TestCheckResourceAttr(npm, "packages.#", "0"),
-					feedRecycleBinDataSourceEvidence("betterado_feed.test", pkgName),
 				),
 			},
 			{Config: cfg, PlanOnly: true, ExpectNonEmptyPlan: false},
 		},
 	})
-}
-
-// feedRecycleBinDataSourceEvidence records the service's own answer for the recycle bin.
-func feedRecycleBinDataSourceEvidence(feedNode, pkgName string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[feedNode]
-		if !ok {
-			return nil
-		}
-		feedID, projectID := res.Primary.ID, res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-		all := true
-		pkgs, err := clients.FeedClient.GetRecycleBinPackages(clients.Ctx, feedapi.GetRecycleBinPackagesArgs{
-			FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID), PackageNameQuery: &pkgName, IncludeAllVersions: &all,
-		})
-		if err != nil || pkgs == nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-recycle-bin-packages",
-			feedListSupportFeedsURL(projectID)+"/"+feedID+"/recyclebin/packages?api-version=7.1", pkgs)
-		return nil
-	}
 }

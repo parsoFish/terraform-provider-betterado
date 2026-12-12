@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -24,7 +25,7 @@ const dashboardWidgetMarkdownContribution = "ms.vss-dashboards-web.Microsoft.Vis
 func getDashboardWidgetDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // dashboardWidgetArgsOf reads the route of the widget in resource tfNode out of the state.
@@ -63,7 +64,7 @@ func checkDashboardWidgetLive(tfNode string, verify func(w *dashboard.Widget) er
 		if err != nil {
 			return fmt.Errorf("getting client: %w", err)
 		}
-		w, err := clients.DashboardClient.GetWidget(clients.Ctx, args)
+		w, err := clients.DashboardClient.GetWidget(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("reading widget %s: %w", args.WidgetId, err)
 		}
@@ -85,7 +86,7 @@ func checkDashboardWidgetDestroyed(s *terraform.State) error {
 			return err
 		}
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.DashboardClient.GetWidget(clients.Ctx, args)
+			_, err := clients.DashboardClient.GetWidget(context.Background(), args)
 			if err == nil {
 				return fmt.Errorf("widget %s still exists", args.WidgetId)
 			}

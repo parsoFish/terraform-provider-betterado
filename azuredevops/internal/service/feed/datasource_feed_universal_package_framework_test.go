@@ -42,7 +42,7 @@ func (f *feedUniversalFake) GetPackageVersion(_ context.Context, args universal.
 }
 
 func feedUniversalTestClient(f *feedUniversalFake) *client.AggregatedClient {
-	return &client.AggregatedClient{UniversalPackagesClient: f, Ctx: context.Background()}
+	return &client.AggregatedClient{UniversalPackagesClient: f}
 }
 
 func feedUniversalMetadataTestConfig() feedUniversalPackageMetadataDataSourceModel {

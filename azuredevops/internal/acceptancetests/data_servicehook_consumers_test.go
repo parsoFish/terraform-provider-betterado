@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -86,14 +87,13 @@ func checkConsumersMatchService(node string, publisherID *string) resource.TestC
 		if err != nil {
 			return err
 		}
-		want, err := clients.ServiceHooksClient.ListConsumers(clients.Ctx, servicehooks.ListConsumersArgs{PublisherId: publisherID})
+		want, err := clients.ServiceHooksClient.ListConsumers(context.Background(), servicehooks.ListConsumersArgs{PublisherId: publisherID})
 		if err != nil {
 			return fmt.Errorf("listing consumers: %w", err)
 		}
 		if want == nil || len(*want) == 0 {
 			return fmt.Errorf("the service lists no consumers")
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-servicehook-consumers", hooksConsumerAPIURL(""), want)
 
 		got, err := hooksConsumerAttrCount(s, node, "consumers.#")
 		if err != nil {

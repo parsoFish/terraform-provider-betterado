@@ -157,7 +157,7 @@ func TestDashboardGroupFlattenEntries(t *testing.T) {
 	)
 
 	var all []dashboardGroupEntryModel
-	list, diags := dashboardGroupFlattenEntries(group, nil, true)
+	list, diags := dashboardGroupFlattenEntries(context.Background(), group, nil, true)
 	require.False(t, diags.HasError())
 	require.False(t, list.ElementsAs(context.Background(), &all, false).HasError())
 	require.Len(t, all, 2)
@@ -165,7 +165,7 @@ func TestDashboardGroupFlattenEntries(t *testing.T) {
 
 	// Only the kept ones, in the kept order, spelled as given; one the group no longer holds is left out.
 	var kept []dashboardGroupEntryModel
-	list, diags = dashboardGroupFlattenEntries(group, []string{"855A6257-4D38-4ECB-A24F-E0A504111B4A", dashboardGroupTestIDC}, false)
+	list, diags = dashboardGroupFlattenEntries(context.Background(), group, []string{"855A6257-4D38-4ECB-A24F-E0A504111B4A", dashboardGroupTestIDC}, false)
 	require.False(t, diags.HasError())
 	require.False(t, list.ElementsAs(context.Background(), &kept, false).HasError())
 	require.Len(t, kept, 1)
@@ -174,7 +174,7 @@ func TestDashboardGroupFlattenEntries(t *testing.T) {
 	assert.EqualValues(t, 2, kept[0].Position.ValueInt64())
 
 	// Nothing kept is an empty list, not every dashboard.
-	list, diags = dashboardGroupFlattenEntries(group, nil, false)
+	list, diags = dashboardGroupFlattenEntries(context.Background(), group, nil, false)
 	require.False(t, diags.HasError())
 	assert.Empty(t, list.Elements())
 }
@@ -185,14 +185,14 @@ func TestDashboardGroupFlattenDataEntries(t *testing.T) {
 	entry.RefreshInterval = &refresh
 
 	var got []dashboardGroupDataEntryModel
-	list, diags := dashboardGroupFlattenDataEntries(dashboardGroupTestGroup(entry))
+	list, diags := dashboardGroupFlattenDataEntries(context.Background(), dashboardGroupTestGroup(entry))
 	require.False(t, diags.HasError())
 	require.False(t, list.ElementsAs(context.Background(), &got, false).HasError())
 	require.Len(t, got, 1)
 	assert.Equal(t, "kept", got[0].Description.ValueString())
 	assert.EqualValues(t, 5, got[0].RefreshInterval.ValueInt64())
 
-	empty, diags := dashboardGroupFlattenDataEntries(nil)
+	empty, diags := dashboardGroupFlattenDataEntries(context.Background(), nil)
 	require.False(t, diags.HasError())
 	assert.False(t, empty.IsNull())
 	assert.Empty(t, empty.Elements())

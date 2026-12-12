@@ -5,17 +5,17 @@ package acceptancetests
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // taskDefinitionAccPackage writes a task package (a zip with task.json at its
@@ -155,7 +155,7 @@ func checkTaskDefinitionResourceMatchesTheService(tfNode string) resource.TestCh
 			return fmt.Errorf("building the client: %w", err)
 		}
 		version := res.Primary.Attributes["version"]
-		def, err := clients.TaskAgentOrgExtrasClient.GetTaskDefinition(clients.Ctx, taskID, version)
+		def, err := clients.TaskAgentOrgExtrasClient.GetTaskDefinition(context.Background(), taskID, version)
 		if err != nil {
 			return fmt.Errorf("reading version %s of task %s: %w", version, taskID, err)
 		}
@@ -165,9 +165,6 @@ func checkTaskDefinitionResourceMatchesTheService(tfNode string) resource.TestCh
 		if def.Description == nil || *def.Description != res.Primary.Attributes["description"] {
 			return fmt.Errorf("the service reports another description than the state")
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-task-definition",
-			fmt.Sprintf("%s/_apis/distributedtask/tasks/%s/%s?api-version=7.1-preview.1", orgURL, taskID, version), def)
 		return nil
 	}
 }
@@ -181,9 +178,9 @@ func checkTaskDefinitionDestroyed(taskID uuid.UUID) resource.TestCheckFunc {
 			return fmt.Errorf("building the client: %w", err)
 		}
 		return testutils.EventuallyGone(func() error {
-			defs, err := clients.TaskAgentOrgExtrasClient.ListTaskDefinitions(clients.Ctx, taskID)
+			defs, err := clients.TaskAgentOrgExtrasClient.ListTaskDefinitions(context.Background(), taskID)
 			if err != nil {
-				if taskagentorgextras.IsNotFound(err) {
+				if utils.ResponseWasNotFound(err) {
 					return nil
 				}
 				return fmt.Errorf("reading task %s after destroy: %w", taskID, err)

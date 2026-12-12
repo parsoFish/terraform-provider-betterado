@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -28,12 +27,10 @@ func dataUsersSummaryCheckAgainstAPI(dsNode string, selectParts *string) resourc
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		summary, err := clients.EntitlementReadsClient.GetUsersSummary(clients.Ctx, entitlementreads.GetUsersSummaryArgs{Select: selectParts})
+		summary, err := clients.EntitlementReadsClient.GetUsersSummary(context.Background(), entitlementreads.GetUsersSummaryArgs{Select: selectParts})
 		if err != nil {
 			return fmt.Errorf("reading the users summary: %w", err)
 		}
-		url := fmt.Sprintf("%s/_apis/userentitlementsummary", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-data-users-summary", url, summary)
 
 		if summary.Licenses == nil || len(*summary.Licenses) == 0 {
 			return fmt.Errorf("the organisation reports no licences to compare with")

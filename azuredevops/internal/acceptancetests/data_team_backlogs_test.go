@@ -3,11 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -98,8 +98,7 @@ func checkTeamBacklogsLevelPresent(id, name, levelType, defaultType string) reso
 }
 
 // checkTeamBacklogsMatchService compares every level the data source lists with
-// the service's answer for the same team, and captures the response as live
-// evidence.
+// the service's answer for the same team.
 func checkTeamBacklogsMatchService() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		attrs, err := teamBacklogsAttributes(s)
@@ -110,7 +109,7 @@ func checkTeamBacklogsMatchService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		levels, err := clients.WorkClient.GetBacklogs(clients.Ctx, adowork.GetBacklogsArgs{
+		levels, err := clients.WorkClient.GetBacklogs(context.Background(), adowork.GetBacklogsArgs{
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 		})
@@ -120,9 +119,6 @@ func checkTeamBacklogsMatchService() resource.TestCheckFunc {
 		if levels == nil {
 			return fmt.Errorf("the service returned no backlog levels")
 		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/backlogs?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], attrs["team_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-team-backlogs", url, levels)
 
 		if got := attrs["backlogs.#"]; got != strconv.Itoa(len(*levels)) {
 			return fmt.Errorf("backlogs.# = %s, the service lists %d", got, len(*levels))

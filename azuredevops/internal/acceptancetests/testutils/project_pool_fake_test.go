@@ -14,22 +14,14 @@ import (
 
 // poolFakeAPI is an in-memory poolAPI.
 type poolFakeAPI struct {
-	mu           sync.Mutex
-	deleted      []poolProject
-	listErr      error
-	restoreErr   map[uuid.UUID]error  // restore calls that fail
-	takenBy      map[uuid.UUID]string // a project another process renamed first
-	live         map[uuid.UUID]*poolProjectInfo
-	teams        map[uuid.UUID][]poolTeam
-	brokenTeam   map[uuid.UUID]bool // RenameTeam always answers "does not exist" for these
-	renameFails  int                // RenameTeam answers "does not exist" this many times first
-	hideDefault  bool               // Get does not report the default team of a restored project
-	restoreDelay time.Duration      // every restore call takes this long
-	restoreLog   []uuid.UUID
-	renames      []string
-	softDeleted  []uuid.UUID
-	// defaultDelay is the number of Get calls a restored project answers without its
-	// default team before it reports it; hideDefault never reports it.
+	mu          sync.Mutex
+	live        map[uuid.UUID]*poolProjectInfo
+	teams       map[uuid.UUID][]poolTeam
+	brokenTeam  map[uuid.UUID]bool // RenameTeam always answers "does not exist" for these
+	renameFails int                // RenameTeam answers "does not exist" this many times first
+	renames     []string
+	// defaultDelay is the number of Get calls a project answers without its
+	// default team before it reports it; hideDefaultFor never reports it.
 	defaultDelay   int
 	hideDefaultFor map[uuid.UUID]bool // projects that never report their default team
 	// renameLag is the number of Get calls after RenameProject that still answer with
@@ -40,7 +32,7 @@ type poolFakeAPI struct {
 	getCalls         map[uuid.UUID]int
 	projectRenameErr map[uuid.UUID]error
 	// projectRenameFails is the number of RenameProject calls that answer with the
-	// restore-still-at-work error before one succeeds.
+	// ongoing-work error before one succeeds.
 	projectRenameFails int
 	calls              []string // every mutating call, in order
 	// standing-range behaviour
@@ -49,8 +41,6 @@ type poolFakeAPI struct {
 	groupStale      map[uuid.UUID]string
 	groupStaleCalls map[uuid.UUID]int
 	groupNamesErr   error
-	// restoreSilently: the restore call succeeds but the project never shows up live.
-	restoreSilently map[uuid.UUID]bool
 	listLiveErr     error
 	otherLive       int                  // live projects outside both patterns: counted, never listed
 	afterRename     map[uuid.UUID]string // another process renames the project right after ours
@@ -62,13 +52,10 @@ type poolFakeAPI struct {
 	inFlight, maxInFlight int32
 }
 
-func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
+func newPoolFakeAPI() *poolFakeAPI {
 	return &poolFakeAPI{
-		deleted:    deleted,
-		restoreErr: map[uuid.UUID]error{},
-		takenBy:    map[uuid.UUID]string{},
-		live:       map[uuid.UUID]*poolProjectInfo{},
-		teams:      map[uuid.UUID][]poolTeam{},
+		live:  map[uuid.UUID]*poolProjectInfo{},
+		teams: map[uuid.UUID][]poolTeam{},
 
 		hideDefaultFor:   map[uuid.UUID]bool{},
 		lagOldName:       map[uuid.UUID]string{},
@@ -76,7 +63,6 @@ func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
 		getCalls:         map[uuid.UUID]int{},
 		projectRenameErr: map[uuid.UUID]error{},
 		afterRename:      map[uuid.UUID]string{},
-		restoreSilently:  map[uuid.UUID]bool{},
 		groupStale:       map[uuid.UUID]string{},
 		groupStaleCalls:  map[uuid.UUID]int{},
 	}
@@ -127,34 +113,6 @@ func (f *poolFakeAPI) callLog() string {
 	return strings.Join(f.calls, ",")
 }
 
-func (f *poolFakeAPI) ListDeleted(context.Context) ([]poolProject, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]poolProject(nil), f.deleted...), f.listErr
-}
-
-func (f *poolFakeAPI) Restore(_ context.Context, id uuid.UUID, name string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, "restore-named")
-	return f.restoreLocked(id, name)
-}
-
-// RestoreOnly restores under the name the project was deleted with.
-func (f *poolFakeAPI) RestoreOnly(_ context.Context, id uuid.UUID) error {
-	time.Sleep(f.restoreDelay)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, "restore-only")
-	name := "old"
-	for _, p := range f.deleted {
-		if p.ID == id {
-			name = p.Name
-		}
-	}
-	return f.restoreLocked(id, name)
-}
-
 func (f *poolFakeAPI) RenameProject(_ context.Context, id uuid.UUID, name string) error {
 	if n := atomic.AddInt32(&f.inFlight, 1); n > atomic.LoadInt32(&f.maxInFlight) {
 		atomic.StoreInt32(&f.maxInFlight, n)
@@ -186,34 +144,6 @@ func (f *poolFakeAPI) RenameProject(_ context.Context, id uuid.UUID, name string
 			delete(f.afterRename, id)
 		}
 	}
-	return nil
-}
-
-// restoreLocked is the restore, with f.mu held.
-func (f *poolFakeAPI) restoreLocked(id uuid.UUID, name string) error {
-	f.restoreLog = append(f.restoreLog, id)
-	if err := f.restoreErr[id]; err != nil {
-		return err
-	}
-	if other := f.takenBy[id]; other != "" {
-		name = other
-	}
-	oldName := "old"
-	for _, p := range f.deleted {
-		if p.ID == id {
-			oldName = p.Name
-		}
-	}
-	teamID := "team-" + id.String()
-	f.teams[id] = []poolTeam{{ID: "other-" + id.String(), Name: "Another Team"}, {ID: teamID, Name: oldName + " Team"}}
-	info := &poolProjectInfo{Name: name, State: poolWellFormedState, DefaultTeamID: teamID, DefaultTeamName: oldName + " Team"}
-	if f.hideDefault {
-		info.DefaultTeamID, info.DefaultTeamName = "", ""
-	}
-	if f.restoreSilently[id] {
-		return nil
-	}
-	f.live[id] = info
 	return nil
 }
 
@@ -261,21 +191,10 @@ func (f *poolFakeAPI) RenameTeam(_ context.Context, id uuid.UUID, teamID, name s
 	return nil
 }
 
-func (f *poolFakeAPI) SoftDelete(_ context.Context, id uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, "soft-delete")
-	f.softDeleted = append(f.softDeleted, id)
-	delete(f.live, id)
-	return nil
-}
-
 func poolTestOptions() poolOptions {
 	return poolOptions{
-		Budget:       time.Minute,
-		RestoreWait:  40 * time.Millisecond,
+		ReadBackWait: 40 * time.Millisecond,
 		TeamWait:     40 * time.Millisecond,
-		DeleteWait:   40 * time.Millisecond,
 		PollInterval: time.Millisecond,
 		Size:         4,
 		LeaseWait:    60 * time.Millisecond,

@@ -42,7 +42,7 @@ func environmentPermissionsSpec() scopedPermissionsSpec {
 			if err != nil {
 				return nil, err
 			}
-			if !scopedPermissionsUUID.MatchString(parts[0]) {
+			if !permissionsUUIDRegex.MatchString(parts[0]) {
 				return nil, fmt.Errorf("token %q: %q is not a project id", token, parts[0])
 			}
 			scope := map[string]string{"project_id": parts[0]}

@@ -3,11 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -46,7 +45,6 @@ func TestAccAgentQueue_basedOnPool(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "pool_options"),
 					resource.TestCheckResourceAttrSet(tfNode, "pool_scope"),
 					resource.TestCheckResourceAttr(tfNode, "pool_size", "0"),
-					captureAgentQueueResourceEvidence(tfNode),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -101,7 +99,6 @@ func TestAccAgentQueue_byName(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "pool_name", queueName),
 					resource.TestCheckResourceAttr(tfNode, "pool_is_hosted", "false"),
 					resource.TestCheckResourceAttr(tfNode, "pool_type", "automation"),
-					captureAgentQueueResourceEvidence(tfNode),
 				),
 			},
 			{
@@ -247,7 +244,7 @@ func checkAgentQueueAuthorizedInAPI(tfNode string, want bool) resource.TestCheck
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		resType, resID := "queue", res.Primary.ID
-		perms, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx,
+		perms, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(context.Background(),
 			pipelinepermissions.GetPipelinePermissionsForResourceArgs{
 				Project: &projectID, ResourceType: &resType, ResourceId: &resID,
 			})
@@ -279,7 +276,7 @@ func checkAgentQueueDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.TaskAgentClient.GetAgentQueue(clients.Ctx, taskagent.GetAgentQueueArgs{
+			_, getErr := clients.TaskAgentClient.GetAgentQueue(context.Background(), taskagent.GetAgentQueueArgs{
 				QueueId: &queueID, Project: &projectID,
 			})
 			if getErr == nil {
@@ -295,35 +292,4 @@ func checkAgentQueueDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureAgentQueueResourceEvidence performs a real live API GET of the created
-// queue and writes it to .forge/live-evidence/acceptance-resource-agent-queue.json.
-// Best-effort: never fails the test.
-func captureAgentQueueResourceEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		queueID, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		queue, err := clients.TaskAgentClient.GetAgentQueue(clients.Ctx, taskagent.GetAgentQueueArgs{
-			QueueId: &queueID, Project: &projectID,
-		})
-		if err != nil || queue == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/queues/%d?api-version=7.1", orgURL, projectID, queueID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-agent-queue", url, queue)
-		return nil
-	}
 }

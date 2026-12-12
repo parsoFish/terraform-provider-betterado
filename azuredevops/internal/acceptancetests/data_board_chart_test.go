@@ -14,6 +14,7 @@ import (
 // sets with the resource, and reads the chart of the Stories board, which nothing changes.
 func TestAccBoardChartDataSource_basic(t *testing.T) {
 	const start = "2026-02-02T00:00:00Z"
+	prior := boardChartAccRecord(t, boardChartAccDataSourceBoard)
 	dataTF := "data.betterado_board_chart.test"
 
 	config := hclBoardChartTeam() + fmt.Sprintf(`
@@ -44,7 +45,7 @@ data "betterado_board_chart" "readonly" {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkBoardChartDestroyed,
+		CheckDestroy:             checkBoardChartRestored(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: config,

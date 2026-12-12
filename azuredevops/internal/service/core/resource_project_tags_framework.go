@@ -3,9 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -21,6 +19,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // projectTagsKeyPrefix is the property-name prefix under which the service
@@ -40,7 +40,6 @@ type ProjectTagsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectTagsResource returns a new resource.Resource.
 func NewProjectTagsResource() resource.Resource {
 	return &ProjectTagsResource{}
 }
@@ -52,13 +51,9 @@ type projectTagsModel struct {
 	Tags      types.Set    `tfsdk:"tags"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *ProjectTagsResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_project_tags"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ProjectTagsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -74,10 +69,7 @@ func (r *ProjectTagsResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -96,8 +88,6 @@ func (r *ProjectTagsResource) Schema(_ context.Context, _ resource.SchemaRequest
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *ProjectTagsResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -130,7 +120,7 @@ func (r *ProjectTagsResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	tags := r.expandTags(ctx, model.Tags)
-	if err := r.client.CoreClient.SetProjectProperties(r.client.Ctx, adocore.SetProjectPropertiesArgs{
+	if err := r.client.CoreClient.SetProjectProperties(ctx, adocore.SetProjectPropertiesArgs{
 		PatchDocument: tags,
 		ProjectId:     &projectID,
 	}); err != nil {
@@ -206,7 +196,7 @@ func (r *ProjectTagsResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	if len(ops) > 0 {
-		if err := r.client.CoreClient.SetProjectProperties(r.client.Ctx, adocore.SetProjectPropertiesArgs{
+		if err := r.client.CoreClient.SetProjectProperties(ctx, adocore.SetProjectPropertiesArgs{
 			PatchDocument: &ops,
 			ProjectId:     &projectID,
 		}); err != nil {
@@ -242,7 +232,7 @@ func (r *ProjectTagsResource) Delete(ctx context.Context, req resource.DeleteReq
 	if tags == nil || len(*tags) == 0 {
 		return
 	}
-	if err := r.client.CoreClient.SetProjectProperties(r.client.Ctx, adocore.SetProjectPropertiesArgs{
+	if err := r.client.CoreClient.SetProjectProperties(ctx, adocore.SetProjectPropertiesArgs{
 		PatchDocument: tags,
 		ProjectId:     &projectID,
 	}); err != nil {
@@ -253,8 +243,6 @@ func (r *ProjectTagsResource) Delete(ctx context.Context, req resource.DeleteReq
 		resp.Diagnostics.AddError("deleting project tags", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *ProjectTagsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	model := projectTagsModel{
@@ -306,13 +294,13 @@ func (r *ProjectTagsResource) flattenTagsFromSet(ctx context.Context, s types.Se
 	return tagNames
 }
 
-func (r *ProjectTagsResource) readTags(_ context.Context, model *projectTagsModel) error {
+func (r *ProjectTagsResource) readTags(ctx context.Context, model *projectTagsModel) error {
 	projectID, err := uuid.Parse(model.ID.ValueString())
 	if err != nil {
 		return err
 	}
 
-	props, err := r.client.CoreClient.GetProjectProperties(r.client.Ctx, adocore.GetProjectPropertiesArgs{
+	props, err := r.client.CoreClient.GetProjectProperties(ctx, adocore.GetProjectPropertiesArgs{
 		ProjectId: &projectID,
 		Keys:      &[]string{projectTagsKeyPrefix + "*"},
 	})
@@ -320,7 +308,7 @@ func (r *ProjectTagsResource) readTags(_ context.Context, model *projectTagsMode
 		return err
 	}
 
-	tagsVal, diags := types.SetValueFrom(context.Background(), types.StringType, projectTagsFromProperties(props))
+	tagsVal, diags := types.SetValueFrom(ctx, types.StringType, projectTagsFromProperties(props))
 	if diags.HasError() {
 		return fmt.Errorf("building tags set: %v", diags)
 	}
@@ -355,30 +343,16 @@ func waitForProjectTags(ctx context.Context, want []string, read func() ([]strin
 	for _, tag := range want {
 		wantSet[tag] = struct{}{}
 	}
-	deadline := time.Now().Add(cfg.timeout)
-	stable := 0
-	for {
+	err := retry.Until(ctx, cfg.options("the project tags"), func(context.Context) (bool, error) {
 		got, err := read()
 		if err != nil {
-			return err
+			return false, err
 		}
-		if projectTagsEqual(wantSet, got) {
-			stable++
-		} else {
-			stable = 0
-		}
-		if stable >= cfg.stableReads {
-			return nil
-		}
-		if !time.Now().Add(cfg.interval).Before(deadline) {
-			return fmt.Errorf("after waiting %s the service still does not show the written tags; apply again once it has caught up", cfg.timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for the project tags: %w", ctx.Err())
-		case <-time.After(cfg.interval):
-		}
-	}
+		return projectTagsEqual(wantSet, got), nil
+	})
+	return retry.Describe(err, func(*retry.TimeoutError) string {
+		return fmt.Sprintf("after waiting %s the service still does not show the written tags; apply again once it has caught up", cfg.timeout)
+	})
 }
 
 func projectTagsEqual(want map[string]struct{}, got []string) bool {

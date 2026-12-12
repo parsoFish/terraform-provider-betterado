@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -21,6 +22,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/stretchr/testify/assert"
@@ -55,9 +57,12 @@ func (f *gitLimitedRefFakeClient) SetLimitedRefCriteria(_ context.Context, args 
 
 func gitLimitedRefTestResource(t *testing.T, fake *gitLimitedRefFakeClient, gitMock *azdosdkmocks.MockGitClient) *gitRepositoryLimitedRefCriteriaResource {
 	t.Helper()
+	oldTimeout, oldInterval := gitLimitedRefRestoreTimeout, gitLimitedRefRestoreInterval
+	gitLimitedRefRestoreTimeout, gitLimitedRefRestoreInterval = 50*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { gitLimitedRefRestoreTimeout, gitLimitedRefRestoreInterval = oldTimeout, oldInterval })
 	r, ok := NewGitRepositoryLimitedRefCriteriaResource().(*gitRepositoryLimitedRefCriteriaResource)
 	require.True(t, ok)
-	r.client = &client.AggregatedClient{GitExtrasClient: fake, GitReposClient: gitMock, Ctx: context.Background()}
+	r.client = &client.AggregatedClient{GitExtrasClient: fake, GitReposClient: gitMock}
 	return r
 }
 
@@ -136,6 +141,7 @@ func TestGitRepositoryLimitedRefCriteria_createStateComesFromTheWriteAnswer(t *t
 		gitLimitedRefTestStringSet("refs/heads/b", "refs/heads/a"), gitLimitedRefTestStringSet("refs/heads/x/"),
 	))
 	resp := &resource.CreateResponse{State: gitLimitedRefTestEmptyState(t)}
+	gitAdoptionInitPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: plan}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
@@ -143,7 +149,7 @@ func TestGitRepositoryLimitedRefCriteria_createStateComesFromTheWriteAnswer(t *t
 	assert.Equal(t, gitLimitedRefTestRepo, *fake.puts[0].RepositoryID)
 	assert.Equal(t, gitLimitedRefTestProject, *fake.puts[0].Project)
 	assert.ElementsMatch(t, []string{"refs/heads/a", "refs/heads/b"}, fake.puts[0].Criteria.RefExactMatches)
-	assert.Empty(t, fake.gets, "Create must not read back after the write")
+	assert.Len(t, fake.gets, 1, "Create reads the criteria to adopt before the write and never reads back after it")
 
 	var got gitRepositoryLimitedRefCriteriaModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
@@ -153,10 +159,14 @@ func TestGitRepositoryLimitedRefCriteria_createStateComesFromTheWriteAnswer(t *t
 }
 
 func TestGitRepositoryLimitedRefCriteria_createWithNoListsKeepsThemNull(t *testing.T) {
-	fake := &gitLimitedRefFakeClient{putAnswer: &gitextras.LimitedRefCriteria{RefExactMatches: []string{}, RefNamespaces: []string{}}}
+	fake := &gitLimitedRefFakeClient{
+		getAnswer: &gitextras.LimitedRefCriteria{},
+		putAnswer: &gitextras.LimitedRefCriteria{RefExactMatches: []string{}, RefNamespaces: []string{}},
+	}
 	r := gitLimitedRefTestResource(t, fake, nil)
 	plan := gitLimitedRefTestPlan(t, gitLimitedRefTestModel(types.SetNull(types.StringType), types.SetNull(types.StringType)))
 	resp := &resource.CreateResponse{State: gitLimitedRefTestEmptyState(t)}
+	gitAdoptionInitPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: plan}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
@@ -185,10 +195,11 @@ func TestGitRepositoryLimitedRefCriteria_updateReplacesBothLists(t *testing.T) {
 }
 
 func TestGitRepositoryLimitedRefCriteria_writeErrorIsReported(t *testing.T) {
-	fake := &gitLimitedRefFakeClient{putErr: errors.New("boom")}
+	fake := &gitLimitedRefFakeClient{getAnswer: &gitextras.LimitedRefCriteria{}, putErr: errors.New("boom")}
 	r := gitLimitedRefTestResource(t, fake, nil)
 	plan := gitLimitedRefTestPlan(t, gitLimitedRefTestModel(gitLimitedRefTestStringSet("refs/heads/a"), types.SetNull(types.StringType)))
 	resp := &resource.CreateResponse{State: gitLimitedRefTestEmptyState(t)}
+	gitAdoptionInitPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: plan}, resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Equal(t, "Error setting the ref visibility of the repository", resp.Diagnostics.Errors()[0].Summary())
@@ -231,32 +242,121 @@ func TestGitRepositoryLimitedRefCriteria_readOtherErrorIsNotTreatedAsGone(t *tes
 	assert.False(t, resp.State.Raw.IsNull())
 }
 
-func TestGitRepositoryLimitedRefCriteria_deleteClearsBothLists(t *testing.T) {
-	fake := &gitLimitedRefFakeClient{putAnswer: &gitextras.LimitedRefCriteria{}}
-	r := gitLimitedRefTestResource(t, fake, nil)
-	prior := gitLimitedRefTestModel(gitLimitedRefTestStringSet("refs/heads/a"), gitLimitedRefTestStringSet("refs/heads/x/"))
-	prior.ID = types.StringValue(gitLimitedRefTestRepo)
+// gitLimitedRefTestDelete runs Delete for a state; a non-nil record is the criteria recorded at adoption.
+func gitLimitedRefTestDelete(t *testing.T, r *gitRepositoryLimitedRefCriteriaResource, record *gitextras.LimitedRefCriteria) *resource.DeleteResponse {
+	t.Helper()
+	state := gitLimitedRefTestModel(types.SetNull(types.StringType), types.SetNull(types.StringType))
+	state.ID = types.StringValue(gitLimitedRefTestRepo)
+	req := resource.DeleteRequest{State: gitLimitedRefTestState(t, state)}
+	store := gitAdoptionInitPrivate(t, &req)
+	if record != nil {
+		require.False(t, adoption.Record(context.Background(), store, gitLimitedRefPriorKey, *record).HasError())
+	}
 	resp := &resource.DeleteResponse{}
-	r.Delete(context.Background(), resource.DeleteRequest{State: gitLimitedRefTestState(t, prior)}, resp)
+	r.Delete(context.Background(), req, resp)
+	return resp
+}
+
+func TestGitRepositoryLimitedRefCriteria_deleteRestoresTheRecordedLists(t *testing.T) {
+	recorded := &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/a"}, RefNamespaces: []string{"refs/heads/x/"}}
+	fake := &gitLimitedRefFakeClient{putAnswer: recorded, getAnswer: &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/a"}, RefNamespaces: []string{"refs/heads/x/"}}}
+	resp := gitLimitedRefTestDelete(t, gitLimitedRefTestResource(t, fake, nil), recorded)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Len(t, fake.puts, 1)
-	assert.Empty(t, fake.puts[0].Criteria.RefExactMatches)
-	assert.Empty(t, fake.puts[0].Criteria.RefNamespaces)
+	assert.Equal(t, []string{"refs/heads/a"}, fake.puts[0].Criteria.RefExactMatches)
+	assert.Equal(t, []string{"refs/heads/x/"}, fake.puts[0].Criteria.RefNamespaces)
+	assert.NotEmpty(t, fake.gets, "the restored criteria are read back")
+}
+
+// A repository that had no criteria is restored to none: both lists are sent as empty lists, not null.
+func TestGitRepositoryLimitedRefCriteria_deleteRestoresEmptyCriteria(t *testing.T) {
+	fake := &gitLimitedRefFakeClient{putAnswer: &gitextras.LimitedRefCriteria{}, getAnswer: &gitextras.LimitedRefCriteria{}}
+	resp := gitLimitedRefTestDelete(t, gitLimitedRefTestResource(t, fake, nil), &gitextras.LimitedRefCriteria{})
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Len(t, fake.puts, 1)
+	assert.NotNil(t, fake.puts[0].Criteria.RefExactMatches)
+	assert.NotNil(t, fake.puts[0].Criteria.RefNamespaces)
+}
+
+func TestGitRepositoryLimitedRefCriteria_deleteReportsARefusedRestore(t *testing.T) {
+	fake := &gitLimitedRefFakeClient{putErr: errors.New("boom: ref no longer exists")}
+	resp := gitLimitedRefTestDelete(t, gitLimitedRefTestResource(t, fake, nil), &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/a"}})
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom: ref no longer exists")
+}
+
+func TestGitRepositoryLimitedRefCriteria_deleteReportsCriteriaTheServiceDoesNotTakeBack(t *testing.T) {
+	fake := &gitLimitedRefFakeClient{putAnswer: &gitextras.LimitedRefCriteria{}, getAnswer: &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/other"}}}
+	resp := gitLimitedRefTestDelete(t, gitLimitedRefTestResource(t, fake, nil), &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/a"}})
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "refs/heads/a")
+}
+
+// An imported resource has no record: destroy leaves the criteria as they are.
+func TestGitRepositoryLimitedRefCriteria_deleteOfAnImportedResourceLeavesTheCriteria(t *testing.T) {
+	fake := &gitLimitedRefFakeClient{getAnswer: &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/a"}}}
+	resp := gitLimitedRefTestDelete(t, gitLimitedRefTestResource(t, fake, nil), nil)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Empty(t, fake.puts)
+	assert.Empty(t, fake.gets)
 }
 
 func TestGitRepositoryLimitedRefCriteria_deleteToleratesGoneRepositoryButNotOtherErrors(t *testing.T) {
-	prior := gitLimitedRefTestModel(types.SetNull(types.StringType), types.SetNull(types.StringType))
-	prior.ID = types.StringValue(gitLimitedRefTestRepo)
+	recorded := &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/a"}}
 
 	gone := &gitLimitedRefFakeClient{putErr: azuredevops.WrappedError{StatusCode: converter.Int(http.StatusNotFound)}}
-	resp := &resource.DeleteResponse{}
-	gitLimitedRefTestResource(t, gone, nil).Delete(context.Background(), resource.DeleteRequest{State: gitLimitedRefTestState(t, prior)}, resp)
-	assert.False(t, resp.Diagnostics.HasError())
+	assert.False(t, gitLimitedRefTestDelete(t, gitLimitedRefTestResource(t, gone, nil), recorded).Diagnostics.HasError())
 
 	broken := &gitLimitedRefFakeClient{putErr: errors.New("boom")}
-	resp = &resource.DeleteResponse{}
-	gitLimitedRefTestResource(t, broken, nil).Delete(context.Background(), resource.DeleteRequest{State: gitLimitedRefTestState(t, prior)}, resp)
-	assert.True(t, resp.Diagnostics.HasError())
+	assert.True(t, gitLimitedRefTestDelete(t, gitLimitedRefTestResource(t, broken, nil), recorded).Diagnostics.HasError())
+}
+
+// Create adopts the criteria the repository has: it records them before writing.
+func TestGitRepositoryLimitedRefCriteria_createRecordsThePriorCriteria(t *testing.T) {
+	fake := &gitLimitedRefFakeClient{
+		getAnswer: &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/old"}, RefNamespaces: []string{"refs/tags/"}},
+		putAnswer: &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/a"}, RefNamespaces: []string{}},
+	}
+	r := gitLimitedRefTestResource(t, fake, nil)
+	plan := gitLimitedRefTestPlan(t, gitLimitedRefTestModel(gitLimitedRefTestStringSet("refs/heads/a"), types.SetNull(types.StringType)))
+	resp := &resource.CreateResponse{State: gitLimitedRefTestEmptyState(t)}
+	store := gitAdoptionInitPrivate(t, resp)
+	r.Create(context.Background(), resource.CreateRequest{Plan: plan}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	prior, found, diags := adoption.Recorded[gitextras.LimitedRefCriteria](context.Background(), store, gitLimitedRefPriorKey)
+	require.False(t, diags.HasError())
+	assert.True(t, found)
+	assert.Equal(t, []string{"refs/heads/old"}, prior.RefExactMatches)
+	assert.Equal(t, []string{"refs/tags/"}, prior.RefNamespaces)
+}
+
+func TestGitRepositoryLimitedRefCriteria_createReadErrorWritesNothing(t *testing.T) {
+	fake := &gitLimitedRefFakeClient{getErr: errors.New("boom: cannot read")}
+	r := gitLimitedRefTestResource(t, fake, nil)
+	plan := gitLimitedRefTestPlan(t, gitLimitedRefTestModel(gitLimitedRefTestStringSet("refs/heads/a"), types.SetNull(types.StringType)))
+	resp := &resource.CreateResponse{State: gitLimitedRefTestEmptyState(t)}
+	gitAdoptionInitPrivate(t, resp)
+	r.Create(context.Background(), resource.CreateRequest{Plan: plan}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom: cannot read")
+	assert.Empty(t, fake.puts)
+}
+
+// The write is accepted but the answer cannot be turned into state: the resource
+// is still tracked (with its record) so that destroy restores the criteria.
+func TestGitRepositoryLimitedRefCriteria_createKeepsStateAndRecordWhenTheAnswerIsUnusable(t *testing.T) {
+	fake := &gitLimitedRefFakeClient{getAnswer: &gitextras.LimitedRefCriteria{RefExactMatches: []string{"refs/heads/old"}}} // the write answers nothing
+	r := gitLimitedRefTestResource(t, fake, nil)
+	plan := gitLimitedRefTestPlan(t, gitLimitedRefTestModel(gitLimitedRefTestStringSet("refs/heads/a"), types.SetNull(types.StringType)))
+	resp := &resource.CreateResponse{State: gitLimitedRefTestEmptyState(t)}
+	store := gitAdoptionInitPrivate(t, resp)
+	r.Create(context.Background(), resource.CreateRequest{Plan: plan}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+	require.False(t, resp.State.Raw.IsNull(), "the state must be saved before the error")
+	assert.True(t, resp.State.Raw.IsFullyKnown())
+	_, found, _ := adoption.Recorded[gitextras.LimitedRefCriteria](context.Background(), store, gitLimitedRefPriorKey)
+	assert.True(t, found)
 }
 
 func TestGitRepositoryLimitedRefCriteria_importResolvesProjectID(t *testing.T) {

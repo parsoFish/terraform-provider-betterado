@@ -15,8 +15,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgcollection"
 )
 
-func collectionPropertiesConfig(first, second, firstValue string) string {
-	entries := fmt.Sprintf("%q = %q", first, firstValue)
+func collectionPropertiesConfig(seed, first, second, firstValue string) string {
+	entries := fmt.Sprintf("%q = %q\n    %q = \"managed\"", first, firstValue, seed)
 	if second != "" {
 		entries += fmt.Sprintf("\n    %q = \"second\"", second)
 	}
@@ -70,9 +70,21 @@ func collectionPropertiesReadLive(t *testing.T, key, value string) error {
 func TestAccCollectionProperties_basic(t *testing.T) {
 	keyA := testutils.GenerateResourceName()
 	keyB := testutils.GenerateResourceName()
+	keyS := testutils.GenerateResourceName()
 	const addr = "betterado_collection_properties.test"
 
-	// Belt and braces: whatever the run did, remove exactly this test's two keys at the
+	// The bag holds a property under keyS before the resource adopts it; destroy
+	// must put its value back (the destroy check reads it through the API).
+	seedLive := collectionLiveClient(t)
+	seedOwn, err := seedLive.GetCollection(context.Background())
+	if err != nil {
+		t.Fatalf("reading the collection: %v", err)
+	}
+	if err := seedLive.PatchProperties(context.Background(), seedOwn.ID, []orgcollection.PropertyPatchOperation{{Op: "add", Path: "/" + keyS, Value: "original"}}); err != nil {
+		t.Fatalf("seeding the property: %v", err)
+	}
+
+	// Belt and braces: whatever the run did, remove exactly this test's keys at the
 	// end (the service accepts the removal of a key that is not there).
 	t.Cleanup(func() {
 		live := collectionLiveClient(t)
@@ -81,7 +93,7 @@ func TestAccCollectionProperties_basic(t *testing.T) {
 			t.Errorf("reading the collection for cleanup: %v", err)
 			return
 		}
-		ops := []orgcollection.PropertyPatchOperation{{Op: "remove", Path: "/" + keyA}, {Op: "remove", Path: "/" + keyB}}
+		ops := []orgcollection.PropertyPatchOperation{{Op: "remove", Path: "/" + keyA}, {Op: "remove", Path: "/" + keyB}, {Op: "remove", Path: "/" + keyS}}
 		if err := live.PatchProperties(context.Background(), own.ID, ops); err != nil {
 			t.Errorf("removing the test's own property keys: %v", err)
 		}
@@ -96,39 +108,38 @@ func TestAccCollectionProperties_basic(t *testing.T) {
 					return err
 				}
 			}
-			return nil
+			// The property the bag held before the resource adopted it is back.
+			return collectionPropertiesCheckLive(t, keyS, "original")
 		},
 		Steps: []resource.TestStep{
 			{
-				Config: collectionPropertiesConfig(keyA, "", "first"),
+				Config: collectionPropertiesConfig(keyS, keyA, "", "first"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(addr, "id"),
 					resource.TestCheckResourceAttrPair(addr, "id", addr, "collection_id"),
-					resource.TestCheckResourceAttr(addr, "properties.%", "1"),
+					resource.TestCheckResourceAttr(addr, "properties.%", "2"),
 					resource.TestCheckResourceAttr(addr, "properties."+keyA, "first"),
 					func(*terraform.State) error {
 						if err := collectionPropertiesCheckLive(t, keyA, "first"); err != nil {
 							return err
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-resource-collection-properties", "GET _apis/Organization/Collections/Me?propertyNames=*",
-							map[string]interface{}{"test_key_present": true})
 						return nil
 					},
 				),
 			},
-			{Config: collectionPropertiesConfig(keyA, "", "first"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: collectionPropertiesConfig(keyS, keyA, "", "first"), PlanOnly: true, ExpectNonEmptyPlan: false},
 			// Update: change one value and add a second key.
 			{
-				Config: collectionPropertiesConfig(keyA, keyB, "changed"),
+				Config: collectionPropertiesConfig(keyS, keyA, keyB, "changed"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(addr, "properties.%", "2"),
+					resource.TestCheckResourceAttr(addr, "properties.%", "3"),
 					resource.TestCheckResourceAttr(addr, "properties."+keyA, "changed"),
 					resource.TestCheckResourceAttr(addr, "properties."+keyB, "second"),
 					func(*terraform.State) error { return collectionPropertiesCheckLive(t, keyA, "changed") },
 					func(*terraform.State) error { return collectionPropertiesCheckLive(t, keyB, "second") },
 				),
 			},
-			{Config: collectionPropertiesConfig(keyA, keyB, "changed"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: collectionPropertiesConfig(keyS, keyA, keyB, "changed"), PlanOnly: true, ExpectNonEmptyPlan: false},
 			// Import names the keys to manage; the rest of the bag is not touched.
 			{
 				ResourceName:      addr,
@@ -139,14 +150,14 @@ func TestAccCollectionProperties_basic(t *testing.T) {
 					if !ok {
 						return "", fmt.Errorf("resource %s not found in state", addr)
 					}
-					return rs.Primary.ID + "/" + keyA + "," + keyB, nil
+					return rs.Primary.ID + "/" + keyA + "," + keyB + "," + keyS, nil
 				},
 			},
 			// Update: drop the second key; it leaves the bag.
 			{
-				Config: collectionPropertiesConfig(keyA, "", "changed"),
+				Config: collectionPropertiesConfig(keyS, keyA, "", "changed"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(addr, "properties.%", "1"),
+					resource.TestCheckResourceAttr(addr, "properties.%", "2"),
 					func(*terraform.State) error { return collectionPropertiesCheckLive(t, keyB, "") },
 				),
 			},

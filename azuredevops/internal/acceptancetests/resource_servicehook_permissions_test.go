@@ -3,14 +3,12 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -112,6 +110,12 @@ func TestAccServiceHookPermissions_UpdatePermissions(t *testing.T) {
 				ResourceName:      servicehookPermissionsAccNode,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclServiceHookPermissions("", `ViewSubscriptions   = "deny"`, `EditSubscriptions   = "deny"`, `DeleteSubscriptions = "allow"`, `PublishEvents       = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})
@@ -215,8 +219,8 @@ func servicehookPermissionsLiveACE(s *terraform.State, tfNode string) (*security
 	if err != nil {
 		return nil, "", "", err
 	}
-	ns, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.ServiceHooks,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	ns, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.ServiceHooks,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -244,19 +248,9 @@ func checkServicehookPermissionsLive(tfNode string, want map[string]string) reso
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			servicehookPermissionsEvidenceOnce.Do(func() { captureServicehookPermissionsEvidence(token, details) })
 			return nil
 		})
 	}
-}
-
-var servicehookPermissionsEvidenceOnce sync.Once
-
-// captureServicehookPermissionsEvidence persists the real ACL GET as live evidence, once.
-func captureServicehookPermissionsEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), servicehookPermissionsAccNamespace, token)
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-servicehook-permissions", url, details)
 }
 
 // checkServicehookPermissionsCleared is the CheckDestroy of the tests above: the resource

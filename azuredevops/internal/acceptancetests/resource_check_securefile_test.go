@@ -121,7 +121,6 @@ func TestAccCheckSecureFileTarget(t *testing.T) {
 					resource.TestCheckResourceAttr("data.betterado_check_configuration.test", "display_name", checkName),
 					resource.TestCheckResourceAttr("data.betterado_check_configurations.test", "checks.#", "1"),
 					resource.TestCheckResourceAttrPair("data.betterado_check_configurations.test", "checks.0.id", node, "id"),
-					checkConfigAccEvidence("acceptance-resource-check-securefile", node),
 				),
 			},
 			{

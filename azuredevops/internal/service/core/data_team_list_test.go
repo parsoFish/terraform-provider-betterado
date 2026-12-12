@@ -57,7 +57,6 @@ func teamDataSourceStaleClient(t *testing.T, projectID, teamID uuid.UUID) *clien
 		IdentityClient: identityMock,
 		SecurityClient: securityMock,
 		GraphClient:    graphMock,
-		Ctx:            context.Background(),
 	}
 }
 
@@ -129,7 +128,7 @@ func TestTeamDataSourceRead_ATeamTheListDoesNotHoldIsADiagnostic(t *testing.T) {
 		Id: &teamID, ProjectId: &projectID, Name: converter.String("deleted but still served"),
 	}, nil)
 	coreMock.EXPECT().GetTeams(gomock.Any(), gomock.Any()).Return(&[]adocore.WebApiTeam{listedTeam(uuid.New(), "other", "")}, nil)
-	agg := &client.AggregatedClient{CoreClient: coreMock, Ctx: context.Background()}
+	agg := &client.AggregatedClient{CoreClient: coreMock}
 
 	_, resp := readTeamDataSource(t, agg, projectID, &teamID, "")
 

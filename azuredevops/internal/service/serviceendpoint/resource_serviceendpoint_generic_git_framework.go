@@ -2,162 +2,49 @@ package serviceendpoint
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// Compile-time interface checks.
-var (
-	_ resource.Resource                = (*ServiceEndpointGenericGitResource)(nil)
-	_ resource.ResourceWithConfigure   = (*ServiceEndpointGenericGitResource)(nil)
-	_ resource.ResourceWithImportState = (*ServiceEndpointGenericGitResource)(nil)
+// serviceEndpointGenericGitType is the Azure DevOps endpoint type of a Generic Git service connection.
+const (
+	serviceEndpointGenericGitType = "git"
+	// serviceEndpointGenericGitAccessKey is the endpoint data key holding enable_pipelines_access.
+	serviceEndpointGenericGitAccessKey = "accessExternalGitServer"
 )
 
-// ── local plan modifiers ──────────────────────────────────────────────────────
-
-type seGenericGitRequiresReplaceModifier struct{}
-
-func seGenericGitRequiresReplace() planmodifier.String { return seGenericGitRequiresReplaceModifier{} }
-
-func (m seGenericGitRequiresReplaceModifier) Description(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m seGenericGitRequiresReplaceModifier) MarkdownDescription(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m seGenericGitRequiresReplaceModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if req.StateValue.IsNull() {
-		return
-	}
-	if req.PlanValue.Equal(req.StateValue) {
-		return
-	}
-	resp.RequiresReplace = true
-}
-
-type seGenericGitUseStateForUnknownModifier struct{}
-
-func seGenericGitUseStateForUnknown() planmodifier.String {
-	return seGenericGitUseStateForUnknownModifier{}
-}
-
-func (m seGenericGitUseStateForUnknownModifier) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m seGenericGitUseStateForUnknownModifier) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m seGenericGitUseStateForUnknownModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-// ── local defaults ────────────────────────────────────────────────────────────
-
-type seGenericGitStringDefault struct{ value string }
-
-func seGenericGitDefaultString(v string) defaults.String { return seGenericGitStringDefault{v} }
-
-func (d seGenericGitStringDefault) Description(_ context.Context) string {
-	return fmt.Sprintf("defaults to %q", d.value)
-}
-
-func (d seGenericGitStringDefault) MarkdownDescription(_ context.Context) string {
-	return fmt.Sprintf("defaults to %q", d.value)
-}
-
-func (d seGenericGitStringDefault) DefaultString(_ context.Context, _ defaults.StringRequest, resp *defaults.StringResponse) {
-	resp.PlanValue = types.StringValue(d.value)
-}
-
-type seGenericGitBoolDefaultImpl struct{ value bool }
-
-func seGenericGitDefaultBool(v bool) defaults.Bool { return seGenericGitBoolDefaultImpl{v} }
-
-func (d seGenericGitBoolDefaultImpl) Description(_ context.Context) string {
-	return fmt.Sprintf("defaults to %v", d.value)
-}
-
-func (d seGenericGitBoolDefaultImpl) MarkdownDescription(_ context.Context) string {
-	return fmt.Sprintf("defaults to %v", d.value)
-}
-
-func (d seGenericGitBoolDefaultImpl) DefaultBool(_ context.Context, _ defaults.BoolRequest, resp *defaults.BoolResponse) {
-	resp.PlanValue = types.BoolValue(d.value)
-}
-
-// ── Resource struct ───────────────────────────────────────────────────────────
-
-// ServiceEndpointGenericGitResource is the terraform-plugin-framework implementation
-// of betterado_serviceendpoint_generic_git.
-type ServiceEndpointGenericGitResource struct {
-	client *client.AggregatedClient
-}
-
-// NewServiceEndpointGenericGitResource returns a new resource.Resource.
+// NewServiceEndpointGenericGitResource returns the betterado_serviceendpoint_generic_git resource.
 func NewServiceEndpointGenericGitResource() resource.Resource {
-	return &ServiceEndpointGenericGitResource{}
+	return newEndpointResource(serviceEndpointGenericGitSpec())
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointGenericGitResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_serviceendpoint_generic_git"
+// NewServiceEndpointGenericGitDataSource returns the betterado_serviceendpoint_generic_git data source.
+func NewServiceEndpointGenericGitDataSource() datasource.DataSource {
+	return newEndpointDataSource(serviceEndpointGenericGitSpec())
 }
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointGenericGitResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages a Generic Git Service Connection within Azure DevOps.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed:    true,
-				Description: "The ID of the service endpoint.",
-				PlanModifiers: []planmodifier.String{
-					seGenericGitUseStateForUnknown(),
-				},
-			},
-			"project_id": schema.StringAttribute{
-				Required:    true,
-				Description: "The ID of the project.",
-				PlanModifiers: []planmodifier.String{
-					seGenericGitRequiresReplace(),
-				},
-			},
-			"service_endpoint_name": schema.StringAttribute{
-				Required:    true,
-				Description: "The Service Endpoint name.",
-			},
-			"description": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     seGenericGitDefaultString("Managed by Terraform"),
-				Description: "The Service Endpoint description.",
-			},
-			"repository_url": schema.StringAttribute{
+func serviceEndpointGenericGitSpec() endpointSpec {
+	return endpointSpec{
+		TypeName:        "generic_git",
+		EndpointType:    serviceEndpointGenericGitType,
+		URLAttr:         "repository_url",
+		Description:     "Manages a Generic Git Service Connection within Azure DevOps.",
+		DataDescription: "Use this data source to access information about an existing Generic Git Service Connection within Azure DevOps. The password is never returned by the API and is not exposed.",
+		Attributes: map[string]rschema.Attribute{
+			"repository_url": rschema.StringAttribute{
 				Required:    true,
 				Description: "The server URL of the GenericGit git service connection.",
 				Validators: []validator.String{
@@ -167,296 +54,74 @@ func (r *ServiceEndpointGenericGitResource) Schema(_ context.Context, _ resource
 					),
 				},
 			},
-			"username": schema.StringAttribute{
+			"username": rschema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
-				Default:     seGenericGitDefaultString(""),
+				Default:     stringdefault.StaticString(""),
 				Description: "The username to use for the GenericGit service git connection.",
 			},
-			"password": schema.StringAttribute{
+			"password": rschema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
 				Sensitive:   true,
-				Default:     seGenericGitDefaultString(""),
+				Default:     stringdefault.StaticString(""),
 				Description: "The password or token key to use for the GenericGit git service connection.",
 			},
-			"enable_pipelines_access": schema.BoolAttribute{
+			"enable_pipelines_access": rschema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
-				Default:     seGenericGitDefaultBool(true),
+				Default:     booldefault.StaticBool(true),
 				Description: "A value indicating whether or not to attempt accessing this git server from Azure Pipelines.",
 			},
-			"authorization": schema.MapAttribute{
+		},
+		DataAttributes: map[string]dschema.Attribute{
+			"repository_url": dschema.StringAttribute{
 				Computed:    true,
-				ElementType: types.StringType,
-				Description: "Specifies the authorization scheme and parameters.",
+				Description: "The server URL of the Generic Git service connection.",
+			},
+			"username": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The username of the Generic Git service connection.",
+			},
+			"enable_pipelines_access": dschema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether Azure Pipelines may access this git server.",
 			},
 		},
-	}
-}
-
-// ── Configure ─────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointGenericGitResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-	agg, ok := req.ProviderData.(*client.AggregatedClient)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Provider Data",
-			fmt.Sprintf("Expected *client.AggregatedClient, got: %T", req.ProviderData),
-		)
-		return
-	}
-	r.client = agg
-}
-
-// ── State model ───────────────────────────────────────────────────────────────
-
-type serviceEndpointGenericGitModel struct {
-	ID                    types.String `tfsdk:"id"`
-	ProjectID             types.String `tfsdk:"project_id"`
-	ServiceEndpointName   types.String `tfsdk:"service_endpoint_name"`
-	Description           types.String `tfsdk:"description"`
-	RepositoryURL         types.String `tfsdk:"repository_url"`
-	Username              types.String `tfsdk:"username"`
-	Password              types.String `tfsdk:"password"`
-	EnablePipelinesAccess types.Bool   `tfsdk:"enable_pipelines_access"`
-	Authorization         types.Map    `tfsdk:"authorization"`
-}
-
-// ── Create ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointGenericGitResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var plan serviceEndpointGenericGitModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-	enableAccess := "true"
-	if !plan.EnablePipelinesAccess.ValueBool() {
-		enableAccess = "false"
-	}
-
-	endpoint := &serviceendpoint.ServiceEndpoint{
-		Name:        converter.String(name),
-		Owner:       converter.String("library"),
-		Description: converter.String(description),
-		Type:        converter.String("git"),
-		Url:         converter.String(plan.RepositoryURL.ValueString()),
-		Authorization: &serviceendpoint.EndpointAuthorization{
-			Parameters: &map[string]string{
-				"username": plan.Username.ValueString(),
-				"password": plan.Password.ValueString(),
-			},
-			Scheme: converter.String("UsernamePassword"),
+		Expand: func(_ context.Context, plan endpointValues) (endpointWire, diag.Diagnostics) {
+			enableAccess := "true"
+			if !plan.boolean("enable_pipelines_access").ValueBool() {
+				enableAccess = "false"
+			}
+			return endpointWire{
+				URL:    converter.String(plan.str("repository_url").ValueString()),
+				Scheme: "UsernamePassword",
+				Params: map[string]string{
+					"username": plan.str("username").ValueString(),
+					"password": plan.str("password").ValueString(),
+				},
+				Data: map[string]string{
+					"accessExternalGitServer": enableAccess,
+				},
+			}, nil
 		},
-		Data: &map[string]string{
-			"accessExternalGitServer": enableAccess,
+		Refresh: func(_ context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			state = state.refreshedParam(ep, "username", "username")
+			if v, ok := responseData(ep, "accessExternalGitServer"); ok {
+				state = state.with("enable_pipelines_access", types.BoolValue(v == "true" || v == "True" || v == "1"))
+			}
+			return state, nil
 		},
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
+		ImportValues: map[string]attr.Value{
+			"username": types.StringValue(""),
+			"password": types.StringValue(""),
+		},
+		DataFill: func(_ context.Context, config endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			// An endpoint that never recorded the flag grants access, as the resource's default does.
+			access := endpointDataValue(ep, serviceEndpointGenericGitAccessKey).ValueString()
+			return config.
+				with("username", endpointAuthParam(ep, "username")).
+				with("enable_pipelines_access", types.BoolValue(access == "" || access == "true" || access == "True" || access == "1")), nil
 		},
 	}
-
-	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{
-		Endpoint: endpoint,
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Error creating service endpoint", err.Error())
-		return
-	}
-
-	plan.ID = types.StringValue(created.Id.String())
-	plan.Authorization = seGenericGitBuildAuthMap(ctx, "UsernamePassword")
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-}
-
-// ── Read ──────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointGenericGitResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointGenericGitModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := state.ProjectID.ValueString()
-
-	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
-		EndpointId: &endpointID,
-		Project:    &projectID,
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
-		return
-	}
-	if ep == nil || ep.Id == nil {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	if ep.Name != nil {
-		state.ServiceEndpointName = types.StringValue(*ep.Name)
-	}
-	if ep.Description != nil {
-		state.Description = types.StringValue(*ep.Description)
-	}
-	if ep.Url != nil {
-		state.RepositoryURL = types.StringValue(*ep.Url)
-	}
-	if ep.Authorization != nil && ep.Authorization.Parameters != nil {
-		if u, ok := (*ep.Authorization.Parameters)["username"]; ok {
-			state.Username = types.StringValue(u)
-		}
-		// NOTE: API never returns password; preserve state value.
-	}
-	if ep.Data != nil {
-		if v, ok := (*ep.Data)["accessExternalGitServer"]; ok {
-			state.EnablePipelinesAccess = types.BoolValue(v == "true" || v == "True" || v == "1")
-		}
-	}
-
-	scheme := ""
-	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
-		scheme = *ep.Authorization.Scheme
-	}
-	state.Authorization = seGenericGitBuildAuthMap(ctx, scheme)
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-}
-
-// ── ImportState ───────────────────────────────────────────────────────────────
-
-// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
-// given by name). The password is never returned by the API; username and password have an
-// empty-string schema default, so they start at it and the first plan after import shows no
-// spurious diff.
-func (r *ServiceEndpointGenericGitResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	importServiceEndpointState(ctx, r.client, req, resp, map[string]string{"username": "", "password": ""})
-}
-
-// ── Update ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointGenericGitResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var plan serviceEndpointGenericGitModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	var state serviceEndpointGenericGitModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-	enableAccess := "true"
-	if !plan.EnablePipelinesAccess.ValueBool() {
-		enableAccess = "false"
-	}
-
-	endpoint := &serviceendpoint.ServiceEndpoint{
-		Id:          &endpointID,
-		Name:        converter.String(name),
-		Owner:       converter.String("library"),
-		Description: converter.String(description),
-		Type:        converter.String("git"),
-		Url:         converter.String(plan.RepositoryURL.ValueString()),
-		Authorization: &serviceendpoint.EndpointAuthorization{
-			Parameters: &map[string]string{
-				"username": plan.Username.ValueString(),
-				"password": plan.Password.ValueString(),
-			},
-			Scheme: converter.String("UsernamePassword"),
-		},
-		Data: &map[string]string{
-			"accessExternalGitServer": enableAccess,
-		},
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
-		},
-	}
-
-	_, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
-		Endpoint:   endpoint,
-		EndpointId: &endpointID,
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating service endpoint", err.Error())
-		return
-	}
-
-	plan.ID = state.ID
-	plan.Authorization = seGenericGitBuildAuthMap(ctx, "UsernamePassword")
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-}
-
-// ── Delete ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointGenericGitResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointGenericGitModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := state.ProjectID.ValueString()
-	projectIDs := []string{projectID}
-
-	if err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
-		EndpointId: &endpointID,
-		ProjectIds: &projectIDs,
-	}); err != nil {
-		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())
-	}
-}
-
-// ── helpers ───────────────────────────────────────────────────────────────────
-
-// seGenericGitBuildAuthMap constructs the authorization computed map attribute.
-func seGenericGitBuildAuthMap(ctx context.Context, scheme string) types.Map {
-	elems := map[string]string{"scheme": scheme}
-	m, _ := types.MapValueFrom(ctx, types.StringType, elems)
-	return m
 }

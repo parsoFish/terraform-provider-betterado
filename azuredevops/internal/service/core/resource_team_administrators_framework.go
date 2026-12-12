@@ -3,9 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
-	"time"
 
 	"github.com/ahmetb/go-linq"
 	"github.com/google/uuid"
@@ -17,12 +15,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -38,7 +37,6 @@ type TeamAdministratorsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamAdministratorsResource returns a new resource.Resource.
 func NewTeamAdministratorsResource() resource.Resource {
 	return &TeamAdministratorsResource{}
 }
@@ -52,13 +50,9 @@ type teamAdministratorsModel struct {
 	Administrators types.Set    `tfsdk:"administrators"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TeamAdministratorsResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_team_administrators"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TeamAdministratorsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -74,10 +68,7 @@ func (r *TeamAdministratorsResource) Schema(_ context.Context, _ resource.Schema
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -87,10 +78,7 @@ func (r *TeamAdministratorsResource) Schema(_ context.Context, _ resource.Schema
 				Required:    true,
 				Description: "The UUID of the team.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -121,8 +109,6 @@ func (r *TeamAdministratorsResource) Schema(_ context.Context, _ resource.Schema
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TeamAdministratorsResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -163,12 +149,12 @@ func (r *TeamAdministratorsResource) Create(ctx context.Context, req resource.Cr
 	model.Administrators.ElementsAs(ctx, &admins, false)
 
 	if strings.EqualFold(model.Mode.ValueString(), "overwrite") {
-		if err := updateTeamAdministrators(nil, r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(ctx, r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("setting team administrators (overwrite)", err.Error())
 			return
 		}
 	} else {
-		if err := setTeamAdministratorsPermissions(nil, r.client, team, linq.From(r.toIface(admins)), securityhelper.PermissionTypeValues.Allow); err != nil {
+		if err := setTeamAdministratorsPermissions(ctx, r.client, team, linq.From(r.toIface(admins)), securityhelper.PermissionTypeValues.Allow); err != nil {
 			resp.Diagnostics.AddError("setting team administrators (add)", err.Error())
 			return
 		}
@@ -265,7 +251,7 @@ func (r *TeamAdministratorsResource) Update(ctx context.Context, req resource.Up
 
 	var removed []string
 	if strings.EqualFold(plan.Mode.ValueString(), "overwrite") {
-		if err := updateTeamAdministrators(nil, r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(ctx, r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("updating team administrators (overwrite)", err.Error())
 			return
 		}
@@ -276,13 +262,13 @@ func (r *TeamAdministratorsResource) Update(ctx context.Context, req resource.Up
 		toRemove := subtract(oldAdmins, admins)
 		removed = toRemove
 		if len(toAdd) > 0 {
-			if err := setTeamAdministratorsPermissions(nil, r.client, team, linq.From(r.toIface(toAdd)), securityhelper.PermissionTypeValues.Allow); err != nil {
+			if err := setTeamAdministratorsPermissions(ctx, r.client, team, linq.From(r.toIface(toAdd)), securityhelper.PermissionTypeValues.Allow); err != nil {
 				resp.Diagnostics.AddError("adding team administrators", err.Error())
 				return
 			}
 		}
 		if len(toRemove) > 0 {
-			if err := setTeamAdministratorsPermissions(nil, r.client, team, linq.From(r.toIface(toRemove)), securityhelper.PermissionTypeValues.NotSet); err != nil {
+			if err := setTeamAdministratorsPermissions(ctx, r.client, team, linq.From(r.toIface(toRemove)), securityhelper.PermissionTypeValues.NotSet); err != nil {
 				resp.Diagnostics.AddError("removing team administrators", err.Error())
 				return
 			}
@@ -321,20 +307,18 @@ func (r *TeamAdministratorsResource) Delete(ctx context.Context, req resource.De
 
 	var adminsToRemove []string
 	if strings.EqualFold("overwrite", model.Mode.ValueString()) {
-		allAdmins, err := getTeamAdministrators(nil, r.client, team)
+		allAdmins, err := getTeamAdministrators(ctx, r.client, team)
 		if err != nil {
 			resp.Diagnostics.AddError("reading team administrators", err.Error())
 			return
 		}
-		for _, a := range allAdmins.List() {
-			adminsToRemove = append(adminsToRemove, a.(string))
-		}
+		adminsToRemove = append(adminsToRemove, allAdmins...)
 	} else {
 		model.Administrators.ElementsAs(ctx, &adminsToRemove, false)
 	}
 
 	if len(adminsToRemove) > 0 {
-		if err := setTeamAdministratorsPermissions(nil, r.client, team, linq.From(r.toIface(adminsToRemove)), securityhelper.PermissionTypeValues.NotSet); err != nil {
+		if err := setTeamAdministratorsPermissions(ctx, r.client, team, linq.From(r.toIface(adminsToRemove)), securityhelper.PermissionTypeValues.NotSet); err != nil {
 			resp.Diagnostics.AddError("removing team administrators on delete", err.Error())
 		}
 	}
@@ -342,10 +326,10 @@ func (r *TeamAdministratorsResource) Delete(ctx context.Context, req resource.De
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-func (r *TeamAdministratorsResource) getTeam(_ context.Context, model teamAdministratorsModel) (*adocore.WebApiTeam, error) {
+func (r *TeamAdministratorsResource) getTeam(ctx context.Context, model teamAdministratorsModel) (*adocore.WebApiTeam, error) {
 	projectID := model.ProjectID.ValueString()
 	teamID := model.TeamID.ValueString()
-	return r.client.CoreClient.GetTeam(r.client.Ctx, adocore.GetTeamArgs{
+	return r.client.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{
 		ProjectId:      &projectID,
 		TeamId:         &teamID,
 		ExpandIdentity: converter.Bool(false),
@@ -353,7 +337,7 @@ func (r *TeamAdministratorsResource) getTeam(_ context.Context, model teamAdmini
 }
 
 func (r *TeamAdministratorsResource) readIntoModel(ctx context.Context, model *teamAdministratorsModel, team *adocore.WebApiTeam) error {
-	allAdmins, err := getTeamAdministrators(nil, r.client, team)
+	allAdmins, err := getTeamAdministrators(ctx, r.client, team)
 	if err != nil {
 		return err
 	}
@@ -362,7 +346,7 @@ func (r *TeamAdministratorsResource) readIntoModel(ctx context.Context, model *t
 	model.Administrators.ElementsAs(ctx, &currentAdmins, false)
 
 	// A null set is an import: nothing is managed yet, so every administrator is adopted.
-	result := teamAdministratorsFromACL(model.Mode.ValueString(), currentAdmins, teamAdministratorsSetStrings(allAdmins), model.Administrators.IsNull())
+	result := teamAdministratorsFromACL(model.Mode.ValueString(), currentAdmins, allAdmins, model.Administrators.IsNull())
 
 	adminsVal, diags := types.SetValueFrom(ctx, types.StringType, result)
 	if diags.HasError() {
@@ -372,18 +356,6 @@ func (r *TeamAdministratorsResource) readIntoModel(ctx context.Context, model *t
 	model.ProjectID = types.StringValue(team.ProjectId.String())
 	model.TeamID = types.StringValue(team.Id.String())
 	return nil
-}
-
-// teamAdministratorsSetStrings lists the string elements of a schema.Set.
-func teamAdministratorsSetStrings(set *sdkschema.Set) []string {
-	if set == nil {
-		return []string{}
-	}
-	out := make([]string, 0, set.Len())
-	for _, v := range set.List() {
-		out = append(out, v.(string))
-	}
-	return out
 }
 
 // teamAdministratorsFromACL returns the administrators the resource reports.
@@ -462,40 +434,26 @@ func teamAdministratorsSettled(mode string, want, removed, listed []string) bool
 // waitForTeamAdministrators reads the administrators until cfg.stableReads
 // reads in a row show the write, or fails when cfg.timeout passes or ctx ends.
 func waitForTeamAdministrators(ctx context.Context, mode string, want, removed []string, read func() ([]string, error), cfg teamConvergeConfig) error {
-	deadline := time.Now().Add(cfg.timeout)
-	stable := 0
-	for {
+	err := retry.Until(ctx, cfg.options("the team administrators"), func(context.Context) (bool, error) {
 		listed, err := read()
 		if err != nil {
-			return err
+			return false, err
 		}
-		if teamAdministratorsSettled(mode, want, removed, listed) {
-			stable++
-		} else {
-			stable = 0
-		}
-		if stable >= cfg.stableReads {
-			return nil
-		}
-		if !time.Now().Add(cfg.interval).Before(deadline) {
-			return fmt.Errorf("after waiting %s the service still does not list the written administrators; apply again once it has caught up", cfg.timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for the team administrators: %w", ctx.Err())
-		case <-time.After(cfg.interval):
-		}
-	}
+		return teamAdministratorsSettled(mode, want, removed, listed), nil
+	})
+	return retry.Describe(err, func(*retry.TimeoutError) string {
+		return fmt.Sprintf("after waiting %s the service still does not list the written administrators; apply again once it has caught up", cfg.timeout)
+	})
 }
 
 // settleAdministrators waits until the service lists the written administrators.
 func (r *TeamAdministratorsResource) settleAdministrators(ctx context.Context, team *adocore.WebApiTeam, mode string, want, removed []string) error {
 	return waitForTeamAdministrators(ctx, mode, want, removed, func() ([]string, error) {
-		listed, err := getTeamAdministrators(nil, r.client, team)
+		listed, err := getTeamAdministrators(ctx, r.client, team)
 		if err != nil {
 			return nil, err
 		}
-		return teamAdministratorsSetStrings(listed), nil
+		return listed, nil
 	}, defaultTeamConverge)
 }
 

@@ -32,7 +32,6 @@ func gitPullRequestStatusTestHTTP(code int) error {
 
 var gitPullRequestStatusTestServerError = gitPullRequestStatusTestHTTP(http.StatusInternalServerError)
 
-// gitPullRequestStatusTestMock is a git client mock for a test.
 func gitPullRequestStatusTestMock(t *testing.T) *azdosdkmocks.MockGitClient {
 	t.Helper()
 	return azdosdkmocks.NewMockGitClient(gomock.NewController(t))
@@ -46,7 +45,7 @@ func gitPullRequestStatusTestRead[M any](t *testing.T, ds datasource.DataSource,
 
 	var cfgResp datasource.ConfigureResponse
 	ds.(datasource.DataSourceWithConfigure).Configure(ctx, datasource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{GitReposClient: gitMock, Ctx: ctx},
+		ProviderData: &client.AggregatedClient{GitReposClient: gitMock},
 	}, &cfgResp)
 	require.False(t, cfgResp.Diagnostics.HasError(), "%v", cfgResp.Diagnostics)
 

@@ -193,15 +193,6 @@ func TestFeatureAvailabilityFlagStateValidator(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "an unknown value is not rejected")
 }
 
-func TestFeatureAvailabilityFlagUserIDValidator(t *testing.T) {
-	v := featureAvailabilityFlagUserIDValidator()
-	for value, ok := range map[string]bool{uuid.NewString(): true, "not-a-uuid": false, "": false} {
-		resp := &validator.StringResponse{}
-		v.ValidateString(context.Background(), validator.StringRequest{Path: path.Root("user_id"), ConfigValue: types.StringValue(value)}, resp)
-		require.Equal(t, ok, !resp.Diagnostics.HasError(), "value %q", value)
-	}
-}
-
 func TestFeatureAvailabilityFlagDataSource_configValidators(t *testing.T) {
 	require.Len(t, NewFeatureAvailabilityFlagDataSource().(*FeatureAvailabilityFlagDataSource).ConfigValidators(context.Background()), 1)
 }
@@ -273,6 +264,7 @@ func TestFeatureAvailabilityFlagResource_createSendsPatchAndBuildsStateFromStale
 	f := &featureAvailabilityFakeClient{
 		patchResp: featureAvailabilityTestFlag("Undefined", "On"), // stale write response
 		getResponses: []*featureavailabilityapi.FeatureFlag{
+			featureAvailabilityTestFlag("Undefined", "On"), // the adoption read
 			featureAvailabilityTestFlag("Undefined", "On"),
 			featureAvailabilityTestFlag("Off", "Off"),
 		},
@@ -284,7 +276,7 @@ func TestFeatureAvailabilityFlagResource_createSendsPatchAndBuildsStateFromStale
 	plan.UserEmail = types.StringValue("someone@example.invalid")
 
 	resp := frameworkresource.CreateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}
-	r.Create(context.Background(), frameworkresource.CreateRequest{Plan: tfsdk.Plan{Schema: sch, Raw: featureAvailabilityTestRaw(t, plan)}}, &resp)
+	resp.Diagnostics.Append(r.create(context.Background(), tfsdk.Plan{Schema: sch, Raw: featureAvailabilityTestRaw(t, plan)}, featureAvailabilityTestStore{}, &resp.State)...)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	require.Len(t, f.patches, 1)
@@ -292,7 +284,7 @@ func TestFeatureAvailabilityFlagResource_createSendsPatchAndBuildsStateFromStale
 	require.Equal(t, "Off", *f.patches[0].State.State)
 	require.Equal(t, "someone@example.invalid", *f.patches[0].UserEmail)
 	require.True(t, *f.patches[0].SetAtApplicationLevelAlso)
-	require.Equal(t, []string{"email", "email"}, f.getKind)
+	require.Equal(t, []string{"email", "email", "email"}, f.getKind)
 
 	var got featureAvailabilityFlagResourceModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
@@ -304,13 +296,16 @@ func TestFeatureAvailabilityFlagResource_createSendsPatchAndBuildsStateFromStale
 }
 
 func TestFeatureAvailabilityFlagResource_createPatchErrorIsReturned(t *testing.T) {
-	f := &featureAvailabilityFakeClient{patchErr: featureAvailabilityTestStatusErr(http.StatusForbidden)}
+	f := &featureAvailabilityFakeClient{
+		patchErr:     featureAvailabilityTestStatusErr(http.StatusForbidden),
+		getResponses: []*featureavailabilityapi.FeatureFlag{featureAvailabilityTestFlag("Undefined", "On")},
+	}
 	r := featureAvailabilityTestResource(f)
 	sch := featureAvailabilityTestSchema(t).Schema
 	resp := frameworkresource.CreateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}
-	r.Create(context.Background(), frameworkresource.CreateRequest{Plan: tfsdk.Plan{Schema: sch, Raw: featureAvailabilityTestRaw(t, featureAvailabilityTestPlan(featureAvailabilityTestModel("On")))}}, &resp)
+	resp.Diagnostics.Append(r.create(context.Background(), tfsdk.Plan{Schema: sch, Raw: featureAvailabilityTestRaw(t, featureAvailabilityTestPlan(featureAvailabilityTestModel("On")))}, featureAvailabilityTestStore{}, &resp.State)...)
 	require.True(t, resp.Diagnostics.HasError())
-	require.Empty(t, f.getKind, "no read follows a failed write")
+	require.Len(t, f.getKind, 1, "only the adoption read: no read follows a failed write")
 }
 
 func featureAvailabilityTestState(t *testing.T, m featureAvailabilityFlagResourceModel) tfsdk.State {
@@ -358,7 +353,7 @@ func TestFeatureAvailabilityFlagResource_read(t *testing.T) {
 	})
 }
 
-func TestFeatureAvailabilityFlagResource_updateAndDelete(t *testing.T) {
+func TestFeatureAvailabilityFlagResource_update(t *testing.T) {
 	ctx := context.Background()
 
 	f := &featureAvailabilityFakeClient{
@@ -377,28 +372,6 @@ func TestFeatureAvailabilityFlagResource_updateAndDelete(t *testing.T) {
 	require.False(t, uresp.Diagnostics.HasError(), "%v", uresp.Diagnostics)
 	require.Equal(t, "Off", *f.patches[0].State.State)
 	require.Empty(t, f.getKind, "the write response already showed the new state")
-
-	// Delete resets to Undefined, for the same user and application-level option.
-	stored := featureAvailabilityTestStored("Off")
-	stored.UserEmail = types.StringValue("someone@example.invalid")
-	stored.SetAtApplicationLevelAlso = types.BoolValue(true)
-	dresp := frameworkresource.DeleteResponse{}
-	r.Delete(ctx, frameworkresource.DeleteRequest{State: featureAvailabilityTestState(t, stored)}, &dresp)
-	require.False(t, dresp.Diagnostics.HasError())
-	require.Len(t, f.patches, 2)
-	require.Equal(t, "Undefined", *f.patches[1].State.State)
-	require.Equal(t, "someone@example.invalid", *f.patches[1].UserEmail)
-	require.True(t, *f.patches[1].SetAtApplicationLevelAlso)
-
-	// A flag that is already gone is a successful delete; any other error is not.
-	f.patchErr = featureAvailabilityTestStatusErr(http.StatusNotFound)
-	gone := frameworkresource.DeleteResponse{}
-	r.Delete(ctx, frameworkresource.DeleteRequest{State: featureAvailabilityTestState(t, stored)}, &gone)
-	require.False(t, gone.Diagnostics.HasError())
-	f.patchErr = featureAvailabilityTestStatusErr(http.StatusForbidden)
-	denied := frameworkresource.DeleteResponse{}
-	r.Delete(ctx, frameworkresource.DeleteRequest{State: featureAvailabilityTestState(t, stored)}, &denied)
-	require.True(t, denied.Diagnostics.HasError())
 }
 
 func TestFeatureAvailabilityFlagResource_importState(t *testing.T) {

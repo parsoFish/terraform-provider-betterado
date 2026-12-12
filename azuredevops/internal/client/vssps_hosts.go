@@ -24,12 +24,7 @@ type VSSPSHostClientFactory func(baseURL string) VSSPSHostClients
 // credentials as the organisation connection) to a VSSPS host.
 func newVSSPSHostClientFactory(authProvider azuredevops.AuthProvider) VSSPSHostClientFactory {
 	return func(baseURL string) VSSPSHostClients {
-		connection := &azuredevops.Connection{
-			AuthProvider:            authProvider,
-			BaseUrl:                 strings.ToLower(strings.TrimRight(baseURL, "/")),
-			SuppressFedAuthRedirect: true,
-		}
-		setUserAgent(connection)
+		connection := newConnection(authProvider, strings.ToLower(strings.TrimRight(baseURL, "/")))
 		sdkClient := connection.GetClientByUrl(connection.BaseUrl)
 		return VSSPSHostClients{
 			Accounts: &accounts.ClientImpl{Client: *sdkClient},

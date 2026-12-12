@@ -13,11 +13,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -45,13 +49,13 @@ func (r *BoardChartResource) Metadata(_ context.Context, _ resource.MetadataRequ
 }
 
 func (r *BoardChartResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(boardChartUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	segmentValidator := stringvalidator.RegexMatches(boardChartSegmentPattern, "must not be empty or contain a slash")
 	resp.Schema = schema.Schema{
 		Description: "Manages the settings of one chart of a team's board, such as the `cumulativeFlow` chart of the `Stories` board. " +
-			"Every board has its charts from the day the team is created, so creating the resource adopts the chart and sets " +
-			"what the configuration names. Destroying the resource puts the chart back to its defaults (no start date, " +
-			"both columns shown).",
+			"Every board has its charts from the day the team is created, so creating the resource adopts the chart: it records " +
+			"the settings the chart has and sets what the configuration names. Destroying the resource puts the recorded settings back " +
+			"(a resource that was imported has no record and leaves the chart as it is).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -123,7 +127,11 @@ func (r *BoardChartResource) Create(ctx context.Context, req resource.CreateRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.apply(ctx, plan)
+	r.adopt(ctx, resp, plan)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	state, err := r.apply(ctx, plan, &resp.State)
 	if err != nil {
 		resp.Diagnostics.AddError("Setting the board chart", err.Error())
 		return
@@ -161,7 +169,7 @@ func (r *BoardChartResource) Update(ctx context.Context, req resource.UpdateRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.apply(ctx, plan)
+	state, err := r.apply(ctx, plan, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Updating the board chart", err.Error())
 		return
@@ -169,17 +177,16 @@ func (r *BoardChartResource) Update(ctx context.Context, req resource.UpdateRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete puts the chart back to its defaults: a chart cannot be removed from a board.
+// Delete puts the chart back to the settings it had when the resource first
+// managed it and reads them back: a chart cannot be removed from a board. A
+// resource that was imported has no record and leaves the chart as it is.
 func (r *BoardChartResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state boardChartModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, err := r.patchChart(ctx, state, boardChartDefaultSettings())
-	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Resetting the board chart", err.Error())
-	}
+	resp.Diagnostics.Append(r.restore(ctx, req.Private, state)...)
 }
 
 // ImportState adopts a chart, by "<project_id>/<team_id>/<board>/<name>".
@@ -200,7 +207,9 @@ func (r *BoardChartResource) ImportState(ctx context.Context, req resource.Impor
 // eventually consistent after a write, so the chart is read until it shows what was written
 // (within the settle bound) before the state is built, and the reads that follow agree with it.
 // The write's own response is the state when it is the only thing that shows the settings.
-func (r *BoardChartResource) apply(ctx context.Context, plan boardChartModel) (boardChartModel, error) {
+// When kept is not nil the plan is saved to it as soon as the service has accepted the write,
+// before the wait, so that a failed wait still leaves the resource tracked with its record.
+func (r *BoardChartResource) apply(ctx context.Context, plan boardChartModel, kept *tfsdk.State) (boardChartModel, error) {
 	want, err := boardChartSettingsFromModel(plan)
 	if err != nil {
 		return boardChartModel{}, err
@@ -209,8 +218,14 @@ func (r *BoardChartResource) apply(ctx context.Context, plan boardChartModel) (b
 	if err != nil {
 		return boardChartModel{}, err
 	}
+	plan.ID = types.StringValue(boardChartResourceID(plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString(), plan.Name.ValueString()))
+	if kept != nil {
+		if diags := adoption.Keep(ctx, kept, &plan); diags.HasError() {
+			return boardChartModel{}, fmt.Errorf("saving the state of the chart that was just written: %s", diags.Errors()[0].Detail())
+		}
+	}
 	got, _ := boardChartSettingsIfReadable(written)
-	pollErr := boardChartPoll(ctx, r.settle, "the board chart to show the new settings", func(ctx context.Context) (bool, error) {
+	pollErr := retry.Until(ctx, r.settle.options("the board chart to show the new settings"), func(ctx context.Context) (bool, error) {
 		chart, getErr := r.getChart(ctx, plan)
 		if getErr != nil {
 			return false, getErr
@@ -225,7 +240,6 @@ func (r *BoardChartResource) apply(ctx context.Context, plan boardChartModel) (b
 	if pollErr != nil {
 		return boardChartModel{}, pollErr
 	}
-	plan.ID = types.StringValue(boardChartResourceID(plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString(), plan.Name.ValueString()))
 	return boardChartApplySettings(plan, got), nil
 }
 

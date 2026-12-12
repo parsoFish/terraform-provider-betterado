@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -18,12 +19,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -79,10 +83,8 @@ func (inheritedControlRequiresReplaceString) PlanModifyString(_ context.Context,
 // Variables so unit tests do not sleep.
 var (
 	inheritedControlSettleTimeout  = 2 * time.Minute
-	inheritedControlSettleInterval = 2 * time.Second
+	inheritedControlSettleInterval time.Duration // zero: the retry package's default
 )
-
-// ── resource struct ────────────────────────────────────────────────────────────
 
 type inheritedControlResource struct {
 	client *client.AggregatedClient
@@ -92,8 +94,6 @@ type inheritedControlResource struct {
 func NewInheritedControlResource() resource.Resource {
 	return &inheritedControlResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type inheritedControlResourceModel struct {
 	ID             types.String `tfsdk:"id"`
@@ -111,13 +111,9 @@ type inheritedControlResourceModel struct {
 	Contribution   types.List   `tfsdk:"contribution"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *inheritedControlResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_inherited_control"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *inheritedControlResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -132,6 +128,7 @@ func (r *inheritedControlResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					inheritedControlRequiresReplaceString{},
@@ -232,8 +229,6 @@ func (r *inheritedControlResource) Schema(_ context.Context, _ resource.SchemaRe
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *inheritedControlResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -246,8 +241,6 @@ func (r *inheritedControlResource) Configure(_ context.Context, req resource.Con
 	r.client = c
 }
 
-// ── Create ─────────────────────────────────────────────────────────────────────
-
 func (r *inheritedControlResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_control Create: provider client not configured")
@@ -259,15 +252,18 @@ func (r *inheritedControlResource) Create(ctx context.Context, req resource.Crea
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	controlID := model.ControlID.ValueString()
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 
 	// Verify control is inherited
 	workItemType, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
 	})
@@ -305,8 +301,6 @@ func (r *inheritedControlResource) Create(ctx context.Context, req resource.Crea
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *inheritedControlResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_control Read: provider client not configured")
@@ -316,6 +310,9 @@ func (r *inheritedControlResource) Read(ctx context.Context, req resource.ReadRe
 	var model inheritedControlResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
 		return
 	}
 
@@ -331,8 +328,6 @@ func (r *inheritedControlResource) Read(ctx context.Context, req resource.ReadRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ─────────────────────────────────────────────────────────────────────
-
 func (r *inheritedControlResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_control Update: provider client not configured")
@@ -343,6 +338,9 @@ func (r *inheritedControlResource) Update(ctx context.Context, req resource.Upda
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &currentState)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString()); !parsed {
 		return
 	}
 
@@ -356,8 +354,6 @@ func (r *inheritedControlResource) Update(ctx context.Context, req resource.Upda
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 // Delete reverts the inherited control customisation by removing it from the group.
 func (r *inheritedControlResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
@@ -370,9 +366,12 @@ func (r *inheritedControlResource) Delete(ctx context.Context, req resource.Dele
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	controlID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 
@@ -386,8 +385,6 @@ func (r *inheritedControlResource) Delete(ctx context.Context, req resource.Dele
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("reverting inherited control: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 func (r *inheritedControlResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, "/", 4)
@@ -429,13 +426,16 @@ func inheritedControlNotFoundError(format string, args ...any) error {
 }
 
 func (r *inheritedControlResource) readIntoModel(ctx context.Context, model *inheritedControlResourceModel) error {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return uuidErr
+	}
 	controlID := model.ID.ValueString()
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 
 	workItemType, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
 	})
@@ -468,29 +468,34 @@ func (r *inheritedControlResource) applyAndSettle(ctx context.Context, model *in
 	}
 
 	want := *model
-	_, err := pollUntilConsistent(ctx, inheritedControlSettleTimeout, inheritedControlSettleInterval, 1, func() (interface{}, string, error) {
+	err := retry.Until(ctx, retry.Options{
+		What:      "the customisation to be readable",
+		Timeout:   inheritedControlSettleTimeout,
+		Interval:  inheritedControlSettleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (bool, error) {
 		got := want
 		if readErr := r.readIntoModel(ctx, &got); readErr != nil {
-			if utils.ResponseWasNotFound(readErr) {
-				return nil, "pending", nil
-			}
-			return nil, "", readErr
+			return false, readErr
 		}
 		if !inheritedControlReflects(want, got) {
-			return nil, "pending", nil
+			return false, nil
 		}
 		*model = got
-		return got, "consistent", nil
+		return true, nil
 	})
 	if err != nil {
-		return fmt.Errorf("waiting for the customisation to be readable: %w", err)
+		return retry.Wrapf(err, "waiting for the customisation to be readable")
 	}
 	return nil
 }
 
 func (r *inheritedControlResource) applyCustomisation(ctx context.Context, model inheritedControlResourceModel) (*workitemtrackingprocess.Control, error) {
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	controlID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 

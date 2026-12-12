@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -16,10 +17,30 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type checkCredentialsModel struct {
+	ID            types.String `tfsdk:"id"`
+	ProjectID     types.String `tfsdk:"project_id"`
+	Enabled       types.Bool   `tfsdk:"enabled"`
+	Blocking      types.Bool   `tfsdk:"blocking"`
+	RepositoryIDs types.List   `tfsdk:"repository_ids"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+func flattenCheckCredentials(ctx context.Context, m *checkCredentialsModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, checkCredentialsSpec, m, pc, *projectID)
+}
 
 const checkCredentialsTestProject = "11111111-1111-1111-1111-111111111111"
 
@@ -66,7 +87,7 @@ func checkCredentialsTestAPI(id, revision int) *policy.PolicyConfiguration {
 }
 
 type checkCredentialsTestHarness struct {
-	r      *CheckCredentialsResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema schema.Schema
 }
@@ -75,7 +96,7 @@ func newCheckCredentialsTestHarness(t *testing.T) checkCredentialsTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return checkCredentialsTestHarness{
-		r:      &CheckCredentialsResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}},
+		r:      policytest.NewResource(checkCredentialsSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: checkCredentialsTestSchema(t),
 	}
@@ -153,43 +174,6 @@ func TestUnitCheckCredentials_Update_BuildsStateFromTheWriteResponse(t *testing.
 	assert.False(t, got.Blocking.ValueBool())
 }
 
-func TestUnitCheckCredentials_Read_NotFoundRemovesAndOtherErrorsSurface(t *testing.T) {
-	prior := checkCredentialsTestModel()
-	prior.ID = types.StringValue("41")
-	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newCheckCredentialsTestHarness(t)
-		code := 404
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.True(t, resp.State.Raw.IsNull())
-	})
-	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newCheckCredentialsTestHarness(t)
-		code := 500
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.False(t, resp.State.Raw.IsNull())
-	})
-}
-
-func TestUnitCheckCredentials_Expand_SendsEnterpriseFlagOnlyWhenSet(t *testing.T) {
-	m := checkCredentialsTestModel()
-	m.IsEnterpriseManaged = types.BoolUnknown()
-	pc, _, diags := expandCheckCredentials(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	assert.Nil(t, pc.IsEnterpriseManaged, "an unset flag keeps the service's value")
-
-	m.IsEnterpriseManaged = types.BoolValue(false)
-	pc, _, diags = expandCheckCredentials(context.Background(), &m)
-	require.False(t, diags.HasError(), "%v", diags)
-	require.NotNil(t, pc.IsEnterpriseManaged)
-	assert.False(t, *pc.IsEnterpriseManaged)
-}
-
 func TestUnitCheckCredentials_Flatten_RefusesAConfigurationWithoutAnID(t *testing.T) {
 	project := checkCredentialsTestProject
 	var m checkCredentialsModel
@@ -205,17 +189,4 @@ func TestUnitCheckCredentials_Flatten_RefusesAConfigurationWithoutAnID(t *testin
 	assert.Equal(t, "", m.CreatedBy.ValueString())
 	assert.Equal(t, "", m.CreatedDate.ValueString())
 	assert.False(t, m.IsEnterpriseManaged.ValueBool())
-}
-
-func TestUnitCheckCredentials_Schema_NewAttributes(t *testing.T) {
-	attrs := checkCredentialsTestSchema(t).Attributes
-	for _, name := range []string{"revision", "created_by", "created_date"} {
-		a := attrs[name]
-		require.NotNil(t, a, name)
-		assert.True(t, a.IsComputed(), name)
-		assert.False(t, a.IsOptional(), name)
-	}
-	a := attrs["is_enterprise_managed"]
-	require.NotNil(t, a)
-	assert.True(t, a.IsOptional() && a.IsComputed())
 }

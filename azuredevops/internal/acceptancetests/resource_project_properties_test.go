@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -13,11 +14,45 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-const projectPropertiesNode = "betterado_project_properties.test"
+const (
+	projectPropertiesNode = "betterado_project_properties.test"
+	// projectPropertiesSeedName is a property the project holds before the
+	// resource adopts it; destroy must put its value back.
+	projectPropertiesSeedName  = "betterado.seed"
+	projectPropertiesSeedValue = "original"
+)
+
+// projectPropertiesSeed gives the project a property the test's resource will
+// manage, and removes it when the test ends.
+func projectPropertiesSeed(t *testing.T, projectID string) {
+	t.Helper()
+	id, err := uuid.Parse(projectID)
+	if err != nil {
+		t.Fatalf("parsing the project id: %v", err)
+	}
+	clients, err := buildTestClient()
+	if err != nil {
+		t.Fatalf("build client: %v", err)
+	}
+	patch := func(op webapi.Operation, value interface{}) error {
+		ops := []webapi.JsonPatchOperation{{Op: &op, Path: converter.String("/" + projectPropertiesSeedName), Value: value}}
+		return clients.CoreClient.SetProjectProperties(context.Background(), core.SetProjectPropertiesArgs{ProjectId: &id, PatchDocument: &ops})
+	}
+	if err := patch(webapi.OperationValues.Add, projectPropertiesSeedValue); err != nil {
+		t.Fatalf("seeding the property: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := patch(webapi.OperationValues.Remove, nil); err != nil && !utils.ResponseWasNotFound(err) {
+			t.Errorf("removing the seeded property: %v", err)
+		}
+	})
+}
 
 // TestAccProjectProperties_basic sets, changes, adds and removes custom
 // properties of the fixture project (a project of its own would count against
@@ -29,6 +64,7 @@ func TestAccProjectProperties_basic(t *testing.T) {
 	}
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
+	projectPropertiesSeed(t, projectID)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -36,37 +72,36 @@ func TestAccProjectProperties_basic(t *testing.T) {
 		CheckDestroy:             checkProjectPropertiesGone,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42"}),
+				Config: hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42", projectPropertiesSeedName: "managed"}),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(projectPropertiesNode, "id", projectID),
-					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.%", "2"),
+					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.%", "3"),
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.betterado.owner", "team-a"),
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.betterado.cost-center", "cc-42"),
-					checkProjectPropertiesLive(map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42"}, nil),
-					captureProjectPropertiesEvidence(projectPropertiesNode),
+					checkProjectPropertiesLive(map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42", projectPropertiesSeedName: "managed"}, nil),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42"}),
+				Config:             hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42", projectPropertiesSeedName: "managed"}),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			// Update: change one value, drop one, add one.
 			{
-				Config: hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold"}),
+				Config: hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold", projectPropertiesSeedName: "managed-again"}),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.%", "2"),
+					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.%", "3"),
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.betterado.owner", "team-b"),
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.betterado.tier", "gold"),
 					checkProjectPropertiesLive(
-						map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold"},
+						map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold", projectPropertiesSeedName: "managed-again"},
 						[]string{"betterado.cost-center"},
 					),
 				),
 			},
 			{
-				Config:             hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold"}),
+				Config:             hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold", projectPropertiesSeedName: "managed-again"}),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -116,7 +151,7 @@ func readProjectPropertiesLive(projectID string) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build client: %w", err)
 	}
-	props, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{ProjectId: &id})
+	props, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{ProjectId: &id})
 	if err != nil {
 		return nil, err
 	}
@@ -149,8 +184,11 @@ func checkProjectPropertiesGone(s *terraform.State) error {
 				}
 				return err
 			}
+			if got := props[projectPropertiesSeedName]; got != projectPropertiesSeedValue {
+				return fmt.Errorf("project %s property %q is %q after destroy, want the recorded %q", rs.Primary.ID, projectPropertiesSeedName, got, projectPropertiesSeedValue)
+			}
 			for name := range props {
-				if strings.HasPrefix(name, "betterado.") {
+				if strings.HasPrefix(name, "betterado.") && name != projectPropertiesSeedName {
 					return fmt.Errorf("project %s still has the property %q", rs.Primary.ID, name)
 				}
 			}
@@ -161,28 +199,6 @@ func checkProjectPropertiesGone(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureProjectPropertiesEvidence captures the live properties of the project.
-// Best-effort: never fails the test check.
-func captureProjectPropertiesEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		if orgURL == "" {
-			return nil
-		}
-		props, err := readProjectPropertiesLive(rs.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/properties?api-version=7.1-preview.1", orgURL, rs.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_project_properties", apiURL, props)
-		return nil
-	}
 }
 
 func hclProjectProperties(projectID string, props map[string]string) string {

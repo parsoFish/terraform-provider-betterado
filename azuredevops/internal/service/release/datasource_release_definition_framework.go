@@ -104,13 +104,13 @@ func (d *releaseDefinitionDataSource) Read(ctx context.Context, req datasource.R
 
 	projectID := model.ProjectID.ValueString()
 	byID := !model.ReleaseDefinitionID.IsNull() && !model.ReleaseDefinitionID.IsUnknown()
-	defID, err := d.releaseDefinitionDataSourceID(&model, projectID)
+	defID, err := d.releaseDefinitionDataSourceID(ctx, &model, projectID)
 	if err != nil {
 		resp.Diagnostics.AddError("Lookup error", err.Error())
 		return
 	}
 
-	def, err := d.client.ReleaseClient.GetReleaseDefinition(d.client.Ctx, releaseapi.GetReleaseDefinitionArgs{
+	def, err := d.client.ReleaseClient.GetReleaseDefinition(ctx, releaseapi.GetReleaseDefinitionArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
 	})
@@ -137,7 +137,7 @@ func (d *releaseDefinitionDataSource) Read(ctx context.Context, req datasource.R
 	read.Tags = types.SetNull(types.StringType)
 	resp.Diagnostics.Append(flattenReleaseDefinitionFramework(ctx, def, projectID, &read)...)
 	// The definition does not carry its tags: they live on their own route.
-	tags, err := releaseDefinitionReadTags(d.client.Ctx, d.client.ReleaseClient, projectID, defID)
+	tags, err := releaseDefinitionReadTags(ctx, d.client.ReleaseClient, projectID, defID)
 	if err != nil {
 		resp.Diagnostics.AddError("Tags error", err.Error())
 		return
@@ -158,7 +158,7 @@ func (d *releaseDefinitionDataSource) Read(ctx context.Context, req datasource.R
 
 // releaseDefinitionDataSourceID resolves the definition the data source reads: the configured id, or the one definition
 // of the configured name (in the configured folder, when one is given).
-func (d *releaseDefinitionDataSource) releaseDefinitionDataSourceID(model *releaseDefinitionDataModel, projectID string) (int, error) {
+func (d *releaseDefinitionDataSource) releaseDefinitionDataSourceID(ctx context.Context, model *releaseDefinitionDataModel, projectID string) (int, error) {
 	if !model.ReleaseDefinitionID.IsNull() && !model.ReleaseDefinitionID.IsUnknown() {
 		return int(model.ReleaseDefinitionID.ValueInt64()), nil
 	}
@@ -170,7 +170,7 @@ func (d *releaseDefinitionDataSource) releaseDefinitionDataSourceID(model *relea
 	if !model.Path.IsNull() && !model.Path.IsUnknown() {
 		path = model.Path.ValueString()
 	}
-	matches, err := releaseDefinitionDataSourceFindByName(d.client.Ctx, d.client.ReleaseClient, projectID, name, path)
+	matches, err := releaseDefinitionDataSourceFindByName(ctx, d.client.ReleaseClient, projectID, name, path)
 	if err != nil {
 		return 0, err
 	}

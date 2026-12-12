@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -19,7 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -30,7 +31,6 @@ var (
 )
 
 // ── Inline plan modifiers and defaults ────────────────────────────────────────
-// (stringplanmodifier / booldefault sub-packages are not vendored in this project.)
 
 type pageUseStateForUnknownString struct{}
 
@@ -84,8 +84,6 @@ func (d pageStaticBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolReq
 	resp.PlanValue = types.BoolValue(d.value)
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type pageResource struct {
 	client *client.AggregatedClient
 }
@@ -94,8 +92,6 @@ type pageResource struct {
 func NewPageResource() resource.Resource {
 	return &pageResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type pageResourceModel struct {
 	ID             types.String `tfsdk:"id"`
@@ -113,13 +109,9 @@ type pageResourceModel struct {
 	Contribution   types.List   `tfsdk:"contribution"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_page"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *pageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -134,6 +126,7 @@ func (r *pageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					pageRequiresReplaceString{},
@@ -255,8 +248,6 @@ func (r *pageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -269,8 +260,6 @@ func (r *pageResource) Configure(_ context.Context, req resource.ConfigureReques
 	r.client = c
 }
 
-// ── Create ─────────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_page Create: provider client not configured")
@@ -282,6 +271,10 @@ func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	page, diags := pageFromModel(ctx, model, true)
 	resp.Diagnostics.Append(diags...)
@@ -289,7 +282,6 @@ func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	createdPage, err := r.client.WorkItemTrackingProcessClient.AddPage(ctx, workitemtrackingprocess.AddPageArgs{
@@ -319,8 +311,6 @@ func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_page Read: provider client not configured")
@@ -330,6 +320,9 @@ func (r *pageResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	var model pageResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
 		return
 	}
 
@@ -347,8 +340,6 @@ func (r *pageResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ── Update ─────────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_page Update: provider client not configured")
@@ -359,6 +350,10 @@ func (r *pageResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &currentState)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processIDParsed {
 		return
 	}
 
@@ -372,7 +367,6 @@ func (r *pageResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 	updatePage.Id = &pageID
 
-	processID := converter.UUID(plan.ProcessID.ValueString())
 	witRefName := plan.WorkItemTypeID.ValueString()
 
 	updated, err := r.client.WorkItemTrackingProcessClient.UpdatePage(ctx, workitemtrackingprocess.UpdatePageArgs{
@@ -394,8 +388,6 @@ func (r *pageResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *pageResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_page Delete: provider client not configured")
@@ -407,9 +399,12 @@ func (r *pageResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	pageID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	err := r.client.WorkItemTrackingProcessClient.RemovePage(ctx, workitemtrackingprocess.RemovePageArgs{
@@ -421,8 +416,6 @@ func (r *pageResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting page: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports by "process_id/work_item_type_id/page_id".
 func (r *pageResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

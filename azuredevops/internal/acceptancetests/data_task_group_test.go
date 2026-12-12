@@ -4,15 +4,10 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -51,7 +46,6 @@ func TestAccTaskGroupDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfDataNode, "input.0.validation.expression", tfResNode, "input.0.validation.expression"),
 					checkTaskGroupReadOnlyAttributes(tfDataNode),
 					checkTaskGroupExtraReadOnlyAttributes(tfDataNode),
-					captureTaskGroupDataSourceEvidence(tfResNode),
 				),
 			},
 			// Idempotency — no perpetual diff
@@ -81,7 +75,7 @@ data "betterado_task_group" "test" {
 }
 `, SharedFixtureProjectName),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`must\s+be\s+a\s+valid\s+UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"id"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})
@@ -202,37 +196,4 @@ data "betterado_task_group" "test" {
   id         = betterado_task_group.test.id
 }
 `, name, SharedFixtureProjectName)
-}
-
-// captureTaskGroupDataSourceEvidence performs a real live API GET of the task group
-// resource (before destroy) and writes forge demo evidence to
-// .forge/live-evidence/acceptance-resource-task-group-datasource.json, satisfying the
-// AC3 evidence requirement. Best-effort: never fails the test.
-func captureTaskGroupDataSourceEvidence(tfResNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfResNode]
-		if !ok {
-			return nil
-		}
-		tgID, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		taskGroups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{
-			Project:     &projectID,
-			TaskGroupId: &tgID,
-		})
-		if err != nil || taskGroups == nil || len(*taskGroups) == 0 {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/taskgroups/%s?api-version=7.1", orgURL, projectID, tgID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-task-group-datasource", url, (*taskGroups)[0])
-		return nil
-	}
 }

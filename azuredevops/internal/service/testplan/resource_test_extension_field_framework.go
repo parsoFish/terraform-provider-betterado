@@ -3,10 +3,13 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -19,6 +22,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -26,13 +30,6 @@ var (
 	_ resource.Resource                = (*TestExtensionFieldResource)(nil)
 	_ resource.ResourceWithConfigure   = (*TestExtensionFieldResource)(nil)
 	_ resource.ResourceWithImportState = (*TestExtensionFieldResource)(nil)
-)
-
-const (
-	// testExtensionFieldSettleTimeout bounds how long Create waits for the new field
-	// definition to show in the project's list; the service lags a write for a few seconds.
-	testExtensionFieldSettleTimeout  = 45 * time.Second
-	testExtensionFieldSettleInterval = 2 * time.Second
 )
 
 // testExtensionFieldNamePattern is what the service accepts as a field name ("CustomFieldName is not
@@ -189,7 +186,7 @@ func (r *TestExtensionFieldResource) Read(ctx context.Context, req resource.Read
 	}
 	found, err := r.findExtensionField(ctx, model.ProjectID.ValueString(), id)
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -221,7 +218,7 @@ func (r *TestExtensionFieldResource) Delete(ctx context.Context, req resource.De
 		resp.Diagnostics.AddError("Invalid test extension field ID", err.Error())
 		return
 	}
-	if err := r.client.TestExtensionFieldsClient.Delete(ctx, model.ProjectID.ValueString(), id); err != nil && !isNotFound(err) {
+	if err := r.client.TestExtensionFieldsClient.Delete(ctx, model.ProjectID.ValueString(), id); err != nil && !utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 		resp.Diagnostics.AddError("Error deleting test extension field", err.Error())
 	}
 }
@@ -270,29 +267,15 @@ func (r *TestExtensionFieldResource) findExtensionField(ctx context.Context, pro
 
 // waitForExtensionField polls the project's list until it shows the field definition.
 func (r *TestExtensionFieldResource) waitForExtensionField(ctx context.Context, projectID string, id int) error {
-	timeout, interval := r.settleTimeout, r.settleInterval
-	if timeout == 0 {
-		timeout = testExtensionFieldSettleTimeout
-	}
-	if interval == 0 {
-		interval = testExtensionFieldSettleInterval
-	}
-	deadline := time.Now().Add(timeout)
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("test extension field %d to be listed", id),
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
+	}, func(ctx context.Context) (bool, error) {
 		found, err := r.findExtensionField(ctx, projectID, id)
-		if err != nil {
-			return err
-		}
-		if found != nil {
-			return nil
-		}
-		if !time.Now().Add(interval).Before(deadline) {
-			return fmt.Errorf("test extension field %d was created but is not listed for the project after %s", id, timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(interval):
-		}
-	}
+		return found != nil, err
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("test extension field %d was created but is not listed for the project after %s", id, t.Timeout)
+	})
 }

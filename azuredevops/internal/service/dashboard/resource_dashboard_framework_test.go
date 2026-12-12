@@ -138,47 +138,6 @@ func TestDashboardUseStateForUnknownInt64_KnownPlanIsUnchanged(t *testing.T) {
 	assert.Equal(t, types.Int64Value(0), resp.PlanValue)
 }
 
-// ── Resource metadata and schema tests ───────────────────────────────────────
-
-func TestDashboardResource_Metadata(t *testing.T) {
-	r := NewDashboardResource()
-	req := resource.MetadataRequest{ProviderTypeName: "betterado"}
-	resp := &resource.MetadataResponse{}
-	r.Metadata(context.Background(), req, resp)
-	assert.Equal(t, "betterado_dashboard", resp.TypeName)
-}
-
-func TestDashboardResource_Schema_ContainsRequiredAttributes(t *testing.T) {
-	r := NewDashboardResource()
-	req := resource.SchemaRequest{}
-	resp := &resource.SchemaResponse{}
-	r.Schema(context.Background(), req, resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "schema should have no errors")
-
-	attrs := resp.Schema.Attributes
-	requiredAttrs := []string{"name", "project_id"}
-	for _, attr := range requiredAttrs {
-		a, ok := attrs[attr]
-		require.True(t, ok, "schema should contain attribute %q", attr)
-		assert.True(t, a.IsRequired(), "attribute %q should be required", attr)
-	}
-
-	computedAttrs := []string{"id", "owner_id"}
-	for _, attr := range computedAttrs {
-		a, ok := attrs[attr]
-		require.True(t, ok, "schema should contain attribute %q", attr)
-		assert.True(t, a.IsComputed(), "attribute %q should be computed", attr)
-	}
-
-	optionalAttrs := []string{"team_id", "description", "refresh_interval"}
-	for _, attr := range optionalAttrs {
-		a, ok := attrs[attr]
-		require.True(t, ok, "schema should contain attribute %q", attr)
-		assert.True(t, a.IsOptional(), "attribute %q should be optional", attr)
-	}
-}
-
 func TestDashboardResource_Schema_NoErrors(t *testing.T) {
 	r := NewDashboardResource()
 	req := resource.SchemaRequest{}

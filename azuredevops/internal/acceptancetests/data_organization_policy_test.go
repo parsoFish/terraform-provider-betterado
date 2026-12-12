@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -15,9 +14,8 @@ import (
 )
 
 const (
-	organizationPolicyDataEvidenceLabel = "acceptance-data-organization-policy"
 	// organizationPolicyDataPolicy is listed on the organization settings page of every
-	// Azure DevOps Services organization the campaign tests against.
+	// Azure DevOps Services organization.
 	organizationPolicyDataPolicy = "Policy.AllowAnonymousAccess"
 )
 
@@ -62,16 +60,14 @@ func organizationPolicyDataMatchesTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		policy, err := clients.OrgPolicyValuesClient.GetPolicy(clients.Ctx, organizationPolicyDataPolicy)
+		policy, err := clients.OrgPolicyValuesClient.GetPolicy(context.Background(), organizationPolicyDataPolicy)
 		if err != nil {
 			return fmt.Errorf("reading policy %s: %w", organizationPolicyDataPolicy, err)
 		}
-		info, err := clients.OrgPolicyValuesClient.GetPolicyInformation(clients.Ctx, organizationPolicyDataPolicy)
+		info, err := clients.OrgPolicyValuesClient.GetPolicyInformation(context.Background(), organizationPolicyDataPolicy)
 		if err != nil {
 			return fmt.Errorf("reading the information of policy %s: %w", organizationPolicyDataPolicy, err)
 		}
-		_ = testutils.CaptureLiveEvidence(organizationPolicyDataEvidenceLabel,
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")+"/_apis/Contribution/HierarchyQuery?api-version=7.1-preview.1", policy)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

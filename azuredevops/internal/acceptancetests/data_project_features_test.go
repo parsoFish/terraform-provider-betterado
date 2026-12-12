@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -52,7 +52,7 @@ func TestAccDataProjectFeatures_basic(t *testing.T) {
 }
 
 // projectFeaturesAccCheckDataMatchesAPI compares every feature the data source
-// reports with the live API and records the API response as live evidence.
+// reports with the live API.
 func projectFeaturesAccCheckDataMatchesAPI(dataNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[dataNode]
@@ -64,7 +64,7 @@ func projectFeaturesAccCheckDataMatchesAPI(dataNode string) resource.TestCheckFu
 		if err != nil {
 			return err
 		}
-		states, err := core.GetProjectFeatureStatesForEvidence(clients, projectID)
+		states, err := core.GetProjectFeatureStatesForEvidence(context.Background(), clients, projectID)
 		if err != nil {
 			return err
 		}
@@ -77,9 +77,6 @@ func projectFeaturesAccCheckDataMatchesAPI(dataNode string) resource.TestCheckFu
 				return fmt.Errorf("%s is %q in state, the API reports %q", key, got, state)
 			}
 		}
-		apiURL := fmt.Sprintf("%s/_apis/FeatureManagement/FeatureStatesQuery/host/project/%s?api-version=7.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-project_features", apiURL, states)
 		return nil
 	}
 }

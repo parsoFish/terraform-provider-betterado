@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -35,7 +36,7 @@ func checkBuildSourceBranchesLive() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.BuildClient.ListBranches(clients.Ctx, build.ListBranchesArgs{
+		got, err := clients.BuildClient.ListBranches(context.Background(), build.ListBranchesArgs{
 			Project:      converter.String(SharedFixtureProjectName),
 			ProviderName: converter.String("TfsGit"),
 			Repository:   &repoID,
@@ -43,8 +44,6 @@ func checkBuildSourceBranchesLive() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("listing the branches: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-source-branches",
-			fmt.Sprintf("sourceProviders/TfsGit/branches?repository=%s", repoID), got)
 		if got == nil || len(*got) != 2 {
 			return fmt.Errorf("the API lists %v branches, want 2 (the default branch and the test's)", got)
 		}

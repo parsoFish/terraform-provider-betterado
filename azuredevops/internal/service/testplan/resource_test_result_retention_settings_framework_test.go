@@ -33,7 +33,7 @@ const testResultRetentionTestProject = "11111111-1111-1111-1111-111111111111"
 func testResultRetentionTestResource(t *testing.T) (*TestResultRetentionSettingsResource, *azdosdkmocks.MockTestClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockTestClient(gomock.NewController(t))
-	return &TestResultRetentionSettingsResource{client: &client.AggregatedClient{TestClient: mock, Ctx: context.Background()}}, mock
+	return &TestResultRetentionSettingsResource{client: &client.AggregatedClient{TestClient: mock}}, mock
 }
 
 // testResultRetentionFakePrivate is an in-memory private state.
@@ -80,23 +80,6 @@ func testResultRetentionOpenPlan() testResultRetentionSettingsModel {
 func testResultRetentionAnyUnknown(m testResultRetentionSettingsModel) bool {
 	return m.ID.IsUnknown() || m.AutomatedResultsRetentionDuration.IsUnknown() || m.ManualResultsRetentionDuration.IsUnknown() ||
 		m.LastUpdatedBy.IsUnknown() || m.LastUpdatedDate.IsUnknown()
-}
-
-func TestUnitTestResultRetentionSettings_SchemaShape(t *testing.T) {
-	var resp resource.SchemaResponse
-	NewTestResultRetentionSettingsResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attrs := resp.Schema.Attributes
-
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, name := range []string{"automated_results_retention_duration", "manual_results_retention_duration"} {
-		assert.True(t, attrs[name].IsOptional(), name)
-		assert.True(t, attrs[name].IsComputed(), name)
-	}
-	for _, name := range []string{"id", "last_updated_by", "last_updated_date"} {
-		assert.True(t, attrs[name].IsComputed(), name)
-		assert.False(t, attrs[name].IsOptional(), name)
-	}
 }
 
 func TestUnitTestResultRetentionSettings_Create_RecordsTheOriginalAndFillsTheOpenValues(t *testing.T) {
@@ -334,7 +317,7 @@ func TestUnitTestResultRetentionSettings_ReadReturnsOtherErrors(t *testing.T) {
 
 func TestUnitTestResultRetentionSettings_DataSourceReadsTheSettings(t *testing.T) {
 	mock := azdosdkmocks.NewMockTestClient(gomock.NewController(t))
-	d := &TestResultRetentionSettingsDataSource{client: &client.AggregatedClient{TestClient: mock, Ctx: context.Background()}}
+	d := &TestResultRetentionSettingsDataSource{client: &client.AggregatedClient{TestClient: mock}}
 	mock.EXPECT().GetResultRetentionSettings(gomock.Any(), gomock.Any()).Return(testResultRetentionServed(30, 365), nil)
 
 	var schemaResp datasource.SchemaResponse

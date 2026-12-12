@@ -13,6 +13,15 @@ Reads one Azure DevOps identity record by its identity id, descriptor, subject d
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
+resource "betterado_group" "example" {
+  scope        = betterado_project.example.id
+  display_name = "fabrikam-reviewers"
+}
+
 # Read an identity by its Graph subject descriptor. An identity id, a legacy
 # descriptor or a social descriptor work the same way: give exactly one key.
 data "betterado_identity" "example" {

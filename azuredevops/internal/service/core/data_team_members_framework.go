@@ -3,10 +3,8 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"sort"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -16,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // teamMembersDataSourcePageSize is how many members one request asks for.
@@ -24,8 +23,6 @@ const teamMembersDataSourcePageSize = 100
 // teamMembersDataSourceMaxPages bounds the paging loop, so a service that
 // ignores $skip and keeps answering cannot make the read spin.
 const teamMembersDataSourceMaxPages = 1000
-
-var teamMembersDataSourceUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // Compile-time interface checks.
 var (
@@ -40,7 +37,6 @@ type TeamMembersDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamMembersDataSource returns a new datasource.DataSource.
 func NewTeamMembersDataSource() datasource.DataSource {
 	return &TeamMembersDataSource{}
 }
@@ -68,7 +64,7 @@ func (d *TeamMembersDataSource) Metadata(_ context.Context, _ datasource.Metadat
 
 func (d *TeamMembersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	uuidValidator := []validator.String{
-		stringvalidator.RegexMatches(teamMembersDataSourceUUID, "must be a valid UUID"),
+		validate.UUIDStringCanonical(),
 	}
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read the members of an Azure DevOps team, with their identity details.",

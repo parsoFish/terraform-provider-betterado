@@ -36,7 +36,6 @@ const (
 	// apiVersion is the preview version the routes are served under.
 	apiVersion = "7.1-preview.1"
 
-	policiesLocationID             = "d0ab077b-1b97-4f78-984c-cfe2d248fc79"
 	policyInformationLocationID    = "222af71b-7280-4a95-80e4-dcb0deeac834"
 	hierarchyQueryLocationID       = "3353e165-a11e-43aa-9d88-14f2bb09b6d9"
 	policiesDataProviderID         = "ms.vss-admin-web.organization-policies-data-provider"
@@ -72,11 +71,10 @@ type Information struct {
 	MoreInfoLink string
 }
 
-// Client reads and writes the organisation policies.
+// Client reads the organisation policies.
 type Client interface {
 	GetPolicy(ctx context.Context, name string) (*Policy, error)
 	GetPolicyInformation(ctx context.Context, name string) (*Information, error)
-	SetPolicy(ctx context.Context, name string, value bool) error
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -91,27 +89,6 @@ type ClientImpl struct {
 func NewClient(connection *azuredevops.Connection) Client {
 	return &ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl), BaseURL: connection.BaseUrl}
 }
-
-// UnavailableClient answers every call with Err.
-type UnavailableClient struct{ Err error }
-
-func (u UnavailableClient) err() error {
-	if u.Err != nil {
-		return u.Err
-	}
-	return errors.New("organization policies are not available")
-}
-
-// GetPolicy implements Client.
-func (u UnavailableClient) GetPolicy(context.Context, string) (*Policy, error) { return nil, u.err() }
-
-// GetPolicyInformation implements Client.
-func (u UnavailableClient) GetPolicyInformation(context.Context, string) (*Information, error) {
-	return nil, u.err()
-}
-
-// SetPolicy implements Client.
-func (u UnavailableClient) SetPolicy(context.Context, string, bool) error { return u.err() }
 
 type wirePolicy struct {
 	Name             string `json:"name"`
@@ -132,7 +109,6 @@ type wireHierarchyResult struct {
 	DataProviders map[string]json.RawMessage `json:"dataProviders"`
 }
 
-// GetPolicy implements Client.
 func (c *ClientImpl) GetPolicy(ctx context.Context, name string) (*Policy, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "name"}
@@ -196,7 +172,6 @@ func (c *ClientImpl) policiesQuery() map[string]any {
 	}
 }
 
-// GetPolicyInformation implements Client.
 func (c *ClientImpl) GetPolicyInformation(ctx context.Context, name string) (*Information, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "name"}
@@ -218,30 +193,4 @@ func (c *ClientImpl) GetPolicyInformation(ctx context.Context, name string) (*In
 		return nil, fmt.Errorf("decoding the information of policy %q: %w", name, err)
 	}
 	return &Information{Name: name, Description: wire.Description, MoreInfoLink: wire.MoreInfoLink}, nil
-}
-
-// SetPolicy implements Client. The body {"policy":{"name":...,"value":...}} is
-// the shape of the web client's call; it has not been confirmed against the
-// live service, because no write was made to the organisation while the client
-// was built (every policy governs how people or tokens get in).
-func (c *ClientImpl) SetPolicy(ctx context.Context, name string, value bool) error {
-	if strings.TrimSpace(name) == "" {
-		return &azuredevops.ArgumentNilError{ArgumentName: "name"}
-	}
-	loc, err := uuid.Parse(policiesLocationID)
-	if err != nil {
-		return err
-	}
-	body, err := json.Marshal(map[string]any{"policy": map[string]any{"name": name, "value": value}})
-	if err != nil {
-		return err
-	}
-	resp, err := c.Client.Send(ctx, http.MethodPatch, loc, apiVersion, map[string]string{"policyName": url.PathEscape(name)}, nil, bytes.NewReader(body), "application/json", "application/json", nil)
-	if err != nil {
-		return fmt.Errorf("setting policy %q: %w", name, err)
-	}
-	if resp != nil && resp.Body != nil {
-		_ = resp.Body.Close()
-	}
-	return nil
 }

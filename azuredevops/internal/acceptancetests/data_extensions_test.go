@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -27,19 +27,17 @@ func dataExtensionsCheckAgainstAPI(dsNode string, args extensionmanagement.GetIn
 		if !ok {
 			return fmt.Errorf("%s not found in state", dsNode)
 		}
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		installed, err := clients.ExtensionManagementClient.GetInstalledExtensions(clients.Ctx, args)
+		installed, err := clients.ExtensionManagementClient.GetInstalledExtensions(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("listing installed extensions: %w", err)
 		}
 		if installed == nil || len(*installed) == 0 {
 			return fmt.Errorf("the organisation lists no installed extensions to compare with")
 		}
-		url := fmt.Sprintf("%s/_apis/extensionmanagement/installedextensions?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-data-extensions", url, installed)
 
 		got, err := strconv.Atoi(res.Primary.Attributes["extensions.#"])
 		if err != nil {

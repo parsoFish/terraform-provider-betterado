@@ -29,7 +29,6 @@ func gitReadOnlyTestStatus(code int) error {
 
 var gitReadOnlyTestServerError = gitReadOnlyTestStatus(http.StatusInternalServerError)
 
-// gitReadOnlyTestMock is a git client mock for a test.
 func gitReadOnlyTestMock(t *testing.T) *azdosdkmocks.MockGitClient {
 	t.Helper()
 	return azdosdkmocks.NewMockGitClient(gomock.NewController(t))
@@ -43,7 +42,7 @@ func gitReadOnlyTestRead[M any](t *testing.T, ds datasource.DataSource, gitMock 
 
 	var cfgResp datasource.ConfigureResponse
 	ds.(datasource.DataSourceWithConfigure).Configure(ctx, datasource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{GitReposClient: gitMock, Ctx: ctx},
+		ProviderData: &client.AggregatedClient{GitReposClient: gitMock},
 	}, &cfgResp)
 	require.False(t, cfgResp.Diagnostics.HasError(), "%v", cfgResp.Diagnostics)
 

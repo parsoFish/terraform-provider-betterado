@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -59,15 +60,13 @@ func checkBuildInformationNodesMatchAPI(tfNode string, buildID int) resource.Tes
 		if err != nil {
 			return err
 		}
-		want, err := clients.BuildRunExtrasClient.GetInformationNodes(clients.Ctx, buildrunextras.GetInformationNodesArgs{
+		want, err := clients.BuildRunExtrasClient.GetInformationNodes(context.Background(), buildrunextras.GetInformationNodesArgs{
 			Project: converter.String(SharedFixtureProjectName),
 			BuildID: converter.Int(buildID),
 		})
 		if err != nil {
 			return fmt.Errorf("reading the information nodes of build %d: %w", buildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-information-nodes",
-			fmt.Sprintf("%s/%s/_apis/build/Builds/%d/Details?api-version=7.1", build05AccOrgURL(), SharedFixtureProjectName, buildID), want)
 		if want == nil {
 			return fmt.Errorf("the API returned no nodes value for build %d", buildID)
 		}

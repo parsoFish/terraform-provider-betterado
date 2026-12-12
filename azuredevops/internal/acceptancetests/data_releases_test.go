@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -47,7 +46,7 @@ func TestAccDataReleases_Basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfDataNode, "releases.0.created_on"),
 					resource.TestCheckResourceAttrSet(tfDataNode, "releases.0.created_by"),
 					resource.TestCheckResourceAttrSet(tfDataNode, "releases.0.modified_on"),
-					releasesCaptureEvidence(fixture),
+					checkReleasesListedByAPI(fixture),
 				),
 			},
 			// Idempotency.
@@ -73,10 +72,11 @@ func TestAccDataReleases_Basic(t *testing.T) {
 	})
 }
 
-// releasesCaptureEvidence records the API's answer for the release list as live evidence.
-func releasesCaptureEvidence(fixture releaseInstanceFixtureResult) resource.TestCheckFunc {
+// checkReleasesListedByAPI reads the release list straight from the API and checks the
+// second release of the definition comes first.
+func checkReleasesListedByAPI(fixture releaseInstanceFixtureResult) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
-		list, err := fixture.Clients.ReleaseClient.GetReleases(fixture.Clients.Ctx, releaseapi.GetReleasesArgs{
+		list, err := fixture.Clients.ReleaseClient.GetReleases(context.Background(), releaseapi.GetReleasesArgs{
 			Project:      converter.String(fixture.ProjectID),
 			DefinitionId: converter.Int(fixture.DefinitionID),
 		})
@@ -86,9 +86,6 @@ func releasesCaptureEvidence(fixture releaseInstanceFixtureResult) resource.Test
 		if list == nil || len(list.Value) != 2 || list.Value[0].Id == nil || *list.Value[0].Id != fixture.ReleaseID {
 			return fmt.Errorf("the API does not list release %d first of two for definition %d: %+v", fixture.ReleaseID, fixture.DefinitionID, list)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases?definitionId=%d&api-version=7.1",
-			strings.TrimRight(strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "dev.azure.com", "vsrm.dev.azure.com", 1), "/"), fixture.ProjectID, fixture.DefinitionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-releases", url, list.Value)
 		return nil
 	}
 }

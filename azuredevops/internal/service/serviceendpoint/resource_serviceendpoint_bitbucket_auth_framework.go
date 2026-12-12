@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // The three authentication schemes the Bitbucket Cloud endpoint type offers
@@ -35,41 +34,31 @@ const (
 // the plan. The scheme follows from which credentials are set: an OAuth
 // configuration, an email with an API token, or the legacy username with a
 // password. The schema validators guarantee one complete set.
-func seBitBucketAuthorization(m *serviceEndpointBitBucketModel) (*serviceendpoint.EndpointAuthorization, error) {
+func seBitBucketAuthorization(m endpointValues) (scheme string, params map[string]string, err error) {
 	switch seBitBucketScheme(m) {
 	case seBitBucketSchemeOAuth2:
-		return &serviceendpoint.EndpointAuthorization{
-			Scheme:     converter.String(seBitBucketSchemeOAuth2),
-			Parameters: &map[string]string{seBitBucketParamConfigurationID: m.OAuthConfigurationID.ValueString()},
-		}, nil
+		return seBitBucketSchemeOAuth2, map[string]string{seBitBucketParamConfigurationID: m.str("oauth_configuration_id").ValueString()}, nil
 	case seBitBucketSchemeToken:
-		return &serviceendpoint.EndpointAuthorization{
-			Scheme: converter.String(seBitBucketSchemeToken),
-			Parameters: &map[string]string{
-				seBitBucketParamEmail:    m.Email.ValueString(),
-				seBitBucketParamAPIToken: m.APIToken.ValueString(),
-			},
+		return seBitBucketSchemeToken, map[string]string{
+			seBitBucketParamEmail:    m.str("email").ValueString(),
+			seBitBucketParamAPIToken: m.str("api_token").ValueString(),
 		}, nil
 	case seBitBucketSchemeUsernamePassword:
-		return &serviceendpoint.EndpointAuthorization{
-			Scheme: converter.String(seBitBucketSchemeUsernamePassword),
-			Parameters: &map[string]string{
-				seBitBucketParamUsername: m.Username.ValueString(),
-				seBitBucketParamPassword: m.Password.ValueString(),
-			},
+		return seBitBucketSchemeUsernamePassword, map[string]string{
+			seBitBucketParamUsername: m.str("username").ValueString(),
+			seBitBucketParamPassword: m.str("password").ValueString(),
 		}, nil
 	}
-	return nil, fmt.Errorf("no credentials set: provide oauth_configuration_id, email with api_token, or username with password")
+	return "", nil, fmt.Errorf("no credentials set: provide oauth_configuration_id, email with api_token, or username with password")
 }
 
-// seBitBucketScheme names the scheme the model's credentials select, or "" when none is set.
-func seBitBucketScheme(m *serviceEndpointBitBucketModel) string {
+func seBitBucketScheme(m endpointValues) string {
 	switch {
-	case seBitBucketHas(m.OAuthConfigurationID):
+	case seBitBucketHas(m.str("oauth_configuration_id")):
 		return seBitBucketSchemeOAuth2
-	case seBitBucketHas(m.Email) || seBitBucketHas(m.APIToken):
+	case seBitBucketHas(m.str("email")) || seBitBucketHas(m.str("api_token")):
 		return seBitBucketSchemeToken
-	case seBitBucketHas(m.Username) || seBitBucketHas(m.Password):
+	case seBitBucketHas(m.str("username")) || seBitBucketHas(m.str("password")):
 		return seBitBucketSchemeUsernamePassword
 	}
 	return ""
@@ -80,37 +69,28 @@ func seBitBucketHas(v types.String) bool { return !v.IsNull() && !v.IsUnknown() 
 // seBitBucketApplyRead copies what the API returns for the endpoint into the
 // model. Secrets (password, api_token) are never returned and keep their state
 // value; a credential the API does not return keeps its state value too.
-func seBitBucketApplyRead(m *serviceEndpointBitBucketModel, ep *serviceendpoint.ServiceEndpoint) string {
-	if ep.Name != nil {
-		m.ServiceEndpointName = types.StringValue(*ep.Name)
-	}
-	if ep.Description != nil {
-		m.Description = types.StringValue(*ep.Description)
-	}
-	scheme := seBitBucketSchemeUsernamePassword
+func seBitBucketApplyRead(m endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, string) {
+	scheme := ""
 	if ep.Authorization != nil {
 		if ep.Authorization.Scheme != nil {
 			scheme = *ep.Authorization.Scheme
 		}
 		if p := ep.Authorization.Parameters; p != nil {
 			if v, ok := (*p)[seBitBucketParamUsername]; ok {
-				m.Username = types.StringValue(v)
+				m = m.with("username", types.StringValue(v))
 			}
 			if v, ok := (*p)[seBitBucketParamEmail]; ok {
-				m.Email = types.StringValue(v)
+				m = m.with("email", types.StringValue(v))
 			}
 			if v, ok := (*p)[seBitBucketParamConfigurationID]; ok {
-				m.OAuthConfigurationID = types.StringValue(v)
+				m = m.with("oauth_configuration_id", types.StringValue(v))
 			}
 		}
 	}
-	m.DisplayName, m.AvatarURL = seBitBucketOwnerData(ep)
-	return scheme
+	displayName, avatarURL := seBitBucketOwnerData(ep)
+	return m.with("display_name", displayName).with("avatar_url", avatarURL), scheme
 }
 
-// seBitBucketOwnerData returns the owner's display name and avatar URL that
-// the service records in the endpoint data. A value the service did not
-// populate is the empty string, so the attribute is always known.
 func seBitBucketOwnerData(ep *serviceendpoint.ServiceEndpoint) (displayName, avatarURL types.String) {
 	displayName, avatarURL = types.StringValue(""), types.StringValue("")
 	if ep == nil || ep.Data == nil {
@@ -138,8 +118,8 @@ func (v seBitBucketCredentialsValidator) MarkdownDescription(ctx context.Context
 }
 
 func (seBitBucketCredentialsValidator) ValidateResource(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var cfg serviceEndpointBitBucketModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
+	cfg, diags := loadEndpointValues(ctx, req.Config)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -150,9 +130,9 @@ func (seBitBucketCredentialsValidator) ValidateResource(ctx context.Context, req
 		name    string
 		members []seBitBucketMember
 	}{
-		{"username and password", []seBitBucketMember{{"username", cfg.Username}, {"password", cfg.Password}}},
-		{"email and api_token", []seBitBucketMember{{"email", cfg.Email}, {"api_token", cfg.APIToken}}},
-		{"oauth_configuration_id", []seBitBucketMember{{"oauth_configuration_id", cfg.OAuthConfigurationID}}},
+		{"username and password", []seBitBucketMember{{"username", cfg.str("username")}, {"password", cfg.str("password")}}},
+		{"email and api_token", []seBitBucketMember{{"email", cfg.str("email")}, {"api_token", cfg.str("api_token")}}},
+		{"oauth_configuration_id", []seBitBucketMember{{"oauth_configuration_id", cfg.str("oauth_configuration_id")}}},
 	}
 
 	var used []string
@@ -181,10 +161,10 @@ func (seBitBucketCredentialsValidator) ValidateResource(ctx context.Context, req
 			fmt.Sprintf("Only one credential set may be given, found: %s.", strings.Join(used, "; ")))
 	}
 
-	if seBitBucketHas(cfg.OAuthConfigurationID) {
-		if _, err := uuid.Parse(cfg.OAuthConfigurationID.ValueString()); err != nil {
+	if seBitBucketHas(cfg.str("oauth_configuration_id")) {
+		if _, err := uuid.Parse(cfg.str("oauth_configuration_id").ValueString()); err != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("oauth_configuration_id"), "Invalid OAuth configuration ID",
-				fmt.Sprintf("%q is not a UUID.", cfg.OAuthConfigurationID.ValueString()))
+				fmt.Sprintf("%q is not a UUID.", cfg.str("oauth_configuration_id").ValueString()))
 		}
 	}
 }
@@ -192,30 +172,4 @@ func (seBitBucketCredentialsValidator) ValidateResource(ctx context.Context, req
 type seBitBucketMember struct {
 	name  string
 	value types.String
-}
-
-// seBitBucketEndpoint builds the endpoint of a create (id nil) or an update from the plan.
-func seBitBucketEndpoint(plan *serviceEndpointBitBucketModel, id *uuid.UUID, projectID uuid.UUID) (*serviceendpoint.ServiceEndpoint, error) {
-	auth, err := seBitBucketAuthorization(plan)
-	if err != nil {
-		return nil, err
-	}
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-	return &serviceendpoint.ServiceEndpoint{
-		Id:            id,
-		Name:          converter.String(name),
-		Owner:         converter.String("library"),
-		Description:   converter.String(description),
-		Type:          converter.String("Bitbucket"),
-		Url:           converter.String("https://api.bitbucket.org/"),
-		Authorization: auth,
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
-		},
-	}, nil
 }

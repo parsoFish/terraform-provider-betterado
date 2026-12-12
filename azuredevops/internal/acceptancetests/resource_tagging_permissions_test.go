@@ -49,7 +49,6 @@ func TestAccTaggingPermissions_SetPermissions(t *testing.T) {
 					checkTaggingPermissionsLive(taggingPermissionsNode, map[string]string{
 						"Enumerate": "deny", "Create": "notset", "Update": "deny", "Delete": "deny",
 					}, true),
-					captureTaggingPermissionsEvidence(taggingPermissionsNode, "acceptance-resource-tagging_permissions"),
 				),
 			},
 			// Idempotency: the mixed case must not diff.
@@ -158,6 +157,12 @@ func TestAccTaggingPermissions_computedAndImport(t *testing.T) {
 				ImportState:             true,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"timeouts"},
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

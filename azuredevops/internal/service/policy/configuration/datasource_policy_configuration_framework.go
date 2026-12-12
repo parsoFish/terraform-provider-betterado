@@ -90,7 +90,7 @@ func (d *policyConfigurationDataSource) Read(ctx context.Context, req datasource
 	}
 	projectID := model.ProjectID.ValueString()
 
-	pc, err := d.client.PolicyClient.GetPolicyConfiguration(d.client.Ctx, policy.GetPolicyConfigurationArgs{
+	pc, err := d.client.PolicyClient.GetPolicyConfiguration(ctx, policy.GetPolicyConfigurationArgs{
 		Project: &projectID, ConfigurationId: &configurationID,
 	})
 	if utils.ResponseWasNotFound(err) {

@@ -49,7 +49,7 @@ func graphSubjectDSConfig(t *testing.T, descriptors ...string) tfsdk.Config {
 
 func runGraphSubjectDS(t *testing.T, mock *azdosdkmocks.MockGraphClient, descriptors ...string) (*datasource.ReadResponse, graphSubjectDataSourceModel) {
 	t.Helper()
-	d := &graphSubjectDataSource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}
+	d := &graphSubjectDataSource{client: &client.AggregatedClient{GraphClient: mock}}
 	s := graphSubjectDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: graphSubjectDSConfig(t, descriptors...)}, resp)
@@ -70,12 +70,6 @@ func graphSubjectFixture(descriptor, name, kind string) graph.GraphSubject {
 		LegacyDescriptor: converter.String("legacy-" + name),
 		Url:              converter.String("https://example.invalid/" + name),
 	}
-}
-
-func TestGraphSubjectDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewGraphSubjectDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_graph_subject", resp.TypeName)
 }
 
 func TestGraphSubjectDataSource_Schema(t *testing.T) {

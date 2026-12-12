@@ -4,7 +4,10 @@ package testplan
 
 import (
 	"context"
+	"net/http"
 	"testing"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
@@ -15,7 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -31,7 +33,6 @@ func TestUnitTestRun_Read(t *testing.T) {
 	testClient := azdosdkmocks.NewMockTestClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestClient: testClient,
-		Ctx:        context.Background(),
 	}
 
 	projectID := "my-project"
@@ -51,7 +52,7 @@ func TestUnitTestRun_Read(t *testing.T) {
 
 	testClient.
 		EXPECT().
-		GetTestRunById(clients.Ctx, test.GetTestRunByIdArgs{
+		GetTestRunById(context.Background(), test.GetTestRunByIdArgs{
 			Project: &projectID,
 			RunId:   &runID,
 		}).
@@ -66,7 +67,7 @@ func TestUnitTestRun_Read(t *testing.T) {
 		}, nil).
 		Times(1)
 
-	got, err := clients.TestClient.GetTestRunById(clients.Ctx, test.GetTestRunByIdArgs{
+	got, err := clients.TestClient.GetTestRunById(context.Background(), test.GetTestRunByIdArgs{
 		Project: &projectID,
 		RunId:   &runID,
 	})
@@ -98,7 +99,6 @@ func TestUnitTestRun_ReadNotFound(t *testing.T) {
 	testClient := azdosdkmocks.NewMockTestClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestClient: testClient,
-		Ctx:        context.Background(),
 	}
 
 	projectID := "my-project"
@@ -111,43 +111,17 @@ func TestUnitTestRun_ReadNotFound(t *testing.T) {
 
 	testClient.
 		EXPECT().
-		GetTestRunById(clients.Ctx, test.GetTestRunByIdArgs{
+		GetTestRunById(context.Background(), test.GetTestRunByIdArgs{
 			Project: &projectID,
 			RunId:   &runID,
 		}).
 		Return(nil, notFoundErr).
 		Times(1)
 
-	got, err := clients.TestClient.GetTestRunById(clients.Ctx, test.GetTestRunByIdArgs{
+	got, err := clients.TestClient.GetTestRunById(context.Background(), test.GetTestRunByIdArgs{
 		Project: &projectID,
 		RunId:   &runID,
 	})
 	assert.Nil(t, got)
-	assert.True(t, isNotFound(err), "404 error must be identified as not found")
-}
-
-// TestUnitTestRun_Schema verifies that NewTestRunDataSource() exposes the
-// correct type name and required schema attributes.
-func TestUnitTestRun_Schema(t *testing.T) {
-	ctx := context.Background()
-	ds := NewTestRunDataSource()
-	require.NotNil(t, ds)
-
-	metaResp := &datasource.MetadataResponse{}
-	ds.Metadata(ctx, datasource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_run", metaResp.TypeName)
-
-	schemaResp := &datasource.SchemaResponse{}
-	ds.Schema(ctx, datasource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{
-		"id", "project_id", "run_id", "name", "state",
-		"total_tests", "passed_tests", "failed_tests",
-		"started_date", "completed_date",
-	} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in datasource schema", attr)
-	}
+	assert.True(t, utils.ResponseWasStatusCode(err, http.StatusNotFound), "404 error must be identified as not found")
 }

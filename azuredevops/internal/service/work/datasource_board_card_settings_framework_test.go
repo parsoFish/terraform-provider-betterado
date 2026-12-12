@@ -22,7 +22,7 @@ import (
 func boardCardSettingsTestRead(t *testing.T, mock *azdosdkmocks.MockWorkClient) (*datasource.ReadResponse, boardCardSettingsDataSourceModel) {
 	t.Helper()
 	ctx := context.Background()
-	d := &BoardCardSettingsDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: ctx}}
+	d := &BoardCardSettingsDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	var schemaResp datasource.SchemaResponse
 	d.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError())

@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -17,7 +17,7 @@ import (
 )
 
 // variableGroupProjectShareOptInEnv names the opt-in for the share test: the live organisation used
-// for the campaign answers "Sharing of variable group is not allowed" to a share request, so the
+// for live tests answers "Sharing of variable group is not allowed" to a share request, so the
 // scenario can only run against an organisation where sharing variable groups is permitted.
 const variableGroupProjectShareOptInEnv = "AZDO_TEST_VARIABLE_GROUP_SHARING"
 
@@ -101,7 +101,7 @@ resource "betterado_variable_group_project_share" "test" {
 }
 
 // variableGroupProjectShareVisible reads the group from the project it is shared with, with the SDK
-// client alone, and records the response as live evidence.
+// client alone.
 func variableGroupProjectShareVisible(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -117,15 +117,13 @@ func variableGroupProjectShareVisible(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		group, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
+		group, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("reading variable group %d from project %s: %v", groupID, projectID, err)
 		}
 		if group == nil || group.Id == nil {
 			return fmt.Errorf("variable group %d is not visible from project %s", groupID, projectID)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-variable-group-project-share",
-			fmt.Sprintf("%s/%s/_apis/distributedtask/variablegroups/%d?api-version=7.1-preview.2", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, groupID), group)
 		return nil
 	}
 }
@@ -148,7 +146,7 @@ func variableGroupProjectShareDestroyed(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		return testutils.EventuallyGone(func() error {
-			group, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
+			group, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

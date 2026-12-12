@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
@@ -20,6 +19,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -90,7 +91,7 @@ func (r *AreaResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -148,34 +149,42 @@ var (
 )
 
 // areaConfirmed returns id when it already satisfies want. Otherwise the write
-// response did not reflect what was written, so the read is polled (bounded,
-// stopping with the context) until it does.
+// response did not reflect what was written, so the read is polled (bounded, stopping
+// with the context) until it does.
 func (r *AreaResource) areaConfirmed(ctx context.Context, projectID string, id areaNodeIdentity, want func(areaNodeIdentity) bool) (areaNodeIdentity, error) {
 	if want(id) {
 		return id, nil
 	}
-	for attempt := 0; attempt < areaPollAttempts; attempt++ {
-		select {
-		case <-ctx.Done():
-			return id, fmt.Errorf("waiting for area node %d to show the change: %w", id.NodeID, ctx.Err())
-		case <-time.After(areaPollInterval):
-		}
+	reads := 0
+	seen, err := retry.UntilValue(ctx, retry.Options{
+		What: fmt.Sprintf("area node %d to show the change", id.NodeID),
+		// The first read waits: the write response did not show the change yet.
+		Delay:    areaPollInterval,
+		Interval: areaPollInterval,
+	}, func(ctx context.Context) (areaNodeIdentity, bool, error) {
+		reads++
 		node, err := r.readNode(ctx, projectID, id.NodeID)
 		if err != nil {
-			return id, err
+			return id, false, err
 		}
-		if node == nil {
-			continue
+		if node != nil {
+			seen, err := areaIdentityOf(node)
+			if err != nil {
+				return id, false, err
+			}
+			if want(seen) {
+				return seen, true, nil
+			}
 		}
-		seen, err := areaIdentityOf(node)
-		if err != nil {
-			return id, err
+		if reads >= areaPollAttempts {
+			return id, false, fmt.Errorf("area node %d did not show the change after %d reads (it is at %q)", id.NodeID, areaPollAttempts, id.FullPath)
 		}
-		if want(seen) {
-			return seen, nil
-		}
+		return id, false, nil
+	})
+	if err != nil {
+		return id, err
 	}
-	return id, fmt.Errorf("area node %d did not show the change after %d reads (it is at %q)", id.NodeID, areaPollAttempts, id.FullPath)
+	return seen, nil
 }
 
 // areaStateFrom returns a copy of model carrying the identity the API reported.

@@ -56,7 +56,7 @@ resource "betterado_serviceendpoint_azurecr" "managed_identity" {
 - `azurecr_spn_tenantid` (String) The service principal tenant id which should be used. Changing it replaces the connection: the service does not update it.
 - `azurecr_subscription_id` (String) The Azure subscription Id which should be used. Changing it replaces the connection: the service does not update it.
 - `azurecr_subscription_name` (String) The Azure subscription name which should be used. Changing it replaces the connection: the service does not update it.
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The Service Endpoint name.
 
 ### Optional
@@ -65,7 +65,7 @@ resource "betterado_serviceendpoint_azurecr" "managed_identity" {
 - `access_token_fetching_method` (String) How the access token is fetched. Sent together with `access_token`.
 - `credentials` (Block List) Service principal credentials for a manually created `ServicePrincipal` or `WorkloadIdentityFederation` connection. Omit the block to let Azure DevOps create the service principal automatically. (see [below for nested schema](#nestedblock--credentials))
 - `delete_service_principal` (Boolean) Also delete the service principal Azure DevOps created for the connection (automatic creation mode) when the service endpoint is destroyed. Defaults to `false`.
-- `description` (String) The Service Endpoint description.
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
 - `resource_group` (String) Scope Resource Group. When empty, the scope of the connection is the registry under the subscription, without a resource group segment.
@@ -76,7 +76,7 @@ resource "betterado_serviceendpoint_azurecr" "managed_identity" {
 ### Read-Only
 
 - `app_object_id` (String) The object ID of the service principal's associated application.
-- `authorization` (Map of String) Specifies the authorization scheme and parameters.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `az_spn_role_assignment_id` (String) The service principal role assignment ID.
 - `az_spn_role_permissions` (String) The service principal role permissions.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))

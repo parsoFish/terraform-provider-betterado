@@ -21,7 +21,7 @@ type projectPipelineSettingsForksAttr struct {
 	apiKey    string
 }
 
-// projectPipelineSettingsGitHubScopeAttr is the one setting of this group the campaign
+// projectPipelineSettingsGitHubScopeAttr is the one setting of this group the live test
 // organisation lets a private project change.
 var projectPipelineSettingsGitHubScopeAttr = projectPipelineSettingsForksAttr{
 	"enforce_referenced_github_repo_scoped_token", "enforceReferencedGitHubRepoScopedToken",
@@ -80,7 +80,7 @@ func hclProjectPipelineSettingsForks(projectID string, attrs []projectPipelineSe
 
 // projectPipelineSettingsForksChecks asserts every value in state and as the service
 // serves it (settings propagate after a write, hence EventuallyGone).
-func projectPipelineSettingsForksChecks(attrs []projectPipelineSettingsForksAttr, tfNode, projectID string, values map[string]bool, evidence bool) resource.TestCheckFunc {
+func projectPipelineSettingsForksChecks(attrs []projectPipelineSettingsForksAttr, tfNode, projectID string, values map[string]bool) resource.TestCheckFunc {
 	funcs := make([]resource.TestCheckFunc, 0, len(values)+1)
 	for _, attr := range attrs {
 		if v, ok := values[attr.attribute]; ok {
@@ -99,10 +99,6 @@ func projectPipelineSettingsForksChecks(attrs []projectPipelineSettingsForksAttr
 					return fmt.Errorf("the service reports %s = %v, want %t", attr.apiKey, got[attr.apiKey], want)
 				}
 			}
-			if evidence {
-				apiURL := fmt.Sprintf("%s/%s/_apis/build/generalsettings?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID)
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-project_pipeline_settings-forks", apiURL, got)
-			}
 			return nil
 		})
 	})
@@ -120,7 +116,7 @@ func projectPipelineSettingsForksRun(t *testing.T, attrs []projectPipelineSettin
 	}
 	testutils.PreCheck(t, nil)
 	if gateEnv != "" && os.Getenv(gateEnv) == "" {
-		t.Skipf("%s not set: needs a project where the fork protections can be changed (the campaign organisation's private projects ignore them)", gateEnv)
+		t.Skipf("%s not set: needs a project where the fork protections can be changed (the live test organisation's private projects ignore them)", gateEnv)
 	}
 	projectID := ResolveFixtureProjectID(t)
 	tfNode := "betterado_project_pipeline_settings.test"
@@ -168,7 +164,7 @@ func projectPipelineSettingsForksRun(t *testing.T, attrs []projectPipelineSettin
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectPipelineSettingsForks(projectID, attrs, first),
-				Check:  projectPipelineSettingsForksChecks(attrs, tfNode, projectID, first, true),
+				Check:  projectPipelineSettingsForksChecks(attrs, tfNode, projectID, first),
 			},
 			{
 				Config:             hclProjectPipelineSettingsForks(projectID, attrs, first),
@@ -177,7 +173,7 @@ func projectPipelineSettingsForksRun(t *testing.T, attrs []projectPipelineSettin
 			},
 			{
 				Config: hclProjectPipelineSettingsForks(projectID, attrs, second),
-				Check:  projectPipelineSettingsForksChecks(attrs, tfNode, projectID, second, false),
+				Check:  projectPipelineSettingsForksChecks(attrs, tfNode, projectID, second),
 			},
 			{
 				ResourceName:      tfNode,
@@ -196,7 +192,7 @@ func TestAccProjectPipelineSettings_githubRepoScopedToken(t *testing.T) {
 }
 
 // TestAccProjectPipelineSettings_forkSettings sets every fork, pull-request and failure
-// analysis setting to the opposite of the project's value. Gated: the campaign
+// analysis setting to the opposite of the project's value. Gated: the live test
 // organisation's private projects ignore these settings.
 func TestAccProjectPipelineSettings_forkSettings(t *testing.T) {
 	projectPipelineSettingsForksRun(t, projectPipelineSettingsForksAttrs, projectPipelineSettingsForksProtectionEnv)

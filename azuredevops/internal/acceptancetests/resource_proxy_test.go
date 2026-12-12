@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -19,6 +19,7 @@ import (
 
 func proxyDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -52,7 +53,7 @@ func checkProxyLive(tfNode, friendlyName, description, site string) resource.Tes
 			return err
 		}
 		url := rs.Primary.ID
-		proxies, err := c.CoreClient.GetProxies(c.Ctx, adocore.GetProxiesArgs{ProxyUrl: &url})
+		proxies, err := c.CoreClient.GetProxies(context.Background(), adocore.GetProxiesArgs{ProxyUrl: &url})
 		if err != nil {
 			return err
 		}
@@ -70,8 +71,6 @@ func checkProxyLive(tfNode, friendlyName, description, site string) resource.Tes
 			return fmt.Errorf("live proxy = (%q, %q, %q), want (%q, %q, %q)",
 				str(got.FriendlyName), str(got.Description), str(got.Site), friendlyName, description, site)
 		}
-		apiURL := fmt.Sprintf("%s/_apis/proxies?proxyUrl=%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), url)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-proxy", apiURL, got)
 		return nil
 	}
 }
@@ -87,7 +86,7 @@ func checkProxyDestroyed(s *terraform.State) error {
 		}
 		url := rs.Primary.ID
 		if err := testutils.EventuallyGone(func() error {
-			proxies, getErr := c.CoreClient.GetProxies(c.Ctx, adocore.GetProxiesArgs{ProxyUrl: &url})
+			proxies, getErr := c.CoreClient.GetProxies(context.Background(), adocore.GetProxiesArgs{ProxyUrl: &url})
 			if getErr != nil {
 				return getErr
 			}

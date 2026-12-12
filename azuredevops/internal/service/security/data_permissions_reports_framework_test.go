@@ -41,7 +41,7 @@ func permissionsReportsTestRead(t *testing.T, fake *permissionsReportsFakeClient
 	t.Helper()
 	d := NewPermissionsReportsDataSource()
 	d.(datasource.DataSourceWithConfigure).Configure(context.Background(),
-		datasource.ConfigureRequest{ProviderData: &client.AggregatedClient{PermissionsReportClient: fake, Ctx: context.Background()}},
+		datasource.ConfigureRequest{ProviderData: &client.AggregatedClient{PermissionsReportClient: fake}},
 		&datasource.ConfigureResponse{})
 	sr := &datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, sr)

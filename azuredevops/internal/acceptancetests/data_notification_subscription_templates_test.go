@@ -3,11 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -66,19 +66,17 @@ func checkNotificationSubscriptionTemplatesMatchAPI(dsNode string) resource.Test
 		}
 		attrs := rs.Primary.Attributes
 
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		templates, err := clients.NotificationClient.GetSubscriptionTemplates(clients.Ctx, notificationapi.GetSubscriptionTemplatesArgs{})
+		templates, err := clients.NotificationClient.GetSubscriptionTemplates(context.Background(), notificationapi.GetSubscriptionTemplatesArgs{})
 		if err != nil {
 			return fmt.Errorf("reading templates: %w", err)
 		}
 		if templates == nil || len(*templates) == 0 {
 			return fmt.Errorf("the service returned no subscription templates")
 		}
-		url := fmt.Sprintf("%s/_apis/notification/SubscriptionTemplates?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-data-notification-subscription-templates", url, templates)
 
 		want := append([]notificationapi.NotificationSubscriptionTemplate{}, (*templates)...)
 		sort.SliceStable(want, func(i, j int) bool {

@@ -57,7 +57,7 @@ func (f *testFlakySettingsFake) UpdateFlakySettings(_ context.Context, _ string,
 }
 
 func testFlakySettingsTestResource(f *testFlakySettingsFake) *TestFlakySettingsResource {
-	return &TestFlakySettingsResource{client: &client.AggregatedClient{TestFlakySettingsClient: f, Ctx: context.Background()}}
+	return &TestFlakySettingsResource{client: &client.AggregatedClient{TestFlakySettingsClient: f}}
 }
 
 func testFlakySettingsFastSettle(t *testing.T) {
@@ -98,22 +98,6 @@ func testFlakySettingsAnyUnknown(m testFlakySettingsModel) bool {
 	return m.ID.IsUnknown() || m.FlakyDetectionType.IsUnknown() || m.AllPipelinesAllowed.IsUnknown() || m.AllowedPipelineIDs.IsUnknown() ||
 		m.FlakyInSummaryReport.IsUnknown() || m.ManualMarkUnmarkFlaky.IsUnknown() || m.IsFlakyBugCreated.IsUnknown() ||
 		m.AdvancedSystemDetectionMode.IsUnknown()
-}
-
-func TestUnitTestFlakySettings_SchemaShape(t *testing.T) {
-	var resp resource.SchemaResponse
-	NewTestFlakySettingsResource().Schema(context.Background(), resource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attrs := resp.Schema.Attributes
-
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, name := range []string{
-		"flaky_detection_type", "all_pipelines_allowed", "allowed_pipeline_ids", "flaky_in_summary_report",
-		"manual_mark_unmark_flaky", "is_flaky_bug_created", "advanced_system_detection_mode",
-	} {
-		assert.True(t, attrs[name].IsOptional(), name)
-		assert.True(t, attrs[name].IsComputed(), name)
-	}
 }
 
 func TestUnitTestFlakySettings_DetectionTypeValidatorRejectsAnUnknownType(t *testing.T) {
@@ -329,7 +313,6 @@ func TestUnitTestFlakySettings_ReadRemovesAGoneResourceAndReturnsOtherErrors(t *
 func TestUnitTestFlakySettings_DataSourceReadsTheSettings(t *testing.T) {
 	d := &TestFlakySettingsDataSource{client: &client.AggregatedClient{
 		TestFlakySettingsClient: &testFlakySettingsFake{reads: []*testflakysettings.FlakySettings{testFlakySettingsServed(true, false, "system")}},
-		Ctx:                     context.Background(),
 	}}
 	var schemaResp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)

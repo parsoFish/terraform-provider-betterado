@@ -33,22 +33,16 @@ func NewUserEntitlementResource() resource.Resource {
 	return &UserEntitlementResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *UserEntitlementResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_user_entitlement"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *UserEntitlementResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = userEntitlementResourceSchema()
 }
 
-// ── ConfigValidators ──────────────────────────────────────────────────────────
-
-// ConfigValidators returns validators that enforce SDKv2-equivalent
-// mutual-exclusivity constraints on principal_name / origin_id / origin.
+// ConfigValidators returns validators that enforce the
+// mutual-exclusivity provider 2.0.2 enforced constraints on principal_name / origin_id / origin.
 //
 //   - principal_name and origin_id are mutually exclusive.
 //   - origin_id and origin must be supplied together (required-together).
@@ -70,9 +64,9 @@ func (v *ueIdentityValidator) MarkdownDescription(ctx context.Context) string {
 	return v.Description(ctx)
 }
 
-func (v *ueIdentityValidator) ValidateResource(_ context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+func (v *ueIdentityValidator) ValidateResource(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var model userEntitlementModel
-	resp.Diagnostics.Append(req.Config.Get(context.Background(), &model)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -112,8 +106,6 @@ func (v *ueIdentityValidator) ValidateResource(_ context.Context, req resource.V
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (r *UserEntitlementResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -149,7 +141,7 @@ func (r *UserEntitlementResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	added, err := addUserEntitlementFramework(r.client, want)
+	added, err := addUserEntitlementFramework(ctx, r.client, want)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating user entitlement", err.Error())
 		return
@@ -191,7 +183,7 @@ func (r *UserEntitlementResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
-	ue, gone, err := userEntitlementFetch(r.client, id)
+	ue, gone, err := userEntitlementFetch(ctx, r.client, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading user entitlement", err.Error())
 		return
@@ -245,7 +237,7 @@ func (r *UserEntitlementResource) Update(ctx context.Context, req resource.Updat
 
 	var written *memberentitlementmanagement.UserEntitlement
 	if len(ops) > 0 {
-		patchResponse, err := r.client.MemberEntitleManagementClient.UpdateUserEntitlement(r.client.Ctx,
+		patchResponse, err := r.client.MemberEntitleManagementClient.UpdateUserEntitlement(ctx,
 			memberentitlementmanagement.UpdateUserEntitlementArgs{
 				UserId:   &id,
 				Document: &ops,
@@ -268,7 +260,7 @@ func (r *UserEntitlementResource) Update(ctx context.Context, req resource.Updat
 	var settled *memberentitlementmanagement.UserEntitlement
 	if len(ops) == 0 {
 		// Nothing the API stores changed, so there is no write to wait for.
-		current, gone, fetchErr := userEntitlementFetch(r.client, id)
+		current, gone, fetchErr := userEntitlementFetch(ctx, r.client, id)
 		if fetchErr == nil && gone {
 			fetchErr = fmt.Errorf("user entitlement %s no longer exists", id)
 		}
@@ -311,7 +303,7 @@ func (r *UserEntitlementResource) Delete(ctx context.Context, req resource.Delet
 		return
 	}
 
-	err = r.client.MemberEntitleManagementClient.DeleteUserEntitlement(r.client.Ctx,
+	err = r.client.MemberEntitleManagementClient.DeleteUserEntitlement(ctx,
 		memberentitlementmanagement.DeleteUserEntitlementArgs{
 			UserId: &id,
 		})
@@ -343,7 +335,7 @@ func (r *UserEntitlementResource) ImportState(ctx context.Context, req resource.
 			return
 		}
 
-		result, err := r.client.IdentityClient.ReadIdentities(r.client.Ctx, identity.ReadIdentitiesArgs{
+		result, err := r.client.IdentityClient.ReadIdentities(ctx, identity.ReadIdentitiesArgs{
 			SearchFilter: converter.String("General"),
 			FilterValue:  &upn,
 		})
@@ -367,7 +359,7 @@ func (r *UserEntitlementResource) ImportState(ctx context.Context, req resource.
 		importID = id.String()
 	}
 
-	ue, gone, err := userEntitlementFetch(r.client, id)
+	ue, gone, err := userEntitlementFetch(ctx, r.client, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading user entitlement on import", err.Error())
 		return
@@ -388,8 +380,8 @@ func (r *UserEntitlementResource) ImportState(ctx context.Context, req resource.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-func addUserEntitlementFramework(clients *client.AggregatedClient, userEntitlement *memberentitlementmanagement.UserEntitlement) (*memberentitlementmanagement.UserEntitlement, error) {
-	response, err := clients.MemberEntitleManagementClient.AddUserEntitlement(clients.Ctx,
+func addUserEntitlementFramework(ctx context.Context, clients *client.AggregatedClient, userEntitlement *memberentitlementmanagement.UserEntitlement) (*memberentitlementmanagement.UserEntitlement, error) {
+	response, err := clients.MemberEntitleManagementClient.AddUserEntitlement(ctx,
 		memberentitlementmanagement.AddUserEntitlementArgs{
 			UserEntitlement: userEntitlement,
 		})

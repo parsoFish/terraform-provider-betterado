@@ -3,11 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -70,7 +69,7 @@ func checkTfvcChangesetsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		found, err := clients.TfvcClient.GetChangesets(clients.Ctx, tfvc.GetChangesetsArgs{Top: converter.Int(3)})
+		found, err := clients.TfvcClient.GetChangesets(context.Background(), tfvc.GetChangesetsArgs{Top: converter.Int(3)})
 		if err != nil {
 			return fmt.Errorf("reading the changesets: %w", err)
 		}
@@ -83,8 +82,6 @@ func checkTfvcChangesetsAgainstTheService() resource.TestCheckFunc {
 		if got, want := latest.Primary.Attributes["changesets.0.changeset_id"], strconv.Itoa(*(*found)[0].ChangesetId); got != want {
 			return fmt.Errorf("the latest changeset is %s, the service lists %s first", got, want)
 		}
-		url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/tfvc/changesets?$top=3&api-version=7.1"
-		_ = testutils.CaptureLiveEvidence("acceptance-data-tfvc_changesets", url, found)
 		return nil
 	}
 }

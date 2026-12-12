@@ -78,7 +78,7 @@ func (d *servicehookConsumerDataSource) Read(ctx context.Context, req datasource
 		return
 	}
 
-	consumer, err := d.client.ServiceHooksClient.GetConsumer(d.client.Ctx, servicehooks.GetConsumerArgs{
+	consumer, err := d.client.ServiceHooksClient.GetConsumer(ctx, servicehooks.GetConsumerArgs{
 		ConsumerId: converter.String(consumerID.ValueString()),
 	})
 	if err != nil {

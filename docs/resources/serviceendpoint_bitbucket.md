@@ -58,13 +58,13 @@ variable "bitbucket_app_password" {
 
 ### Required
 
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The Service Endpoint name.
 
 ### Optional
 
 - `api_token` (String, Sensitive) The Atlassian API token for the Token scheme. Set together with `email`. Write-only: the API never returns it.
-- `description` (String) The Service Endpoint description.
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `email` (String) The Atlassian account email for the Token scheme. Set together with `api_token`.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `oauth_configuration_id` (String) The ID of the Bitbucket OAuth configuration for the OAuth2 scheme.
@@ -75,7 +75,7 @@ variable "bitbucket_app_password" {
 
 ### Read-Only
 
-- `authorization` (Map of String) Specifies the authorization scheme.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `avatar_url` (String) The avatar URL of the Bitbucket account owning the connection, as recorded by Azure DevOps. Empty when the service did not record one.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).

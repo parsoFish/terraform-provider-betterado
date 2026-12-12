@@ -6,6 +6,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -102,7 +103,7 @@ func testSuiteLive(tfNode string, expand testplan.SuiteExpand, check func(*testp
 		if err != nil {
 			return fmt.Errorf("testSuiteLive: build client: %w", err)
 		}
-		suite, err := clients.TestPlanClient.GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+		suite, err := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 			SuiteId: &suiteID,
@@ -338,7 +339,7 @@ resource "betterado_test_suite" "test" {
 			rejects(static(`query_string = "SELECT [System.Id] FROM WorkItems"`), `(?s)applies\s+to\s+.dynamicTestSuite.\s+suites\s+only`),
 			rejects(static(`requirement_id = 7`), `(?s)applies\s+to\s+.requirementTestSuite.\s+suites\s+only`),
 			rejects(static(`default_configuration_ids = ["x"]`), `(?s)positive\s+integer`),
-			rejects(static(`default_testers = ["me"]`), `(?s)identity\s+ID`),
+			rejects(static(`default_testers = ["me"]`), `(?s)Invalid\s+UUID.*"me"\s+given\s+for\s+"default_testers"\s+is\s+not\s+a\s+UUID`),
 			rejects(suite("suite", "1", "1", "dynamicTestSuite", ""), `(?s)query_string\s+is\s+required`),
 			rejects(suite("suite", "1", "1", "requirementTestSuite", ""), `(?s)requirement_id\s+is\s+required`),
 		},

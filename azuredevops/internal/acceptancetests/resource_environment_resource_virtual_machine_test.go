@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -108,7 +107,7 @@ func environmentResourceVirtualMachineKey(rs *terraform.ResourceState) (project 
 }
 
 // checkEnvironmentResourceVirtualMachineLive reads the machine from the API,
-// checks name, tags and agent, and captures the response as live evidence.
+// checks name, tags and agent.
 func checkEnvironmentResourceVirtualMachineLive(tfNode, wantName string, wantTags []string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -123,7 +122,7 @@ func checkEnvironmentResourceVirtualMachineLive(tfNode, wantName string, wantTag
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		machine, err := clients.EnvironmentVMClient.GetVirtualMachineResource(clients.Ctx, project, environmentID, machineID)
+		machine, err := clients.EnvironmentVMClient.GetVirtualMachineResource(context.Background(), project, environmentID, machineID)
 		if err != nil {
 			return fmt.Errorf("reading machine %d: %w", machineID, err)
 		}
@@ -149,16 +148,13 @@ func checkEnvironmentResourceVirtualMachineLive(tfNode, wantName string, wantTag
 		if machine.Agent == nil || machine.Agent.Id == nil || strconv.Itoa(*machine.Agent.Id) != rs.Primary.Attributes["agent_id"] {
 			return fmt.Errorf("machine %d has agent %+v, state has agent_id %s", machineID, machine.Agent, rs.Primary.Attributes["agent_id"])
 		}
-		pool, err := clients.EnvironmentVMClient.GetVirtualMachinePool(clients.Ctx, project, environmentID)
+		pool, err := clients.EnvironmentVMClient.GetVirtualMachinePool(context.Background(), project, environmentID)
 		if err != nil {
 			return fmt.Errorf("reading the pool of environment %d: %w", environmentID, err)
 		}
 		if pool.Id == nil || strconv.Itoa(*pool.Id) != rs.Primary.Attributes["pool_id"] {
 			return fmt.Errorf("environment %d has pool %v, state has pool_id %s", environmentID, pool.Id, rs.Primary.Attributes["pool_id"])
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/environments/%d/providers/virtualmachines?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, environmentID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-environment-resource-virtual-machine", url, machine)
 		return nil
 	}
 }
@@ -178,7 +174,7 @@ func checkEnvironmentResourceVirtualMachineDestroyed(s *terraform.State) error {
 			return err
 		}
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.EnvironmentVMClient.GetVirtualMachineResource(clients.Ctx, project, environmentID, machineID)
+			_, getErr := clients.EnvironmentVMClient.GetVirtualMachineResource(context.Background(), project, environmentID, machineID)
 			if getErr == nil {
 				return fmt.Errorf("virtual machine resource %d should not exist", machineID)
 			}

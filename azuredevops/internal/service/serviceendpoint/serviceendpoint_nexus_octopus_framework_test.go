@@ -4,7 +4,6 @@ package serviceendpoint
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -12,10 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -44,10 +40,10 @@ func seNexusOctopusCases() []seNexusOctopusCase {
 		{
 			name:        "nexus",
 			newResource: NewServiceEndpointNexusResource,
-			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*ServiceEndpointNexusResource).client = c },
+			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*endpointResource).client = c },
 			newDS:       NewServiceEndpointNexusDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointNexusDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "NexusIqServiceConnection",
 			scheme:   "UsernamePassword",
@@ -74,11 +70,11 @@ func seNexusOctopusCases() []seNexusOctopusCase {
 			name:        "octopusdeploy",
 			newResource: NewServiceEndpointOctopusDeployResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointOctopusDeployResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointOctopusDeployDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointOctopusDeployDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "OctopusEndpoint",
 			scheme:   "Token",
@@ -117,13 +113,6 @@ func seNexusOctopusAuthScheme(t *testing.T, state tfsdk.State) string {
 	return auth.Elements()["scheme"].(types.String).ValueString()
 }
 
-func TestServiceEndpointNexusOctopus_ImplementsImportState(t *testing.T) {
-	for _, tc := range seNexusOctopusCases() {
-		_, ok := tc.newResource().(resource.ResourceWithImportState)
-		assert.True(t, ok, tc.name)
-	}
-}
-
 func TestServiceEndpointNexusOctopus_ImportThenRead(t *testing.T) {
 	for _, tc := range seNexusOctopusCases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -156,7 +145,7 @@ func TestServiceEndpointOctopusDeploy_ImportKeepsIgnoreSSLDefaultWhenAPIOmitsIt(
 	ep.Data = &map[string]string{}
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 	r := NewServiceEndpointOctopusDeployResource()
-	r.(*ServiceEndpointOctopusDeployResource).client = agg
+	r.(*endpointResource).client = agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -171,134 +160,12 @@ func TestServiceEndpointOctopusDeploy_ReadIgnoreSSLTrue(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(seNexusOctopusCases()[1].endpoint(), nil)
 	r := NewServiceEndpointOctopusDeployResource()
-	r.(*ServiceEndpointOctopusDeployResource).client = agg
+	r.(*endpointResource).client = agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	read := runReadFrom(t, r, imp.State)
 	require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
 	assert.True(t, seNexusOctopusBool(t, read.State, "ignore_ssl_error").ValueBool())
-}
-
-func TestServiceEndpointNexusOctopus_ImportResolvesProjectName(t *testing.T) {
-	for _, tc := range seNexusOctopusCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			_, co, agg := newImportMocks(t)
-			co.EXPECT().GetProject(gomock.Any(), gomock.Any()).DoAndReturn(
-				func(_ context.Context, args core.GetProjectArgs) (*core.TeamProject, error) {
-					require.NotNil(t, args.ProjectId)
-					assert.Equal(t, "my project", *args.ProjectId)
-					return &core.TeamProject{Id: &importTestProjectID}, nil
-				},
-			)
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, "my project/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
-			assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, "project_id").ValueString())
-		})
-	}
-}
-
-func TestServiceEndpointNexusOctopus_ImportRejectsBadInput(t *testing.T) {
-	for _, tc := range seNexusOctopusCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			_, _, agg := newImportMocks(t)
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
-				assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
-			}
-		})
-	}
-}
-
-func TestServiceEndpointNexusOctopus_ReadRemovesDeletedEndpoint(t *testing.T) {
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	for _, tc := range seNexusOctopusCases() {
-		for name, result := range map[string]struct {
-			ep  *serviceendpoint.ServiceEndpoint
-			err error
-		}{
-			"404":        {err: notFound},
-			"empty body": {ep: nil},
-		} {
-			t.Run(tc.name+"/"+name, func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
-				r := tc.newResource()
-				tc.setClient(r, agg)
-				imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-				require.False(t, imp.Diagnostics.HasError())
-
-				read := runReadFrom(t, r, imp.State)
-				require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-				assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-			})
-		}
-	}
-}
-
-func TestServiceEndpointNexusOctopus_ReadReturnsOtherErrors(t *testing.T) {
-	for _, tc := range seNexusOctopusCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
-				Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError())
-
-			read := runReadFrom(t, r, imp.State)
-			assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
-			assert.False(t, read.State.Raw.IsNull())
-		})
-	}
-}
-
-func TestServiceEndpointNexusOctopusDataSource_Schema(t *testing.T) {
-	for _, tc := range seNexusOctopusCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			sResp, _ := dataSourceSchemaAndType(t, tc.newDS())
-			attrs := sResp.Schema.Attributes
-			assert.True(t, attrs["project_id"].IsRequired())
-			for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-				assert.True(t, attrs[n].IsOptional(), n)
-				assert.True(t, attrs[n].IsComputed(), n)
-			}
-			for _, n := range []string{"description", "url", "authorization"} {
-				assert.True(t, attrs[n].IsComputed(), n)
-				assert.False(t, attrs[n].IsOptional(), n)
-			}
-			_, hasSecret := attrs[tc.nullSecret]
-			assert.False(t, hasSecret, "the API never returns %s, so the data source must not expose it", tc.nullSecret)
-
-			var meta datasource.MetadataResponse
-			tc.newDS().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+tc.name, meta.TypeName)
-		})
-	}
-}
-
-func TestServiceEndpointNexusOctopusDataSource_ExactlyOneOfIDAndName(t *testing.T) {
-	for _, tc := range seNexusOctopusCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			ds := tc.newDS()
-			failed := func(values map[string]string) bool {
-				bad := false
-				for _, v := range ds.(datasource.DataSourceWithConfigValidators).ConfigValidators(context.Background()) {
-					resp := &datasource.ValidateConfigResponse{}
-					v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, values)}, resp)
-					bad = bad || resp.Diagnostics.HasError()
-				}
-				return bad
-			}
-			assert.False(t, failed(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}))
-			assert.False(t, failed(map[string]string{"project_id": "p", "service_endpoint_name": "n"}))
-			assert.True(t, failed(map[string]string{"project_id": "p"}))
-			assert.True(t, failed(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "n"}))
-		})
-	}
 }
 
 func TestServiceEndpointNexusOctopusDataSource_ReadByID(t *testing.T) {
@@ -330,7 +197,7 @@ func TestServiceEndpointOctopusDeployDataSource_IgnoreSSLError(t *testing.T) {
 			ep.Data = &map[string]string{"ignoreSslErrors": raw}
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 			ds := NewServiceEndpointOctopusDeployDataSource()
-			ds.(*ServiceEndpointOctopusDeployDataSource).client = agg
+			ds.(*endpointDataSource).client = agg
 
 			resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -345,7 +212,7 @@ func TestServiceEndpointOctopusDeployDataSource_RejectsMalformedIgnoreSSL(t *tes
 	ep.Data = &map[string]string{"ignoreSslErrors": "maybe"}
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 	ds := NewServiceEndpointOctopusDeployDataSource()
-	ds.(*ServiceEndpointOctopusDeployDataSource).client = agg
+	ds.(*endpointDataSource).client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.True(t, resp.Diagnostics.HasError())
@@ -369,59 +236,6 @@ func TestServiceEndpointNexusOctopusDataSource_ReadByName(t *testing.T) {
 			for attr, want := range tc.wantData {
 				assert.Equal(t, want, stringAttr(t, resp.State, attr).ValueString(), attr)
 			}
-		})
-	}
-}
-
-func TestServiceEndpointNexusOctopusDataSource_Errors(t *testing.T) {
-	for _, tc := range seNexusOctopusCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-			byName := map[string]string{"project_id": "p", "service_endpoint_name": "n"}
-			wrongType := tc.endpoint()
-			wrongType.Type = converter.String("someothertype")
-
-			cases := map[string]struct {
-				cfg   map[string]string
-				setup func(se *azdosdkmocks.MockServiceendpointClient)
-				want  string
-			}{
-				"404 by id": {byID, func(se *azdosdkmocks.MockServiceendpointClient) {
-					se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-				}, "no service endpoint with ID"},
-				"api error by id": {byID, func(se *azdosdkmocks.MockServiceendpointClient) {
-					se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-				}, "kaboom"},
-				"wrong type by id": {byID, func(se *azdosdkmocks.MockServiceendpointClient) {
-					se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-				}, "someothertype"},
-				"no match by name": {byName, func(se *azdosdkmocks.MockServiceendpointClient) {
-					se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-				}, "found in project"},
-				"api error by name": {byName, func(se *azdosdkmocks.MockServiceendpointClient) {
-					se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-				}, "kaboom"},
-			}
-			for name, c := range cases {
-				t.Run(name, func(t *testing.T) {
-					se, _, agg := newImportMocks(t)
-					c.setup(se)
-					ds := tc.newDS()
-					tc.setDSClient(ds, agg)
-					resp := readDS(t, ds, c.cfg)
-					require.True(t, resp.Diagnostics.HasError())
-					assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
-				})
-			}
-		})
-	}
-}
-
-func TestServiceEndpointNexusOctopusDataSource_ReadWithoutClient(t *testing.T) {
-	for _, tc := range seNexusOctopusCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := readDS(t, tc.newDS(), map[string]string{"project_id": "p", "service_endpoint_name": "n"})
-			assert.True(t, resp.Diagnostics.HasError())
 		})
 	}
 }

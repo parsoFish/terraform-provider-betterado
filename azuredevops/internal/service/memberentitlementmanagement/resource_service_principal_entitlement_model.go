@@ -156,8 +156,6 @@ func servicePrincipalEntitlementLicensingSourceEquivalent(prior, api string) boo
 
 func servicePrincipalEntitlementIdentity(s string) string { return s }
 
-// ── Flatten ───────────────────────────────────────────────────────────────────
-
 // flattenServicePrincipalEntitlementFramework writes the API object into model.
 // The model's current values act as the prior: configured spellings are kept
 // where they mean what the API says, and project_entitlements is limited to

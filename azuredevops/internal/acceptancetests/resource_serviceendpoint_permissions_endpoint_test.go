@@ -3,14 +3,12 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -77,6 +75,12 @@ func TestAccServiceEndpointPermissions_lifecycle(t *testing.T) {
 				ResourceName:      serviceendpointPermissionsAccNode,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclServiceEndpointPermissionsEndpoint(endpointName, "", `Use        = "deny"`, `Administer = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})
@@ -192,8 +196,8 @@ func serviceendpointPermissionsLiveACE(s *terraform.State, tfNode string) (*secu
 	if err != nil {
 		return nil, "", "", err
 	}
-	ns, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.ServiceEndpoints,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	ns, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.ServiceEndpoints,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -221,21 +225,9 @@ func checkServiceEndpointPermissionsLive(tfNode string, want map[string]string) 
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			serviceendpointPermissionsCaptureEvidence(token, details)
 			return nil
 		})
 	}
-}
-
-var serviceendpointPermissionsEvidenceOnce sync.Once
-
-// serviceendpointPermissionsCaptureEvidence persists the real ACL GET as live evidence, once.
-func serviceendpointPermissionsCaptureEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	serviceendpointPermissionsEvidenceOnce.Do(func() {
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), serviceendpointPermissionsAccNamespace, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-serviceendpoint-permissions", url, details)
-	})
 }
 
 // checkServiceEndpointPermissionsCleared is the CheckDestroy of the tests above: the

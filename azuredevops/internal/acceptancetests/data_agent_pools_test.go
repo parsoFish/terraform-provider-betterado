@@ -3,11 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -109,7 +108,6 @@ func TestAccAgentPoolsDataSource_filters(t *testing.T) {
 						append(append(append(listed(byName), listed(byIDs)...), listed(byAction)...), listed(byProps)...),
 						// the pool is automation: asking for deployment pools finds none
 						resource.TestCheckResourceAttr(byType, "agent_pools.#", "0"),
-						agentPoolsDSCaptureEvidence(poolName),
 					)...,
 				),
 			},
@@ -239,25 +237,6 @@ data "betterado_agent_pools" "by_properties" {
 `, poolName)
 }
 
-// agentPoolsDSCaptureEvidence persists the list response for the created pool
-// as live evidence. Best-effort: a capture failure never fails the test.
-func agentPoolsDSCaptureEvidence(poolName string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		pools, err := clients.TaskAgentClient.GetAgentPools(clients.Ctx, taskagent.GetAgentPoolsArgs{PoolName: &poolName})
-		if err != nil || pools == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/distributedtask/pools?poolName=%s&api-version=7.1", orgURL, poolName)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-agent-pools", url, pools)
-		return nil
-	}
-}
-
 func agentPoolsDSCheckDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {
@@ -273,7 +252,7 @@ func agentPoolsDSCheckDestroyed(s *terraform.State) error {
 		}
 		// the service can still serve a deleted pool for a few seconds
 		err = testutils.EventuallyGone(func() error {
-			_, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &id})
+			_, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &id})
 			if err == nil {
 				return fmt.Errorf("Agent Pool ID %d should not exist", id)
 			}

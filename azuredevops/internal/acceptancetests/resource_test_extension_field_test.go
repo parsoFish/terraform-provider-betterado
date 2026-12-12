@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -92,7 +93,7 @@ resource "betterado_test_extension_field" "test" {
 }
 
 // testExtensionFieldCheckListed asserts, straight from the service, that the project lists the
-// definition of the resource with the wanted name, type and scope, and captures the GET as evidence.
+// definition of the resource with the wanted name, type and scope.
 func testExtensionFieldCheckListed(node, wantName string, wantType test.CustomTestFieldType, wantScope test.CustomTestFieldScope) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
@@ -108,7 +109,7 @@ func testExtensionFieldCheckListed(node, wantName string, wantType test.CustomTe
 		if err != nil {
 			return fmt.Errorf("building the direct client: %w", err)
 		}
-		list, err := clients.TestExtensionFieldsClient.List(clients.Ctx, projectID, test.CustomTestFieldScopeValues.All)
+		list, err := clients.TestExtensionFieldsClient.List(context.Background(), projectID, test.CustomTestFieldScopeValues.All)
 		if err != nil {
 			return fmt.Errorf("listing test extension fields: %w", err)
 		}
@@ -125,10 +126,6 @@ func testExtensionFieldCheckListed(node, wantName string, wantType test.CustomTe
 			if def.Scope == nil || *def.Scope != wantScope {
 				return fmt.Errorf("field %d has scope %v, want %q", id, def.Scope, wantScope)
 			}
-			org := dataTest08OrgURL()
-			org = org[strings.LastIndex(org, "/")+1:]
-			url := fmt.Sprintf("https://vstmr.dev.azure.com/%s/%s/_apis/testresults/extensionfields?scopeFilter=all&api-version=7.1-preview.1", org, projectID)
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-test-extension-field", url, list)
 			return nil
 		}
 		return fmt.Errorf("test extension field %d is not listed for project %s", id, projectID)
@@ -150,7 +147,7 @@ func testExtensionFieldCheckDestroyed(s *terraform.State) error {
 		}
 		projectID := rs.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			list, err := clients.TestExtensionFieldsClient.List(clients.Ctx, projectID, test.CustomTestFieldScopeValues.All)
+			list, err := clients.TestExtensionFieldsClient.List(context.Background(), projectID, test.CustomTestFieldScopeValues.All)
 			if err != nil {
 				return fmt.Errorf("listing test extension fields after destroy: %w", err)
 			}

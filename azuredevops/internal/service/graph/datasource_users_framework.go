@@ -237,7 +237,7 @@ func (d *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	var allUsers []graph.GraphUser
 	var currentToken string
 	for hasMore := true; hasMore; {
-		newUsers, latestToken, err := getUsersWithContinuationToken(d.client, &subjectTypes, model.ScopeDescriptor.ValueString(), currentToken)
+		newUsers, latestToken, err := getUsersWithContinuationToken(ctx, d.client, &subjectTypes, model.ScopeDescriptor.ValueString(), currentToken)
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("Listing users: %s", err))
 			return
@@ -263,8 +263,8 @@ func (d *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		}
 	}
 
-	// Build user items with parallel GetStorageKey lookups (same concurrency
-	// pattern as the SDKv2 addStorageKeyAsId, defaulting to 10 workers to
+	// Build user items with parallel GetStorageKey lookups (the same concurrency
+	// pattern as provider 2.0.2, defaulting to 10 workers to
 	// avoid sequential N+1 API calls that cause test timeouts in large orgs).
 	const numWorkers = 10
 	userItems := make([]userItemModel, len(allUsers))
@@ -313,7 +313,7 @@ func (d *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		go func() {
 			defer wg.Done()
 			for descriptor := range workCh {
-				sk, err := d.client.GraphClient.GetStorageKey(d.client.Ctx, graph.GetStorageKeyArgs{
+				sk, err := d.client.GraphClient.GetStorageKey(ctx, graph.GetStorageKeyArgs{
 					SubjectDescriptor: converter.String(descriptor),
 				})
 				if err != nil {

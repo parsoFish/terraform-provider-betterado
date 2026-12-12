@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -99,7 +100,7 @@ func getSubscriptionFromAPI(id, publisher string) (*servicehooks.Subscription, e
 	case "rm", "azurecontainerregistry", "dockerhub":
 		hooks = clients.ServiceHooksReleaseClient
 	}
-	return hooks.GetSubscription(clients.Ctx, servicehooks.GetSubscriptionArgs{SubscriptionId: &subID})
+	return hooks.GetSubscription(context.Background(), servicehooks.GetSubscriptionArgs{SubscriptionId: &subID})
 }
 
 // checkServicehookSubscriptionDestroyed asserts, against the service, that
@@ -146,25 +147,6 @@ func checkSubscriptionOnService(tfNode, eventType string, wantStatus servicehook
 				return fmt.Errorf("service has consumer input %s=%v, want %s", k, sub.ConsumerInputs, want)
 			}
 		}
-		return nil
-	}
-}
-
-// captureServicehookSubscriptionEvidence stores the service's own view of the
-// subscription as live evidence. Best effort: a capture failure never fails the test.
-func captureServicehookSubscriptionEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		sub, err := getSubscriptionFromAPI(res.Primary.ID, res.Primary.Attributes["publisher_id"])
-		if err != nil || sub == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		apiURL := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s?api-version=7.1", orgURL, res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-servicehook-subscription", apiURL, sub)
 		return nil
 	}
 }
@@ -263,7 +245,6 @@ func TestAccServicehookSubscription_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "action_description"),
 					checkSubscriptionOnService(tfNode, "git.push", servicehooks.SubscriptionStatusValues.Enabled,
 						map[string]string{"url": urlA, "resourceDetailsToSend": "minimal", "messagesToSend": "none"}),
-					captureServicehookSubscriptionEvidence(tfNode),
 				),
 			},
 			{

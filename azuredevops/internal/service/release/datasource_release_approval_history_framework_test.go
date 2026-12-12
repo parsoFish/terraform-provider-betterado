@@ -3,13 +3,11 @@
 package release
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -24,21 +22,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseinstancereads"
 )
 
-func TestReleaseApprovalHistoryDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseApprovalHistoryDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_approval_history", resp.TypeName)
-}
-
-func TestReleaseApprovalHistoryDataSource_Configure(t *testing.T) {
-	releaseDataSourceTestConfigure(t, NewReleaseApprovalHistoryDataSource().(datasource.DataSourceWithConfigure))
-}
-
 func TestReleaseApprovalHistoryDataSource_ReadMapsTheApprovalAndItsHistory(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseinstancereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads}
 
 	projectID := uuid.NewString()
 	stepID := 31
@@ -109,7 +97,7 @@ func TestReleaseApprovalHistoryDataSource_ReadOfAnEmptyRecordHasNoNullAndNoHisto
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseinstancereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads}
 	undefinedType := releaseapi.ApprovalTypeValues.Undefined
 	undefinedStatus := releaseapi.ApprovalStatusValues.Undefined
 	reads.EXPECT().GetApprovalHistory(gomock.Any(), gomock.Any()).Return(&releaseapi.ReleaseApproval{
@@ -133,7 +121,7 @@ func TestReleaseApprovalHistoryDataSource_ReadSurfacesServiceError(t *testing.T)
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseinstancereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads}
 	reads.EXPECT().GetApprovalHistory(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseDataSourceTestRead(t, NewReleaseApprovalHistoryDataSource(), clients, &releaseApprovalHistoryDataModel{

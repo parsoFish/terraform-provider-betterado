@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -37,7 +39,6 @@ func TestAccGitRepository_withDefaultBranch(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfRepoNode, "web_url"),
 					resource.TestCheckResourceAttr(tfRepoNode, "name", gitRepoName),
 					resource.TestCheckResourceAttr(tfRepoNode, "default_branch", "refs/heads/main"),
-					captureGitRepositoryEvidence(tfRepoNode),
 				),
 			},
 			// Idempotency check — no perpetual diff
@@ -270,6 +271,51 @@ func TestAccGitRepository_initializationClean(t *testing.T) {
 	})
 }
 
+// 2.0.2 required parent_repository_id together with the initialization block, so every working
+// configuration of a repository that is not a fork carries a placeholder parent. The service
+// ignores it; the repository keeps it as configured, plans nothing, and editing it replaces
+// nothing (a fork is the only repository whose parent is a reason to replace it).
+func TestAccGitRepository_nonForkWithPlaceholderParent(t *testing.T) {
+	gitRepoName := testutils.GenerateResourceName()
+	tfRepoNode := "betterado_git_repository.test"
+	placeholder := "00000000-0000-0000-0000-000000000000"
+	other := "11111111-1111-4111-8111-111111111111"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclGitRepositoryWithParent(gitRepoName, placeholder),
+				Check: resource.ComposeTestCheckFunc(
+					checkGitRepoExists(gitRepoName),
+					resource.TestCheckResourceAttr(tfRepoNode, "is_fork", "false"),
+					resource.TestCheckResourceAttr(tfRepoNode, "parent_repository_id", placeholder),
+					resource.TestCheckNoResourceAttr(tfRepoNode, "parent_repository.id"),
+				),
+			},
+			// Refresh reads no parent from the service and the plan is still empty.
+			{
+				Config:             hclGitRepositoryWithParent(gitRepoName, placeholder),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// Editing the meaningless value is an in-place update, never a replacement.
+			{
+				Config: hclGitRepositoryWithParent(gitRepoName, other),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(tfRepoNode, plancheck.ResourceActionUpdate),
+				}},
+				Check: resource.ComposeTestCheckFunc(
+					checkGitRepoExists(gitRepoName),
+					resource.TestCheckResourceAttr(tfRepoNode, "parent_repository_id", other),
+				),
+			},
+		},
+	})
+}
+
 func TestAccGitRepository_uninitialized(t *testing.T) {
 	gitRepoName := testutils.GenerateResourceName()
 	tfRepoNode := "betterado_git_repository.test"
@@ -394,46 +440,8 @@ func TestAccGitRepository_privateUserNamePasswordImportBranchNotEmpty(t *testing
 	})
 }
 
-// captureGitRepositoryEvidence captures a live ADO API GET for forge demo evidence.
-// It is called from a test Check step while the resource still exists (before destroy).
-func captureGitRepositoryEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		// best-effort: evidence capture must never fail a test assertion
-		captureGitEvidence(s, tfNode)
-		return nil
-	}
-}
-
-// captureGitEvidence performs a live ADO API GET and writes forge demo evidence.
-// All errors are silently swallowed — evidence capture is advisory, not a test gate.
-func captureGitEvidence(s *terraform.State, tfNode string) {
-	rs, ok := s.RootModule().Resources[tfNode]
-	if !ok {
-		return
-	}
-	repoID := rs.Primary.ID
-	projectID := rs.Primary.Attributes["project_id"]
-
-	clients, err := getDirectClient()
-	if err != nil {
-		return
-	}
-
-	repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{
-		RepositoryId: converter.String(repoID),
-		Project:      converter.String(projectID),
-	})
-	if err != nil {
-		return
-	}
-
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	liveURL := fmt.Sprintf("%s/_apis/git/repositories/%s?api-version=7.0", orgURL, repoID)
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-git_repository", liveURL, repo)
-}
-
 // checkGitRepoExists verifies (1) the resource is in state and (2) exists in AzDO
-// with the correct name. Uses direct client — safe with muxed provider factories.
+// with the correct name. Uses the direct client.
 func checkGitRepoExists(expectedName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
@@ -463,8 +471,7 @@ func checkGitRepoExists(expectedName string) resource.TestCheckFunc {
 }
 
 // checkGitRepoDestroyed verifies every betterado_git_repository resource in the
-// state no longer exists in AzDO. Uses direct client — safe with muxed provider
-// factories. The service can serve a deleted repository for a few seconds, so the
+// state no longer exists in AzDO. Uses the direct client. The service can serve a deleted repository for a few seconds, so the
 // lookup is retried until it reports the repository gone.
 func checkGitRepoDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()
@@ -504,7 +511,7 @@ var errGitRepoNotFound = errors.New("repository not found")
 // readGitRepo looks up an Azure Git Repository by ID, falling back to hidden-repo
 // scan when the repository is disabled.
 func readGitRepo(clients *client.AggregatedClient, repoID string, projectID string) (*git.GitRepository, error) {
-	repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{
+	repo, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{
 		RepositoryId: converter.String(repoID),
 		Project:      converter.String(projectID),
 	})
@@ -512,7 +519,7 @@ func readGitRepo(clients *client.AggregatedClient, repoID string, projectID stri
 	// If the repository is disabled, the repository cannot be obtained through the GET API
 	if utils.ResponseWasNotFound(err) {
 		var allRepo *[]git.GitRepository
-		allRepo, err = clients.GitReposClient.GetRepositories(clients.Ctx, git.GetRepositoriesArgs{
+		allRepo, err = clients.GitReposClient.GetRepositories(context.Background(), git.GetRepositoriesArgs{
 			Project: converter.String(projectID),
 			// This flag is used to include disabled repos
 			IncludeHidden: converter.Bool(true),
@@ -554,6 +561,25 @@ resource "betterado_git_repository" "test" {
   }
 }
 `, SharedFixtureProjectName, repoName, initType)
+}
+
+// hclGitRepositoryWithParent returns the HCL of a repository that is not a fork, with the
+// parent_repository_id 2.0.2 required next to the initialization block.
+func hclGitRepositoryWithParent(repoName, parentID string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[1]q
+}
+
+resource "betterado_git_repository" "test" {
+  project_id           = data.betterado_project.test.id
+  name                 = %[2]q
+  parent_repository_id = %[3]q
+  initialization {
+    init_type = "Clean"
+  }
+}
+`, SharedFixtureProjectName, repoName, parentID)
 }
 
 // hclGitRepositoryWithDefaultBranch returns HCL using the shared fixture project.

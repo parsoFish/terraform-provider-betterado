@@ -62,7 +62,7 @@ func releaseOrgPipelineSettingsServed(enforce, manage bool) *releaseapi.OrgPipel
 }
 
 func releaseOrgPipelineSettingsTestResource(f *releaseOrgPipelineSettingsFakeClient) *releaseOrgPipelineSettingsResource {
-	return &releaseOrgPipelineSettingsResource{client: &client.AggregatedClient{ReleaseOrgSettingsClient: f, Ctx: context.Background()}}
+	return &releaseOrgPipelineSettingsResource{client: &client.AggregatedClient{ReleaseOrgSettingsClient: f}}
 }
 
 func releaseOrgPipelineSettingsFastSettle(t *testing.T) {
@@ -329,7 +329,7 @@ func TestReleaseOrgPipelineSettings_Update_WaitsForAStaleRead(t *testing.T) {
 
 func TestReleaseOrgPipelineSettingsDataSource_Read(t *testing.T) {
 	f := &releaseOrgPipelineSettingsFakeClient{reads: []*releaseapi.OrgPipelineReleaseSettings{releaseOrgPipelineSettingsServed(true, false)}}
-	d := &releaseOrgPipelineSettingsDataSource{client: &client.AggregatedClient{ReleaseOrgSettingsClient: f, Ctx: context.Background()}}
+	d := &releaseOrgPipelineSettingsDataSource{client: &client.AggregatedClient{ReleaseOrgSettingsClient: f}}
 	var sch datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sch)
 	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tftypes.NewValue(sch.Schema.Type().TerraformType(context.Background()), nil)}}
@@ -341,7 +341,7 @@ func TestReleaseOrgPipelineSettingsDataSource_Read(t *testing.T) {
 	assert.True(t, got.OrgEnforceJobAuthScope.ValueBool())
 	assert.False(t, got.HasManagePipelinePoliciesPermission.ValueBool())
 
-	failing := &releaseOrgPipelineSettingsDataSource{client: &client.AggregatedClient{ReleaseOrgSettingsClient: &releaseOrgPipelineSettingsFakeClient{readErr: errors.New("boom")}, Ctx: context.Background()}}
+	failing := &releaseOrgPipelineSettingsDataSource{client: &client.AggregatedClient{ReleaseOrgSettingsClient: &releaseOrgPipelineSettingsFakeClient{readErr: errors.New("boom")}}}
 	bad := datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tftypes.NewValue(sch.Schema.Type().TerraformType(context.Background()), nil)}}
 	failing.Read(context.Background(), datasource.ReadRequest{}, &bad)
 	assert.True(t, bad.Diagnostics.HasError())

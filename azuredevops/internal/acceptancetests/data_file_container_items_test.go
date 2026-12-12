@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -14,8 +15,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/filecontainers"
 )
 
-const fileContainerItemsEvidenceLabel = "acceptance-data-file-container-items"
-
 // fileContainerItemsFixture finds a container of the shared fixture project that
 // holds items, preferring the oldest, whose items no longer change.
 func fileContainerItemsFixture(t *testing.T) (scope string, container filecontainers.Container) {
@@ -25,12 +24,12 @@ func fileContainerItemsFixture(t *testing.T) (scope string, container filecontai
 		t.Fatalf("build client: %v", err)
 	}
 	scope = censusLongtail01SharedProjectID(t)
-	containers, err := clients.FileContainersClient.ListContainers(clients.Ctx, filecontainers.ListContainersArgs{Scope: scope})
+	containers, err := clients.FileContainersClient.ListContainers(context.Background(), filecontainers.ListContainersArgs{Scope: scope})
 	if err != nil {
 		t.Fatalf("listing the containers of the shared fixture project: %v", err)
 	}
 	for _, c := range containers {
-		items, err := clients.FileContainersClient.ListItems(clients.Ctx, filecontainers.ListItemsArgs{ContainerID: c.ID, Scope: scope})
+		items, err := clients.FileContainersClient.ListItems(context.Background(), filecontainers.ListItemsArgs{ContainerID: c.ID, Scope: scope})
 		if err != nil {
 			continue
 		}
@@ -90,12 +89,10 @@ func checkFileContainerItemsMatchTheAPI(node string, containerID uint64, scope s
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.FileContainersClient.ListItems(clients.Ctx, filecontainers.ListItemsArgs{ContainerID: containerID, Scope: scope, IsShallow: shallow, IncludeBlobMetadata: !shallow})
+		found, err := clients.FileContainersClient.ListItems(context.Background(), filecontainers.ListItemsArgs{ContainerID: containerID, Scope: scope, IsShallow: shallow, IncludeBlobMetadata: !shallow})
 		if err != nil {
 			return fmt.Errorf("listing file container items: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(fileContainerItemsEvidenceLabel,
-			fmt.Sprintf("%s/_apis/resources/Containers/%d?scope=%s&api-version=7.1-preview.4", os.Getenv("AZDO_ORG_SERVICE_URL"), containerID, scope), found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

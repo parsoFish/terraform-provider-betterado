@@ -4,7 +4,10 @@ package testplan
 
 import (
 	"context"
+	"net/http"
 	"testing"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
@@ -16,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -108,7 +110,6 @@ func TestUnitTestConfiguration_Read404(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	notFoundErr := azuredevops.WrappedError{
@@ -121,7 +122,7 @@ func TestUnitTestConfiguration_Read404(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+		GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 			Project:             &projectID,
 			TestConfigurationId: &configID,
 		}).
@@ -129,37 +130,15 @@ func TestUnitTestConfiguration_Read404(t *testing.T) {
 		Times(1)
 
 	// Verify isNotFound correctly identifies 404.
-	assert.True(t, isNotFound(notFoundErr), "isNotFound must return true for 404 WrappedError")
+	assert.True(t, utils.ResponseWasStatusCode(notFoundErr, http.StatusNotFound), "isNotFound must return true for 404 WrappedError")
 
 	// Validate the mock is callable and returns 404.
-	gotCfg, gotErr := clients.TestPlanClient.GetTestConfigurationById(clients.Ctx, testplan.GetTestConfigurationByIdArgs{
+	gotCfg, gotErr := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
 		Project:             &projectID,
 		TestConfigurationId: &configID,
 	})
 	assert.Nil(t, gotCfg)
-	assert.True(t, isNotFound(gotErr), "GetTestConfigurationById 404 → isNotFound must be true")
-}
-
-// TestUnitTestConfiguration_Schema verifies that the resource schema contains
-// the expected attributes.
-func TestUnitTestConfiguration_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestConfigurationResource()
-	require.NotNil(t, r)
-
-	metaResp := &resource.MetadataResponse{}
-	r.Metadata(ctx, resource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_configuration", metaResp.TypeName)
-
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{"id", "project_id", "name", "description", "state", "is_default", "values"} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in schema", attr)
-	}
+	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound), "GetTestConfigurationById 404 → isNotFound must be true")
 }
 
 // ── TestVariable unit tests (same gate prefix) ────────────────────────────────
@@ -227,7 +206,6 @@ func TestUnitTestConfiguration_Variable_Read404(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	notFoundErr := azuredevops.WrappedError{
@@ -240,7 +218,7 @@ func TestUnitTestConfiguration_Variable_Read404(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		GetTestVariableById(clients.Ctx, testplan.GetTestVariableByIdArgs{
+		GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
 			Project:        &projectID,
 			TestVariableId: &varID,
 		}).
@@ -248,34 +226,13 @@ func TestUnitTestConfiguration_Variable_Read404(t *testing.T) {
 		Times(1)
 
 	// Verify isNotFound correctly identifies 404.
-	assert.True(t, isNotFound(notFoundErr), "isNotFound must return true for 404 WrappedError")
+	assert.True(t, utils.ResponseWasStatusCode(notFoundErr, http.StatusNotFound), "isNotFound must return true for 404 WrappedError")
 
 	// Validate the mock is callable and returns 404.
-	gotVar, gotErr := clients.TestPlanClient.GetTestVariableById(clients.Ctx, testplan.GetTestVariableByIdArgs{
+	gotVar, gotErr := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
 		Project:        &projectID,
 		TestVariableId: &varID,
 	})
 	assert.Nil(t, gotVar)
-	assert.True(t, isNotFound(gotErr), "GetTestVariableById 404 → isNotFound must be true")
-}
-
-// TestUnitTestConfiguration_Variable_Schema verifies the betterado_test_variable schema.
-func TestUnitTestConfiguration_Variable_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestVariableResource()
-	require.NotNil(t, r)
-
-	metaResp := &resource.MetadataResponse{}
-	r.Metadata(ctx, resource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_variable", metaResp.TypeName)
-
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{"id", "project_id", "name", "description", "allowed_values"} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in schema", attr)
-	}
+	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound), "GetTestVariableById 404 → isNotFound must be true")
 }

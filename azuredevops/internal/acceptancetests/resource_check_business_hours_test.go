@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -65,7 +63,7 @@ func checkBusinessHoursDestroyed(resourceType string) resource.TestCheckFunc {
 }
 
 // checkBusinessHoursLive asserts the check read back from the service matches what was
-// written, and captures the response once as live evidence.
+// written.
 func checkBusinessHoursLive(tfNode, displayName string, retryInterval int, linkedVariableGroup string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -76,9 +74,6 @@ func checkBusinessHoursLive(tfNode, displayName string, retryInterval int, linke
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/checks/configurations/%s?$expand=settings&api-version=7.1-preview.1", orgURL, res.Primary.Attributes["project_id"], res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-check_business_hours", url, check)
 
 		settings, ok := check.Settings.(map[string]interface{})
 		if !ok {
@@ -309,7 +304,7 @@ resource "betterado_check_business_hours" "test" {
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
-			{Config: config(`"not-a-uuid"`, i, ty, d, to), PlanOnly: true, ExpectError: regexp.MustCompile(`must be a project id`)},
+			{Config: config(`"not-a-uuid"`, i, ty, d, to), PlanOnly: true, ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`)},
 			{Config: config(p, `"  "`, ty, d, to), PlanOnly: true, ExpectError: regexp.MustCompile(`must not be blank`)},
 			{Config: config(p, i, `"pipeline"`, d, to), PlanOnly: true, ExpectError: regexp.MustCompile(`target_resource_type value must be one of`)},
 			{Config: config(p, i, ty, `""`, to), PlanOnly: true, ExpectError: regexp.MustCompile(`display_name string length must be at least 1`)},

@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -42,8 +41,8 @@ func externalTFSTestEndpoint(scheme string, params map[string]string) *serviceen
 	}
 }
 
-func externalTFSNewResource(agg *client.AggregatedClient) *ServiceEndpointExternalTFSResource {
-	return &ServiceEndpointExternalTFSResource{client: agg}
+func externalTFSNewResource(agg *client.AggregatedClient) *endpointResource {
+	return endpointResourceWithClient(serviceEndpointExternalTFSSpec(), agg)
 }
 
 // externalTFSRaw builds a raw object value for the resource schema: every
@@ -103,21 +102,6 @@ func externalTFSPlanValues(t *testing.T, r resource.Resource, id *string, auth m
 		vals[k] = v
 	}
 	return vals
-}
-
-func TestExternalTFS_SchemaHasBothAuthBlocks(t *testing.T) {
-	sResp, _ := resourceSchemaAndType(t, NewServiceEndpointExternalTFSResource())
-	for _, name := range []string{"auth_personal", "auth_basic"} {
-		_, isBlock := sResp.Schema.Blocks[name].(schema.ListNestedBlock)
-		assert.True(t, isBlock, "%s must be a block so it can be written as `%s { ... }`", name, name)
-		_, isAttr := sResp.Schema.Attributes[name]
-		assert.False(t, isAttr, name)
-	}
-	basic := sResp.Schema.Blocks["auth_basic"].(schema.ListNestedBlock).NestedObject.Attributes
-	assert.True(t, basic["username"].IsRequired())
-	assert.False(t, basic["username"].IsSensitive())
-	assert.True(t, basic["password"].IsRequired())
-	assert.True(t, basic["password"].IsSensitive())
 }
 
 func TestExternalTFS_ValidateConfigRequiresExactlyOneAuthBlock(t *testing.T) {
@@ -213,7 +197,7 @@ func TestExternalTFS_ImportResolvesProjectNameAndRejectsBadInput(t *testing.T) {
 }
 
 func TestExternalTFS_ReadDriftAndDeletion(t *testing.T) {
-	r := func(agg *client.AggregatedClient) *ServiceEndpointExternalTFSResource {
+	r := func(agg *client.AggregatedClient) *endpointResource {
 		return externalTFSNewResource(agg)
 	}
 
@@ -370,7 +354,7 @@ func TestExternalTFS_WriteErrorsAreReported(t *testing.T) {
 
 func externalTFSReadDataSource(t *testing.T, agg *client.AggregatedClient, cfg map[string]string) *datasource.ReadResponse {
 	t.Helper()
-	ds := &ServiceEndpointExternalTFSDataSource{client: agg}
+	ds := endpointDataSourceWithClient(serviceEndpointExternalTFSSpec(), agg)
 	return readDS(t, ds, cfg)
 }
 

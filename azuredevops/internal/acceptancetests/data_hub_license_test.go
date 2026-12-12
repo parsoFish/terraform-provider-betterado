@@ -3,13 +3,13 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentusage"
 )
 
@@ -56,11 +56,6 @@ data "betterado_hub_license" "release" {
 					resource.TestCheckResourceAttr(dsRelease, "id", "Release"),
 					resource.TestCheckResourceAttrSet(dsRelease, "total_license_count"),
 					taskagent23HubLicenseMatchesApi(dsBuild, "Build"),
-					taskagent23CaptureEvidence("acceptance-data-hub-license", "_apis/distributedtask/hublicense/Build?api-version=7.1-preview.3",
-						func(c *client.AggregatedClient) (interface{}, error) {
-							hub := "Build"
-							return c.TaskAgentUsageClient.GetHubLicense(c.Ctx, taskagentusage.GetHubLicenseArgs{HubName: &hub})
-						}),
 				),
 			},
 			{
@@ -79,7 +74,7 @@ func taskagent23HubLicenseMatchesApi(dsNode, hub string) resource.TestCheckFunc 
 		if err != nil {
 			return fmt.Errorf("building direct client: %v", err)
 		}
-		license, err := clients.TaskAgentUsageClient.GetHubLicense(clients.Ctx, taskagentusage.GetHubLicenseArgs{HubName: &hub})
+		license, err := clients.TaskAgentUsageClient.GetHubLicense(context.Background(), taskagentusage.GetHubLicenseArgs{HubName: &hub})
 		if err != nil {
 			return fmt.Errorf("reading the licence of hub %s: %v", hub, err)
 		}

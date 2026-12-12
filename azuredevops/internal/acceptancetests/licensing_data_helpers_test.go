@@ -1,11 +1,10 @@
-//go:build all || data_group_entitlements || data_group_licensing_rule || data_group_licensing_rules || data_licensing_account_usage || data_licensing_account_assigned_extensions || resource_licensing_extension_assignment
+//go:build all || data_group_entitlements || data_group_licensing_rule || data_group_licensing_rules || data_licensing_account_usage || data_licensing_account_assigned_extensions
 
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -16,20 +15,13 @@ import (
 // Helpers shared by the licensing and group entitlement data source acceptance
 // tests, which carry different build tags. Everything here only reads.
 
-// licensingAccServiceURL builds https://<service>.dev.azure.com/<org>/<path> from the
-// organisation URL of the test environment; it is the url recorded as live evidence.
-func licensingAccServiceURL(service, path string) string {
-	org := strings.TrimPrefix(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "https://dev.azure.com/")
-	return fmt.Sprintf("https://%s.dev.azure.com/%s/%s", service, org, path)
-}
-
 // licensingAccGroupEntitlements lists the group entitlements of the organisation.
 func licensingAccGroupEntitlements() ([]memberentitlementmanagement.GroupEntitlement, error) {
 	clients, err := testutils.GetDirectClient()
 	if err != nil {
 		return nil, fmt.Errorf("building the Azure DevOps client: %w", err)
 	}
-	found, err := clients.MemberEntitleManagementClient.GetGroupEntitlements(clients.Ctx, memberentitlementmanagement.GetGroupEntitlementsArgs{})
+	found, err := clients.MemberEntitleManagementClient.GetGroupEntitlements(context.Background(), memberentitlementmanagement.GetGroupEntitlementsArgs{})
 	if err != nil {
 		return nil, fmt.Errorf("listing group entitlements: %w", err)
 	}

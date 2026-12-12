@@ -43,7 +43,7 @@ func dashboardCRUDTestError(status int, message string) error {
 func dashboardCRUDTestResource(t *testing.T) (*DashboardResource, *azdosdkmocks.MockDashboardClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockDashboardClient(gomock.NewController(t))
-	return &DashboardResource{client: &client.AggregatedClient{DashboardClient: mock, Ctx: context.Background()}}, mock
+	return &DashboardResource{client: &client.AggregatedClient{DashboardClient: mock}}, mock
 }
 
 func dashboardCRUDTestSchema(t *testing.T) tfsdk.State {
@@ -464,7 +464,7 @@ func TestDashboardValidators_TeamIDAlsoTakesEmpty(t *testing.T) {
 func TestDashboardDataSource_ReadsADashboard(t *testing.T) {
 	t.Parallel()
 	mock := azdosdkmocks.NewMockDashboardClient(gomock.NewController(t))
-	d := &dashboardDataSource{client: &client.AggregatedClient{DashboardClient: mock, Ctx: context.Background()}}
+	d := &dashboardDataSource{client: &client.AggregatedClient{DashboardClient: mock}}
 	api := dashboardCRUDTestAPI()
 	api.GroupId = &dashboardCRUDTestTeam
 	var args azdodashboard.GetDashboardArgs
@@ -513,7 +513,7 @@ func TestDashboardDataSource_ReadsADashboard(t *testing.T) {
 func TestDashboardDataSource_NotFoundIsAnError(t *testing.T) {
 	t.Parallel()
 	mock := azdosdkmocks.NewMockDashboardClient(gomock.NewController(t))
-	d := &dashboardDataSource{client: &client.AggregatedClient{DashboardClient: mock, Ctx: context.Background()}}
+	d := &dashboardDataSource{client: &client.AggregatedClient{DashboardClient: mock}}
 	mock.EXPECT().GetDashboard(gomock.Any(), gomock.Any()).Return(nil, dashboardCRUDTestError(http.StatusNotFound, "gone"))
 
 	schemaResp := &datasource.SchemaResponse{}

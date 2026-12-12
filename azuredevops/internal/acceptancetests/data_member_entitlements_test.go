@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -51,8 +49,6 @@ func dataMemberEntitlementsCheckAgainstAPI(dsNode string, args entitlementreads.
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/memberentitlements", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-data-member-entitlements", url, rows)
 		if len(rows) == 0 {
 			return fmt.Errorf("the organisation lists no member entitlements to compare with")
 		}

@@ -21,6 +21,8 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // buildSettingsPriorKey is the private-state key under which Create remembers the settings from
@@ -33,8 +35,8 @@ const buildSettingsConsistentReads = 2
 // The service acknowledges a settings update before every replica serves it: a read straight after
 // the write can return the old values. buildSettingsAwait polls until reads show them.
 var (
-	buildSettingsPollInterval = 2 * time.Second
-	buildSettingsPollTimeout  = 60 * time.Second
+	buildSettingsPollInterval time.Duration // zero: the retry package's default
+	buildSettingsPollTimeout  time.Duration // zero: the retry package's default
 )
 
 // Compile-time interface checks.
@@ -62,8 +64,9 @@ func (r *BuildSettingsResource) Metadata(_ context.Context, req resource.Metadat
 func (r *BuildSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the build settings: the default and the maximum retention policy of builds and how long " +
-			"deleted builds are kept. The settings always exist, so creating the resource takes them over and destroying it " +
-			"puts back the values they had before. A value left unset is not managed. Only the day counts and minimums can be set: the service ignores a " +
+			"deleted builds are kept. The settings always exist, so creating the resource adopts them (it records their current " +
+			"values) and destroying it restores the recorded values; a resource that was imported has no recorded values and " +
+			"leaves the settings as they are. A value left unset is not managed. Only the day counts and minimums can be set: the service ignores a " +
 			"change to the branch filters, artifact lists and delete flags, so those are read-only.",
 		Attributes: map[string]schema.Attribute{
 			"id": buildSettingsResourceIDAttribute(),
@@ -114,9 +117,14 @@ func (r *BuildSettingsResource) get(ctx context.Context, project *string) (*buil
 // enough: the service answers a read from a replica that has not seen the write yet, so a refresh
 // or data source that reads right after would see the old values. Two consecutive reads must show
 // the values.
-func (r *BuildSettingsResource) write(ctx context.Context, project *string, want *build.BuildSettings) (*build.BuildSettings, error) {
+// accepted, when not nil, is called once the service has accepted the write and before the reads
+// that confirm it, so a caller can save state that those reads cannot lose.
+func (r *BuildSettingsResource) write(ctx context.Context, project *string, want *build.BuildSettings, accepted func()) (*build.BuildSettings, error) {
 	if _, err := r.client.BuildClient.UpdateBuildSettings(ctx, build.UpdateBuildSettingsArgs{Project: project, Settings: want}); err != nil {
 		return nil, err
+	}
+	if accepted != nil {
+		accepted()
 	}
 	return buildSettingsAwait(ctx, want, func() (*build.BuildSettings, error) { return r.get(ctx, project) })
 }
@@ -124,30 +132,24 @@ func (r *BuildSettingsResource) write(ctx context.Context, project *string, want
 // buildSettingsAwait polls read until two consecutive reads show want, within
 // buildSettingsPollTimeout, and returns the last of them.
 func buildSettingsAwait(ctx context.Context, want *build.BuildSettings, read func() (*build.BuildSettings, error)) (*build.BuildSettings, error) {
-	deadline := time.Now().Add(buildSettingsPollTimeout)
-	matches := 0
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the build settings to show the requested values",
+		Timeout:  buildSettingsPollTimeout,
+		Interval: buildSettingsPollInterval,
+		Stable:   buildSettingsConsistentReads,
+	}, func(context.Context) (*build.BuildSettings, bool, error) {
 		got, err := read()
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if buildSettingsShows(want, got) {
-			matches++
-			if matches >= buildSettingsConsistentReads {
-				return got, nil
-			}
-		} else {
-			matches = 0
-		}
-		if !time.Now().Add(buildSettingsPollInterval).Before(deadline) {
-			return nil, fmt.Errorf("the build settings did not show the requested values within %s", buildSettingsPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(buildSettingsPollInterval):
-		}
+		return got, buildSettingsShows(want, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("the build settings did not show the requested values within %s", t.Timeout)
+		})
 	}
+	return got, nil
 }
 
 // buildSettingsState maps API settings onto a resource model.
@@ -177,14 +179,18 @@ func (r *BuildSettingsResource) Create(ctx context.Context, req resource.CreateR
 		resp.Diagnostics.AddError("Error reading build settings", err.Error())
 		return
 	}
-	prior, err := json.Marshal(current)
-	if err != nil {
-		resp.Diagnostics.AddError("Error remembering build settings", err.Error())
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, buildSettingsPriorKey, current)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(resp.Private.SetKey(ctx, buildSettingsPriorKey, prior)...)
 
-	final, diags := r.apply(ctx, project, current, plan)
+	// Once the service has accepted the write the settings are changed: keep the resource in
+	// state (tainted if the confirming reads fail) so that destroying it restores the record.
+	kept := plan
+	kept.ID = types.StringValue(buildSettingsIDFor(project))
+	final, diags := r.apply(ctx, project, current, plan, func() {
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+	})
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -195,7 +201,7 @@ func (r *BuildSettingsResource) Create(ctx context.Context, req resource.CreateR
 
 // apply writes the plan over the current settings, or returns the current settings when the plan
 // changes nothing.
-func (r *BuildSettingsResource) apply(ctx context.Context, project *string, current *build.BuildSettings, plan buildSettingsModel) (*build.BuildSettings, diag.Diagnostics) {
+func (r *BuildSettingsResource) apply(ctx context.Context, project *string, current *build.BuildSettings, plan buildSettingsModel, accepted func()) (*build.BuildSettings, diag.Diagnostics) {
 	want, diags := buildSettingsMerge(ctx, current, plan)
 	if diags.HasError() {
 		return nil, diags
@@ -203,7 +209,7 @@ func (r *BuildSettingsResource) apply(ctx context.Context, project *string, curr
 	if buildSettingsShows(want, current) {
 		return current, diags
 	}
-	final, err := r.write(ctx, project, want)
+	final, err := r.write(ctx, project, want, accepted)
 	if err != nil {
 		diags.AddError("Error updating build settings", err.Error())
 		return nil, diags
@@ -251,7 +257,7 @@ func (r *BuildSettingsResource) Update(ctx context.Context, req resource.UpdateR
 		resp.Diagnostics.AddError("Error reading build settings", err.Error())
 		return
 	}
-	final, diags := r.apply(ctx, project, current, plan)
+	final, diags := r.apply(ctx, project, current, plan, nil)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -274,7 +280,11 @@ func (r *BuildSettingsResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 	raw, diags := req.Private.GetKey(ctx, buildSettingsPriorKey)
 	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() || len(raw) == 0 {
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if len(raw) == 0 {
+		resp.Diagnostics.Append(adoption.NoRecord("build settings of project " + state.ProjectID.ValueString())...)
 		return
 	}
 	var prior build.BuildSettings
@@ -283,7 +293,7 @@ func (r *BuildSettingsResource) Delete(ctx context.Context, req resource.DeleteR
 			fmt.Sprintf("the remembered prior settings are unreadable: %s", err))
 		return
 	}
-	if _, err := r.write(ctx, buildSettingsProject(state.ProjectID), &prior); err != nil {
+	if _, err := r.write(ctx, buildSettingsProject(state.ProjectID), &prior, nil); err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return
 		}

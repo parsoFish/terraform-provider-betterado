@@ -25,7 +25,6 @@ type AuditStreamDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewAuditStreamDataSource returns a new datasource.DataSource.
 func NewAuditStreamDataSource() datasource.DataSource {
 	return &AuditStreamDataSource{}
 }
@@ -117,4 +116,12 @@ func (d *AuditStreamDataSource) Read(ctx context.Context, req datasource.ReadReq
 		UpdatedTime:  auditStreamNullableString(stream.UpdatedTime),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// auditStreamNullableString is null for an empty value.
+func auditStreamNullableString(value string) types.String {
+	if value == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(value)
 }

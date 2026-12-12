@@ -5,7 +5,10 @@ package testplan
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
@@ -216,27 +219,6 @@ func TestUnitTestSuite_expandFlatten_queryString(t *testing.T) {
 	assert.Equal(t, qs, *updateParams.QueryString)
 }
 
-// TestUnitTestSuite_Schema verifies the schema contains required attributes.
-func TestUnitTestSuite_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestSuiteResource()
-	require.NotNil(t, r)
-
-	metaResp := &resource.MetadataResponse{}
-	r.Metadata(ctx, resource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_suite", metaResp.TypeName)
-
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{"id", "project_id", "plan_id", "parent_suite_id", "name", "suite_type", "query_string"} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in schema", attr)
-	}
-}
-
 // TestUnitTestSuite_Read404 verifies that a 404 causes RemoveResource (no error).
 func TestUnitTestSuite_Read404(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -245,7 +227,6 @@ func TestUnitTestSuite_Read404(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	notFoundErr := azuredevops.WrappedError{
@@ -259,7 +240,7 @@ func TestUnitTestSuite_Read404(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+		GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 			SuiteId: &suiteID,
@@ -268,15 +249,15 @@ func TestUnitTestSuite_Read404(t *testing.T) {
 		Times(1)
 
 	// Validate isNotFound identifies 404.
-	assert.True(t, isNotFound(notFoundErr))
+	assert.True(t, utils.ResponseWasStatusCode(notFoundErr, http.StatusNotFound))
 
-	gotSuite, gotErr := clients.TestPlanClient.GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+	gotSuite, gotErr := clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 		SuiteId: &suiteID,
 	})
 	assert.Nil(t, gotSuite)
-	assert.True(t, isNotFound(gotErr))
+	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound))
 }
 
 // TestUnitTestSuite_SuiteType_ValidatorRejectsInvalidEnum verifies that the
@@ -338,7 +319,6 @@ func TestUnitTestSuite_Create_Error(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	projectID := "some-project"
@@ -346,7 +326,7 @@ func TestUnitTestSuite_Create_Error(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		CreateTestSuite(clients.Ctx, gomock.Any()).
+		CreateTestSuite(context.Background(), gomock.Any()).
 		Return(nil, errors.New("API error")).
 		Times(1)
 
@@ -361,7 +341,7 @@ func TestUnitTestSuite_Create_Error(t *testing.T) {
 
 	createParams, err := expandTestSuite(&model)
 	require.NoError(t, err)
-	_, err = clients.TestPlanClient.CreateTestSuite(clients.Ctx, testplan.CreateTestSuiteArgs{
+	_, err = clients.TestPlanClient.CreateTestSuite(context.Background(), testplan.CreateTestSuiteArgs{
 		Project:               &projectID,
 		PlanId:                &planID,
 		TestSuiteCreateParams: createParams,

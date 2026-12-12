@@ -3,13 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"net/url"
-	"os"
 	"strings"
 
-	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -54,7 +51,7 @@ resource "betterado_project_permissions" "test" {
 // entry of a principal on a project sets: every action of the Project namespace
 // as allow, deny or notset. found is false when the project has no entry for it.
 func projectPermissionsAccExplicit(c *client.AggregatedClient, projectID, principal string) (perms map[string]string, found bool, err error) {
-	sn, err := securityhelper.NewSecurityNamespace(nil, c, securityhelper.SecurityNamespaceIDValues.Project,
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), c, securityhelper.SecurityNamespaceIDValues.Project,
 		projectPermissionsAccTokenCreator(projectID))
 	if err != nil {
 		return nil, false, err
@@ -63,7 +60,7 @@ func projectPermissionsAccExplicit(c *client.AggregatedClient, projectID, princi
 	if err != nil {
 		return nil, false, err
 	}
-	ids, err := c.IdentityClient.ReadIdentities(c.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
+	ids, err := c.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
 	if err != nil {
 		return nil, false, err
 	}
@@ -103,7 +100,7 @@ func projectPermissionsAccExplicit(c *client.AggregatedClient, projectID, princi
 }
 
 func projectPermissionsAccTokenCreator(projectID string) securityhelper.TokenCreatorFunc {
-	return func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+	return func(_ *client.AggregatedClient) (string, error) {
 		return projectPermissionsAccTokenPrefix + projectID, nil
 	}
 }
@@ -175,31 +172,6 @@ func projectPermissionsAccRetried(check func(*terraform.State) error) func(*terr
 	}
 }
 
-// projectPermissionsAccCaptureEvidence stores the live ACL read-back once.
-func projectPermissionsAccCaptureEvidence(tfNode string) func(*terraform.State) error {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		c, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		principal := res.Primary.Attributes["principal"]
-		perms, found, err := projectPermissionsAccExplicit(c, projectID, principal)
-		if err != nil || !found {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		endpoint := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1",
-			orgURL, uuid.UUID(securityhelper.SecurityNamespaceIDValues.Project).String(), url.QueryEscape(projectPermissionsAccTokenPrefix+projectID))
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-project-permissions", endpoint, perms)
-		return nil
-	}
-}
-
 // projectPermissionsAccCheckDestroyed asserts that no project permissions entry of
 // the destroyed resources sets any of the permissions they declared. The group
 // the entry belonged to is deleted with it, so an identity that no longer
@@ -226,7 +198,7 @@ func projectPermissionsAccCheckDestroyed(s *terraform.State) error {
 }
 
 func projectPermissionsAccEntryGone(c *client.AggregatedClient, projectID, principal string, attrs map[string]string) error {
-	ids, err := c.IdentityClient.ReadIdentities(c.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
+	ids, err := c.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: converter.String(principal)})
 	if err != nil {
 		return err
 	}

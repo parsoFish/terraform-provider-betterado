@@ -22,19 +22,25 @@ const (
     { name = "Expedite", color = "#00aa00" },
     {},
     { name = "Waiting", color = "#0000ff" },`
+	// The third step removes a lane: its id is gone, so destroy has to re-create
+	// any recorded lane the board no longer holds.
+	boardRowsAccThird = `
+    { name = "Expedite", color = "#00aa00" },
+    {},`
 	boardRowsAccNoDefault = `
     { name = "Expedite" },`
 )
 
 // The swimlanes are one singleton of the default team's Epics board: the test is
-// serial and puts the lanes back when it ends.
+// serial, and destroying the resource puts back the lanes the board held before (the
+// destroy check reads them through the API; the test also restores them when it ends).
 func TestAccBoardRows_basic(t *testing.T) {
-	boardRowsAccRestore(t, boardRowsAccBoard)
+	prior := boardRowsAccRestore(t, boardRowsAccBoard)
 	var expediteID string
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             boardRowsAccCheckDestroyed,
+		CheckDestroy:             boardRowsAccCheckRestored(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: boardRowsAccConfig(boardRowsAccFirst),
@@ -52,7 +58,6 @@ func TestAccBoardRows_basic(t *testing.T) {
 					boardRowsAccLiveRow(boardRowsAccNode, 1, "Expedite", "#ff0000"),
 					boardRowsAccLiveRow(boardRowsAccNode, 2, "Blocked", ""),
 					boardRowsAccRememberID(1, &expediteID),
-					boardRowsAccEvidence(boardRowsAccNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -82,6 +87,14 @@ func TestAccBoardRows_basic(t *testing.T) {
 				Config:             boardRowsAccConfig(boardRowsAccSecond),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: boardRowsAccConfig(boardRowsAccThird),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(boardRowsAccNode, "rows.#", "2"),
+					boardRowsAccLiveRow(boardRowsAccNode, 0, "Expedite", "#00aa00"),
+					boardRowsAccLiveRow(boardRowsAccNode, 1, "", ""),
+				),
 			},
 			// Import by project_id/team_id/board.
 			{

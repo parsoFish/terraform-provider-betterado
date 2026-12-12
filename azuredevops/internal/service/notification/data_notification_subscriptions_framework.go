@@ -50,7 +50,6 @@ func (d *notificationSubscriptionsDataSource) Metadata(_ context.Context, req da
 	resp.TypeName = req.ProviderTypeName + "_notification_subscriptions"
 }
 
-// Schema defines the data source schema.
 func (d *notificationSubscriptionsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = notificationSubscriptionsSchema()
 }
@@ -103,7 +102,7 @@ func (d *notificationSubscriptionsDataSource) Read(ctx context.Context, req data
 		return
 	}
 
-	found, err := d.fetch(model)
+	found, err := d.fetch(ctx, model)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading notification subscriptions", err.Error())
 		return
@@ -126,7 +125,7 @@ func (d *notificationSubscriptionsDataSource) Read(ctx context.Context, req data
 }
 
 // fetch calls the endpoint that fits the inputs and returns the subscriptions it answered with.
-func (d *notificationSubscriptionsDataSource) fetch(model notificationSubscriptionsModel) ([]notificationapi.NotificationSubscription, error) {
+func (d *notificationSubscriptionsDataSource) fetch(ctx context.Context, model notificationSubscriptionsModel) ([]notificationapi.NotificationSubscription, error) {
 	var (
 		found *[]notificationapi.NotificationSubscription
 		err   error
@@ -136,13 +135,13 @@ func (d *notificationSubscriptionsDataSource) fetch(model notificationSubscripti
 		if buildErr != nil {
 			return nil, buildErr
 		}
-		found, err = d.client.NotificationClient.QuerySubscriptions(d.client.Ctx, notificationapi.QuerySubscriptionsArgs{SubscriptionQuery: query})
+		found, err = d.client.NotificationClient.QuerySubscriptions(ctx, notificationapi.QuerySubscriptionsArgs{SubscriptionQuery: query})
 	} else {
 		args, buildErr := notificationSubscriptionsListArgs(model)
 		if buildErr != nil {
 			return nil, buildErr
 		}
-		found, err = d.client.NotificationClient.ListSubscriptions(d.client.Ctx, args)
+		found, err = d.client.NotificationClient.ListSubscriptions(ctx, args)
 	}
 	if err != nil {
 		return nil, err

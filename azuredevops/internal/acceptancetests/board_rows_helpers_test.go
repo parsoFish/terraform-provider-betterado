@@ -28,6 +28,7 @@ const (
 // (ProtoV6ProviderFactories does not expose the provider's own client).
 func boardRowsAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -66,10 +67,12 @@ resource "betterado_board_rows" "test" {
 `, boardRowsAccBoard, rows)
 }
 
-// boardRowsAccRestore records the swimlanes the board holds now and puts them
-// back when the test ends. It fails the test when it cannot read them, before
-// anything is changed.
-func boardRowsAccRestore(t *testing.T, board string) {
+// boardRowsAccRestore records the swimlanes the board holds now, returns them, and
+// puts them back when the test ends whatever happened to Terraform (the resource
+// adopts the swimlanes on create and restores them on destroy; the destroy check
+// asserts it with boardRowsAccCheckRestored). It fails the test when it cannot read
+// them, before anything is changed.
+func boardRowsAccRestore(t *testing.T, board string) []azwork.BoardRow {
 	t.Helper()
 	ctx := context.Background()
 	clients, err := boardRowsAccClient()
@@ -97,6 +100,7 @@ func boardRowsAccRestore(t *testing.T, board string) {
 			t.Errorf("restoring the rows of board %s (they must be put back by hand): %v", board, err)
 		}
 	})
+	return *prior
 }
 
 // boardRowsAccLiveOf reads the swimlanes of the board named by a state's attributes.
@@ -186,24 +190,6 @@ func boardRowsAccIDIs(index int, want *string) resource.TestCheckFunc {
 	}
 }
 
-func boardRowsAccEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		rows, err := boardRowsAccLive(s, node)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort demo evidence never fails a test
-		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/boards/%s/rows?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"], res.Primary.Attributes["board"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-board-rows", url, rows)
-		return nil
-	}
-}
-
 // boardRowsAccImportID builds "<project_id>/<team_id>/<board>".
 func boardRowsAccImportID(s *terraform.State) (string, error) {
 	res, ok := s.RootModule().Resources[boardRowsAccNode]
@@ -214,29 +200,36 @@ func boardRowsAccImportID(s *terraform.State) (string, error) {
 	return a["project_id"] + "/" + a["team_id"] + "/" + a["board"], nil
 }
 
-// boardRowsAccCheckDestroyed asserts that destroying the resource left the
-// board with its default lane alone.
-func boardRowsAccCheckDestroyed(s *terraform.State) error {
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_board_rows" {
-			continue
-		}
-		attrs := res.Primary.Attributes
-		err := testutils.EventuallyGone(func() error {
-			rows, err := boardRowsAccLiveOf(attrs)
-			if err != nil {
-				return fmt.Errorf("reading the board after the destroy: %w", err)
+// boardRowsAccCheckRestored asserts that destroying the resource put the swimlanes
+// the board held before the test back: the prior value read back through the API
+// (rule 6 of AGENTS.md).
+func boardRowsAccCheckRestored(prior []azwork.BoardRow) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		for _, res := range s.RootModule().Resources {
+			if res.Type != "betterado_board_rows" {
+				continue
 			}
-			for _, r := range rows {
-				if r.Name != nil && *r.Name != "" {
-					return fmt.Errorf("the board still holds the swimlane %q after the destroy", *r.Name)
+			attrs := res.Primary.Attributes
+			err := testutils.EventuallyGone(func() error {
+				rows, err := boardRowsAccLiveOf(attrs)
+				if err != nil {
+					return fmt.Errorf("reading the board after the destroy: %w", err)
 				}
+				if len(rows) != len(prior) {
+					return fmt.Errorf("the board holds %d swimlanes after the destroy, it held %d before", len(rows), len(prior))
+				}
+				for i, want := range prior {
+					if derefBoardRowsAccString(rows[i].Name) != derefBoardRowsAccString(want.Name) ||
+						!strings.EqualFold(derefBoardRowsAccString(rows[i].Color), derefBoardRowsAccString(want.Color)) {
+						return fmt.Errorf("swimlane %d is %+v after the destroy, it was %+v before", i, rows[i], want)
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				return err
 			}
-			return nil
-		})
-		if err != nil {
-			return err
 		}
+		return nil
 	}
-	return nil
 }

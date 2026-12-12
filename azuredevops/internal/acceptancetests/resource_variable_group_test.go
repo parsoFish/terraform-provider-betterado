@@ -1,9 +1,7 @@
 package acceptancetests
 
-// The tests in this file use the mock clients in mock_client.go to mock out
-// the Azure DevOps client operations.
-
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -49,7 +47,6 @@ func TestAccVariableGroup_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "created_on"),
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "modified_by"),
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "modified_on"),
-					captureVariableGroupEvidence(tfVarGroupNode),
 				),
 			},
 			{
@@ -223,7 +220,6 @@ func TestAccVariableGroup_keyVault_basic(t *testing.T) {
 }
 
 // checkVariableGroupExistsMux verifies a variable group exists.
-// Uses GetDirectClient since we're using ProtoV6ProviderFactories (mux).
 func checkVariableGroupExistsMux(expectedName string, expectedAllowAccess bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		varGroup, ok := s.RootModule().Resources["betterado_variable_group.test"]
@@ -243,7 +239,7 @@ func checkVariableGroupExistsMux(expectedName string, expectedAllowAccess bool) 
 		projectID := varGroup.Primary.Attributes["project_id"]
 
 		variableGroup, err := clients.TaskAgentClient.GetVariableGroup(
-			clients.Ctx,
+			context.Background(),
 			taskagent.GetVariableGroupArgs{
 				GroupId: &variableGroupID,
 				Project: &projectID,
@@ -259,7 +255,7 @@ func checkVariableGroupExistsMux(expectedName string, expectedAllowAccess bool) 
 
 		// testing Allow access with definition reference AzDo object
 		definitionReference, err := clients.BuildClient.GetProjectResources(
-			clients.Ctx,
+			context.Background(),
 			build.GetProjectResourcesArgs{
 				Project: &projectID,
 				Type:    converter.String("variablegroup"),
@@ -303,7 +299,7 @@ func checkVariableGroupDestroyedMux(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			vg, getErr := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
+			vg, getErr := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{
 				GroupId: &groupID,
 				Project: &projectID,
 			})
@@ -341,7 +337,7 @@ func checkVariableGroupAPIVariableReadOnly(tfNode, variableName string, expected
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		vg, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
+		vg, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
 		if err != nil {
 			return err
 		}
@@ -356,42 +352,6 @@ func checkVariableGroupAPIVariableReadOnly(tfNode, variableName string, expected
 		if got != expected {
 			return fmt.Errorf("variable %q has isReadOnly=%t, expected %t", variableName, got, expected)
 		}
-		return nil
-	}
-}
-
-// captureVariableGroupEvidence performs a real live API GET of the created variable group
-// and persists the response as forge demo live-evidence (before the resource is destroyed).
-// Best-effort: a capture failure never fails the test.
-func captureVariableGroupEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		vgIDStr := res.Primary.ID
-		vgID, parseErr := strconv.Atoi(vgIDStr)
-		if parseErr != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, clientErr := testutils.GetDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		vg, getErr := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
-			GroupId: &vgID,
-			Project: &projectID,
-		})
-		if getErr != nil || vg == nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/variablegroups/%s?api-version=7.1", orgURL, projectID, vgIDStr)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-variable-group", url, vg)
 		return nil
 	}
 }
@@ -531,7 +491,7 @@ resource "betterado_variable_group" "test" {
 		config string
 		expect string
 	}{
-		{"invalid project_id", cfg("not-a-uuid", "g", plainVariable), `must be a valid UUID`},
+		{"invalid project_id", cfg("not-a-uuid", "g", plainVariable), `"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 		{"blank name", cfg(zeroUUID, "   ", plainVariable), `must not be empty or blank`},
 		{"no variable", cfg(zeroUUID, "g", ``), `must have a configuration value`},
 		{"two key_vault blocks", cfg(zeroUUID, "g", plainVariable+`
@@ -542,7 +502,7 @@ resource "betterado_variable_group" "test" {
 		{"blank key_vault name", cfg(zeroUUID, "g", plainVariable+`
   key_vault = [{ name = " ", service_endpoint_id = "00000000-0000-0000-0000-000000000000" }]`), `must not be empty or blank`},
 		{"key_vault service_endpoint_id not a UUID", cfg(zeroUUID, "g", plainVariable+`
-  key_vault = [{ name = "v", service_endpoint_id = "nope" }]`), `must be a valid UUID`},
+  key_vault = [{ name = "v", service_endpoint_id = "nope" }]`), `"nope"\s+given\s+for\s+"key_vault\[0\]\.service_endpoint_id"\s+is\s+not\s+a\s+UUID`},
 		{"value conflicts with key_vault", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `value = "x"`)+kvBlock), `cannot be set on a variable when key_vault`},
 		{"is_secret conflicts with key_vault", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `is_secret = true`, `secret_value = "x"`)+kvBlock), `cannot be set on a variable when key_vault`},
 		{"value mixed with is_secret", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `value = "x"`, `is_secret = true`, `secret_value = "y"`)), `can have either only`},

@@ -51,7 +51,6 @@ func TestAccServicehookJenkinsTriggerGitBuild_basic(t *testing.T) {
 		consumer:     "jenkins",
 		action:       "triggerGitBuild",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-jenkins-trigger-git-build",
 		configA:      jenkinsTriggerGitBuildConfig(projectID, "git.push", urlA, "ci-a", "pw-a", "first "+name, ""),
 		configB:      jenkinsTriggerGitBuildConfig(projectID, "git.push", urlB, "ci-b", "pw-b", "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

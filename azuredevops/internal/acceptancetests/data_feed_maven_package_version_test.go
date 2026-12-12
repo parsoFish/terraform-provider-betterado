@@ -3,13 +3,12 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/maven"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
@@ -46,7 +45,6 @@ func TestAccFeedMavenPackageVersionDataSource_readsAPublishedVersion(t *testing.
 					resource.TestCheckNoResourceAttr(node, "deleted_date"),
 					resource.TestCheckNoResourceAttr(node, "permanently_deleted_date"),
 					resource.TestCheckResourceAttr(node, "source_chain.#", "0"),
-					captureFeedMavenPackageVersionEvidence(ref, group, artifact, version),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -70,35 +68,12 @@ func feedMavenPackageVersionPublish(t *testing.T, ref *feedPackagesFeedRef, grou
 	}
 	feedID, projectID := ref.get()
 	if err := feedPackagesWait(group+":"+artifact+" "+version, func() error {
-		_, getErr := clients.FeedPackagesClient.GetMavenPackageVersion(clients.Ctx, maven.GetPackageVersionArgs{
+		_, getErr := clients.FeedPackagesClient.GetMavenPackageVersion(context.Background(), maven.GetPackageVersionArgs{
 			Feed: &feedID, Project: &projectID, GroupId: &group, ArtifactId: &artifact, Version: &version,
 		})
 		return getErr
 	}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// captureFeedMavenPackageVersionEvidence does a real GET of the version and
-// persists the response as live evidence. Best-effort: it never fails the test.
-func captureFeedMavenPackageVersionEvidence(ref *feedPackagesFeedRef, group, artifact, version string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		feedID, projectID := ref.get()
-		pkg, err := clients.FeedPackagesClient.GetMavenPackageVersion(clients.Ctx, maven.GetPackageVersionArgs{
-			Feed: &feedID, Project: &projectID, GroupId: &group, ArtifactId: &artifact, Version: &version,
-		})
-		if err != nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		pkgsURL := strings.Replace(orgURL, "https://dev.azure.com/", "https://pkgs.dev.azure.com/", 1)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-maven-package-version",
-			fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/maven/groups/%s/artifacts/%s/versions/%s?api-version=7.1-preview.1", pkgsURL, projectID, feedID, group, artifact, version), pkg)
-		return nil
 	}
 }
 

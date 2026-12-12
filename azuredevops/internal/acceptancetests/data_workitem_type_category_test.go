@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -34,7 +35,7 @@ data "betterado_workitem_type_category" "test" {
 					resource.TestCheckResourceAttr(tfNode, "default_work_item_type", "Bug"),
 					resource.TestCheckResourceAttr(tfNode, "work_item_types.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "work_item_types.0", "Bug"),
-					captureWorkitemTypeCategoryEvidence(tfNode),
+					checkWorkitemTypeCategoryReadBack(tfNode),
 				),
 			},
 			{
@@ -64,9 +65,9 @@ data "betterado_workitem_type_category" "test" {
 	})
 }
 
-// captureWorkitemTypeCategoryEvidence records what the service returns for
-// the category.
-func captureWorkitemTypeCategoryEvidence(tfNode string) resource.TestCheckFunc {
+// checkWorkitemTypeCategoryReadBack reads the category straight from the API and fails when the
+// data source is not in the state, the client cannot be built or the read fails.
+func checkWorkitemTypeCategoryReadBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -78,11 +79,10 @@ func captureWorkitemTypeCategoryEvidence(tfNode string) resource.TestCheckFunc {
 		}
 		project := res.Primary.Attributes["project_id"]
 		category := res.Primary.Attributes["reference_name"]
-		apiResponse, err := agg.WorkItemTrackingClient.GetWorkItemTypeCategory(agg.Ctx, workitemtracking.GetWorkItemTypeCategoryArgs{Project: &project, Category: &category})
+		_, err = agg.WorkItemTrackingClient.GetWorkItemTypeCategory(context.Background(), workitemtracking.GetWorkItemTypeCategoryArgs{Project: &project, Category: &category})
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-type-category", witTypeAccAPIURL("wit/workitemtypecategories/"+category+"?api-version=7.1-preview.2"), apiResponse)
 		return nil
 	}
 }

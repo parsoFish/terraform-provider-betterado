@@ -2,7 +2,7 @@ package approvalsandchecks
 
 // task_check_common.go — shared plumbing for the resources and data sources that wrap a
 // "Task Check" configuration whose definitionRef is not one of the three hard-wired
-// definitions (branch control, business hours, REST API): betterado_check_task,
+// definitions (branch control, business hours, REST API):
 // betterado_check_azure_function, betterado_check_azure_monitor.
 //
 // A task check is a check configuration of type "Task Check" whose settings carry
@@ -22,17 +22,13 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
 const (
 	// taskCheckDefaultTimeoutMinutes is the timeout the service applies when none is sent.
 	taskCheckDefaultTimeoutMinutes = 1440
-	// taskCheckSettleTimeout bounds how long a write waits for the service to return the
-	// settings of a check it has just written.
-	taskCheckSettleTimeout = 60 * time.Second
-	// taskCheckSettleInterval is the pause between settle polls.
-	taskCheckSettleInterval = 2 * time.Second
 )
 
 // taskCheckDefinitionRef identifies the task a task check runs.
@@ -201,7 +197,7 @@ type taskCheckPoller struct {
 }
 
 func taskCheckDefaultPoller() taskCheckPoller {
-	return taskCheckPoller{timeout: taskCheckSettleTimeout, interval: taskCheckSettleInterval}
+	return taskCheckPoller{} // the retry package's defaults
 }
 
 // taskCheckWrite sends a create (check.Id == nil) or update, and returns the written
@@ -233,24 +229,21 @@ func taskCheckWrite(ctx context.Context, api taskCheckAPI, projectID string, che
 }
 
 func taskCheckPollSettings(ctx context.Context, api taskCheckAPI, projectID string, id int, poll taskCheckPoller) (*pipelineschecksextras.CheckConfiguration, error) {
-	deadline := time.Now().Add(poll.timeout)
-	for {
+	check, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("check %d to be readable with its settings", id),
+		Timeout:  poll.timeout,
+		Interval: poll.interval,
+	}, func(ctx context.Context) (*pipelineschecksextras.CheckConfiguration, bool, error) {
 		check, notFound, err := taskCheckRead(ctx, api, projectID, id)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if !notFound && check != nil && check.Settings != nil {
-			return check, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("timed out after %s waiting for check %d to be readable with its settings", poll.timeout, id)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(poll.interval):
-		}
+		return check, !notFound && check != nil && check.Settings != nil, nil
+	})
+	if err != nil {
+		return nil, err
 	}
+	return check, nil
 }
 
 // taskCheckRead reads one check with its settings. notFound is true when the service

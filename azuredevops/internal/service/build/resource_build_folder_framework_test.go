@@ -15,7 +15,7 @@ import (
 // that the schema declares project_id, path, and description attributes with no error
 // diagnostics.
 //
-// This is the quality-gate test: the gate command is
+// The test is run with
 //
 //	go test -tags all -run TestBuildFolderFramework_Schema ./azuredevops/internal/service/build/...
 func TestBuildFolderFramework_Schema(t *testing.T) {

@@ -55,7 +55,7 @@ func notificationSubscriberTestClient(t *testing.T) (*client.AggregatedClient, *
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
-	return &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}, mock
+	return &client.AggregatedClient{NotificationClient: mock}, mock
 }
 
 func notificationSubscriberTestPlan(pref, email types.String) *notificationSubscriberModel {
@@ -157,8 +157,7 @@ func TestNotificationSubscriberCreate_StateFromWriteResponse(t *testing.T) {
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(fresh, nil).Times(1),
 	)
 
-	prior, state, err := notificationSubscriberCreate(context.Background(), c,
-		notificationSubscriberTestPlan(types.StringValue("noDelivery"), types.StringValue("a@b.c")))
+	prior, state, err := notificationSubscriberAdopt(context.Background(), c, notificationSubscriberTestPlan(types.StringValue("noDelivery"), types.StringValue("a@b.c")), notificationSubscriberAdoptHooks{})
 	require.NoError(t, err)
 	assert.Equal(t, notificationSubscriberPrior{DeliveryPreference: "eachMember"}, prior)
 	assert.Equal(t, "noDelivery", state.DeliveryPreference.ValueString())
@@ -180,8 +179,7 @@ func TestNotificationSubscriberCreate_StaleWriteResponse(t *testing.T) {
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(fresh, nil).Times(1),
 	)
 
-	_, state, err := notificationSubscriberCreate(context.Background(), c,
-		notificationSubscriberTestPlan(types.StringValue("noDelivery"), types.StringValue("a@b.c")))
+	_, state, err := notificationSubscriberAdopt(context.Background(), c, notificationSubscriberTestPlan(types.StringValue("noDelivery"), types.StringValue("a@b.c")), notificationSubscriberAdoptHooks{})
 	require.NoError(t, err)
 	assert.Equal(t, "noDelivery", state.DeliveryPreference.ValueString())
 	assert.Equal(t, "a@b.c", state.PreferredEmailAddress.ValueString())
@@ -191,8 +189,7 @@ func TestNotificationSubscriberCreate_NothingConfiguredOnlyAdopts(t *testing.T) 
 	c, mock := notificationSubscriberTestClient(t)
 	mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(notificationSubscriberTestObject("eachMember", "", "isTeam"), nil).Times(1)
 
-	_, state, err := notificationSubscriberCreate(context.Background(), c,
-		notificationSubscriberTestPlan(types.StringUnknown(), types.StringUnknown()))
+	_, state, err := notificationSubscriberAdopt(context.Background(), c, notificationSubscriberTestPlan(types.StringUnknown(), types.StringUnknown()), notificationSubscriberAdoptHooks{})
 	require.NoError(t, err)
 	assert.Equal(t, "eachMember", state.DeliveryPreference.ValueString())
 	assert.True(t, state.PreferredEmailAddress.IsNull())
@@ -202,7 +199,7 @@ func TestNotificationSubscriberCreate_Errors(t *testing.T) {
 	t.Run("unknown subscriber", func(t *testing.T) {
 		c, mock := notificationSubscriberTestClient(t)
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(nil, notificationSubscriberTestErr(http.StatusBadRequest, notificationSubscriberIdentityNotFoundKey))
-		_, _, err := notificationSubscriberCreate(context.Background(), c, notificationSubscriberTestPlan(types.StringValue("noDelivery"), types.StringNull()))
+		_, _, err := notificationSubscriberAdopt(context.Background(), c, notificationSubscriberTestPlan(types.StringValue("noDelivery"), types.StringNull()), notificationSubscriberAdoptHooks{})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), notificationSubscriberTestID)
 	})
@@ -210,7 +207,7 @@ func TestNotificationSubscriberCreate_Errors(t *testing.T) {
 		c, mock := notificationSubscriberTestClient(t)
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(notificationSubscriberTestObject("eachMember", "", ""), nil)
 		mock.EXPECT().UpdateSubscriber(gomock.Any(), gomock.Any()).Return(nil, notificationSubscriberTestErr(http.StatusForbidden, ""))
-		_, _, err := notificationSubscriberCreate(context.Background(), c, notificationSubscriberTestPlan(types.StringValue("noDelivery"), types.StringNull()))
+		_, _, err := notificationSubscriberAdopt(context.Background(), c, notificationSubscriberTestPlan(types.StringValue("noDelivery"), types.StringNull()), notificationSubscriberAdoptHooks{})
 		require.Error(t, err)
 	})
 }

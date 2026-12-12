@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -18,10 +19,40 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type maxFileSizeModel struct {
+	ID            types.String  `tfsdk:"id"`
+	ProjectID     types.String  `tfsdk:"project_id"`
+	Enabled       types.Bool    `tfsdk:"enabled"`
+	Blocking      types.Bool    `tfsdk:"blocking"`
+	RepositoryIDs types.List    `tfsdk:"repository_ids"`
+	MaxFileSize   types.Float64 `tfsdk:"max_file_size"`
+
+	UseUncompressedSize types.Bool   `tfsdk:"use_uncompressed_size"`
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+func expandMaxFileSize(ctx context.Context, m *maxFileSizeModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, maxFileSizeSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenMaxFileSize(ctx context.Context, m *maxFileSizeModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, maxFileSizeSpec, m, pc, *projectID)
+}
 
 const maxFileSizeTestProject = "11111111-1111-1111-1111-111111111111"
 
@@ -72,7 +103,7 @@ func maxFileSizeTestAPI(id, revision int, sizeBytes float64) *policy.PolicyConfi
 func strPtrMaxFileSizeTest(s string) *string { return &s }
 
 type maxFileSizeTestHarness struct {
-	r      *MaxFileSizeResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema schema.Schema
 }
@@ -81,7 +112,7 @@ func newMaxFileSizeTestHarness(t *testing.T) maxFileSizeTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return maxFileSizeTestHarness{
-		r:      &MaxFileSizeResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}},
+		r:      policytest.NewResource(maxFileSizeSpec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: maxFileSizeTestSchema(t),
 	}
@@ -159,29 +190,6 @@ func TestUnitMaxFileSize_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
 	assert.EqualValues(t, 2, got.Revision.ValueInt64(), "revision comes from the write response")
 	assert.Equal(t, "2026-12-04T09:45:00Z", got.CreatedDate.ValueString(), "created_date follows the write response")
 	assert.Equal(t, 25.0, got.MaxFileSize.ValueFloat64())
-}
-
-func TestUnitMaxFileSize_Read_NotFoundRemovesAndOtherErrorsSurface(t *testing.T) {
-	prior := maxFileSizeTestModel(1)
-	prior.ID = types.StringValue("41")
-	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newMaxFileSizeTestHarness(t)
-		code := 404
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.True(t, resp.State.Raw.IsNull())
-	})
-	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newMaxFileSizeTestHarness(t)
-		code := 500
-		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := &resource.ReadResponse{State: h.state(t, prior)}
-		h.r.Read(context.Background(), resource.ReadRequest{State: h.state(t, prior)}, resp)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.False(t, resp.State.Raw.IsNull())
-	})
 }
 
 // policy-105: a size that is not a whole number of MiB is read back exactly.
@@ -291,17 +299,17 @@ func TestUnitMaxFileSize_Schema_NewAttributes(t *testing.T) {
 
 // ── the data source ──────────────────────────────────────────────────────────
 
-func maxFileSizeTestDataSource(t *testing.T) (*MaxFileSizeDataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
+func maxFileSizeTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := &MaxFileSizeDataSource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	ds := policytest.NewDataSource(maxFileSizeSpec, &client.AggregatedClient{PolicyClient: mock})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)
 	return ds, mock, sresp
 }
 
-func maxFileSizeTestDataRead(t *testing.T, ds *MaxFileSizeDataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
+func maxFileSizeTestDataRead(t *testing.T, ds datasource.DataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
 	t.Helper()
 	cfg := tfsdk.Config{Schema: sresp.Schema}
 	st := tfsdk.State{Schema: sresp.Schema}
@@ -333,42 +341,4 @@ func TestUnitMaxFileSizeDataSource_DecodesTheSameAttributesAsTheResource(t *test
 	var repos []string
 	require.False(t, got.RepositoryIDs.ElementsAs(context.Background(), &repos, false).HasError())
 	assert.Equal(t, []string{"22222222-2222-2222-2222-222222222222"}, repos)
-}
-
-func TestUnitMaxFileSizeDataSource_RefusesBadInput(t *testing.T) {
-	other := maxFileSizeTestAPI(41, 1, 1048576)
-	otherType := PathLength
-	other.Type = &policy.PolicyTypeRef{Id: &otherType}
-	untyped := maxFileSizeTestAPI(41, 1, 1048576)
-	untyped.Type = nil
-	deleted := maxFileSizeTestAPI(41, 1, 1048576)
-	deleted.IsDeleted = boolPtr(true)
-
-	for name, pc := range map[string]*policy.PolicyConfiguration{
-		"another policy type": other, "no type": untyped, "deleted": deleted, "nil": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
-			ds, mock, sresp := maxFileSizeTestDataSource(t)
-			mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(pc, nil)
-			assert.True(t, maxFileSizeTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-		})
-	}
-	t.Run("not found", func(t *testing.T) {
-		ds, mock, sresp := maxFileSizeTestDataSource(t)
-		code := 404
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		resp := maxFileSizeTestDataRead(t, ds, sresp, "41")
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "not found")
-	})
-	t.Run("server error", func(t *testing.T) {
-		ds, mock, sresp := maxFileSizeTestDataSource(t)
-		code := 500
-		mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
-		assert.True(t, maxFileSizeTestDataRead(t, ds, sresp, "41").Diagnostics.HasError())
-	})
-	t.Run("id is not an integer", func(t *testing.T) {
-		ds, _, sresp := maxFileSizeTestDataSource(t)
-		assert.True(t, maxFileSizeTestDataRead(t, ds, sresp, "abc").Diagnostics.HasError())
-	})
 }

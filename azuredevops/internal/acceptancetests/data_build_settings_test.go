@@ -66,8 +66,6 @@ func checkBuildSettingsDataSourceMatchesAPI(tfNode string) resource.TestCheckFun
 		if err != nil {
 			return fmt.Errorf("reading the build settings: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-settings",
-			fmt.Sprintf("%s/%s/_apis/build/settings?api-version=7.1-preview.1", build04AccOrgURL(), SharedFixtureProjectName), got)
 		return resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(tfNode, "days_to_keep_deleted_builds_before_destroy", fmt.Sprint(*got.DaysToKeepDeletedBuildsBeforeDestroy)),
 			resource.TestCheckResourceAttr(tfNode, "default_retention_policy.days_to_keep", fmt.Sprint(*got.DefaultRetentionPolicy.DaysToKeep)),

@@ -39,7 +39,7 @@ func newProxyTestResource(t *testing.T) (*ProxyResource, *azdosdkmocks.MockCoreC
 	t.Helper()
 	m := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
 	return &ProxyResource{
-		client:    &client.AggregatedClient{CoreClient: m, Ctx: context.Background()},
+		client:    &client.AggregatedClient{CoreClient: m},
 		settleCfg: writeSettleConfig{timeout: time.Second, interval: time.Millisecond, stableReads: 2},
 	}, m
 }
@@ -298,7 +298,7 @@ func TestProxyResource_ImportStateTakesTheURL(t *testing.T) {
 func TestProxiesDataSource_ListsAndFilters(t *testing.T) {
 	t.Parallel()
 	m := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	d := &ProxiesDataSource{client: &client.AggregatedClient{CoreClient: m, Ctx: context.Background()}}
+	d := &ProxiesDataSource{client: &client.AggregatedClient{CoreClient: m}}
 	schemaResp := &datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError())

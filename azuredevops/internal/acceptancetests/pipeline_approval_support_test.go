@@ -18,7 +18,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinesapproval"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
 const (
@@ -182,7 +181,7 @@ func pipelineApprovalAccQueue(t *testing.T, p pipelineApprovalAccPipeline) pipel
 	if err != nil {
 		t.Fatalf("direct client: %v", err)
 	}
-	run, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+	run, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 		Project: &projectID, PipelineId: &pipelineID, RunParameters: &adoPipelines.RunPipelineParameters{},
 	})
 	if err != nil || run == nil || run.Id == nil {
@@ -243,7 +242,7 @@ func pipelineApprovalAccCancel(t *testing.T, runs ...pipelineApprovalAccRun) {
 	}
 	for _, r := range runs {
 		project, id := r.ProjectID, r.RunID
-		_, err := clients.BuildClient.UpdateBuild(clients.Ctx, build.UpdateBuildArgs{
+		_, err := clients.BuildClient.UpdateBuild(context.Background(), build.UpdateBuildArgs{
 			Project: &project, BuildId: &id,
 			Build: &build.Build{Status: &build.BuildStatusValues.Cancelling},
 		})
@@ -264,17 +263,7 @@ func pipelineApprovalAccGetApproval(projectID, approvalID string) (*pipelinesapp
 		return nil, err
 	}
 	expand := pipelinesapproval.ApprovalDetailsExpandParameter("steps,permissions")
-	return clients.PipelinesApprovalClient.GetApproval(clients.Ctx, pipelinesapproval.GetApprovalArgs{
+	return clients.PipelinesApprovalClient.GetApproval(context.Background(), pipelinesapproval.GetApprovalArgs{
 		Project: &projectID, ApprovalId: &id, Expand: &expand,
 	})
-}
-
-// pipelineApprovalAccCapture records the live read of an approval as evidence, once per run.
-func pipelineApprovalAccCapture(label string, run pipelineApprovalAccRun) {
-	approval, err := pipelineApprovalAccGetApproval(run.ProjectID, run.ApprovalID)
-	if err != nil || approval == nil {
-		return
-	}
-	url := fmt.Sprintf("%s/%s/_apis/pipelines/approvals/%s?$expand=steps,permissions&api-version=7.2-preview.2", pipelineApprovalAccOrgURL(), run.ProjectID, run.ApprovalID)
-	_ = testutils.CaptureLiveEvidence(label, url, approval)
 }

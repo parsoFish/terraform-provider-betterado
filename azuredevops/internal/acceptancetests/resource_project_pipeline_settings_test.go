@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -19,8 +20,7 @@ import (
 )
 
 // TestAccProjectPipelineSettings_Enabled operates on the betterado-standing-demo
-// fixture project so that the captured evidence honestly references the standing-demo
-// project GUID in its URL.
+// fixture project, so that it references the standing-demo project GUID.
 //
 // Note: The betterado-standing-demo org enforces organization-level policies that
 // pin enforce_job_scope, enforce_referenced_repo_scoped_token, enforce_settable_var,
@@ -85,7 +85,6 @@ func TestAccProjectPipelineSettings_Enabled(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "require_comments_for_non_team_member_and_non_contributors"),
 					resource.TestCheckResourceAttrSet(tfNode, "require_comments_for_non_team_members_only"),
 					resource.TestCheckResourceAttrSet(tfNode, "restrict_eol_node_versions"),
-					captureProjectPipelineSettingsEvidence(tfNode),
 				),
 			},
 			// Idempotency: the same configuration plans no change.
@@ -122,7 +121,6 @@ func TestAccProjectPipelineSettings_allSettings(t *testing.T) {
 	tfNode := "betterado_project_pipeline_settings.test"
 
 	var fresh map[string]any
-	var evidence bool
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -133,7 +131,7 @@ func TestAccProjectPipelineSettings_allSettings(t *testing.T) {
 				// The project alone: record the settings it starts with.
 				Config: testutils.HclProjectResource(projectName),
 				Check: func(s *terraform.State) error {
-					got, err := projectPipelineSettingsFromAPI(s, &evidence)
+					got, err := projectPipelineSettingsFromAPI(s)
 					fresh = got
 					return err
 				},
@@ -150,7 +148,7 @@ func TestAccProjectPipelineSettings_allSettings(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "allow_projects_to_enable_pipeline_failure_analysis", "false"),
 					resource.TestCheckResourceAttrSet(tfNode, "builds_enabled_for_forks"),
 					resource.TestCheckResourceAttrSet(tfNode, "disable_classic_pipeline_creation"),
-					checkProjectPipelineSettingsServed(&evidence, map[string]any{
+					checkProjectPipelineSettingsServed(map[string]any{
 						"disableClassicReleasePipelineCreation":           true,
 						"disableImpliedYAMLCiTrigger":                     true,
 						"enableShellTasksArgsSanitizing":                  false,
@@ -174,7 +172,7 @@ func TestAccProjectPipelineSettings_allSettings(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "disable_implied_yaml_ci_trigger", "false"),
 					resource.TestCheckResourceAttr(tfNode, "enable_shell_tasks_args_sanitizing", "false"),
 					resource.TestCheckResourceAttr(tfNode, "enable_shell_tasks_args_sanitizing_audit", "false"),
-					checkProjectPipelineSettingsServed(&evidence, map[string]any{
+					checkProjectPipelineSettingsServed(map[string]any{
 						"disableClassicReleasePipelineCreation": true,
 						"disableImpliedYAMLCiTrigger":           false,
 						"enableShellTasksArgsSanitizing":        false,
@@ -199,7 +197,7 @@ func TestAccProjectPipelineSettings_allSettings(t *testing.T) {
 					} {
 						want[key] = fresh[key]
 					}
-					return checkProjectPipelineSettingsServed(&evidence, want)(s)
+					return checkProjectPipelineSettingsServed(want)(s)
 				},
 			},
 		},
@@ -209,7 +207,7 @@ func TestAccProjectPipelineSettings_allSettings(t *testing.T) {
 // projectPipelineSettingsDirectClient builds a client for the checks: the framework
 // provider's Meta is not reachable from a ProtoV6 test.
 func projectPipelineSettingsDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // projectPipelineSettingsFixtureFromAPI reads a project's general settings from the service.
@@ -218,7 +216,7 @@ func projectPipelineSettingsFixtureFromAPI(projectID string) (*build.PipelineGen
 	if err != nil {
 		return nil, err
 	}
-	return c.BuildClient.GetBuildGeneralSettings(c.Ctx, build.GetBuildGeneralSettingsArgs{Project: converter.String(projectID)})
+	return c.BuildClient.GetBuildGeneralSettings(context.Background(), build.GetBuildGeneralSettingsArgs{Project: converter.String(projectID)})
 }
 
 // checkProjectPipelineSettingsPublishRestored is the CheckDestroy of the fixture-project
@@ -244,8 +242,8 @@ func checkProjectPipelineSettingsPublishRestored(projectID string, original *boo
 }
 
 // projectPipelineSettingsFromAPI reads the throwaway project's general settings from the
-// service as a JSON-keyed map and, once per run, captures them as live evidence.
-func projectPipelineSettingsFromAPI(s *terraform.State, evidence *bool) (map[string]any, error) {
+// service as a JSON-keyed map.
+func projectPipelineSettingsFromAPI(s *terraform.State) (map[string]any, error) {
 	rs, ok := s.RootModule().Resources["betterado_project.project"]
 	if !ok {
 		return nil, fmt.Errorf("betterado_project.project is not in the state")
@@ -254,14 +252,9 @@ func projectPipelineSettingsFromAPI(s *terraform.State, evidence *bool) (map[str
 	if err != nil {
 		return nil, err
 	}
-	got, err := c.BuildClient.GetBuildGeneralSettings(c.Ctx, build.GetBuildGeneralSettingsArgs{Project: converter.String(rs.Primary.ID)})
+	got, err := c.BuildClient.GetBuildGeneralSettings(context.Background(), build.GetBuildGeneralSettingsArgs{Project: converter.String(rs.Primary.ID)})
 	if err != nil {
 		return nil, err
-	}
-	if !*evidence {
-		*evidence = true
-		apiURL := fmt.Sprintf("%s/%s/_apis/build/generalsettings?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-project_pipeline_settings", apiURL, got)
 	}
 	encoded, err := json.Marshal(got)
 	if err != nil {
@@ -273,10 +266,10 @@ func projectPipelineSettingsFromAPI(s *terraform.State, evidence *bool) (map[str
 
 // checkProjectPipelineSettingsServed waits (settings propagate asynchronously) until the
 // service reports every wanted value.
-func checkProjectPipelineSettingsServed(evidence *bool, want map[string]any) resource.TestCheckFunc {
+func checkProjectPipelineSettingsServed(want map[string]any) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		return testutils.EventuallyGone(func() error {
-			got, err := projectPipelineSettingsFromAPI(s, evidence)
+			got, err := projectPipelineSettingsFromAPI(s)
 			if err != nil {
 				return err
 			}
@@ -304,11 +297,14 @@ func checkProjectPipelineSettingsProjectGone(s *terraform.State) error {
 			continue
 		}
 		id := rs.Primary.ID
-		if testutils.ProjectReleasedToPool(id) {
-			continue
-		}
+		// Releasing a project is a rename back to a standing name, and a read straight after it can be
+		// answered by a replica that still has the planned name: the project then looks live and serves its
+		// settings. So each attempt asks again whether it was released before it asks about the settings.
 		if err := testutils.EventuallyGone(func() error {
-			if _, err := c.BuildClient.GetBuildGeneralSettings(c.Ctx, build.GetBuildGeneralSettingsArgs{Project: converter.String(id)}); err == nil {
+			if testutils.ProjectReleasedToPool(id) {
+				return nil
+			}
+			if _, err := c.BuildClient.GetBuildGeneralSettings(context.Background(), build.GetBuildGeneralSettingsArgs{Project: converter.String(id)}); err == nil {
 				return fmt.Errorf("the service still serves the pipeline settings of deleted project %s", id)
 			}
 			return nil
@@ -332,34 +328,6 @@ resource "betterado_project_pipeline_settings" "test" {
   enable_shell_tasks_args_sanitizing_audit                 = %t
 }
 `, disableClassicRelease, disableImpliedYAML, sanitizing, sanitizingAudit)
-}
-
-// captureProjectPipelineSettingsEvidence captures live evidence of project_pipeline_settings
-// for the forge demo pipeline. Best-effort: never fails the test check.
-func captureProjectPipelineSettingsEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if orgURL == "" {
-			return nil
-		}
-		projectID := rs.Primary.Attributes["project_id"]
-		apiURL := fmt.Sprintf("%s/%s/_apis/build/generalsettings?api-version=7.1", orgURL, projectID)
-		attrs := map[string]string{
-			"project_id":                           projectID,
-			"enforce_job_scope":                    rs.Primary.Attributes["enforce_job_scope"],
-			"enforce_referenced_repo_scoped_token": rs.Primary.Attributes["enforce_referenced_repo_scoped_token"],
-			"enforce_settable_var":                 rs.Primary.Attributes["enforce_settable_var"],
-			"publish_pipeline_metadata":            rs.Primary.Attributes["publish_pipeline_metadata"],
-			"status_badges_are_private":            rs.Primary.Attributes["status_badges_are_private"],
-			"enforce_job_scope_for_release":        rs.Primary.Attributes["enforce_job_scope_for_release"],
-		}
-		_ = testutils.CaptureLiveEvidence("project-pipeline-settings", apiURL, attrs)
-		return nil
-	}
 }
 
 // hclProjectPipelineSettingsFixture sets pipeline settings on the betterado-standing-demo

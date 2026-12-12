@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -17,21 +18,14 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-const (
-	secretsScanningTypeID    = "ec003f37-8db0-4e10-992a-a2895045752c"
-	secretsScanningAltTypeID = "90f9629b-664b-4804-a560-dd79b0c628f8"
-)
+const secretsScanningTypeID = "ec003f37-8db0-4e10-992a-a2895045752c"
 
 func TestAccRepositoryPolicySecretsScanning_basic(t *testing.T) {
 	secretsScanningAccBasic(t, "betterado_repository_policy_secrets_scanning", secretsScanningTypeID)
 }
 
-func TestAccRepositoryPolicySecretsScanningAlt_basic(t *testing.T) {
-	secretsScanningAccBasic(t, "betterado_repository_policy_secrets_scanning_alt", secretsScanningAltTypeID)
-}
-
-// secretsScanningAccBasic runs the create, idempotency, update and import cycle of one of the
-// two secrets scanning policy types against a repository of the shared fixture project.
+// secretsScanningAccBasic runs the create, idempotency, update and import cycle of the secrets
+// scanning policy type against a repository of the shared fixture project.
 func secretsScanningAccBasic(t *testing.T, typeName, typeID string) {
 	projectID := SharedFixtureProjectID(t)
 	repoName := testutils.GenerateResourceName()
@@ -112,11 +106,11 @@ func secretsScanningAccGetConfiguration(projectID, id string) (*policy.PolicyCon
 	if err != nil {
 		return nil, err
 	}
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 	if err != nil {
 		return nil, err
 	}
-	return clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+	return clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 		Project: &projectID, ConfigurationId: &policyID,
 	})
 }
@@ -133,9 +127,6 @@ func secretsScanningAccCheckAgainstAPI(node, typeID string, enabled, blocking, e
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%s?api-version=7.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), res.Primary.Attributes["project_id"], res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-repository_policy_secrets_scanning", url, cfg)
 
 		if cfg.Type == nil || cfg.Type.Id == nil || cfg.Type.Id.String() != typeID {
 			return fmt.Errorf("policy type is %v, want %s", cfg.Type, typeID)

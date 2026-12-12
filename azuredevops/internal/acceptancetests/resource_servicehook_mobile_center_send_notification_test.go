@@ -50,7 +50,6 @@ func TestAccServicehookMobileCenterSendNotification_basic(t *testing.T) {
 		consumer:     "mobileCenter",
 		action:       "sendNotification",
 		eventType:    "workitem.updated",
-		evidence:     "acceptance-resource-servicehook-mobile-center-send-notification",
 		configA:      mobileCenterSendNotificationConfig(projectID, urlA, "first "+name, ""),
 		configB:      mobileCenterSendNotificationConfig(projectID, urlB, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

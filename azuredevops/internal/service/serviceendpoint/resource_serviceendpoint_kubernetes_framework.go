@@ -4,13 +4,14 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -18,131 +19,32 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// Compile-time interface checks.
-var (
-	_ resource.Resource                     = (*ServiceEndpointKubernetesResource)(nil)
-	_ resource.ResourceWithConfigure        = (*ServiceEndpointKubernetesResource)(nil)
-	_ resource.ResourceWithImportState      = (*ServiceEndpointKubernetesResource)(nil)
-	_ resource.ResourceWithConfigValidators = (*ServiceEndpointKubernetesResource)(nil)
-)
-
-type seKubernetesRequiresReplaceModifier struct{}
-
-func seKubernetesRequiresReplace() planmodifier.String {
-	return seKubernetesRequiresReplaceModifier{}
-}
-
-func (m seKubernetesRequiresReplaceModifier) Description(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m seKubernetesRequiresReplaceModifier) MarkdownDescription(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m seKubernetesRequiresReplaceModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if req.StateValue.IsNull() {
-		return
-	}
-	if req.PlanValue.Equal(req.StateValue) {
-		return
-	}
-	resp.RequiresReplace = true
-}
-
-type seKubernetesUseStateForUnknownModifier struct{}
-
-func seKubernetesUseStateForUnknown() planmodifier.String {
-	return seKubernetesUseStateForUnknownModifier{}
-}
-
-func (m seKubernetesUseStateForUnknownModifier) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m seKubernetesUseStateForUnknownModifier) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m seKubernetesUseStateForUnknownModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-type seKubernetesStringDefault struct{ value string }
-
-func seKubernetesDefaultString(v string) defaults.String { return seKubernetesStringDefault{v} }
-func (d seKubernetesStringDefault) Description(_ context.Context) string {
-	return fmt.Sprintf("defaults to %q", d.value)
-}
-
-func (d seKubernetesStringDefault) MarkdownDescription(_ context.Context) string {
-	return fmt.Sprintf("defaults to %q", d.value)
-}
-
-func (d seKubernetesStringDefault) DefaultString(_ context.Context, _ defaults.StringRequest, resp *defaults.StringResponse) {
-	resp.PlanValue = types.StringValue(d.value)
-}
-
-// ── Resource struct ───────────────────────────────────────────────────────────
-
-// ServiceEndpointKubernetesResource is the terraform-plugin-framework implementation
-// of betterado_serviceendpoint_kubernetes.
-type ServiceEndpointKubernetesResource struct {
-	client *client.AggregatedClient
-}
-
-// NewServiceEndpointKubernetesResource returns a new resource.Resource.
+// NewServiceEndpointKubernetesResource returns the betterado_serviceendpoint_kubernetes resource.
 func NewServiceEndpointKubernetesResource() resource.Resource {
-	return &ServiceEndpointKubernetesResource{}
+	return newEndpointResource(serviceEndpointKubernetesSpec())
 }
 
-func (r *ServiceEndpointKubernetesResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_serviceendpoint_kubernetes"
+// NewServiceEndpointKubernetesDataSource returns the betterado_serviceendpoint_kubernetes data source.
+func NewServiceEndpointKubernetesDataSource() datasource.DataSource {
+	return newEndpointDataSource(serviceEndpointKubernetesSpec())
 }
 
-func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages a Kubernetes Service Connection within Azure DevOps.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed:    true,
-				Description: "The ID of the service endpoint.",
-				PlanModifiers: []planmodifier.String{
-					seKubernetesUseStateForUnknown(),
-				},
-			},
-			"project_id": schema.StringAttribute{
-				Required:    true,
-				Description: "The ID of the project.",
-				PlanModifiers: []planmodifier.String{
-					seKubernetesRequiresReplace(),
-				},
-			},
-			"service_endpoint_name": schema.StringAttribute{
-				Required:    true,
-				Description: "The Service Endpoint name.",
-			},
-			"description": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     seKubernetesDefaultString("Managed by Terraform"),
-				Description: "The Service Endpoint description.",
-			},
-			"apiserver_url": schema.StringAttribute{
+func serviceEndpointKubernetesSpec() endpointSpec {
+	return endpointSpec{
+		TypeName:        "kubernetes",
+		EndpointType:    seKubernetesType,
+		URLAttr:         "apiserver_url",
+		Description:     "Manages a Kubernetes Service Connection within Azure DevOps.",
+		DataDescription: "Use this data source to access information about an existing Kubernetes Service Connection within Azure DevOps. Secrets (kubeconfig, token, certificate, service principal key) are never returned by the API and are not exposed.",
+		Attributes: map[string]rschema.Attribute{
+			"apiserver_url": rschema.StringAttribute{
 				Required:    true,
 				Description: "URL to Kubernetes API-Server.",
 			},
-			"authorization_type": schema.StringAttribute{
+			"authorization_type": rschema.StringAttribute{
 				Required:    true,
 				Description: "Type of credentials to use (AzureSubscription, Kubeconfig, ServiceAccount). The block of the same kind (azure_subscription, kubeconfig, service_account) must be configured.",
 				Validators: []validator.String{
@@ -153,111 +55,106 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 					),
 				},
 			},
-			"authorization": schema.MapAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				Description: "Specifies the authorization scheme and parameters.",
-			},
-			"service_account_name": schema.StringAttribute{
+			"service_account_name": rschema.StringAttribute{
 				Computed:    true,
 				Description: "The name of the service account the server created in the cluster; set only when the server provisioned one.",
 			},
-			"secret_name": schema.StringAttribute{
+			"secret_name": rschema.StringAttribute{
 				Computed:    true,
 				Description: "The name of the secret the server created in the cluster; set only when the server provisioned one.",
 			},
-			"role_binding_name": schema.StringAttribute{
+			"role_binding_name": rschema.StringAttribute{
 				Computed:    true,
 				Description: "The name of the role binding the server created in the cluster; set only when the server provisioned one.",
 			},
 		},
-		Blocks: map[string]schema.Block{
-			"azure_subscription": schema.ListNestedBlock{
+		Blocks: map[string]rschema.Block{
+			"azure_subscription": rschema.ListNestedBlock{
 				Description: "AzureSubscription-type of configuration. The service cannot update any of these values on an existing endpoint, so changing one replaces the service connection.",
-				NestedObject: schema.NestedBlockObject{
-					Attributes: map[string]schema.Attribute{
-						"azure_environment": schema.StringAttribute{
+				NestedObject: rschema.NestedBlockObject{
+					Attributes: map[string]rschema.Attribute{
+						"azure_environment": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Optional:      true,
 							Computed:      true,
 							Default:       stringdefault.StaticString("AzureCloud"),
 							Description:   "Type of azure cloud.",
 						},
-						"cluster_name": schema.StringAttribute{
+						"cluster_name": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Required:      true,
 							Description:   "Name of AKS resource.",
 						},
-						"subscription_id": schema.StringAttribute{
+						"subscription_id": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Required:      true,
 							Description:   "ID of azure subscription.",
 						},
-						"subscription_name": schema.StringAttribute{
+						"subscription_name": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Required:      true,
 							Description:   "Name of azure subscription.",
 						},
-						"tenant_id": schema.StringAttribute{
+						"tenant_id": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Required:      true,
 							Description:   "ID of AAD tenant.",
 						},
-						"resourcegroup_id": schema.StringAttribute{
+						"resourcegroup_id": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Required:      true,
 							Description:   "ID of resource group.",
 						},
-						"namespace": schema.StringAttribute{
+						"namespace": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Optional:      true,
 							Computed:      true,
 							Default:       stringdefault.StaticString("default"),
 							Description:   "Accessed namespace.",
 						},
-						"cluster_admin": schema.BoolAttribute{
+						"cluster_admin": rschema.BoolAttribute{
 							PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
 							Optional:      true,
 							Computed:      true,
 							Default:       booldefault.StaticBool(false),
 							Description:   "Enable Cluster Admin.",
 						},
-						"spn_id": schema.StringAttribute{
+						"spn_id": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Optional:      true,
 							Description:   "Client ID of the service principal the endpoint uses to reach the cluster.",
 						},
-						"spn_key": schema.StringAttribute{
+						"spn_key": rschema.StringAttribute{
 							Optional:    true,
 							Sensitive:   true,
 							Description: "Secret of the service principal. Never returned by the API.",
 						},
-						"spn_creation_method": schema.StringAttribute{
+						"spn_creation_method": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Optional:      true,
 							Description:   "How the service principal was created (the catalogue's spnCreationMethod, for example Manual).",
 						},
-						"azure_access_token": schema.StringAttribute{
+						"azure_access_token": rschema.StringAttribute{
 							Optional:    true,
 							Sensitive:   true,
 							Description: "Azure access token used by the on-behalf-of flow. Never returned by the API.",
 						},
-						"azure_access_token_fetching_method": schema.StringAttribute{
+						"azure_access_token_fetching_method": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Optional:      true,
 							Description:   "How the Azure access token is fetched (the catalogue's accessTokenFetchingMethod).",
 						},
-						"create_namespace": schema.BoolAttribute{
+						"create_namespace": rschema.BoolAttribute{
 							PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
 							Optional:      true,
 							Description:   "Ask the server to create the namespace on save (the catalogue's operation.createNamespace).",
 						},
-						"create_or_reuse_namespace": schema.BoolAttribute{
+						"create_or_reuse_namespace": rschema.BoolAttribute{
 							PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
 							Optional:      true,
 							Description:   "Ask the server to create the namespace on save when it does not exist (the catalogue's operation.createOrReuseNamespace).",
 						},
-						"operation_type": schema.StringAttribute{
+						"operation_type": rschema.StringAttribute{
 							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 							Optional:      true,
 							Description:   "The operation the server performs in the endpoint job (the catalogue's operation.type).",
@@ -265,21 +162,21 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 					},
 				},
 			},
-			"kubeconfig": schema.ListNestedBlock{
+			"kubeconfig": rschema.ListNestedBlock{
 				Description: "Kubeconfig-type of configuration.",
-				NestedObject: schema.NestedBlockObject{
-					Attributes: map[string]schema.Attribute{
-						"kube_config": schema.StringAttribute{
+				NestedObject: rschema.NestedBlockObject{
+					Attributes: map[string]rschema.Attribute{
+						"kube_config": rschema.StringAttribute{
 							Required:    true,
 							Sensitive:   true,
 							Description: "Content of the kubeconfig file.",
 						},
-						"cluster_context": schema.StringAttribute{
+						"cluster_context": rschema.StringAttribute{
 							Optional:    true,
 							Computed:    true,
 							Description: "Context of the cluster.",
 						},
-						"accept_untrusted_certs": schema.BoolAttribute{
+						"accept_untrusted_certs": rschema.BoolAttribute{
 							Optional:    true,
 							Computed:    true,
 							Default:     booldefault.StaticBool(true),
@@ -288,27 +185,27 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 					},
 				},
 			},
-			"service_account": schema.ListNestedBlock{
+			"service_account": rschema.ListNestedBlock{
 				Description: "ServiceAccount-type of configuration.",
-				NestedObject: schema.NestedBlockObject{
-					Attributes: map[string]schema.Attribute{
-						"ca_cert": schema.StringAttribute{
+				NestedObject: rschema.NestedBlockObject{
+					Attributes: map[string]rschema.Attribute{
+						"ca_cert": rschema.StringAttribute{
 							Required:    true,
 							Sensitive:   true,
 							Description: "Secret cert.",
 						},
-						"token": schema.StringAttribute{
+						"token": rschema.StringAttribute{
 							Required:    true,
 							Sensitive:   true,
 							Description: "Secret token.",
 						},
-						"accept_untrusted_certs": schema.BoolAttribute{
+						"accept_untrusted_certs": rschema.BoolAttribute{
 							Optional:    true,
 							Computed:    true,
 							Default:     booldefault.StaticBool(false),
 							Description: "Enable this if authentication uses untrusted certificates.",
 						},
-						"is_created_from_secret_yaml": schema.BoolAttribute{
+						"is_created_from_secret_yaml": rschema.BoolAttribute{
 							Optional:    true,
 							Computed:    true,
 							Default:     booldefault.StaticBool(false),
@@ -318,29 +215,174 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 				},
 			},
 		},
-	}
-}
+		DataAttributes: map[string]dschema.Attribute{
+			"apiserver_url":        dataString("URL to Kubernetes API-Server."),
+			"authorization_type":   dataString("Type of credentials in use (AzureSubscription, Kubeconfig, ServiceAccount)."),
+			"service_account_name": dataString("The name of the service account the server created in the cluster."),
+			"secret_name":          dataString("The name of the secret the server created in the cluster."),
+			"role_binding_name":    dataString("The name of the role binding the server created in the cluster."),
+			"azure_subscription": dschema.ListNestedAttribute{
+				Computed:    true,
+				Description: "AzureSubscription-type of configuration; empty for the other authorization types.",
+				NestedObject: dschema.NestedAttributeObject{Attributes: map[string]dschema.Attribute{
+					"azure_environment":                  dataString("Type of azure cloud."),
+					"cluster_name":                       dataString("Name of AKS resource."),
+					"subscription_id":                    dataString("ID of azure subscription."),
+					"subscription_name":                  dataString("Name of azure subscription."),
+					"tenant_id":                          dataString("ID of AAD tenant."),
+					"resourcegroup_id":                   dataString("ID of resource group."),
+					"namespace":                          dataString("Accessed namespace."),
+					"cluster_admin":                      dataBool("Whether Cluster Admin is enabled."),
+					"spn_id":                             dataString("Client ID of the service principal."),
+					"spn_creation_method":                dataString("How the service principal was created."),
+					"azure_access_token_fetching_method": dataString("How the Azure access token is fetched."),
+				}},
+			},
+			"kubeconfig": dschema.ListNestedAttribute{
+				Computed:    true,
+				Description: "Kubeconfig-type of configuration; empty for the other authorization types.",
+				NestedObject: dschema.NestedAttributeObject{Attributes: map[string]dschema.Attribute{
+					"cluster_context":        dataString("Context of the cluster."),
+					"accept_untrusted_certs": dataBool("Whether untrusted certificates are accepted."),
+				}},
+			},
+			"service_account": dschema.ListNestedAttribute{
+				Computed:    true,
+				Description: "ServiceAccount-type of configuration; empty for the other authorization types.",
+				NestedObject: dschema.NestedAttributeObject{Attributes: map[string]dschema.Attribute{
+					"accept_untrusted_certs":      dataBool("Whether untrusted certificates are accepted."),
+					"is_created_from_secret_yaml": dataBool("Whether the token and certificate were taken from a secret YAML."),
+				}},
+			},
+		},
+		ConfigValidators: func() []resource.ConfigValidator {
+			return []resource.ConfigValidator{seKubernetesAuthBlockValidator{}}
+		},
+		ExpandWithPrior: func(ctx context.Context, plan, prior endpointValues) (endpointWire, diag.Diagnostics) {
+			attrTypes := serviceEndpointKubernetesSpec().resourceAttrTypes()
+			planModel, diags := modelOf[serviceEndpointKubernetesModel](ctx, attrTypes, plan)
+			if diags.HasError() {
+				return endpointWire{}, diags
+			}
+			var ep *serviceendpoint.ServiceEndpoint
+			var err error
+			if prior == nil {
+				ep, err = seKubernetesBuildEndpoint(planModel)
+			} else {
+				priorModel, d := modelOf[serviceEndpointKubernetesModel](ctx, attrTypes, prior)
+				diags.Append(d...)
+				ep, err = seKubernetesBuildEndpointFrom(planModel, &priorModel)
+			}
+			if err != nil {
+				diags.Append(expandError(err)...)
+				return endpointWire{}, diags
+			}
+			return wireOfEndpoint(ep), diags
+		},
+		WriteState: func(ctx context.Context, plan, prior endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error) {
+			attrTypes := serviceEndpointKubernetesSpec().resourceAttrTypes()
+			model, diags := modelOf[serviceEndpointKubernetesModel](ctx, attrTypes, plan)
+			if diags.HasError() {
+				return plan, fmt.Errorf("%s", diags.Errors()[0].Detail())
+			}
+			var priorModel serviceEndpointKubernetesModel
+			if prior != nil {
+				priorModel, diags = modelOf[serviceEndpointKubernetesModel](ctx, attrTypes, prior)
+				if diags.HasError() {
+					return plan, fmt.Errorf("%s", diags.Errors()[0].Detail())
+				}
+			}
+			sent := &serviceendpoint.ServiceEndpoint{Authorization: &serviceendpoint.EndpointAuthorization{Scheme: converter.String(wire.Scheme)}}
+			seKubernetesApplyResult(ctx, &model, sent, written, priorModel)
+			values, diags := valuesOf(ctx, attrTypes, model)
+			if diags.HasError() {
+				return plan, fmt.Errorf("%s", diags.Errors()[0].Detail())
+			}
+			return values, nil
+		},
+		Refresh: func(ctx context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			attrTypes := serviceEndpointKubernetesSpec().resourceAttrTypes()
+			model, diags := modelOf[serviceEndpointKubernetesModel](ctx, attrTypes, state)
+			if diags.HasError() {
+				return state, diags
+			}
+			if ep.Data != nil {
+				if v, ok := (*ep.Data)[seKubKeyAuthorizationType]; ok {
+					model.AuthorizationType = types.StringValue(v)
+				}
+			}
+			model.ServiceAccountName, model.SecretName, model.RoleBindingName = seKubernetesServerNames(ep, model)
+			seKubernetesFlattenBlocks(ep, &model)
+			values, d := valuesOf(ctx, attrTypes, model)
+			diags.Append(d...)
+			return values, diags
+		},
+		AfterWrite: func(ctx context.Context, c *client.AggregatedClient, op idOp, state endpointValues, _, written *serviceendpoint.ServiceEndpoint) diag.Diagnostics {
+			var diags diag.Diagnostics
+			if op != opCreate {
+				return diags
+			}
+			opState, opMessage, opErr := seKubernetesAwaitOperation(ctx, c.ServiceEndpointClient, *written.Id, state.str(attrEndpointProj).ValueString(), written.OperationStatus)
+			switch {
+			case opErr != nil:
+				diags.AddWarning("Service endpoint verification not confirmed", opErr.Error())
+			case opState == seKubernetesOperationFailed:
+				diags.AddWarning("Service endpoint verification failed", opMessage)
+			}
+			return diags
+		},
+		DataFill: func(ctx context.Context, base endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			attrTypes := serviceEndpointKubernetesSpec().dataAttrTypes()
+			config, diags := modelOf[serviceEndpointKubernetesDataModel](ctx, attrTypes, base)
+			if diags.HasError() {
+				return base, diags
+			}
+			config.AuthorizationType = endpointDataValue(ep, seKubKeyAuthorizationType)
+			config.Authorization = serviceEndpointAuthMap(ctx, ep)
+			for _, name := range []struct {
+				key string
+				dst *types.String
+			}{
+				{seKubKeyServiceAccountName, &config.ServiceAccountName},
+				{seKubKeySecretName, &config.SecretName},
+				{seKubKeyRoleBindingName, &config.RoleBindingName},
+			} {
+				if v, ok := seKubernetesEndpointValue(ep, name.key); ok {
+					*name.dst = types.StringValue(v)
+				} else {
+					*name.dst = types.StringValue("")
+				}
+			}
 
-func (r *ServiceEndpointKubernetesResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
+			state := serviceEndpointKubernetesModel{AuthorizationType: config.AuthorizationType}
+			seKubernetesFlattenBlocks(ep, &state)
+			config.AzureSubscription = make([]seKubernetesAzureSubData, 0, len(state.AzureSubscription))
+			for _, s := range state.AzureSubscription {
+				config.AzureSubscription = append(config.AzureSubscription, seKubernetesAzureSubData{
+					AzureEnvironment: s.AzureEnvironment, ClusterName: s.ClusterName, SubscriptionID: s.SubscriptionID,
+					SubscriptionName: s.SubscriptionName, TenantID: s.TenantID, ResourceGroupID: s.ResourceGroupID,
+					Namespace: s.Namespace, ClusterAdmin: s.ClusterAdmin, SPNID: seKubernetesNullToEmpty(s.SPNID),
+					SPNCreationMethod:              seKubernetesNullToEmpty(s.SPNCreationMethod),
+					AzureAccessTokenFetchingMethod: seKubernetesNullToEmpty(s.AzureAccessTokenFetchingMethod),
+				})
+			}
+			config.Kubeconfig = make([]seKubernetesKubeconfigData, 0, len(state.Kubeconfig))
+			for _, k := range state.Kubeconfig {
+				config.Kubeconfig = append(config.Kubeconfig, seKubernetesKubeconfigData{
+					ClusterContext: k.ClusterContext, AcceptUntrustedCerts: k.AcceptUntrustedCerts,
+				})
+			}
+			config.ServiceAccount = make([]seKubernetesServiceAcctData, 0, len(state.ServiceAccount))
+			for _, a := range state.ServiceAccount {
+				config.ServiceAccount = append(config.ServiceAccount, seKubernetesServiceAcctData{
+					AcceptUntrustedCerts: a.AcceptUntrustedCerts, IsCreatedFromSecretYaml: a.IsCreatedFromSecretYaml,
+				})
+			}
+			values, d := valuesOf(ctx, attrTypes, config)
+			diags.Append(d...)
+			return values, diags
+		},
 	}
-	agg, ok := req.ProviderData.(*client.AggregatedClient)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Provider Data",
-			fmt.Sprintf("Expected *client.AggregatedClient, got: %T", req.ProviderData),
-		)
-		return
-	}
-	r.client = agg
-}
-
-// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
-// given by name). Secrets are never returned by the API: kube_config, ca_cert, token, spn_key and
-// azure_access_token stay null in the imported state.
-func (r *ServiceEndpointKubernetesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 type serviceEndpointKubernetesModel struct {
@@ -393,193 +435,52 @@ type seKubernetesServiceAccountModel struct {
 	IsCreatedFromSecretYaml types.Bool `tfsdk:"is_created_from_secret_yaml"`
 }
 
-func (r *ServiceEndpointKubernetesResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var plan serviceEndpointKubernetesModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpoint, err := seKubernetesBuildEndpoint(plan)
-	if err != nil {
-		resp.Diagnostics.AddError("Error building service endpoint", err.Error())
-		return
-	}
-
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-
-	endpoint.ServiceEndpointProjectReferences = &[]serviceendpoint.ServiceEndpointProjectReference{
-		{
-			ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-			Name:             converter.String(name),
-			Description:      converter.String(description),
-		},
-	}
-
-	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{
-		Endpoint: endpoint,
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Error creating service endpoint", err.Error())
-		return
-	}
-
-	if created == nil || created.Id == nil {
-		resp.Diagnostics.AddError("Error creating service endpoint", "the API returned no service endpoint ID")
-		return
-	}
-
-	// State comes from the plan and the write's own response, never from a read
-	// issued straight after the write: the service is eventually consistent.
-	plan.ID = types.StringValue(created.Id.String())
-	seKubernetesApplyResult(ctx, &plan, endpoint, created, serviceEndpointKubernetesModel{})
-
-	// The endpoint exists from here on, so none of what follows fails the
-	// apply: it is reported as a warning.
-	opState, opMessage, opErr := seKubernetesAwaitOperation(ctx, r.client.ServiceEndpointClient, *created.Id, plan.ProjectID.ValueString(), created.OperationStatus)
-	switch {
-	case opErr != nil:
-		resp.Diagnostics.AddWarning("Service endpoint verification not confirmed", opErr.Error())
-	case opState == seKubernetesOperationFailed:
-		resp.Diagnostics.AddWarning("Service endpoint verification failed", opMessage)
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+type serviceEndpointKubernetesDataModel struct {
+	ProjectID           types.String                  `tfsdk:"project_id"`
+	ServiceEndpointID   types.String                  `tfsdk:"service_endpoint_id"`
+	ServiceEndpointName types.String                  `tfsdk:"service_endpoint_name"`
+	Description         types.String                  `tfsdk:"description"`
+	ApiserverURL        types.String                  `tfsdk:"apiserver_url"`
+	AuthorizationType   types.String                  `tfsdk:"authorization_type"`
+	Authorization       types.Map                     `tfsdk:"authorization"`
+	ServiceAccountName  types.String                  `tfsdk:"service_account_name"`
+	SecretName          types.String                  `tfsdk:"secret_name"`
+	RoleBindingName     types.String                  `tfsdk:"role_binding_name"`
+	AzureSubscription   []seKubernetesAzureSubData    `tfsdk:"azure_subscription"`
+	Kubeconfig          []seKubernetesKubeconfigData  `tfsdk:"kubeconfig"`
+	ServiceAccount      []seKubernetesServiceAcctData `tfsdk:"service_account"`
 }
 
-func (r *ServiceEndpointKubernetesResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointKubernetesModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := state.ProjectID.ValueString()
-
-	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
-		EndpointId: &endpointID,
-		Project:    &projectID,
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
-		return
-	}
-	if ep == nil || ep.Id == nil {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	if ep.Name != nil {
-		state.ServiceEndpointName = types.StringValue(*ep.Name)
-	}
-	if ep.Description != nil {
-		state.Description = types.StringValue(*ep.Description)
-	}
-	if ep.Url != nil {
-		state.ApiserverURL = types.StringValue(*ep.Url)
-	}
-	if ep.Data != nil {
-		if v, ok := (*ep.Data)[seKubKeyAuthorizationType]; ok {
-			state.AuthorizationType = types.StringValue(v)
-		}
-	}
-
-	scheme := ""
-	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
-		scheme = *ep.Authorization.Scheme
-	}
-	state.Authorization = seKubernetesBuildAuthMap(ctx, scheme)
-	state.ServiceAccountName, state.SecretName, state.RoleBindingName = seKubernetesServerNames(ep, state)
-	seKubernetesFlattenBlocks(ep, &state)
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+// The data source's blocks carry the non-secret values only.
+type seKubernetesAzureSubData struct {
+	AzureEnvironment               types.String `tfsdk:"azure_environment"`
+	ClusterName                    types.String `tfsdk:"cluster_name"`
+	SubscriptionID                 types.String `tfsdk:"subscription_id"`
+	SubscriptionName               types.String `tfsdk:"subscription_name"`
+	TenantID                       types.String `tfsdk:"tenant_id"`
+	ResourceGroupID                types.String `tfsdk:"resourcegroup_id"`
+	Namespace                      types.String `tfsdk:"namespace"`
+	ClusterAdmin                   types.Bool   `tfsdk:"cluster_admin"`
+	SPNID                          types.String `tfsdk:"spn_id"`
+	SPNCreationMethod              types.String `tfsdk:"spn_creation_method"`
+	AzureAccessTokenFetchingMethod types.String `tfsdk:"azure_access_token_fetching_method"`
 }
 
-func (r *ServiceEndpointKubernetesResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var plan serviceEndpointKubernetesModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	var state serviceEndpointKubernetesModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-
-	endpoint, err := seKubernetesBuildEndpointFrom(plan, &state)
-	if err != nil {
-		resp.Diagnostics.AddError("Error building service endpoint", err.Error())
-		return
-	}
-
-	endpoint.Id = &endpointID
-	endpoint.ServiceEndpointProjectReferences = &[]serviceendpoint.ServiceEndpointProjectReference{
-		{
-			ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-			Name:             converter.String(name),
-			Description:      converter.String(description),
-		},
-	}
-
-	updated, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
-		Endpoint:   endpoint,
-		EndpointId: &endpointID,
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating service endpoint", err.Error())
-		return
-	}
-
-	plan.ID = state.ID
-	seKubernetesApplyResult(ctx, &plan, endpoint, updated, state)
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+type seKubernetesKubeconfigData struct {
+	ClusterContext       types.String `tfsdk:"cluster_context"`
+	AcceptUntrustedCerts types.Bool   `tfsdk:"accept_untrusted_certs"`
 }
 
-func (r *ServiceEndpointKubernetesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointKubernetesModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+type seKubernetesServiceAcctData struct {
+	AcceptUntrustedCerts    types.Bool `tfsdk:"accept_untrusted_certs"`
+	IsCreatedFromSecretYaml types.Bool `tfsdk:"is_created_from_secret_yaml"`
+}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := state.ProjectID.ValueString()
-	projectIDs := []string{projectID}
-
-	if err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
-		EndpointId: &endpointID,
-		ProjectIds: &projectIDs,
-	}); err != nil {
-		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())
+// seKubernetesNullToEmpty returns "" for a null string, as the typed data sources do for
+// values the endpoint does not carry.
+func seKubernetesNullToEmpty(v types.String) types.String {
+	if v.IsNull() || v.IsUnknown() {
+		return types.StringValue("")
 	}
+	return v
 }

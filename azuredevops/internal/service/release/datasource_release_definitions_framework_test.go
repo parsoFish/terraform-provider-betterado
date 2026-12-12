@@ -33,7 +33,7 @@ func releaseDefinitionsTestSetup(t *testing.T) (*releaseDefinitionsDataSource, *
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockReleaseClient(ctrl)
-	d := &releaseDefinitionsDataSource{client: &client.AggregatedClient{ReleaseClient: mock, Ctx: context.Background()}}
+	d := &releaseDefinitionsDataSource{client: &client.AggregatedClient{ReleaseClient: mock}}
 	var resp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

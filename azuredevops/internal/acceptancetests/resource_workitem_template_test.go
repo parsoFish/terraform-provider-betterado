@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -23,7 +23,7 @@ import (
 // workItemTemplateAccClient builds an AggregatedClient from the AZDO env vars, for
 // the read-back and destroy checks (the provider factories do not expose Meta).
 func workItemTemplateAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // workItemTemplateAccTeamHCL reads the default team of the shared fixture project.
@@ -85,10 +85,10 @@ func workItemTemplateAccLive(s *terraform.State, node string) (*workitemtracking
 		return nil, err
 	}
 	project, team := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
-	return clients.WorkItemTrackingClient.GetTemplate(clients.Ctx, workitemtracking.GetTemplateArgs{Project: &project, Team: &team, TemplateId: &id})
+	return clients.WorkItemTrackingClient.GetTemplate(context.Background(), workitemtracking.GetTemplateArgs{Project: &project, Team: &team, TemplateId: &id})
 }
 
-// workItemTemplateAccCheckLive asserts the live template carries the name, description and the field values, and captures the evidence.
+// workItemTemplateAccCheckLive asserts the live template carries the name, description and the field values.
 func workItemTemplateAccCheckLive(node, name, description string, fields map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		var t *workitemtracking.WorkItemTemplate
@@ -124,9 +124,6 @@ func workItemTemplateAccCheckLive(node, name, description string, fields map[str
 		if converter.ToString(t.WorkItemTypeName, "") != "Task" {
 			return fmt.Errorf("live template work item type = %q, want Task", converter.ToString(t.WorkItemTypeName, ""))
 		}
-		attrs := s.RootModule().Resources[node].Primary.Attributes
-		url := fmt.Sprintf("%s/%s/%s/_apis/wit/templates/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], attrs["team_id"], t.Id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitem_template", url, t)
 		return nil
 	}
 }
@@ -147,7 +144,7 @@ func workItemTemplateAccDestroyed(s *terraform.State) error {
 		}
 		project, team := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.WorkItemTrackingClient.GetTemplate(clients.Ctx, workitemtracking.GetTemplateArgs{Project: &project, Team: &team, TemplateId: &id})
+			_, getErr := clients.WorkItemTrackingClient.GetTemplate(context.Background(), workitemtracking.GetTemplateArgs{Project: &project, Team: &team, TemplateId: &id})
 			if getErr == nil {
 				return fmt.Errorf("template %s still exists after destroy", id)
 			}

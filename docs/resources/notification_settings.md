@@ -3,12 +3,12 @@
 page_title: "betterado_notification_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the organisation-wide Azure DevOps notification settings. There is one set per organisation: destroying the resource restores the service default (eachMember).
+  Manages the organisation-wide Azure DevOps notification settings. There is one set per organisation and it always exists, so creating the resource adopts it (the current value is recorded) and destroying the resource puts the recorded value back. An imported resource has no recorded value: destroying it leaves the settings as they are.
 ---
 
 # betterado_notification_settings (Resource)
 
-Manages the organisation-wide Azure DevOps notification settings. There is one set per organisation: destroying the resource restores the service default (`eachMember`).
+Manages the organisation-wide Azure DevOps notification settings. There is one set per organisation and it always exists, so creating the resource adopts it (the current value is recorded) and destroying the resource puts the recorded value back. An imported resource has no recorded value: destroying it leaves the settings as they are.
 
 ## Example Usage
 

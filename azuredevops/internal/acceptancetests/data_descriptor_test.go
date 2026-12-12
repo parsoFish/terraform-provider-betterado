@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -109,7 +109,7 @@ data "betterado_descriptor" "test" {
 }
 `,
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)Invalid UUID.*not-a-uuid`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"storage_key"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})
@@ -131,15 +131,13 @@ func checkDescriptorReadBack(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.GraphClient.GetDescriptor(clients.Ctx, graph.GetDescriptorArgs{StorageKey: &key})
+		got, err := clients.GraphClient.GetDescriptor(context.Background(), graph.GetDescriptorArgs{StorageKey: &key})
 		if err != nil {
 			return fmt.Errorf("reading the descriptor of %s: %w", key, err)
 		}
 		if got == nil || got.Value == nil || *got.Value != res.Primary.Attributes["descriptor"] {
 			return fmt.Errorf("descriptor in state %q does not match the service", res.Primary.Attributes["descriptor"])
 		}
-		url := fmt.Sprintf("%s/_apis/graph/descriptors/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), key)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-descriptor", url, got)
 		return nil
 	}
 }

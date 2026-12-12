@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	sdkroles "github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 )
 
@@ -25,7 +26,7 @@ const (
 
 // sraPollInterval is the wait between polls (a variable so unit tests can
 // shorten it).
-var sraPollInterval = 5 * time.Second
+var sraPollInterval time.Duration // zero: the retry package's default
 
 // sraStableReads is how many consecutive polls must agree before a change is
 // taken as settled. The list endpoint is eventually consistent and a stale
@@ -60,53 +61,29 @@ func isInheritedAccess(a *sdkroles.SecurityRoleAssignment) bool {
 	return a != nil && a.Access != nil && strings.EqualFold(*a.Access, accessInherited)
 }
 
-// sleepCtx waits for d, returning early with the context's error when the
-// context is cancelled.
-func sleepCtx(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
-}
-
-// withLastError appends the last transient error a poll saw to its outcome, so
-// a timeout names what the API kept answering.
-func withLastError(err, last error) error {
-	if err == nil || last == nil {
-		return err
-	}
-	return fmt.Errorf("%w (last transient error: %v)", err, last)
-}
-
 // pollStable calls check until it reports done sraStableReads times in a row,
-// the timeout passes or ctx is cancelled. check returns a non-nil error only for
-// a failure that waiting cannot cure; that error ends the poll at once.
+// the timeout passes or ctx is cancelled. check returns an error for a failure
+// that waiting cannot cure (see isPermanentPollError); that error ends the poll at
+// once. Any other error is the API still catching up and is polled through.
 func pollStable(ctx context.Context, timeout time.Duration, check func(ctx context.Context) (bool, error)) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	stable := 0
-	for {
-		done, err := check(ctx)
-		if err != nil {
-			return err
-		}
-		if done {
-			stable++
-			if stable >= sraStableReads {
-				return nil
-			}
-		} else {
-			stable = 0
-		}
-		if sleepErr := sleepCtx(ctx, sraPollInterval); sleepErr != nil {
-			return fmt.Errorf("timed out: %w", sleepErr)
-		}
+	err := retry.Until(ctx, retry.Options{
+		What:      "the security role assignment to settle",
+		Timeout:   timeout,
+		Interval:  sraPollInterval,
+		Stable:    sraStableReads,
+		Retryable: func(err error) bool { return !isPermanentPollError(err) },
+	}, check)
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) {
+		described := retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("timed out after %s waiting for %s", t.Timeout, t.What)
+		})
+		return withLastError(described, timedOut.LastError)
 	}
+	if err != nil && ctx.Err() == nil {
+		return fmt.Errorf("poll GetSecurityRoleAssignment: %w", err)
+	}
+	return err
 }
 
 // waitForAssignment polls the API until the explicit assignment reports the
@@ -120,7 +97,6 @@ func (r *securityRoleAssignmentFrameworkResource) waitForAssignment(
 	timeout time.Duration,
 ) (*sdkroles.SecurityRoleAssignment, error) {
 	var seen *sdkroles.SecurityRoleAssignment
-	var lastErr error
 	err := pollStable(ctx, timeout, func(ctx context.Context) (bool, error) {
 		assignment, err := r.client.SecurityRolesClient.GetSecurityRoleAssignment(ctx, &sdkroles.GetSecurityRoleAssignmentArgs{
 			Scope:      &scope,
@@ -128,11 +104,7 @@ func (r *securityRoleAssignmentFrameworkResource) waitForAssignment(
 			IdentityId: &identityID,
 		})
 		if err != nil {
-			if isPermanentPollError(err) {
-				return false, fmt.Errorf("poll GetSecurityRoleAssignment: %w", err)
-			}
-			lastErr = err
-			return false, nil
+			return false, err
 		}
 		if assignmentMatches(assignment, identityID, roleName) {
 			seen = assignment
@@ -141,7 +113,7 @@ func (r *securityRoleAssignmentFrameworkResource) waitForAssignment(
 		return false, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("waiting for security role assignment to reflect role %q: %w", roleName, withLastError(err, lastErr))
+		return nil, retry.Wrapf(err, "waiting for security role assignment to reflect role %q", roleName)
 	}
 	return seen, nil
 }
@@ -175,7 +147,6 @@ func (r *securityRoleAssignmentFrameworkResource) waitForDeletion(
 	identityID uuid.UUID,
 	timeout time.Duration,
 ) error {
-	var lastErr error
 	err := pollStable(ctx, timeout, func(ctx context.Context) (bool, error) {
 		assignment, err := r.client.SecurityRolesClient.GetSecurityRoleAssignment(ctx, &sdkroles.GetSecurityRoleAssignmentArgs{
 			Scope:      &scope,
@@ -186,17 +157,22 @@ func (r *securityRoleAssignmentFrameworkResource) waitForDeletion(
 			if isAssignmentNotFound(err) {
 				return true, nil
 			}
-			if isPermanentPollError(err) {
-				return false, fmt.Errorf("poll GetSecurityRoleAssignment: %w", err)
-			}
-			lastErr = err
-			return false, nil
+			return false, err
 		}
 		return isAssignmentGone(assignment) || isInheritedAccess(assignment), nil
 	})
 	if err != nil {
 		return fmt.Errorf("waiting for security role assignment to be deleted (scope=%s resource_id=%s identity_id=%s): %w",
-			scope, resourceID, identityID.String(), withLastError(err, lastErr))
+			scope, resourceID, identityID.String(), err)
 	}
 	return nil
+}
+
+// withLastError appends the last transient error a poll saw to its outcome, so
+// a timeout names what the API kept answering.
+func withLastError(err, last error) error {
+	if err == nil || last == nil {
+		return err
+	}
+	return fmt.Errorf("%w (last transient error: %v)", err, last)
 }

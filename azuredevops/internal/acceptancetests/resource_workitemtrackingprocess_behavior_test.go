@@ -3,10 +3,12 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -16,9 +18,23 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const behaviorAccParent = "System.PortfolioBacklogBehavior"
+
+const (
+	// behaviorAccReadLagTimeout bounds the wait for the service to serve a behavior it has just created.
+	behaviorAccReadLagTimeout  = 2 * time.Minute
+	behaviorAccReadLagInterval = 2 * time.Second
+	// behaviorAccNotServedCode is the service's answer for a behavior its replica does not hold yet.
+	behaviorAccNotServedCode = "VS403192"
+)
+
+// behaviorAccNotYetServed reports the service answering that the behavior does not exist.
+func behaviorAccNotYetServed(err error) bool {
+	return utils.ResponseWasNotFound(err) || strings.Contains(err.Error(), behaviorAccNotServedCode)
+}
 
 func TestAccWorkitemtrackingprocessBehavior_Basic(t *testing.T) {
 	processName := testutils.GenerateResourceName()
@@ -44,7 +60,7 @@ func TestAccWorkitemtrackingprocessBehavior_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "fields.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "fields.0.name", "Stack Rank"),
 					resource.TestCheckResourceAttr(tfNode, "fields.0.reference_name", "Microsoft.VSTS.Common.StackRank"),
-					behaviorAccCaptureEvidence(tfNode),
+					behaviorAccCheckServed(tfNode),
 					behaviorAccCheckRemote(tfNode, behaviorName, "FF8800"),
 				),
 			},
@@ -130,7 +146,7 @@ resource "betterado_workitemtrackingprocess_behavior" "test" {
 }
 
 func behaviorAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // behaviorAccCheckRemote reads the behavior back from the service and compares
@@ -152,7 +168,7 @@ func behaviorAccCheckRemote(tfNode, name, color string) resource.TestCheckFunc {
 		ref := res.Primary.Attributes["reference_name"]
 		// The service is eventually consistent after a write: wait for it to show the change.
 		return testutils.EventuallyGone(func() error {
-			got, err := agg.WorkItemTrackingProcessClient.GetProcessBehavior(agg.Ctx, workitemtrackingprocess.GetProcessBehaviorArgs{
+			got, err := agg.WorkItemTrackingProcessClient.GetProcessBehavior(context.Background(), workitemtrackingprocess.GetProcessBehaviorArgs{
 				ProcessId: &processID, BehaviorRefName: &ref,
 			})
 			if err != nil {
@@ -169,7 +185,7 @@ func behaviorAccCheckRemote(tfNode, name, color string) resource.TestCheckFunc {
 	}
 }
 
-func behaviorAccCaptureEvidence(tfNode string) resource.TestCheckFunc {
+func behaviorAccCheckServed(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -184,14 +200,24 @@ func behaviorAccCaptureEvidence(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		ref := res.Primary.Attributes["reference_name"]
-		apiResponse, err := agg.WorkItemTrackingProcessClient.GetProcessBehavior(agg.Ctx, workitemtrackingprocess.GetProcessBehaviorArgs{
-			ProcessId: &processID, BehaviorRefName: &ref,
+		// The provider built its state from the create's own response, and the data sources in the same apply
+		// read the behavior. This direct read is the test's own and goes to whichever replica answers: for a
+		// moment after the create the service can still answer VS403192 "behavior does not exist". Wait for it,
+		// bounded; any other error is final.
+		_, err = retry.UntilValue(context.Background(), retry.Options{
+			What:      fmt.Sprintf("the service to serve the behavior %s it created", ref),
+			Timeout:   behaviorAccReadLagTimeout,
+			Interval:  behaviorAccReadLagInterval,
+			Retryable: behaviorAccNotYetServed,
+		}, func(ctx context.Context) (*workitemtrackingprocess.ProcessBehavior, bool, error) {
+			got, err := agg.WorkItemTrackingProcessClient.GetProcessBehavior(ctx, workitemtrackingprocess.GetProcessBehaviorArgs{
+				ProcessId: &processID, BehaviorRefName: &ref,
+			})
+			return got, err == nil, err
 		})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/behaviors/%s?api-version=7.1-preview.2", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), processID, ref)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-behavior", url, apiResponse)
 		return nil
 	}
 }
@@ -213,7 +239,7 @@ func behaviorAccCheckDestroyed(s *terraform.State) error {
 		}
 		ref := res.Primary.Attributes["reference_name"]
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := agg.WorkItemTrackingProcessClient.GetProcessBehavior(agg.Ctx, workitemtrackingprocess.GetProcessBehaviorArgs{
+			_, getErr := agg.WorkItemTrackingProcessClient.GetProcessBehavior(context.Background(), workitemtrackingprocess.GetProcessBehaviorArgs{
 				ProcessId: &processID, BehaviorRefName: &ref,
 			})
 			if getErr == nil {

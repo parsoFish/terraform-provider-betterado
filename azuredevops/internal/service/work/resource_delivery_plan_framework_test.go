@@ -52,7 +52,7 @@ func deliveryPlanTestNewResource(t *testing.T) (*DeliveryPlanResource, *azdosdkm
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
 	coreClient := azdosdkmocks.NewMockCoreClient(ctrl)
-	return &DeliveryPlanResource{client: &client.AggregatedClient{WorkClient: work, CoreClient: coreClient, Ctx: context.Background()}}, work, coreClient
+	return &DeliveryPlanResource{client: &client.AggregatedClient{WorkClient: work, CoreClient: coreClient}}, work, coreClient
 }
 
 func deliveryPlanTestNullModel() deliveryPlanModel {
@@ -136,11 +136,6 @@ func deliveryPlanTestRaw(t *testing.T, m deliveryPlanModel) tftypes.Value {
 	plan := tfsdk.Plan{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}
 	require.False(t, plan.Set(context.Background(), &m).HasError())
 	return plan.Raw
-}
-
-func deliveryPlanTestNullRaw(t *testing.T) tftypes.Value {
-	_, typ := deliveryPlanTestSchemaType(t)
-	return tftypes.NewValue(typ, nil)
 }
 
 // deliveryPlanTestAPIFields is the card settings the service holds: it derives

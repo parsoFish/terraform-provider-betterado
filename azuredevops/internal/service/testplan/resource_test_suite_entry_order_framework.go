@@ -3,7 +3,10 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -29,8 +32,8 @@ var (
 
 // TestSuiteEntryOrderResource is the terraform-plugin-framework implementation of
 // betterado_test_suite_entry_order: the order of the child suites and test cases of a
-// test suite. There is one per suite; destroying it stops managing the order and leaves
-// the suite as it is, because the service has no way to unset an order.
+// test suite. There is one per suite; creating it records the order the suite has, and
+// destroying it puts that order back.
 type TestSuiteEntryOrderResource struct {
 	client *client.AggregatedClient
 }
@@ -53,7 +56,9 @@ var testSuiteEntryOrderEntryAttrTypes = map[string]attr.Type{
 func (r *TestSuiteEntryOrderResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the order of the entries (child suites and test cases) of a test suite. " +
-			"The list must name every entry of the suite. Destroying the resource leaves the order as it is.",
+			"A suite always has an order, so creating the resource adopts it (it records the current order) and destroying the " +
+			"resource restores the recorded order; a resource that was imported has no recorded order and leaves the suite as it is. " +
+			"The list must name every entry of the suite.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -191,7 +196,7 @@ func (r *TestSuiteEntryOrderResource) ValidateConfig(ctx context.Context, req re
 
 // apply puts the suite's entries in the wanted order and returns the order the service
 // reports afterwards.
-func (r *TestSuiteEntryOrderResource) apply(ctx context.Context, model *testSuiteEntryOrderModel) ([]testSuiteEntryOrderEntry, error) {
+func (r *TestSuiteEntryOrderResource) apply(ctx context.Context, model *testSuiteEntryOrderModel, hooks testSuiteEntryOrderHooks) ([]testSuiteEntryOrderEntry, error) {
 	projectID := model.ProjectID.ValueString()
 	suiteID, err := testSuiteEntryOrderParseID(model.SuiteID.ValueString(), "suite_id")
 	if err != nil {
@@ -201,7 +206,7 @@ func (r *TestSuiteEntryOrderResource) apply(ctx context.Context, model *testSuit
 	if err != nil {
 		return nil, err
 	}
-	return testSuiteEntryOrderApply(ctx, r.client.TestPlanClient, projectID, suiteID, wanted)
+	return testSuiteEntryOrderApplyHooked(ctx, r.client.TestPlanClient, projectID, suiteID, wanted, hooks)
 }
 
 func (r *TestSuiteEntryOrderResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -210,12 +215,12 @@ func (r *TestSuiteEntryOrderResource) Create(ctx context.Context, req resource.C
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	observed, err := r.apply(ctx, &model)
+	model.ID = types.StringValue(model.ProjectID.ValueString() + "/" + model.SuiteID.ValueString())
+	observed, err := r.apply(ctx, &model, r.adoptionHooks(ctx, resp.Private, &resp.State, model, &resp.Diagnostics))
 	if err != nil {
 		resp.Diagnostics.AddError("Error ordering the test suite entries", err.Error())
 		return
 	}
-	model.ID = types.StringValue(model.ProjectID.ValueString() + "/" + model.SuiteID.ValueString())
 	model.Entries = testSuiteEntryOrderList(observed)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -234,7 +239,7 @@ func (r *TestSuiteEntryOrderResource) Read(ctx context.Context, req resource.Rea
 	}
 	entries, err := r.client.TestPlanClient.GetSuiteEntries(ctx, testplan.GetSuiteEntriesArgs{Project: &projectID, SuiteId: &suiteID})
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -251,7 +256,7 @@ func (r *TestSuiteEntryOrderResource) Update(ctx context.Context, req resource.U
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	observed, err := r.apply(ctx, &model)
+	observed, err := r.apply(ctx, &model, testSuiteEntryOrderHooks{})
 	if err != nil {
 		resp.Diagnostics.AddError("Error ordering the test suite entries", err.Error())
 		return
@@ -261,9 +266,15 @@ func (r *TestSuiteEntryOrderResource) Update(ctx context.Context, req resource.U
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// Delete stops managing the order: the service cannot unset it, so the suite keeps the
-// order it has.
-func (r *TestSuiteEntryOrderResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+// Delete puts the entries back in the order the suite had when the resource adopted it, and
+// reads the order back. A resource that was imported has no record and leaves the order as it is.
+func (r *TestSuiteEntryOrderResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var model testSuiteEntryOrderModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.restoreOrder(ctx, req.Private, &model)...)
 }
 
 func (r *TestSuiteEntryOrderResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

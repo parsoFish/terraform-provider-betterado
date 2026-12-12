@@ -106,7 +106,7 @@ func (d *policyConfigurationRevisionsDataSource) Read(ctx context.Context, req d
 		skip := int(model.Skip.ValueInt64())
 		args.Skip = &skip
 	}
-	revisions, err := d.client.PolicyClient.GetPolicyConfigurationRevisions(d.client.Ctx, args)
+	revisions, err := d.client.PolicyClient.GetPolicyConfigurationRevisions(ctx, args)
 	if utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Policy configuration not found",
 			fmt.Sprintf("project %q has no policy configuration %d", projectID, configurationID))

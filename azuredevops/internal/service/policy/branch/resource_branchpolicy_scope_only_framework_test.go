@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -19,12 +21,64 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
 const scopeOnlyTestProject = "11111111-1111-1111-1111-111111111111"
+
+// scopeOnlyBranchPolicyKind names one scope-only policy type under test.
+type scopeOnlyBranchPolicyKind struct {
+	resourceSuffix string
+	typeID         uuid.UUID
+	label          string
+	spec           policybase.Spec
+}
+
+var (
+	copilotCodeReviewKind = scopeOnlyBranchPolicyKind{"_branch_policy_copilot_code_review", CopilotCodeReview, "Automatic Copilot code review", copilotCodeReviewSpec}
+	proofOfPresenceKind   = scopeOnlyBranchPolicyKind{"_branch_policy_proof_of_presence", ProofOfPresence, "Proof Of Presence", proofOfPresenceSpec}
+)
+
+// scopeOnlyBranchPolicyModel is the state model of a scope-only branch policy
+// as the tests write it.
+type scopeOnlyBranchPolicyModel struct {
+	ID        types.String `tfsdk:"id"`
+	ProjectID types.String `tfsdk:"project_id"`
+	Enabled   types.Bool   `tfsdk:"enabled"`
+	Blocking  types.Bool   `tfsdk:"blocking"`
+	Settings  types.List   `tfsdk:"settings"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+type scopeOnlyBranchPolicySettingsModel struct {
+	Scope types.List `tfsdk:"scope"`
+}
+
+func scopeOnlyBranchPolicySettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"scope": types.ListType{ElemType: types.ObjectType{AttrTypes: scopeAttrTypes()}},
+	}
+}
+
+func expandScopeOnlyBranchPolicy(ctx context.Context, kind scopeOnlyBranchPolicyKind, m *scopeOnlyBranchPolicyModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, kind.spec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenScopeOnlyBranchPolicy(ctx context.Context, kind scopeOnlyBranchPolicyKind, m *scopeOnlyBranchPolicyModel, pc *policy.PolicyConfiguration, projectID string) diag.Diagnostics {
+	return policytest.Flatten(ctx, kind.spec, m, pc, projectID)
+}
 
 // scopeOnlyTestKinds are the policy types built on scopeOnlyBranchPolicyKind;
 // every test runs against each of them.
@@ -36,7 +90,7 @@ var scopeOnlyTestKinds = map[string]scopeOnlyBranchPolicyKind{
 func scopeOnlyTestSchema(t *testing.T, kind scopeOnlyBranchPolicyKind) schema.Schema {
 	t.Helper()
 	var resp resource.SchemaResponse
-	(&scopeOnlyBranchPolicyResource{kind: kind}).Schema(context.Background(), resource.SchemaRequest{}, &resp)
+	policybase.NewResource(kind.spec).Schema(context.Background(), resource.SchemaRequest{}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "schema: %v", resp.Diagnostics)
 	return resp.Schema
 }
@@ -98,7 +152,7 @@ func scopeOnlyTestAPI(kind scopeOnlyBranchPolicyKind, id, revision int, ref stri
 
 type scopeOnlyTestHarness struct {
 	kind   scopeOnlyBranchPolicyKind
-	r      *scopeOnlyBranchPolicyResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema schema.Schema
 }
@@ -108,7 +162,7 @@ func newScopeOnlyTestHarness(t *testing.T, kind scopeOnlyBranchPolicyKind) scope
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return scopeOnlyTestHarness{
 		kind:   kind,
-		r:      &scopeOnlyBranchPolicyResource{kind: kind, client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}},
+		r:      policytest.NewResource(kind.spec, &client.AggregatedClient{PolicyClient: mock}),
 		mock:   mock,
 		schema: scopeOnlyTestSchema(t, kind),
 	}
@@ -413,7 +467,7 @@ func TestUnitScopeOnlyBranchPolicy_Schema(t *testing.T) {
 			assert.True(t, runMatch(types.StringNull()))
 
 			var meta resource.MetadataResponse
-			(&scopeOnlyBranchPolicyResource{kind: kind}).Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
+			policybase.NewResource(kind.spec).Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
 			assert.Equal(t, "betterado"+kind.resourceSuffix, meta.TypeName)
 		})
 	}
@@ -438,17 +492,17 @@ func TestUnitScopeOnlyBranchPolicy_TypeNames(t *testing.T) {
 
 // ── the data source ──────────────────────────────────────────────────────────
 
-func scopeOnlyTestDataSource(t *testing.T, kind scopeOnlyBranchPolicyKind) (*scopeOnlyBranchPolicyDataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
+func scopeOnlyTestDataSource(t *testing.T, kind scopeOnlyBranchPolicyKind) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := &scopeOnlyBranchPolicyDataSource{kind: kind, client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	ds := policytest.NewDataSource(kind.spec, &client.AggregatedClient{PolicyClient: mock})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)
 	return ds, mock, sresp
 }
 
-func scopeOnlyTestDataRead(t *testing.T, ds *scopeOnlyBranchPolicyDataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
+func scopeOnlyTestDataRead(t *testing.T, ds datasource.DataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
 	t.Helper()
 	in := scopeOnlyBranchPolicyModel{
 		ID: types.StringValue(id), ProjectID: types.StringValue(scopeOnlyTestProject),

@@ -21,12 +21,6 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestExtensionStatesDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewExtensionStatesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_extension_states", resp.TypeName)
-}
-
 func TestExtensionStatesDataSource_Configure(t *testing.T) {
 	extensionReadsTestConfigure(t, NewExtensionStatesDataSource().(datasource.DataSourceWithConfigure))
 }
@@ -35,13 +29,13 @@ func TestExtensionStatesDataSource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockExtensionmgmtreadsClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads}
 
 	checked := time.Date(2026, 11, 24, 2, 0, 4, 937000000, time.UTC)
 	updated := time.Date(2026, 11, 24, 2, 0, 4, 940000000, time.UTC)
 	issueType := extensionmanagement.InstalledExtensionStateIssueTypeValues.Warning
 	reads.EXPECT().
-		GetExtensionStates(clients.Ctx, extensionmgmtreads.GetExtensionStatesArgs{
+		GetExtensionStates(context.Background(), extensionmgmtreads.GetExtensionStatesArgs{
 			IncludeDisabled:           converter.Bool(false),
 			IncludeInstallationIssues: converter.Bool(true),
 		}).
@@ -97,8 +91,8 @@ func TestExtensionStatesDataSource_Read_Empty(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockExtensionmgmtreadsClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetExtensionStates(clients.Ctx, extensionmgmtreads.GetExtensionStatesArgs{}).Return(nil, nil).Times(1)
+	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads}
+	reads.EXPECT().GetExtensionStates(context.Background(), extensionmgmtreads.GetExtensionStatesArgs{}).Return(nil, nil).Times(1)
 
 	var out extensionStatesDataModel
 	resp := extensionReadsTestRead(t, NewExtensionStatesDataSource(), clients, &extensionStatesDataModel{}, &out)
@@ -112,8 +106,8 @@ func TestExtensionStatesDataSource_Read_APIError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockExtensionmgmtreadsClient(ctrl)
-	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetExtensionStates(clients.Ctx, gomock.Any()).Return(nil, errors.New("boom")).Times(1)
+	clients := &client.AggregatedClient{ExtensionMgmtReadsClient: reads}
+	reads.EXPECT().GetExtensionStates(context.Background(), gomock.Any()).Return(nil, errors.New("boom")).Times(1)
 
 	resp := extensionReadsTestRead(t, NewExtensionStatesDataSource(), clients, &extensionStatesDataModel{}, nil)
 	require.True(t, resp.Diagnostics.HasError())

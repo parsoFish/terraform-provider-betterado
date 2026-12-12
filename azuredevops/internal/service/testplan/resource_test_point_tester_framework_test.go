@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -31,7 +32,7 @@ const (
 )
 
 func test09TesterResource(m *azdosdkmocks.MockTestplanClient) *TestPointTesterResource {
-	return &TestPointTesterResource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}
+	return &TestPointTesterResource{client: &client.AggregatedClient{TestPlanClient: m}}
 }
 
 func test09TesterPlan(testerID string) testPointTesterModel {
@@ -59,24 +60,6 @@ func test09ShortSettle(t *testing.T) {
 	oldTimeout, oldInterval := testPointTesterSettleTimeout, testPointTesterSettleInterval
 	testPointTesterSettleTimeout, testPointTesterSettleInterval = 60*time.Millisecond, 5*time.Millisecond
 	t.Cleanup(func() { testPointTesterSettleTimeout, testPointTesterSettleInterval = oldTimeout, oldInterval })
-}
-
-func TestUnitTestPointTesterResource_Schema(t *testing.T) {
-	r := NewTestPointTesterResource()
-	meta := resource.MetadataResponse{}
-	r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_test_point_tester", meta.TypeName)
-
-	s := resource.SchemaResponse{}
-	r.Schema(context.Background(), resource.SchemaRequest{}, &s)
-	require.False(t, s.Diagnostics.HasError(), "%v", s.Diagnostics)
-	attrs := s.Schema.Attributes
-	for _, name := range []string{"project_id", "plan_id", "suite_id", "point_id", "tester_id"} {
-		assert.True(t, attrs[name].IsRequired(), name)
-	}
-	for _, name := range []string{"id", "tester_display_name", "tester_unique_name"} {
-		assert.True(t, attrs[name].IsComputed(), name)
-	}
 }
 
 func TestUnitTestPointTesterResource_AdoptTrustsThePatchResponseAndRecordsThePriorTester(t *testing.T) {
@@ -143,6 +126,47 @@ func TestUnitTestPointTesterResource_AdoptTimesOutWithAClearError(t *testing.T) 
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "did not report tester "+test09TesterA)
+}
+
+// The record is saved before the write and the resource is kept as soon as the write is accepted,
+// so a settle that fails afterwards cannot lose the tester the point had.
+func TestUnitTestPointTesterResource_AdoptRecordsBeforeTheWriteAndKeepsTheResourceWhenTheSettleFails(t *testing.T) {
+	test09ShortSettle(t)
+	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
+	stale := []testplan.TestPoint{test09TesterPoint(test09TesterB)}
+	m.EXPECT().GetPointsList(gomock.Any(), gomock.Any()).Return(test09TesterList(test09TesterPoint(test09TesterB)), nil).AnyTimes()
+	m.EXPECT().UpdateTestPoints(gomock.Any(), gomock.Any()).Return(&stale, nil)
+
+	var order []string
+	var recorded testPointTesterPrior
+	_, _, err := test09TesterResource(m).testPointTesterAdoptThen(context.Background(), test09TesterPlan(test09TesterA), testPointTesterAdoptHooks{
+		record: func(p testPointTesterPrior) diag.Diagnostics {
+			order = append(order, "record")
+			recorded = p
+			return nil
+		},
+		accepted: func(testPointTesterKey) { order = append(order, "accepted") },
+	})
+
+	require.Error(t, err, "the settle fails")
+	assert.Equal(t, []string{"record", "accepted"}, order, "recorded before the write, kept once it was accepted")
+	assert.Equal(t, testPointTesterPrior{ID: test09TesterB}, recorded)
+}
+
+func TestUnitTestPointTesterResource_AdoptStopsBeforeTheWriteWhenTheRecordCannotBeSaved(t *testing.T) {
+	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
+	m.EXPECT().GetPointsList(gomock.Any(), gomock.Any()).Return(test09TesterList(test09TesterPoint(test09TesterB)), nil)
+	// no UpdateTestPoints expectation: a write fails the test
+
+	_, _, err := test09TesterResource(m).testPointTesterAdoptThen(context.Background(), test09TesterPlan(test09TesterA), testPointTesterAdoptHooks{
+		record: func(testPointTesterPrior) diag.Diagnostics {
+			var d diag.Diagnostics
+			d.AddError("private state", "the record cannot be saved")
+			return d
+		},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the record cannot be saved")
 }
 
 func TestUnitTestPointTesterResource_AdoptStopsPollingWhenTheContextIsCancelled(t *testing.T) {
@@ -349,9 +373,10 @@ func TestUnitTestPointTesterResource_Validators(t *testing.T) {
 	for _, bad := range []string{"", "0", "01", "-1", "1a"} {
 		assert.False(t, testPointTesterNumericID.MatchString(bad), bad)
 	}
-	assert.True(t, testPointTesterIdentity.MatchString(test09TesterA))
-	assert.True(t, testPointTesterIdentity.MatchString("AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"))
-	for _, bad := range []string{"", "ada", "1111111-1111-1111-1111-111111111111", "11111111-1111-1111-1111-11111111111g"} {
-		assert.False(t, testPointTesterIdentity.MatchString(bad), bad)
-	}
+}
+
+// testPointTesterAdopt assigns the planned tester to an existing point. It returns the
+// model as the point reads back and the tester the point had before, which destroy restores.
+func (r *TestPointTesterResource) testPointTesterAdopt(ctx context.Context, plan testPointTesterModel) (testPointTesterModel, testPointTesterPrior, error) {
+	return r.testPointTesterAdoptThen(ctx, plan, testPointTesterAdoptHooks{})
 }

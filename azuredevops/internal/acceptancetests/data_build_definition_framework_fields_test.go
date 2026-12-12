@@ -131,7 +131,6 @@ func TestAccBuildDefinition_Framework_DataSourceDefinitionFields(t *testing.T) {
 						}
 						return nil
 					}),
-					captureBuildDefinitionFrameworkDSEvidence(byID),
 				)...),
 			},
 			{Config: create, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -201,7 +200,6 @@ func TestAccBuildDefinition_Framework_DataSourceSchedules(t *testing.T) {
 						}
 						return nil
 					}),
-					captureBuildDefinitionFrameworkDSEvidence(byID),
 				),
 			},
 			{Config: create, PlanOnly: true, ExpectNonEmptyPlan: false},

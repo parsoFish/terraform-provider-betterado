@@ -32,7 +32,7 @@ func build03NewEnv(t *testing.T) build03Env {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockBuildClient(ctrl)
-	return build03Env{mock: mock, client: &client.AggregatedClient{BuildClient: mock, Ctx: context.Background()}}
+	return build03Env{mock: mock, client: &client.AggregatedClient{BuildClient: mock}}
 }
 
 // build03Err builds the error the SDK returns for a failed call.
@@ -42,7 +42,6 @@ func build03Err(status int, typeKey, message string) error {
 
 func build03NotFound() error { return build03Err(http.StatusNotFound, "NotFound", "not found") }
 
-// build03ResourceSchema returns the schema of a resource.
 func build03ResourceSchema(t *testing.T, r resource.Resource) rschema.Schema {
 	t.Helper()
 	var resp resource.SchemaResponse
@@ -51,7 +50,6 @@ func build03ResourceSchema(t *testing.T, r resource.Resource) rschema.Schema {
 	return resp.Schema
 }
 
-// build03DataSourceSchema returns the schema of a data source.
 func build03DataSourceSchema(t *testing.T, d datasource.DataSource) dsschema.Schema {
 	t.Helper()
 	var resp datasource.SchemaResponse

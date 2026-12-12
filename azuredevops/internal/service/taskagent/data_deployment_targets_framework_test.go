@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
@@ -42,23 +41,7 @@ func deploymentTargetsTestConfig(t *testing.T, mutate func(*deploymentTargetsDat
 
 func deploymentTargetsRead(t *testing.T, mock *azdosdkmocks.MockTaskagentClient, cfg deploymentTargetsDataModel) (*datasource.ReadResponse, deploymentTargetsDataModel) {
 	t.Helper()
-	d := &DeploymentTargetsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
-	schemaResp := datasource.SchemaResponse{}
-	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)
-	require.False(t, schemaResp.Schema.ValidateImplementation(context.Background()).HasError())
-
-	st := tfsdk.State{Schema: schemaResp.Schema}
-	require.False(t, st.Set(context.Background(), cfg).HasError())
-	config := tfsdk.Config{Schema: schemaResp.Schema, Raw: st.Raw}
-
-	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
-	d.Read(context.Background(), datasource.ReadRequest{Config: config}, resp)
-	var got deploymentTargetsDataModel
-	if !resp.Diagnostics.HasError() {
-		require.False(t, resp.State.Get(context.Background(), &got).HasError())
-	}
-	return resp, got
+	return dataSourceReadModel(t, &DeploymentTargetsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}, cfg)
 }
 
 func deploymentTargetsMachine(id int, name string, tags ...string) taskagent.DeploymentMachine {
@@ -84,12 +67,6 @@ func deploymentTargetsMachine(id int, name string, tags ...string) taskagent.Dep
 
 func deploymentTargetsBaseArgs() taskagent.GetDeploymentTargetsArgs {
 	return taskagent.GetDeploymentTargetsArgs{Project: converter.String("proj-1"), DeploymentGroupId: converter.Int(7)}
-}
-
-func TestUnitDeploymentTargetsDataSource_Metadata(t *testing.T) {
-	var meta datasource.MetadataResponse
-	NewDeploymentTargetsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_deployment_targets", meta.TypeName)
 }
 
 func TestUnitDeploymentTargetsDataSource_ReadNoFilters(t *testing.T) {

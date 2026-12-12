@@ -3,11 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -30,6 +30,7 @@ const (
 
 func agentCloudLiveClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -65,7 +66,7 @@ func agentCloudLive(s *terraform.State, tfNode string) (*taskagent.TaskAgentClou
 	if err != nil {
 		return nil, err
 	}
-	return clients.TaskAgentClient.GetAgentCloud(clients.Ctx, taskagent.GetAgentCloudArgs{AgentCloudId: &id})
+	return clients.TaskAgentClient.GetAgentCloud(context.Background(), taskagent.GetAgentCloudArgs{AgentCloudId: &id})
 }
 
 // agentCloudLiveSettle bounds the wait for the service to serve what was written.
@@ -86,9 +87,6 @@ func checkAgentCloudLive(tfNode string, assert func(*taskagent.TaskAgentCloud) e
 				err = assert(cloud)
 			}
 			if err == nil {
-				orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-				url := fmt.Sprintf("%s/_apis/distributedtask/agentclouds/%d?api-version=7.1-preview.1", orgURL, *cloud.AgentCloudId)
-				_ = testutils.CaptureLiveEvidence("acceptance-resource-agent-cloud", url, cloud)
 				return nil
 			}
 			if !time.Now().Before(deadline) {
@@ -120,7 +118,7 @@ func checkAgentCloudDestroyed(s *terraform.State) error {
 			return fmt.Errorf("agent_cloud_id of %s is not an integer: %w", res.Primary.ID, err)
 		}
 		if err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.TaskAgentClient.GetAgentCloud(clients.Ctx, taskagent.GetAgentCloudArgs{AgentCloudId: &id})
+			_, getErr := clients.TaskAgentClient.GetAgentCloud(context.Background(), taskagent.GetAgentCloudArgs{AgentCloudId: &id})
 			if getErr == nil {
 				return fmt.Errorf("agent cloud %d still exists", id)
 			}

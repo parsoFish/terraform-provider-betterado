@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha1" //nolint:gosec // npm's dist.shasum is SHA-1 by protocol
 	"crypto/sha512"
 	"encoding/base64"
@@ -242,7 +243,7 @@ func feedPackageStateWaitVisible(feedID, projectID string, spec feedPackageState
 	deadline := time.Now().Add(feedPackageStateVisibleTimeout)
 	for {
 		all := true
-		got, listErr := clients.FeedClient.GetPackages(clients.Ctx, feedapi.GetPackagesArgs{
+		got, listErr := clients.FeedClient.GetPackages(context.Background(), feedapi.GetPackagesArgs{
 			FeedId: &feedID, Project: nilIfEmptyStr(projectID), ProtocolType: &protocol,
 			PackageNameQuery: &spec.name, IncludeAllVersions: feedPackageStateBoolPtr(true),
 		})
@@ -273,8 +274,3 @@ func feedPackageStateWaitVisible(feedID, projectID string, spec feedPackageState
 }
 
 func feedPackageStateBoolPtr(b bool) *bool { return &b }
-
-// feedPackageStateOrgURL is the organisation URL without a trailing slash.
-func feedPackageStateOrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-}

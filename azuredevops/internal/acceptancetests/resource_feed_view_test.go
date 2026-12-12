@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -202,7 +202,7 @@ func checkFeedViewLive(tf, name string, visibility feedapi.FeedVisibility) resou
 				}
 			}()
 			var gerr error
-			view, gerr = clients.FeedClient.GetFeedView(clients.Ctx, feedapi.GetFeedViewArgs{
+			view, gerr = clients.FeedClient.GetFeedView(context.Background(), feedapi.GetFeedViewArgs{
 				FeedId: &feedID, ViewId: &viewID, Project: nilIfEmptyStr(projectID),
 			})
 			if gerr != nil {
@@ -224,9 +224,6 @@ func checkFeedViewLive(tf, name string, visibility feedapi.FeedVisibility) resou
 		}); err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/views/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, feedID, viewID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_feed_view", url, view)
 		return nil
 	}
 }
@@ -244,7 +241,7 @@ func checkFeedViewDestroyed(s *terraform.State) error {
 		}
 		feedID, projectID, viewID := rs.Primary.Attributes["feed_id"], rs.Primary.Attributes["project_id"], rs.Primary.ID
 		if err := testutils.EventuallyGone(func() error {
-			_, verr := clients.FeedClient.GetFeedView(clients.Ctx, feedapi.GetFeedViewArgs{
+			_, verr := clients.FeedClient.GetFeedView(context.Background(), feedapi.GetFeedViewArgs{
 				FeedId: &feedID, ViewId: &viewID, Project: nilIfEmptyStr(projectID),
 			})
 			if verr == nil {

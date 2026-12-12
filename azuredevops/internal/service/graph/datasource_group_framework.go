@@ -16,6 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -92,7 +93,7 @@ func (d *groupDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 				Optional: true,
 				Computed: true,
 				Validators: []validator.String{
-					uuidString(),
+					validate.UUIDString(),
 				},
 				Description: "The storage key UUID of the group. Looks the group up by storage key.",
 			},
@@ -166,13 +167,13 @@ func (d *groupDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 
-	target, err := d.findGroup(model)
+	target, err := d.findGroup(ctx, model)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 
-	storageKey, err := d.client.GraphClient.GetStorageKey(d.client.Ctx, graphapi.GetStorageKeyArgs{
+	storageKey, err := d.client.GraphClient.GetStorageKey(ctx, graphapi.GetStorageKeyArgs{
 		SubjectDescriptor: target.Descriptor,
 	})
 	if err != nil {
@@ -186,16 +187,16 @@ func (d *groupDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 
 // findGroup resolves the group the configuration names by whichever lookup key
 // is set.
-func (d *groupDataSource) findGroup(model groupDataSourceModel) (*graphapi.GraphGroup, error) {
+func (d *groupDataSource) findGroup(ctx context.Context, model groupDataSourceModel) (*graphapi.GraphGroup, error) {
 	switch {
 	case isSet(model.Descriptor):
-		return d.getGroupByDescriptor(model.Descriptor.ValueString())
+		return d.getGroupByDescriptor(ctx, model.Descriptor.ValueString())
 	case isSet(model.GroupID):
 		key, err := uuid.Parse(model.GroupID.ValueString())
 		if err != nil {
 			return nil, fmt.Errorf("parsing group_id: %w", err)
 		}
-		desc, err := d.client.GraphClient.GetDescriptor(d.client.Ctx, graphapi.GetDescriptorArgs{StorageKey: &key})
+		desc, err := d.client.GraphClient.GetDescriptor(ctx, graphapi.GetDescriptorArgs{StorageKey: &key})
 		if err != nil {
 			if utils.ResponseWasNotFound(err) {
 				return nil, fmt.Errorf("could not find group with group_id %q", model.GroupID.ValueString())
@@ -205,15 +206,15 @@ func (d *groupDataSource) findGroup(model groupDataSourceModel) (*graphapi.Graph
 		if desc == nil || desc.Value == nil {
 			return nil, fmt.Errorf("no descriptor returned for group_id %q", model.GroupID.ValueString())
 		}
-		return d.getGroupByDescriptor(*desc.Value)
+		return d.getGroupByDescriptor(ctx, *desc.Value)
 	}
 
 	projectID := model.ProjectID.ValueString()
-	projectDescriptor, err := getProjectDescriptor(d.client, projectID)
+	projectDescriptor, err := getProjectDescriptor(ctx, d.client, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("getting descriptor for project %q: %w", projectID, err)
 	}
-	groups, err := getGroupsForDescriptor(d.client, projectDescriptor)
+	groups, err := getGroupsForDescriptor(ctx, d.client, projectDescriptor)
 	if err != nil {
 		if projectID != "" {
 			return nil, fmt.Errorf("finding groups for project %q: %w", projectID, err)
@@ -243,8 +244,8 @@ func (d *groupDataSource) findGroup(model groupDataSourceModel) (*graphapi.Graph
 }
 
 // getGroupByDescriptor reads one group, treating a deleted group as not found.
-func (d *groupDataSource) getGroupByDescriptor(descriptor string) (*graphapi.GraphGroup, error) {
-	grp, err := d.client.GraphClient.GetGroup(d.client.Ctx, graphapi.GetGroupArgs{
+func (d *groupDataSource) getGroupByDescriptor(ctx context.Context, descriptor string) (*graphapi.GraphGroup, error) {
+	grp, err := d.client.GraphClient.GetGroup(ctx, graphapi.GetGroupArgs{
 		GroupDescriptor: converter.String(descriptor),
 	})
 	if err != nil {

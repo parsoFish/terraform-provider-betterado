@@ -15,6 +15,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -65,7 +66,7 @@ func (r *EnvironmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{environmentProjectIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -155,7 +156,7 @@ func (r *EnvironmentResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	projectID := model.ProjectID.ValueString()
-	created, err := r.client.TaskAgentClient.AddEnvironment(r.client.Ctx, taskagent.AddEnvironmentArgs{
+	created, err := r.client.TaskAgentClient.AddEnvironment(ctx, taskagent.AddEnvironmentArgs{
 		Project: &projectID,
 		EnvironmentCreateParameter: &taskagent.EnvironmentCreateParameter{
 			Name:        converter.String(model.Name.ValueString()),
@@ -170,7 +171,7 @@ func (r *EnvironmentResource) Create(ctx context.Context, req resource.CreateReq
 
 	model.ID = types.StringValue(strconv.Itoa(*created.Id))
 
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -184,7 +185,7 @@ func (r *EnvironmentResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -219,7 +220,7 @@ func (r *EnvironmentResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	projectID := plan.ProjectID.ValueString()
-	_, err = r.client.TaskAgentClient.UpdateEnvironment(r.client.Ctx, taskagent.UpdateEnvironmentArgs{
+	_, err = r.client.TaskAgentClient.UpdateEnvironment(ctx, taskagent.UpdateEnvironmentArgs{
 		Project:       &projectID,
 		EnvironmentId: &environmentID,
 		EnvironmentUpdateParameter: &taskagent.EnvironmentUpdateParameter{
@@ -233,7 +234,7 @@ func (r *EnvironmentResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	resp.Diagnostics.Append(r.readIntoModel(&plan)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -255,7 +256,7 @@ func (r *EnvironmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 	projectID := model.ProjectID.ValueString()
 
-	if err := r.client.TaskAgentClient.DeleteEnvironment(r.client.Ctx, taskagent.DeleteEnvironmentArgs{
+	if err := r.client.TaskAgentClient.DeleteEnvironment(ctx, taskagent.DeleteEnvironmentArgs{
 		Project:       &projectID,
 		EnvironmentId: &environmentID,
 	}); err != nil {
@@ -275,7 +276,7 @@ func (r *EnvironmentResource) ImportState(ctx context.Context, req resource.Impo
 		ID:        types.StringValue(envIDStr),
 		ProjectID: types.StringValue(projectID),
 	}
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -284,7 +285,7 @@ func (r *EnvironmentResource) ImportState(ctx context.Context, req resource.Impo
 
 // readIntoModel fetches the environment by the ID and project_id in model and populates model fields.
 // If the environment is not found (404), model.ID is set to null.
-func (r *EnvironmentResource) readIntoModel(model *environmentModel) diag.Diagnostics {
+func (r *EnvironmentResource) readIntoModel(ctx context.Context, model *environmentModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 
 	environmentID, err := strconv.Atoi(model.ID.ValueString())
@@ -294,7 +295,7 @@ func (r *EnvironmentResource) readIntoModel(model *environmentModel) diag.Diagno
 	}
 	projectID := model.ProjectID.ValueString()
 
-	env, err := r.client.TaskAgentClient.GetEnvironmentById(r.client.Ctx, taskagent.GetEnvironmentByIdArgs{
+	env, err := r.client.TaskAgentClient.GetEnvironmentById(ctx, taskagent.GetEnvironmentByIdArgs{
 		Project:       &projectID,
 		EnvironmentId: &environmentID,
 		Expands:       &environmentExpandResources,

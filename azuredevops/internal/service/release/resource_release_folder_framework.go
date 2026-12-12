@@ -14,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/statedefaults"
 )
 
 // Ensure interface compliance.
@@ -32,8 +33,6 @@ type releaseFolderFrameworkResource struct {
 func NewReleaseFolderResource() resource.Resource {
 	return &releaseFolderFrameworkResource{}
 }
-
-// ── Model ────────────────────────────────────────────────────────────────────
 
 type releaseFolderModel struct {
 	ID          types.String `tfsdk:"id"`
@@ -136,8 +135,6 @@ func (r *releaseFolderFrameworkResource) Configure(_ context.Context, req resour
 	r.client = c
 }
 
-// ── Create ───────────────────────────────────────────────────────────────────
-
 func (r *releaseFolderFrameworkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_release_folder Create: provider client not configured")
@@ -156,7 +153,7 @@ func (r *releaseFolderFrameworkResource) Create(ctx context.Context, req resourc
 		Description: converter.String(model.Description.ValueString()),
 	}
 
-	created, err := r.client.ReleaseClient.CreateFolder(r.client.Ctx, releaseapi.CreateFolderArgs{
+	created, err := r.client.ReleaseClient.CreateFolder(ctx, releaseapi.CreateFolderArgs{
 		Folder:  folder,
 		Project: &projectID,
 	})
@@ -183,8 +180,6 @@ func (r *releaseFolderFrameworkResource) Create(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ─────────────────────────────────────────────────────────────────────
-
 func (r *releaseFolderFrameworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_release_folder Read: provider client not configured")
@@ -200,7 +195,7 @@ func (r *releaseFolderFrameworkResource) Read(ctx context.Context, req resource.
 	path := model.ID.ValueString()
 	projectID := model.ProjectID.ValueString()
 
-	folders, err := r.client.ReleaseClient.GetFolders(r.client.Ctx, releaseapi.GetFoldersArgs{
+	folders, err := r.client.ReleaseClient.GetFolders(ctx, releaseapi.GetFoldersArgs{
 		Project: &projectID,
 		Path:    &path,
 	})
@@ -232,9 +227,10 @@ func (r *releaseFolderFrameworkResource) Read(ctx context.Context, req resource.
 	model.LastChangedBy, model.LastChangedDate = meta.LastChangedBy, meta.LastChangedDate
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	// force_destroy is a flag of the provider: a state written before it existed gets the value a
+	// new folder has, so the first plan after an upgrade is empty.
+	resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State, "force_destroy")...)
 }
-
-// ── Update ───────────────────────────────────────────────────────────────────
 
 func (r *releaseFolderFrameworkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -263,7 +259,7 @@ func (r *releaseFolderFrameworkResource) Update(ctx context.Context, req resourc
 		Description: converter.String(model.Description.ValueString()),
 	}
 
-	updated, err := r.client.ReleaseClient.UpdateFolder(r.client.Ctx, releaseapi.UpdateFolderArgs{
+	updated, err := r.client.ReleaseClient.UpdateFolder(ctx, releaseapi.UpdateFolderArgs{
 		Folder:  folder,
 		Project: &projectID,
 		Path:    &path,
@@ -290,8 +286,6 @@ func (r *releaseFolderFrameworkResource) Update(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Delete ───────────────────────────────────────────────────────────────────
-
 func (r *releaseFolderFrameworkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_release_folder Delete: provider client not configured")
@@ -310,7 +304,7 @@ func (r *releaseFolderFrameworkResource) Delete(ctx context.Context, req resourc
 	// The service deletes every release definition in a folder together with
 	// the folder: refuse while any exist unless force_destroy says so.
 	if !model.ForceDestroy.ValueBool() {
-		names, err := releaseFolderDefinitionsUnder(r.client.Ctx, r.client.ReleaseClient, projectID, path)
+		names, err := releaseFolderDefinitionsUnder(ctx, r.client.ReleaseClient, projectID, path)
 		if err != nil {
 			if utils.ResponseWasNotFound(err) {
 				return // project gone: nothing left to delete
@@ -327,15 +321,13 @@ func (r *releaseFolderFrameworkResource) Delete(ctx context.Context, req resourc
 		}
 	}
 
-	if err := r.client.ReleaseClient.DeleteFolder(r.client.Ctx, releaseapi.DeleteFolderArgs{
+	if err := r.client.ReleaseClient.DeleteFolder(ctx, releaseapi.DeleteFolderArgs{
 		Project: &projectID,
 		Path:    &path,
 	}); err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting release folder: %s", err))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *releaseFolderFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import format: "<project_id>/<path>"  e.g. "abc-123/\MyFolder"

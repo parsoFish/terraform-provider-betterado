@@ -9,7 +9,7 @@ import (
 // ── Plan modifier helpers ─────────────────────────────────────────────────────
 
 // groupRequiresReplaceModifier marks a string attribute for replacement when
-// its value changes (equivalent to ForceNew in SDKv2).
+// its value changes (a ForceNew, as in provider 2.0.2).
 type groupRequiresReplaceModifier struct{}
 
 func groupRequiresReplace() planmodifier.String { return groupRequiresReplaceModifier{} }

@@ -27,6 +27,34 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+func init() {
+	// Keep the sync-loop unit tests fast.
+	aclPermissionsPollInterval = time.Millisecond
+}
+
+type taggingPermissionsModel struct {
+	ID          types.String `tfsdk:"id"`
+	ProjectID   types.String `tfsdk:"project_id"`
+	Principal   types.String `tfsdk:"principal"`
+	Permissions types.Map    `tfsdk:"permissions"`
+	Replace     types.Bool   `tfsdk:"replace"`
+
+	InheritPermissions types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePerms     types.Map      `tfsdk:"effective_permissions"`
+	InheritedPerms     types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts           timeouts.Value `tfsdk:"timeouts"`
+}
+
+type taggingPermissionsDataModel struct {
+	ID                 types.String `tfsdk:"id"`
+	ProjectID          types.String `tfsdk:"project_id"`
+	Principal          types.String `tfsdk:"principal"`
+	Permissions        types.Map    `tfsdk:"permissions"`
+	InheritPermissions types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePerms     types.Map    `tfsdk:"effective_permissions"`
+	InheritedPerms     types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	tagTestPrincipal  = "vssgp.test-principal"
 	tagTestIdentityID = "Microsoft.TeamFoundation.Identity;S-1-9-1"
@@ -110,8 +138,8 @@ func (f *tagTestFake) acl(token string) *[]security.AccessControlList {
 }
 
 type tagTestHarness struct {
-	res    *taggingPermissionsFrameworkResource
-	ds     *taggingPermissionsDataSource
+	res    *aclPermissionsResource
+	ds     *aclPermissionsDataSource
 	fake   *tagTestFake
 	schema resource.SchemaResponse
 	dsSch  datasource.SchemaResponse
@@ -149,10 +177,10 @@ func newTagTestHarness(t *testing.T, fake *tagTestFake) *tagTestHarness {
 		SubjectDescriptor: converter.String(tagTestPrincipal),
 	}}, nil).AnyTimes()
 
-	c := &client.AggregatedClient{SecurityClient: secMock, IdentityClient: idMock, Ctx: context.Background()}
+	c := &client.AggregatedClient{SecurityClient: secMock, IdentityClient: idMock}
 	h := &tagTestHarness{
-		res:  &taggingPermissionsFrameworkResource{client: c, pollInterval: time.Millisecond},
-		ds:   &taggingPermissionsDataSource{client: c},
+		res:  &aclPermissionsResource{spec: taggingPermissionsSpec(), client: c},
+		ds:   &aclPermissionsDataSource{spec: taggingPermissionsSpec(), client: c},
 		fake: fake,
 	}
 	h.res.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
@@ -301,7 +329,7 @@ func TestTaggingPermissionsCreate_FailsWhenTheServiceNeverReflectsTheWrite(t *te
 
 	require.True(t, resp.Diagnostics.HasError())
 	detail := resp.Diagnostics.Errors()[0].Detail()
-	assert.Contains(t, detail, "did not report the written permissions")
+	assert.Contains(t, detail, "timed out after")
 	assert.Contains(t, detail, "60ms")
 	assert.Contains(t, detail, "Enumerate")
 	assert.Contains(t, detail, tagTestPrincipal)
@@ -563,7 +591,7 @@ func TestTaggingPermissionsDataSource_ReadsEveryActionForThePrincipal(t *testing
 	assert.True(t, got.InheritPermissions.ValueBool())
 }
 
-func TestTaggingPermissionsDataSource_ATokenWithoutACLIsAnError(t *testing.T) {
+func TestTaggingPermissionsDataSource_ATokenWithoutACLIsAllNotSet(t *testing.T) {
 	h := newTagTestHarness(t, &tagTestFake{noACL: true})
 	cfg := taggingPermissionsDataModel{
 		ID:                 types.StringNull(),
@@ -581,5 +609,6 @@ func TestTaggingPermissionsDataSource_ATokenWithoutACLIsAnError(t *testing.T) {
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: h.dsSch.Schema, Raw: st.Raw}}
 	h.ds.Read(context.Background(), datasource.ReadRequest{Config: config}, resp)
 
-	require.True(t, resp.Diagnostics.HasError())
+	// A token without an ACL reads as every permission not set, as it does for every permissions data source.
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }

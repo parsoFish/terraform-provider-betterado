@@ -31,7 +31,7 @@ func projectsDataSourceListRef(name string) core.TeamProjectReference {
 		Description:         converter.String("about " + name),
 		Abbreviation:        converter.String("ABB"),
 		DefaultTeamImageUrl: converter.String(testImageURL),
-		Revision:            converter.UInt64(7),
+		Revision:            converter.ToPtr(uint64(7)),
 		LastUpdateTime:      &azuredevops.Time{Time: testUpdateTime},
 	}
 }
@@ -66,7 +66,7 @@ func TestProjectRefFromAPI(t *testing.T) {
 func projectsDataSourceRead(t *testing.T, mock *azdosdkmocks.MockCoreClient, cfg map[string]tftypes.Value) *datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()
-	ds := &ProjectsDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: ctx}}
+	ds := &ProjectsDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 
 	var schemaResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)

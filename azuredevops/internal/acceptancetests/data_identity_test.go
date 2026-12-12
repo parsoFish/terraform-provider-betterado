@@ -4,39 +4,11 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-// captureIdentityDataSourceEvidence reads the identity the data source returned straight
-// from the API and keeps the response as live evidence. Best effort.
-func captureIdentityDataSourceEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		clients, err := identityResourceDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture never fails the test
-		}
-		rec, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{
-			IdentityId: converter.String(res.Primary.ID),
-		})
-		if err != nil || rec == nil {
-			return nil //nolint:nilerr // best-effort evidence capture never fails the test
-		}
-		url := fmt.Sprintf("%s/_apis/identities/%s?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-identity", url, rec)
-		return nil
-	}
-}
 
 // TestAccIdentityDataSource_byKeys reads the identity of a project group the test creates
 // by its subject descriptor, then by the id, the legacy descriptor and the descriptor-by-id
@@ -79,7 +51,6 @@ func TestAccIdentityDataSource_byKeys(t *testing.T) {
 					// asserted only as set, never for the parent's descriptor
 					resource.TestCheckResourceAttrSet("data.betterado_identity.child", "member_of.#"),
 					resource.TestCheckResourceAttr("data.betterado_identity.filtered", "properties.Account", groupName),
-					captureIdentityDataSourceEvidence(bySubject),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -164,7 +135,6 @@ func TestAccIdentityDataSource_serviceIdentity(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "is_active", "true"),
 					resource.TestCheckResourceAttrSet(node, "meta_type_id"),
 					resource.TestCheckResourceAttr(node, "properties.SchemaClassName", "User"),
-					captureIdentityDataSourceEvidence(node),
 				),
 			},
 			{
@@ -210,7 +180,6 @@ func TestAccIdentityDataSource_defaultTeam(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "member_ids.#"),
 					resource.TestCheckResourceAttrSet(node, "member_of.#"),
 					resource.TestCheckResourceAttr(node, "properties.SchemaClassName", "Group"),
-					captureIdentityDataSourceEvidence(node),
 				),
 			},
 			{

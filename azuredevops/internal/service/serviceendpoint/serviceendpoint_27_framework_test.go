@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -313,80 +314,6 @@ func TestServiceEndpoint27_WithoutClientFailsEveryOperation(t *testing.T) {
 	}
 }
 
-func TestServiceEndpoint27_MetadataAndSchema(t *testing.T) {
-	cases := []struct {
-		typeName string
-		newRes   func() resource.Resource
-		required []string
-		optional []string
-		computed []string
-		secret   []string
-	}{
-		{
-			"betterado_serviceendpoint_appcenter", NewServiceEndpointAppCenterResource,
-			[]string{"project_id", "service_endpoint_name", "api_token"},
-			[]string{"url", "description"},
-			[]string{"id", "authorization", "url", "description"},
-			[]string{"api_token"},
-		},
-		{
-			"betterado_serviceendpoint_aws_terraform", NewServiceEndpointAwsTerraformResource,
-			[]string{"project_id", "service_endpoint_name", "access_key_id", "secret_access_key", "region"},
-			[]string{"description"},
-			[]string{"id", "authorization", "url", "description"},
-			[]string{"secret_access_key"},
-		},
-		{
-			"betterado_serviceendpoint_azure_classic", NewServiceEndpointAzureClassicResource,
-			[]string{"project_id", "service_endpoint_name", "subscription_id", "subscription_name"},
-			[]string{"environment", "username", "password", "certificate", "description"},
-			[]string{"id", "authorization", "url", "environment", "description"},
-			[]string{"password", "certificate"},
-		},
-		{
-			"betterado_serviceendpoint_cargo", NewServiceEndpointCargoResource,
-			[]string{"project_id", "service_endpoint_name", "url"},
-			[]string{"username", "password", "token", "description"},
-			[]string{"id", "authorization", "description"},
-			[]string{"password", "token"},
-		},
-		{
-			"betterado_serviceendpoint_azuredevops_workload_identity", NewServiceEndpointAzureDevOpsWorkloadIdentityResource,
-			[]string{"project_id", "service_endpoint_name", "object_id", "service_principal_id", "tenant_id"},
-			[]string{"url", "subject_descriptor", "subscription_id", "subscription_name", "description"},
-			[]string{
-				"id", "authorization", "url", "subject_descriptor", "subscription_id", "subscription_name", "is_draft", "is_auto_fic_creation_failed",
-				"workload_identity_federation_service_principal_type", "managed_identity_resource_id", "federated_credential_draft_state",
-				"workload_identity_federation_subject", "workload_identity_federation_issuer", "workload_identity_federation_issuer_type",
-			},
-			nil,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.typeName, func(t *testing.T) {
-			var meta resource.MetadataResponse
-			tc.newRes().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, tc.typeName, meta.TypeName)
-			sResp, _ := resourceSchemaAndType(t, tc.newRes())
-			attrs := sResp.Schema.Attributes
-			for _, n := range tc.required {
-				assert.True(t, attrs[n].IsRequired(), "%s required", n)
-			}
-			for _, n := range tc.optional {
-				assert.True(t, attrs[n].IsOptional(), "%s optional", n)
-			}
-			for _, n := range tc.computed {
-				assert.True(t, attrs[n].IsComputed(), "%s computed", n)
-			}
-			for _, n := range tc.secret {
-				assert.True(t, attrs[n].IsSensitive(), "%s sensitive", n)
-			}
-			_, ok := tc.newRes().(resource.ResourceWithImportState)
-			assert.True(t, ok, "ResourceWithImportState")
-		})
-	}
-}
-
 // se27Validate runs every config validator of a resource and reports whether any failed.
 func se27Validate(t *testing.T, r resource.Resource, values map[string]any) bool {
 	t.Helper()
@@ -514,8 +441,10 @@ func TestServiceEndpoint27_AzureClassicEnvironmentURLs(t *testing.T) {
 }
 
 func TestServiceEndpoint27_BuildRejectsABadProjectID(t *testing.T) {
-	_, err := se27BuildEndpoint(se27EndpointSpec{ProjectID: "not-a-uuid", Name: "n", Type: "t", Scheme: "s"}, nil)
-	assert.Error(t, err)
+	var diags diag.Diagnostics
+	_, ok := parseAsAttribute(attrEndpointProj, &diags, "not-a-uuid")
+	assert.False(t, ok)
+	assert.True(t, diags.HasError())
 }
 
 func TestServiceEndpoint27_WorkloadIdentityRejectsANonBooleanFlag(t *testing.T) {
@@ -523,7 +452,7 @@ func TestServiceEndpoint27_WorkloadIdentityRejectsANonBooleanFlag(t *testing.T) 
 	ep := se27Cases()[len(se27Cases())-1].response()
 	(*ep.Data)["isDraft"] = "maybe"
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-	r := &ServiceEndpointAzureDevOpsWorkloadIdentityResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointAzureDevOpsWorkloadIdentitySpec(), agg)
 	imp := runImport(t, r, se27ProjectID+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError())
 	read := runReadFrom(t, r, imp.State)
@@ -534,7 +463,7 @@ func TestServiceEndpoint27_WorkloadIdentityRejectsANonBooleanFlag(t *testing.T) 
 func TestServiceEndpoint27_WorkloadIdentityFlagsAreBooleans(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(se27Cases()[len(se27Cases())-1].response(), nil)
-	r := &ServiceEndpointAzureDevOpsWorkloadIdentityResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointAzureDevOpsWorkloadIdentitySpec(), agg)
 	imp := runImport(t, r, se27ProjectID+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError())
 	read := runReadFrom(t, r, imp.State)

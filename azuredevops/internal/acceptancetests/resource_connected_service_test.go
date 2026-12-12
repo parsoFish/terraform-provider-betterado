@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -18,7 +18,7 @@ import (
 )
 
 func connectedServiceDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // connectedServiceProjectEnv names a disposable project for the connected
@@ -85,7 +85,7 @@ func checkConnectedServiceLive(tfNode, wantDescription string) resource.TestChec
 		if err != nil {
 			return err
 		}
-		got, err := clients.CoreClient.GetConnectedServiceDetails(clients.Ctx, adocore.GetConnectedServiceDetailsArgs{
+		got, err := clients.CoreClient.GetConnectedServiceDetails(context.Background(), adocore.GetConnectedServiceDetailsArgs{
 			ProjectId: converter.String(rs.Primary.Attributes["project_id"]),
 			Name:      converter.String(rs.Primary.Attributes["name"]),
 		})
@@ -96,9 +96,6 @@ func checkConnectedServiceLive(tfNode, wantDescription string) resource.TestChec
 			*got.ConnectedServiceMetaData.Description != wantDescription {
 			return fmt.Errorf("live connected service is %+v, want description %q", got, wantDescription)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-connected-service",
-			fmt.Sprintf("%s/_apis/projects/%s/connectedServices/%s?api-version=7.1-preview.1", orgURL, rs.Primary.Attributes["project_id"], rs.Primary.Attributes["name"]), got)
 		return nil
 	}
 }

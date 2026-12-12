@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -44,7 +45,7 @@ func witTemplatesCountFromAPI(projectID, teamID, typeName string) func() (int, e
 		if typeName != "" {
 			args.Workitemtypename = &typeName
 		}
-		templates, err := clients.WorkItemTrackingClient.GetTemplates(clients.Ctx, args)
+		templates, err := clients.WorkItemTrackingClient.GetTemplates(context.Background(), args)
 		if err != nil || templates == nil {
 			return 0, fmt.Errorf("GetTemplates: %v", err)
 		}
@@ -71,7 +72,6 @@ func TestAccWorkItemTemplatesDataSource_read(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tasks, "templates.#"),
 					checkWorkItemTemplatesMatchAPI(all, ""),
 					checkWorkItemTemplatesMatchAPI(tasks, "Task"),
-					captureWorkItemTemplatesEvidence(all),
 				),
 			},
 			// Idempotency: re-planning the same configuration produces no diff.
@@ -93,28 +93,5 @@ func checkWorkItemTemplatesMatchAPI(node, typeName string) resource.TestCheckFun
 		}
 		return witCatalogAccCount(node, "templates",
 			witTemplatesCountFromAPI(res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"], typeName))(s)
-	}
-}
-
-// captureWorkItemTemplatesEvidence persists a live GET of the team templates as
-// demo evidence. Best-effort: a failure never fails the test.
-func captureWorkItemTemplatesEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		clients, err := witCatalogAccClient()
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		projectID, teamID := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
-		templates, err := clients.WorkItemTrackingClient.GetTemplates(clients.Ctx, workitemtracking.GetTemplatesArgs{Project: &projectID, Team: &teamID})
-		if err != nil || templates == nil {
-			return nil //nolint:nilerr
-		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/wit/templates?api-version=7.1", witCatalogAccOrgURL(), projectID, teamID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-templates", url, templates)
-		return nil
 	}
 }

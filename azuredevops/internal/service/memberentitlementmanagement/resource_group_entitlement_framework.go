@@ -19,6 +19,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ── Static string default ─────────────────────────────────────────────────────
@@ -107,13 +108,9 @@ func NewGroupEntitlementResource() resource.Resource {
 	return &GroupEntitlementResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *GroupEntitlementResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_group_entitlement"
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *GroupEntitlementResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -136,7 +133,7 @@ func (r *GroupEntitlementResource) Configure(_ context.Context, req resource.Con
 // resource polls for the written values to show up. Variables so tests can
 // shorten them.
 var (
-	groupEntitlementPollInterval = 2 * time.Second
+	groupEntitlementPollInterval time.Duration // zero: the retry package's default
 	groupEntitlementPollTimeout  = 90 * time.Second
 )
 
@@ -161,13 +158,13 @@ func (r *GroupEntitlementResource) Create(ctx context.Context, req resource.Crea
 		licensingSource = string(licensing.LicensingSourceValues.Account)
 	}
 
-	groupEntitlement, err := expandGroupEntitlementFramework(&model, accountLicenseType, licensingSource)
+	groupEntitlement, err := expandGroupEntitlementFramework(ctx, &model, accountLicenseType, licensingSource)
 	if err != nil {
 		resp.Diagnostics.AddError("Error expanding group entitlement", err.Error())
 		return
 	}
 
-	added, err := addGroupEntitlementWithOption(r.client, groupEntitlement, groupEntitlementRuleOption(model.RuleOption))
+	added, err := addGroupEntitlementWithOption(ctx, r.client, groupEntitlement, groupEntitlementRuleOption(model.RuleOption))
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating group entitlement", err.Error())
 		return
@@ -243,7 +240,7 @@ func (r *GroupEntitlementResource) Update(ctx context.Context, req resource.Upda
 
 	var written *memberentitlementmanagement.GroupEntitlement
 	if len(ops) > 0 {
-		written, err = updateGroupEntitlementFramework(r.client, id, ops, groupEntitlementRuleOption(plan.RuleOption))
+		written, err = updateGroupEntitlementFramework(ctx, r.client, id, ops, groupEntitlementRuleOption(plan.RuleOption))
 		if err != nil {
 			resp.Diagnostics.AddError("Error updating group entitlement", err.Error())
 			return
@@ -291,7 +288,7 @@ func (r *GroupEntitlementResource) Delete(ctx context.Context, req resource.Dele
 		remove := model.RemoveGroupMembership.ValueBool()
 		args.RemoveGroupMembership = &remove
 	}
-	reference, err := r.client.MemberEntitleManagementClient.DeleteGroupEntitlement(r.client.Ctx, args)
+	reference, err := r.client.MemberEntitleManagementClient.DeleteGroupEntitlement(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error deleting group entitlement", err.Error())
 		return
@@ -302,11 +299,11 @@ func (r *GroupEntitlementResource) Delete(ctx context.Context, req resource.Dele
 	}
 
 	// Also delete the org-wide group if it's an Azure DevOps local group (origin == "vsts").
-	// This matches the SDKv2 delete logic.
+	// Provider 2.0.2 deleted it the same way.
 	origin := model.Origin.ValueString()
 	if origin == "vsts" {
 		descriptor := model.Descriptor.ValueString()
-		err = r.client.GraphClient.DeleteGroup(r.client.Ctx, graph.DeleteGroupArgs{
+		err = r.client.GraphClient.DeleteGroup(ctx, graph.DeleteGroupArgs{
 			GroupDescriptor: &descriptor,
 		})
 		if err != nil {
@@ -314,8 +311,6 @@ func (r *GroupEntitlementResource) Delete(ctx context.Context, req resource.Dele
 		}
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *GroupEntitlementResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if r.client == nil {
@@ -374,8 +369,8 @@ func groupEntitlementImportModel(id string) groupEntitlementModel {
 // fetchGroupEntitlement reads a group entitlement. gone is true when the
 // service reports it missing (404, no body, or its group deleted); any other
 // failure is an error.
-func (r *GroupEntitlementResource) fetchGroupEntitlement(id uuid.UUID) (ge *memberentitlementmanagement.GroupEntitlement, gone bool, err error) {
-	ge, err = r.client.MemberEntitleManagementClient.GetGroupEntitlement(r.client.Ctx,
+func (r *GroupEntitlementResource) fetchGroupEntitlement(ctx context.Context, id uuid.UUID) (ge *memberentitlementmanagement.GroupEntitlement, gone bool, err error) {
+	ge, err = r.client.MemberEntitleManagementClient.GetGroupEntitlement(ctx,
 		memberentitlementmanagement.GetGroupEntitlementArgs{GroupId: &id})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
@@ -394,13 +389,13 @@ func (r *GroupEntitlementResource) fetchGroupEntitlement(id uuid.UUID) (ge *memb
 
 // readIntoGroupModel fetches the group entitlement by ID and populates model.
 // Clears model.ID (to types.StringNull) when the resource is gone.
-func (r *GroupEntitlementResource) readIntoGroupModel(_ context.Context, model *groupEntitlementModel, diags *diag.Diagnostics) error {
+func (r *GroupEntitlementResource) readIntoGroupModel(ctx context.Context, model *groupEntitlementModel, diags *diag.Diagnostics) error {
 	id, err := uuid.Parse(model.ID.ValueString())
 	if err != nil {
 		return fmt.Errorf("parsing GroupEntitlementID: %s. %w", model.ID.ValueString(), err)
 	}
 
-	ge, gone, err := r.fetchGroupEntitlement(id)
+	ge, gone, err := r.fetchGroupEntitlement(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -410,7 +405,7 @@ func (r *GroupEntitlementResource) readIntoGroupModel(_ context.Context, model *
 	}
 
 	diags.Append(flattenGroupEntitlementFramework(model, ge)...)
-	return r.readGroupEntitlementRule(model, diags)
+	return r.readGroupEntitlementRule(ctx, model, diags)
 }
 
 // settleAfterWrite builds model from what a write returned. The service is
@@ -420,7 +415,7 @@ func (r *GroupEntitlementResource) readIntoGroupModel(_ context.Context, model *
 func (r *GroupEntitlementResource) settleAfterWrite(ctx context.Context, model *groupEntitlementModel, written *memberentitlementmanagement.GroupEntitlement, diags *diag.Diagnostics) error {
 	if written != nil && groupEntitlementReflects(ctx, written, model) {
 		diags.Append(flattenGroupEntitlementFramework(model, written)...)
-		return r.readGroupEntitlementRule(model, diags)
+		return r.readGroupEntitlementRule(ctx, model, diags)
 	}
 
 	id, err := uuid.Parse(model.ID.ValueString())
@@ -428,25 +423,24 @@ func (r *GroupEntitlementResource) settleAfterWrite(ctx context.Context, model *
 		return fmt.Errorf("parsing GroupEntitlementID: %s. %w", model.ID.ValueString(), err)
 	}
 
-	deadline := time.Now().Add(groupEntitlementPollTimeout)
-	for {
-		ge, gone, err := r.fetchGroupEntitlement(id)
+	ge, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("group entitlement %s to reflect the written values", id),
+		Timeout:  groupEntitlementPollTimeout,
+		Interval: groupEntitlementPollInterval,
+	}, func(ctx context.Context) (*memberentitlementmanagement.GroupEntitlement, bool, error) {
+		ge, gone, err := r.fetchGroupEntitlement(ctx, id)
 		if err != nil {
-			return err
+			return nil, false, err
 		}
-		if !gone && groupEntitlementReflects(ctx, ge, model) {
-			diags.Append(flattenGroupEntitlementFramework(model, ge)...)
-			return r.readGroupEntitlementRule(model, diags)
-		}
-		if !time.Now().Before(deadline) {
-			return fmt.Errorf("group entitlement %s did not reflect the written values within %s", id, groupEntitlementPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for group entitlement %s: %w", id, ctx.Err())
-		case <-time.After(groupEntitlementPollInterval):
-		}
+		return ge, !gone && groupEntitlementReflects(ctx, ge, model), nil
+	})
+	if err != nil {
+		return retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("group entitlement %s did not reflect the written values within %s", id, t.Timeout)
+		})
 	}
+	diags.Append(flattenGroupEntitlementFramework(model, ge)...)
+	return r.readGroupEntitlementRule(ctx, model, diags)
 }
 
 // groupEntitlementReflects is true when ge carries what was written: the
@@ -540,8 +534,8 @@ func groupEntitlementFirstResult(action string, ref *memberentitlementmanagement
 	return &first, nil
 }
 
-func addGroupEntitlementWithOption(clients *client.AggregatedClient, groupEntitlement *memberentitlementmanagement.GroupEntitlement, ruleOption *licensingrule.RuleOption) (*memberentitlementmanagement.GroupEntitlement, error) {
-	response, err := clients.MemberEntitleManagementClient.AddGroupEntitlement(clients.Ctx,
+func addGroupEntitlementWithOption(ctx context.Context, clients *client.AggregatedClient, groupEntitlement *memberentitlementmanagement.GroupEntitlement, ruleOption *licensingrule.RuleOption) (*memberentitlementmanagement.GroupEntitlement, error) {
+	response, err := clients.MemberEntitleManagementClient.AddGroupEntitlement(ctx,
 		memberentitlementmanagement.AddGroupEntitlementArgs{
 			GroupEntitlement: groupEntitlement,
 			RuleOption:       ruleOption,
@@ -559,8 +553,8 @@ func addGroupEntitlementWithOption(clients *client.AggregatedClient, groupEntitl
 
 // updateGroupEntitlementFramework patches a group entitlement and returns the
 // entitlement the service reports (nil when its response omits it).
-func updateGroupEntitlementFramework(clients *client.AggregatedClient, id uuid.UUID, ops []webapi.JsonPatchOperation, ruleOption *licensingrule.RuleOption) (*memberentitlementmanagement.GroupEntitlement, error) {
-	response, err := clients.MemberEntitleManagementClient.UpdateGroupEntitlement(clients.Ctx,
+func updateGroupEntitlementFramework(ctx context.Context, clients *client.AggregatedClient, id uuid.UUID, ops []webapi.JsonPatchOperation, ruleOption *licensingrule.RuleOption) (*memberentitlementmanagement.GroupEntitlement, error) {
+	response, err := clients.MemberEntitleManagementClient.UpdateGroupEntitlement(ctx,
 		memberentitlementmanagement.UpdateGroupEntitlementArgs{
 			GroupId:    &id,
 			Document:   &ops,

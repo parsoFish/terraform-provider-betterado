@@ -10,8 +10,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -23,12 +26,9 @@ type workItemTypesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTypesDataSource returns a new datasource.DataSource.
 func NewWorkItemTypesDataSource() datasource.DataSource {
 	return &workItemTypesDataSource{}
 }
-
-// ── Model ─────────────────────────────────────────────────────────────────────
 
 type workItemTypesDataSourceModel struct {
 	ID            types.String `tfsdk:"id"`
@@ -54,13 +54,9 @@ var witElemAttrTypes = map[string]attr.Type{
 }
 var witElemObjectType = types.ObjectType{AttrTypes: witElemAttrTypes}
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *workItemTypesDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_workitemtypes"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *workItemTypesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -72,6 +68,7 @@ func (d *workItemTypesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 			},
 			"work_item_types": schema.SetNestedAttribute{
@@ -125,8 +122,6 @@ func (d *workItemTypesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *workItemTypesDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -142,8 +137,6 @@ func (d *workItemTypesDataSource) Configure(_ context.Context, req datasource.Co
 	d.client = c
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (d *workItemTypesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_workitemtypes data source Read: provider client not configured")
@@ -156,9 +149,13 @@ func (d *workItemTypesDataSource) Read(ctx context.Context, req datasource.ReadR
 		return
 	}
 
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 	processID := model.ProcessID.ValueString()
 
-	wits, err := witTypesFetchExpanded(ctx, d.client, processID)
+	wits, err := witTypesFetchExpanded(ctx, d.client, processUUID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading work item types for process %s: %s", processID, err))
 		return

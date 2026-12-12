@@ -3,13 +3,11 @@
 package taskagent
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
@@ -23,23 +21,7 @@ import (
 
 func readPoolDataSource(t *testing.T, mock *azdosdkmocks.MockTaskagentClient, cfg agentPoolDataModel) (*datasource.ReadResponse, agentPoolDataModel) {
 	t.Helper()
-	d := &AgentPoolDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
-	schemaResp := datasource.SchemaResponse{}
-	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)
-
-	config := tfsdk.Config{Schema: schemaResp.Schema}
-	st := tfsdk.State{Schema: schemaResp.Schema}
-	require.False(t, st.Set(context.Background(), cfg).HasError())
-	config.Raw = st.Raw
-
-	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
-	d.Read(context.Background(), datasource.ReadRequest{Config: config}, resp)
-	var got agentPoolDataModel
-	if !resp.Diagnostics.HasError() {
-		require.False(t, resp.State.Get(context.Background(), &got).HasError())
-	}
-	return resp, got
+	return dataSourceReadModel(t, &AgentPoolDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}, cfg)
 }
 
 func dataConfig(name types.String, poolID types.Int64) agentPoolDataModel {

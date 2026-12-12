@@ -118,22 +118,6 @@ func TestOrganizationPolicyClient_GetPolicyInformationUnknownNameHasNoDescriptio
 	assert.Empty(t, got.MoreInfoLink)
 }
 
-func TestOrganizationPolicyClient_SetPolicyPatchesTheNamedPolicy(t *testing.T) {
-	var seen organizationPolicyTestRequest
-	c := organizationPolicyTestClient(t, http.StatusOK, `{}`, &seen)
-
-	require.NoError(t, c.SetPolicy(context.Background(), "Policy.DisallowSecureShell", true))
-	assert.Equal(t, http.MethodPatch, seen.method)
-	assert.Equal(t, "/_apis/OrganizationPolicy/Policies/Policy.DisallowSecureShell", seen.path)
-	assert.JSONEq(t, `{"policy":{"name":"Policy.DisallowSecureShell","value":true}}`, seen.body)
-}
-
-func TestOrganizationPolicyClient_SetPolicyServiceError(t *testing.T) {
-	var seen organizationPolicyTestRequest
-	c := organizationPolicyTestClient(t, http.StatusBadRequest, `{"message":"bad"}`, &seen)
-	require.Error(t, c.SetPolicy(context.Background(), "Policy.DisallowSecureShell", false))
-}
-
 func TestOrganizationPolicyClient_EmptyNameIsRefused(t *testing.T) {
 	var seen organizationPolicyTestRequest
 	c := organizationPolicyTestClient(t, http.StatusOK, `{}`, &seen)
@@ -141,16 +125,5 @@ func TestOrganizationPolicyClient_EmptyNameIsRefused(t *testing.T) {
 	require.Error(t, err)
 	_, err = c.GetPolicyInformation(context.Background(), "")
 	require.Error(t, err)
-	require.Error(t, c.SetPolicy(context.Background(), "", true))
 	assert.Empty(t, seen.method, "no request is sent for an empty name")
-}
-
-func TestOrganizationPolicyUnavailableClient(t *testing.T) {
-	u := UnavailableClient{Err: errors.New("no host")}
-	_, err := u.GetPolicy(context.Background(), "x")
-	assert.EqualError(t, err, "no host")
-	_, err = u.GetPolicyInformation(context.Background(), "x")
-	assert.EqualError(t, err, "no host")
-	assert.EqualError(t, u.SetPolicy(context.Background(), "x", true), "no host")
-	assert.Error(t, UnavailableClient{}.SetPolicy(context.Background(), "x", true))
 }

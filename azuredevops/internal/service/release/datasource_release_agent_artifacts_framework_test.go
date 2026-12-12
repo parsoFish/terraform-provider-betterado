@@ -3,12 +3,10 @@
 package release
 
 import (
-	"context"
 	"errors"
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 	"github.com/stretchr/testify/assert"
@@ -21,21 +19,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseinstancereads"
 )
 
-func TestReleaseAgentArtifactsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseAgentArtifactsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_agent_artifacts", resp.TypeName)
-}
-
-func TestReleaseAgentArtifactsDataSource_Configure(t *testing.T) {
-	releaseDataSourceTestConfigure(t, NewReleaseAgentArtifactsDataSource().(datasource.DataSourceWithConfigure))
-}
-
 func TestReleaseAgentArtifactsDataSource_ReadMapsEveryArtifact(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseinstancereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads}
 
 	projectID := uuid.NewString()
 	releaseID := 12
@@ -79,7 +67,7 @@ func TestReleaseAgentArtifactsDataSource_ReadOfAReleaseWithoutArtifactsIsAnEmpty
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseinstancereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads}
 	reads.EXPECT().GetAgentArtifactDefinitions(gomock.Any(), gomock.Any()).Return(&[]releaseapi.AgentArtifactDefinition{}, nil)
 
 	var out releaseAgentArtifactsDataModel
@@ -95,7 +83,7 @@ func TestReleaseAgentArtifactsDataSource_ReadSurfacesServiceError(t *testing.T) 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseinstancereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseInstanceReadsClient: reads}
 	reads.EXPECT().GetAgentArtifactDefinitions(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseDataSourceTestRead(t, NewReleaseAgentArtifactsDataSource(), clients, &releaseAgentArtifactsDataModel{

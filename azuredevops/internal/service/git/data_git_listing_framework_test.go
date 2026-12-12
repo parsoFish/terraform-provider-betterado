@@ -60,7 +60,7 @@ func gitListingNotFoundErr() error {
 	return azuredevops.WrappedError{StatusCode: &code}
 }
 
-func gitListingValidateSchemas(t *testing.T) {
+func TestGitListingDataSources_schemasAreValid(t *testing.T) {
 	t.Helper()
 	for name, ds := range map[string]datasource.DataSource{
 		"forks":     NewGitRepositoryForksDataSource(),
@@ -74,10 +74,6 @@ func gitListingValidateSchemas(t *testing.T) {
 		require.False(t, resp.Diagnostics.HasError(), "%s: %v", name, resp.Diagnostics)
 		assert.False(t, resp.Schema.ValidateImplementation(context.Background()).HasError(), name)
 	}
-}
-
-func TestGitListingDataSources_schemasAreValid(t *testing.T) {
-	gitListingValidateSchemas(t)
 }
 
 func TestGitListingDataSources_unconfiguredReadFails(t *testing.T) {
@@ -517,9 +513,9 @@ func TestGitRepositoryTree_readsEntries(t *testing.T) {
 			assert.True(t, *args.Recursive)
 			assert.Equal(t, "proj", *args.Project)
 			return &git.GitTreeRef{
-				ObjectId: converter.String(gitTreeTestSHA), Size: converter.UInt64(42), Url: converter.String("https://api/tree"),
+				ObjectId: converter.String(gitTreeTestSHA), Size: converter.ToPtr(uint64(42)), Url: converter.String("https://api/tree"),
 				TreeEntries: &[]git.GitTreeEntryRef{
-					{RelativePath: converter.String("a.txt"), GitObjectType: &blob, Mode: converter.String("100644"), ObjectId: converter.String("b1"), Size: converter.UInt64(7)},
+					{RelativePath: converter.String("a.txt"), GitObjectType: &blob, Mode: converter.String("100644"), ObjectId: converter.String("b1"), Size: converter.ToPtr(uint64(7))},
 					{RelativePath: converter.String("sub"), GitObjectType: &tree, Mode: converter.String("40000"), ObjectId: converter.String("t1")},
 				},
 			}, nil

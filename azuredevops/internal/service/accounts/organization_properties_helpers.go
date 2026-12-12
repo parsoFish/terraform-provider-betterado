@@ -3,55 +3,30 @@ package accounts
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
-	"net/url"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
 
 const (
-	// organizationPropertiesWaitTimeout bounds how long a write waits for the
-	// organization record to show it: the service is eventually consistent.
-	organizationPropertiesWaitTimeout = 90 * time.Second
-	// organizationPropertiesWaitInterval is the pause between those reads.
-	organizationPropertiesWaitInterval = 3 * time.Second
-
 	organizationPropertiesOpAdd    = "add"
 	organizationPropertiesOpRemove = "remove"
 )
 
-// organizationPropertiesNotFound reports whether err, however wrapped, is the
-// service answering 404.
-func organizationPropertiesNotFound(err error) bool {
-	var byValue azuredevops.WrappedError
-	if errors.As(err, &byValue) && byValue.StatusCode != nil {
-		return *byValue.StatusCode == http.StatusNotFound
-	}
-	var byPointer *azuredevops.WrappedError
-	if errors.As(err, &byPointer) && byPointer != nil && byPointer.StatusCode != nil {
-		return *byPointer.StatusCode == http.StatusNotFound
-	}
-	return false
-}
-
 // organizationPropertiesName returns the organization name of an organization URL
-// such as https://dev.azure.com/<name>.
+// in either form (https://dev.azure.com/<name> or https://<name>.visualstudio.com).
 func organizationPropertiesName(organizationURL string) (string, error) {
-	u, err := url.Parse(strings.TrimSpace(organizationURL))
+	org, err := orgurl.Parse(organizationURL)
 	if err != nil {
-		return "", fmt.Errorf("parsing organization URL: %w", err)
+		return "", err
 	}
-	segments := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if u.Host == "" || len(segments) == 0 || segments[0] == "" {
-		return "", fmt.Errorf("unexpected organization URL format %q: want https://dev.azure.com/<organization>", organizationURL)
-	}
-	return segments[0], nil
+	return org.Name, nil
 }
 
 // organizationPropertiesPointer is the JSON Pointer (RFC 6901) of a property name.
@@ -172,38 +147,43 @@ func organizationPropertiesImportID(id string) (string, []string, error) {
 	return recordID, names, nil
 }
 
-// organizationPropertiesWaiter reads the organization record until a condition
-// holds, within a bound.
+// organizationPropertiesWaiter reads the organization record until reads agree, within a
+// bound.
 type organizationPropertiesWaiter struct {
 	timeout  time.Duration
 	interval time.Duration
 }
 
-// until reads the organization record until reached reports true for it, and
-// returns that record. It returns a clear error when the timeout passes or the
-// context ends first.
+// until reads the organization record until two reads in a row agree and the second shows what
+// reached asks for (nil asks for nothing), and returns that record. The service answers reads
+// from replicas that catch up one at a time, so one read that shows a write proves nothing: the
+// next may come from a replica that has not seen it. It returns a clear error when the timeout
+// passes or the context ends first.
 func (w organizationPropertiesWaiter) until(
 	ctx context.Context,
 	read func(context.Context) (*organization.Record, error),
 	reached func(*organization.Record) bool,
 	what string,
 ) (*organization.Record, error) {
-	deadline := time.Now().Add(w.timeout)
-	for {
-		org, err := read(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if reached(org) {
-			return org, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("timed out after %s waiting for the organization record to show %s", w.timeout, what)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for the organization record to show %s: %w", what, ctx.Err())
-		case <-time.After(w.interval):
-		}
-	}
+	return retry.UntilAgree(ctx, retry.Options{
+		What:     fmt.Sprintf("the organization record to show %s on two reads in a row", what),
+		Timeout:  retry.Or(w.timeout, organizationPropertiesWaitTimeout),
+		Interval: w.interval,
+	}, read, func(a, b *organization.Record) bool {
+		return organizationPropertiesSameRecord(a, b) && (reached == nil || reached(b))
+	})
 }
+
+// organizationPropertiesSameRecord reports whether two reads of the record show the same id and
+// the same properties.
+func organizationPropertiesSameRecord(a, b *organization.Record) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	sameID := a.Id == b.Id || (a.Id != nil && b.Id != nil && *a.Id == *b.Id)
+	return sameID && reflect.DeepEqual(a.Properties, b.Properties)
+}
+
+// organizationPropertiesWaitTimeout bounds how long a write waits for the organization
+// record to show it: the service is eventually consistent.
+const organizationPropertiesWaitTimeout = 90 * time.Second

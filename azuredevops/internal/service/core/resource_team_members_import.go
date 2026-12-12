@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -67,17 +66,8 @@ func (r *TeamMembersResource) ImportState(ctx context.Context, req resource.Impo
 
 // readMembers returns the sorted subject descriptors of every member the
 // service reports for the team.
-func (r *TeamMembersResource) readMembers(_ context.Context, team *adocore.WebApiTeam) ([]string, error) {
-	set, err := getTeamMembers(r.client, team)
-	if err != nil {
-		return nil, err
-	}
-	reported := make([]string, 0, set.Len())
-	for _, m := range set.List() {
-		reported = append(reported, m.(string))
-	}
-	sort.Strings(reported)
-	return reported, nil
+func (r *TeamMembersResource) readMembers(ctx context.Context, team *adocore.WebApiTeam) ([]string, error) {
+	return getTeamMembers(ctx, r.client, team)
 }
 
 // settleMembers waits until the service's membership reads show what was

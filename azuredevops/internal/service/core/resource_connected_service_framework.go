@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -18,6 +17,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -27,15 +28,12 @@ var (
 	_ resource.ResourceWithImportState = (*ConnectedServiceResource)(nil)
 )
 
-// connectedServiceProjectIDPattern matches a project id.
-var connectedServiceProjectIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // The service lists and reads a connected service only after a short delay
 // following the create, and keeps serving it for a while after the delete.
-// Vars so tests run fast.
+// The zero values are the retry package's defaults; vars so tests run fast.
 var (
-	connectedServicePollTimeout  = 60 * time.Second
-	connectedServicePollInterval = time.Second
+	connectedServicePollTimeout  time.Duration
+	connectedServicePollInterval time.Duration
 )
 
 // ConnectedServiceResource is the terraform-plugin-framework implementation of
@@ -44,7 +42,6 @@ type ConnectedServiceResource struct {
 	client *client.AggregatedClient
 }
 
-// NewConnectedServiceResource returns a new resource.Resource.
 func NewConnectedServiceResource() resource.Resource {
 	return &ConnectedServiceResource{}
 }
@@ -77,7 +74,7 @@ func (r *ConnectedServiceResource) Schema(_ context.Context, _ resource.SchemaRe
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The id of the project.",
-				Validators:    []validator.String{stringvalidator.RegexMatches(connectedServiceProjectIDPattern, "must be a valid UUID")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: replace,
 			},
 			"name": schema.StringAttribute{
@@ -140,7 +137,7 @@ func (r *ConnectedServiceResource) Create(ctx context.Context, req resource.Crea
 	}
 
 	projectID, name := plan.ProjectID.ValueString(), plan.Name.ValueString()
-	_, err := r.client.CoreClient.CreateConnectedService(r.client.Ctx, core.CreateConnectedServiceArgs{
+	_, err := r.client.CoreClient.CreateConnectedService(ctx, core.CreateConnectedServiceArgs{
 		ProjectId:                    converter.String(projectID),
 		ConnectedServiceCreationData: expandConnectedService(plan),
 	})
@@ -168,7 +165,7 @@ func (r *ConnectedServiceResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 
-	details, err := r.client.CoreClient.GetConnectedServiceDetails(r.client.Ctx, core.GetConnectedServiceDetailsArgs{
+	details, err := r.client.CoreClient.GetConnectedServiceDetails(ctx, core.GetConnectedServiceDetailsArgs{
 		ProjectId: converter.String(state.ProjectID.ValueString()),
 		Name:      converter.String(state.Name.ValueString()),
 	})
@@ -192,9 +189,9 @@ func (r *ConnectedServiceResource) Update(_ context.Context, _ resource.UpdateRe
 // Delete only removes the service from state: the service serves no DELETE for
 // a connected service (it answers "does not support http method 'DELETE'"), so a
 // created connected service stays in its project until the project is deleted.
-func (r *ConnectedServiceResource) Delete(_ context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+func (r *ConnectedServiceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state connectedServiceModel
-	resp.Diagnostics.Append(req.State.Get(context.Background(), &state)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -212,7 +209,7 @@ func (r *ConnectedServiceResource) ImportState(ctx context.Context, req resource
 		resp.Diagnostics.AddError("importing connected service", fmt.Sprintf("the import id must be `<project_id>/<name>`, got %q", req.ID))
 		return
 	}
-	details, err := r.client.CoreClient.GetConnectedServiceDetails(r.client.Ctx, core.GetConnectedServiceDetailsArgs{
+	details, err := r.client.CoreClient.GetConnectedServiceDetails(ctx, core.GetConnectedServiceDetailsArgs{
 		ProjectId: converter.String(projectID),
 		Name:      converter.String(name),
 	})
@@ -230,27 +227,21 @@ func (r *ConnectedServiceResource) ImportState(ctx context.Context, req resource
 
 // waitForService polls the read until it serves the service, bounded.
 func (r *ConnectedServiceResource) waitForService(ctx context.Context, projectID, name string) (*core.WebApiConnectedServiceDetails, error) {
-	deadline := time.Now().Add(connectedServicePollTimeout)
-	for {
-		details, err := r.client.CoreClient.GetConnectedServiceDetails(r.client.Ctx, core.GetConnectedServiceDetailsArgs{
+	details, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("connected service %q to be served", name),
+		Timeout:   connectedServicePollTimeout,
+		Interval:  connectedServicePollInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*core.WebApiConnectedServiceDetails, bool, error) {
+		details, err := r.client.CoreClient.GetConnectedServiceDetails(ctx, core.GetConnectedServiceDetailsArgs{
 			ProjectId: converter.String(projectID),
 			Name:      converter.String(name),
 		})
-		if err == nil {
-			return details, nil
-		}
-		if !utils.ResponseWasNotFound(err) {
-			return nil, err
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("connected service %q was created but is not served after %s: %w", name, connectedServicePollTimeout, err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(connectedServicePollInterval):
-		}
-	}
+		return details, err == nil, err
+	})
+	return details, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("connected service %q was created but is not served after %s: %v", name, timeout.Timeout, timeout.LastError)
+	})
 }
 
 func expandConnectedService(m connectedServiceModel) *core.WebApiConnectedServiceDetails {

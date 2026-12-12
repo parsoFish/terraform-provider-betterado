@@ -10,11 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// ConfigValidators ties the configuration blocks to authorization_type.
-func (r *ServiceEndpointKubernetesResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
-	return []resource.ConfigValidator{seKubernetesAuthBlockValidator{}}
-}
-
 // seKubernetesAuthBlockValidator requires exactly one block of the kind named
 // by authorization_type (azure_subscription, kubeconfig or service_account)
 // and none of the others, so a mismatch fails at plan rather than at apply.

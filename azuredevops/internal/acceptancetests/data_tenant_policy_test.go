@@ -3,9 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -14,7 +13,6 @@ import (
 )
 
 const (
-	tenantPolicyDataEvidenceLabel = "acceptance-data-tenant-policy"
 	// tenantPolicyDataPolicy is a tenant policy name the service documents. The test only
 	// reads it: an organization that is not backed by an Entra tenant answers null.
 	tenantPolicyDataPolicy = "Policy.AllowOrgAccessOutsideTenant"
@@ -57,12 +55,10 @@ func tenantPolicyDataMatchesTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		policy, err := clients.TenantPolicyValuesClient.GetPolicy(clients.Ctx, tenantPolicyDataPolicy)
+		policy, err := clients.TenantPolicyValuesClient.GetPolicy(context.Background(), tenantPolicyDataPolicy)
 		if err != nil {
 			return fmt.Errorf("reading tenant policy %s: %w", tenantPolicyDataPolicy, err)
 		}
-		_ = testutils.CaptureLiveEvidence(tenantPolicyDataEvidenceLabel,
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")+"/_apis/TenantPolicy/Policies/"+tenantPolicyDataPolicy, policy)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

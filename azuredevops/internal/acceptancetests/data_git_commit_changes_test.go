@@ -3,9 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -63,7 +62,7 @@ func checkGitCommitChangesLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		got, err := clients.GitReposClient.GetChanges(clients.Ctx, git.GetChangesArgs{
+		got, err := clients.GitReposClient.GetChanges(context.Background(), git.GetChangesArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			CommitId:     converter.String(rs.Primary.Attributes["commit_id"]),
 		})
@@ -73,9 +72,6 @@ func checkGitCommitChangesLive(tfNode string) resource.TestCheckFunc {
 		if got.Changes == nil || fmt.Sprint(len(*got.Changes)) != rs.Primary.Attributes["changes.#"] {
 			return fmt.Errorf("changes.# is %s in state, the API lists %v", rs.Primary.Attributes["changes.#"], got.Changes)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/git/repositories/%s/commits/%s/changes?api-version=7.1", orgURL, rs.Primary.Attributes["repository_id"], rs.Primary.Attributes["commit_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git-commit-changes", url, got)
 		return nil
 	}
 }

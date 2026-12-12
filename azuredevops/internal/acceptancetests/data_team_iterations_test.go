@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -104,20 +105,16 @@ func teamIterationsAccCheckMatchesService(tfNode, timeframe string) resource.Tes
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 		}
-		query := ""
 		if timeframe != "" {
 			args.Timeframe = converter.String(timeframe)
-			query = "$timeframe=" + timeframe + "&"
 		}
-		live, err := clients.WorkClient.GetTeamIterations(clients.Ctx, args)
+		live, err := clients.WorkClient.GetTeamIterations(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("reading the iterations: %w", err)
 		}
 		if live == nil || len(*live) == 0 {
 			return fmt.Errorf("the service returned no iterations")
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-team-iterations",
-			boardListsAccURL(attrs["project_id"]+"/"+attrs["team_id"]+"/_apis/work/teamsettings/iterations?"+query+"api-version=7.1-preview.1"), live)
 		if got := attrs["iterations.#"]; got != strconv.Itoa(len(*live)) {
 			return fmt.Errorf("state lists %s iterations, the service returns %d", got, len(*live))
 		}

@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -10,9 +11,8 @@ import (
 )
 
 // getDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used by CheckDestroy and evidence helpers in tests that use
-// ProtoV6ProviderFactories (mux provider), where the SDKv2 provider's
-// Meta() is not wired and cannot be used.
+// Used by CheckDestroy and read-back helpers: the provider the test harness
+// starts runs in another process, so its client cannot be reached.
 //
 // This function is intentionally NOT build-tag-restricted so it is available
 // to any test file in this package regardless of build tags.
@@ -23,7 +23,7 @@ import (
 func getDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // preCheckGitRepository is the standard PreCheck for git repository tests.

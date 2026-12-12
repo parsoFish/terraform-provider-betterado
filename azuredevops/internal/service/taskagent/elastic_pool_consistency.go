@@ -8,16 +8,15 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The service is eventually consistent after a write: the elastic pool GET, the
 // agent pool GET and the pool list that reports autoSize are separately indexed
 // and can each serve the old value for a few seconds. State is therefore set
 // only from a read that reflects what was written.
-const (
-	elasticPoolSettleInterval = 2 * time.Second
-	elasticPoolSettleTimeout  = 2 * time.Minute
-)
+const ()
 
 // elasticPoolExpectation is what a write put in place. A null or unknown value
 // is not expected back.
@@ -106,41 +105,28 @@ func lowerString(v types.String) attr.Value {
 // naming what never reflected the write. A read error other than a not-yet
 // visible pool is returned at once.
 func (r *ElasticPoolResource) settle(ctx context.Context, model *elasticPoolModel, want elasticPoolExpectation) error {
-	interval, timeout := r.settleInterval, r.settleTimeout
-	if interval <= 0 {
-		interval = elasticPoolSettleInterval
-	}
-	if timeout <= 0 {
-		timeout = elasticPoolSettleTimeout
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-
-	var last []string
-	for {
+	return retry.UntilDiff(ctx, retry.Options{
+		What:     "the elastic pool to reflect the write",
+		Timeout:  retry.Or(r.settleTimeout, elasticPoolSettleTimeout),
+		Interval: r.settleInterval,
+	}, func(context.Context) (string, error) {
 		observed := *model
 		// Read auto_size from the service only: the prior value would hide a stale list.
 		observed.AutoSize = types.BoolUnknown()
-		if diags := r.readIntoModel(&observed); diags.HasError() {
-			return fmt.Errorf("reading elastic pool after the write: %s", diags.Errors()[0].Detail())
+		if diags := r.readIntoModel(ctx, &observed); diags.HasError() {
+			return "", fmt.Errorf("reading elastic pool after the write: %s", diags.Errors()[0].Detail())
 		}
 		if observed.ID.IsNull() {
-			last = []string{"the pool is not visible yet"}
-		} else if last = want.mismatches(observed); len(last) == 0 {
-			observed.ID = model.ID
-			*model = observed
-			return nil
+			return "the pool is not visible yet", nil
 		}
-
-		wait := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return fmt.Errorf("waiting for the elastic pool to reflect the write: %w (last read: %s)", ctx.Err(), strings.Join(last, "; "))
-		case <-deadline.C:
-			wait.Stop()
-			return fmt.Errorf("timed out after %s waiting for the elastic pool to reflect the write: %s", timeout, strings.Join(last, "; "))
-		case <-wait.C:
+		if mismatches := want.mismatches(observed); len(mismatches) > 0 {
+			return strings.Join(mismatches, "; "), nil
 		}
-	}
+		observed.ID = model.ID
+		*model = observed
+		return "", nil
+	})
 }
+
+// elasticPoolSettleTimeout bounds the wait for an elastic pool to reflect a write.
+const elasticPoolSettleTimeout = 2 * time.Minute

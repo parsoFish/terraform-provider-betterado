@@ -38,7 +38,7 @@ func teamMembersDSMember(id, name, unique, descriptor string, admin *bool) webap
 func newTeamMembersDSClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &client.AggregatedClient{CoreClient: m, Ctx: context.Background()}, m
+	return &client.AggregatedClient{CoreClient: m}, m
 }
 
 func TestTeamMembersDataSource_Schema(t *testing.T) {
@@ -52,12 +52,6 @@ func TestTeamMembersDataSource_Schema(t *testing.T) {
 		assert.Truef(t, attr.IsRequired(), "%s is required", name)
 	}
 	assert.True(t, resp.Schema.Attributes["members"].IsComputed())
-}
-
-func TestTeamMembersDataSource_UUIDValidation(t *testing.T) {
-	t.Parallel()
-	assert.True(t, teamMembersDataSourceUUID.MatchString(uuid.NewString()))
-	assert.False(t, teamMembersDataSourceUUID.MatchString("MyTeam"))
 }
 
 func TestFlattenTeamMembersWithIdentities_MapsEveryFieldAndSorts(t *testing.T) {

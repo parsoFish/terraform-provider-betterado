@@ -7,8 +7,8 @@
 # Leave the demo standing for review; destroy only on your go-ahead
 # (`terraform destroy`).
 #
-# Prereqs: AZDO_ORG_SERVICE_URL and AZDO_PERSONAL_ACCESS_TOKEN in the environment, or in a
-# secrets.env at the repository root, plus a terraform.tfvars (copy
+# Prereqs: AZDO_ORG_SERVICE_URL and AZDO_PERSONAL_ACCESS_TOKEN exported in the environment
+# (this script reads no credentials file), plus a terraform.tfvars (copy
 # terraform.tfvars.example). Run from this directory.
 set -euo pipefail
 
@@ -21,16 +21,8 @@ cd "$REPO"
 command -v python3 >/dev/null || { echo "FATAL: python3 not found" >&2; exit 1; }
 
 # 1. Credentials (the provider and the REST calls below read them from the environment).
-#    Values already in the environment win; secrets.env is read only when one is missing.
-if [ -z "${AZDO_ORG_SERVICE_URL:-}" ] || [ -z "${AZDO_PERSONAL_ACCESS_TOKEN:-}" ]; then
-  [ -f secrets.env ] || { echo "FATAL: credentials are not in the environment and secrets.env is not at the repo root" >&2; exit 1; }
-  set -a
-  # shellcheck source=/dev/null
-  . ./secrets.env
-  set +a
-fi
-: "${AZDO_ORG_SERVICE_URL:?set it in the environment or in secrets.env}"
-: "${AZDO_PERSONAL_ACCESS_TOKEN:?set it in the environment or in secrets.env}"
+: "${AZDO_ORG_SERVICE_URL:?export it in the environment before running this script}"
+: "${AZDO_PERSONAL_ACCESS_TOKEN:?export it in the environment before running this script}"
 export AZDO_ORG_SERVICE_URL AZDO_PERSONAL_ACCESS_TOKEN
 
 # 2. Build the provider + point Terraform at it via dev_overrides.

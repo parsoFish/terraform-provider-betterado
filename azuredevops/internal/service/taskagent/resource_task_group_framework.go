@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ── Static default helpers ────────────────────────────────────────────────────
@@ -147,13 +148,9 @@ func NewTaskGroupResource() resource.Resource {
 	return &TaskGroupResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TaskGroupResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_task_group"
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TaskGroupResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -250,7 +247,7 @@ func (r *TaskGroupResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	created, err := r.client.TaskAgentClient.AddTaskGroup(r.client.Ctx, taskagent.AddTaskGroupArgs{
+	created, err := r.client.TaskAgentClient.AddTaskGroup(ctx, taskagent.AddTaskGroupArgs{
 		TaskGroup: createParam,
 		Project:   &projectID,
 	})
@@ -345,7 +342,7 @@ func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateReque
 	// delete_comment and disable_prior_versions are only ever sent with a delete
 	// or a publish: changing them alone must not write a new revision.
 	publish := taskGroupPublishWanted(plan.Preview, stateModel.Preview)
-	if taskGroupContentUnchanged(&plan, &stateModel) {
+	if taskGroupContentUnchanged(ctx, &plan, &stateModel) {
 		stateModel.DeleteComment = plan.DeleteComment
 		stateModel.DisablePriorVersions = plan.DisablePriorVersions
 		if publish {
@@ -385,7 +382,7 @@ func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateReque
 		revision = &rev
 	}
 
-	updated, err := r.putTaskGroup(projectID, tgID, updateParam, revision)
+	updated, err := r.putTaskGroup(ctx, projectID, tgID, updateParam, revision)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating task group", err.Error())
 		return
@@ -402,11 +399,11 @@ func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateReque
 // putTaskGroup updates a task group at the given revision and returns the
 // service's response. A stale revision (HTTP 400 naming the revision) is
 // retried once against the revision the service holds now.
-func (r *TaskGroupResource) putTaskGroup(projectID string, tgID uuid.UUID, param *taskagent.TaskGroupUpdateParameter, revision *int) (*taskagent.TaskGroup, error) {
+func (r *TaskGroupResource) putTaskGroup(ctx context.Context, projectID string, tgID uuid.UUID, param *taskagent.TaskGroupUpdateParameter, revision *int) (*taskagent.TaskGroup, error) {
 	param.Id = &tgID
 	param.Revision = revision
 	put := func() (*taskagent.TaskGroup, error) {
-		return r.client.TaskAgentClient.UpdateTaskGroup(r.client.Ctx, taskagent.UpdateTaskGroupArgs{
+		return r.client.TaskAgentClient.UpdateTaskGroup(ctx, taskagent.UpdateTaskGroupArgs{
 			TaskGroup:   param,
 			Project:     &projectID,
 			TaskGroupId: &tgID,
@@ -415,7 +412,7 @@ func (r *TaskGroupResource) putTaskGroup(projectID string, tgID uuid.UUID, param
 
 	updated, err := put()
 	if err != nil && utils.ResponseWasStatusCode(err, 400) && strings.Contains(err.Error(), "revision") {
-		fresh, rerr := r.client.TaskAgentClient.GetTaskGroups(r.client.Ctx, taskagent.GetTaskGroupsArgs{
+		fresh, rerr := r.client.TaskAgentClient.GetTaskGroups(ctx, taskagent.GetTaskGroupsArgs{
 			Project:     &projectID,
 			TaskGroupId: &tgID,
 		})
@@ -433,36 +430,26 @@ func (r *TaskGroupResource) putTaskGroup(projectID string, tgID uuid.UUID, param
 	return updated, nil
 }
 
-// Bounds for waiting until a task group that was just created can be updated.
-const (
-	taskGroupVisibleTimeout  = 60 * time.Second
-	taskGroupVisibleInterval = 2 * time.Second
-)
-
 // putNewTaskGroup updates a task group created moments ago. The service is
 // eventually consistent: for a short while the update answers "not found" for
 // a group it just created, so a 404 is retried until the group is visible, the
 // timeout passes or the context ends.
 func (r *TaskGroupResource) putNewTaskGroup(ctx context.Context, projectID string, tgID uuid.UUID, param *taskagent.TaskGroupUpdateParameter, revision *int) (*taskagent.TaskGroup, error) {
-	timeout, interval := taskGroupVisibleTimeout, taskGroupVisibleInterval
-	if r.visibleTimeout > 0 {
-		timeout, interval = r.visibleTimeout, r.visibleInterval
+	updated, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("task group %s to be visible", tgID),
+		Timeout:   r.visibleTimeout,
+		Interval:  r.visibleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(context.Context) (*taskagent.TaskGroup, bool, error) {
+		updated, err := r.putTaskGroup(ctx, projectID, tgID, param, revision)
+		return updated, err == nil, err
+	})
+	if err != nil && retry.IsTimeout(err) {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("task group %s was still not visible after %s: %v", tgID, t.Timeout, t.LastError)
+		})
 	}
-	deadline := time.Now().Add(timeout)
-	for {
-		updated, err := r.putTaskGroup(projectID, tgID, param, revision)
-		if err == nil || !utils.ResponseWasNotFound(err) {
-			return updated, err
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("task group %s was still not visible after %s: %w", tgID, timeout, err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(interval):
-		}
-	}
+	return updated, err
 }
 
 func (r *TaskGroupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -486,7 +473,7 @@ func (r *TaskGroupResource) Delete(ctx context.Context, req resource.DeleteReque
 	if taskGroupHasComment(model.DeleteComment) {
 		args.Comment = converter.String(model.DeleteComment.ValueString())
 	}
-	if err = r.client.TaskAgentClient.DeleteTaskGroup(r.client.Ctx, args); err != nil {
+	if err = r.client.TaskAgentClient.DeleteTaskGroup(ctx, args); err != nil {
 		resp.Diagnostics.AddError("Error deleting task group", err.Error())
 	}
 }
@@ -508,7 +495,7 @@ func (r *TaskGroupResource) ImportState(ctx context.Context, req resource.Import
 
 	projectID := parts[0]
 	if _, perr := uuid.Parse(projectID); perr != nil {
-		project, gerr := r.client.CoreClient.GetProject(r.client.Ctx, core.GetProjectArgs{ProjectId: &projectID})
+		project, gerr := r.client.CoreClient.GetProject(ctx, core.GetProjectArgs{ProjectId: &projectID})
 		if gerr != nil {
 			resp.Diagnostics.AddError("Error resolving the project", gerr.Error())
 			return
@@ -542,7 +529,7 @@ func (r *TaskGroupResource) ModifyPlan(ctx context.Context, req resource.ModifyP
 	}
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	taskGroupRejectPreviewOn(&plan, &state, resp)
-	if resp.Diagnostics.HasError() || !taskGroupContentUnchanged(&plan, &state) || taskGroupPublishWanted(plan.Preview, state.Preview) {
+	if resp.Diagnostics.HasError() || !taskGroupContentUnchanged(ctx, &plan, &state) || taskGroupPublishWanted(plan.Preview, state.Preview) {
 		return
 	}
 	state.DeleteComment = plan.DeleteComment
@@ -558,10 +545,10 @@ func taskGroupHasComment(v types.String) bool {
 // taskGroupContentUnchanged reports whether the plan leaves everything that is
 // written to the service as the state has it. Unknown planned values (computed
 // attributes the framework could not carry over) count as unchanged.
-func taskGroupContentUnchanged(plan, state *taskGroupModel) bool {
+func taskGroupContentUnchanged(ctx context.Context, plan, state *taskGroupModel) bool {
 	same := func(p, s attr.Value) bool {
-		pv, perr := p.ToTerraformValue(context.Background())
-		sv, serr := s.ToTerraformValue(context.Background())
+		pv, perr := p.ToTerraformValue(ctx)
+		sv, serr := s.ToTerraformValue(ctx)
 		return perr == nil && serr == nil && taskGroupEqualIgnoringUnknown(pv, sv)
 	}
 	return same(plan.ProjectID, state.ProjectID) &&
@@ -641,7 +628,7 @@ func (r *TaskGroupResource) readIntoModel(ctx context.Context, model *taskGroupM
 		return diags
 	}
 
-	taskGroups, err := r.client.TaskAgentClient.GetTaskGroups(r.client.Ctx, taskagent.GetTaskGroupsArgs{
+	taskGroups, err := r.client.TaskAgentClient.GetTaskGroups(ctx, taskagent.GetTaskGroupsArgs{
 		Project:     &projectID,
 		TaskGroupId: &tgID,
 	})

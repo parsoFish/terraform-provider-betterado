@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -52,14 +51,13 @@ func requiredTemplateCheckLive(s *terraform.State, node string) (*pipelinescheck
 		return nil, err
 	}
 	projectID := res.Primary.Attributes["project_id"]
-	return clients.PipelinesChecksClientExtras.GetCheckConfiguration(clients.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+	return clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 		Expand: converter.ToPtr(pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings),
 	})
 }
 
-// requiredTemplateCheckMatchesAPI asserts the state of the check against what the API serves,
-// and captures the response once as live evidence.
+// requiredTemplateCheckMatchesAPI asserts the state of the check against what the API serves.
 func requiredTemplateCheckMatchesAPI(node string, timeout int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		check, err := requiredTemplateCheckLive(s, node)
@@ -82,9 +80,6 @@ func requiredTemplateCheckMatchesAPI(node string, timeout int) resource.TestChec
 		if check.CreatedBy == nil || check.CreatedBy.DisplayName == nil || *check.CreatedBy.DisplayName != res.Primary.Attributes["created_by"] {
 			return fmt.Errorf("the API serves creator %v, state has %s", check.CreatedBy, res.Primary.Attributes["created_by"])
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/checks/configurations/%s?$expand=settings",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), res.Primary.Attributes["project_id"], res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-check-required-template", url, check)
 		return nil
 	}
 }

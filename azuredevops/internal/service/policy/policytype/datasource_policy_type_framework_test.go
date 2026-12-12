@@ -45,7 +45,7 @@ func policyTypeReadData(t *testing.T, ds datasource.DataSource, configModel, out
 func policyTypeNewMock(t *testing.T) (*azdosdkmocks.MockPolicyClient, *client.AggregatedClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	return mock, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}
+	return mock, &client.AggregatedClient{PolicyClient: mock}
 }
 
 func policyTypeStr(s string) *string { return &s }

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -55,11 +56,10 @@ func checkGroupLicensingRulesAgainstService(tf, descriptor string) resource.Test
 		if err != nil {
 			return fmt.Errorf("building the Azure DevOps client: %w", err)
 		}
-		rule, err := clients.LicensingRuleClient.GetGroupLicensingRule(clients.Ctx, licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: converter.String(descriptor)})
+		rule, err := clients.LicensingRuleClient.GetGroupLicensingRule(context.Background(), licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: converter.String(descriptor)})
 		if err != nil {
 			return fmt.Errorf("reading the licensing rule of %s: %w", descriptor, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-group-licensing-rules", licensingAccServiceURL("vssps", "_apis/LicensingRule/GroupLicensingRulesLookup"), rule)
 		if rule == nil || rule.LicenseRule == nil || rule.LicenseRule.License == nil {
 			return fmt.Errorf("the service holds no licence rule for %s", descriptor)
 		}

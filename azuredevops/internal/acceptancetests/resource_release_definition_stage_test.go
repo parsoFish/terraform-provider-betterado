@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"sort"
@@ -28,7 +29,7 @@ func releaseDefinitionStageParityIdentities(t *testing.T, projectID string) (str
 	if err != nil {
 		t.Fatalf("building client: %v", err)
 	}
-	groups, err := clients.IdentityClient.ListGroups(clients.Ctx, identity.ListGroupsArgs{ScopeIds: &projectID})
+	groups, err := clients.IdentityClient.ListGroups(context.Background(), identity.ListGroupsArgs{ScopeIds: &projectID})
 	if err != nil {
 		t.Fatalf("listing the groups of the project: %v", err)
 	}
@@ -261,7 +262,7 @@ func TestAccReleaseDefinition_stageExtras(t *testing.T) {
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.conditionType = "when" }, `(?s)condition_type.*must\s+be\s+one\s+of`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.phaseType = "agentless" }, `(?s)phase_type.*must\s+be\s+one\s+of`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.parallelType = "noPar" }, `(?s)parallel_execution.*type.*must\s+be\s+one\s+of`),
-			invalid(func(o *releaseDefinitionStageParityOptions) { o.taskID = "CmdLine@2" }, `(?s)task_id.*must\s+be\s+a\s+UUID`),
+			invalid(func(o *releaseDefinitionStageParityOptions) { o.taskID = "CmdLine@2" }, `(?s)"CmdLine@2"\s+given\s+for\s+"[^"]*task_id"\s+is\s+not\s+a\s+UUID`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.emailType = "Sometimes" }, `(?s)email_notification_type.*must\s+be\s+one\s+of`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.triggerType = "rollback" }, `(?s)trigger_type.*must\s+be\s+one\s+of`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.queueDepth = 2 }, `(?s)queue_depth_count.*must\s+be\s+one\s+of`),
@@ -304,7 +305,6 @@ func TestAccReleaseDefinition_stageExtras(t *testing.T) {
 						live := strconv.Itoa(converter.ToInt((*def.Environments)[0].DeployStep.Id, 0))
 						return resource.TestCheckResourceAttr(releaseDefinitionExtNode, "stages.0.deploy_step_id", live)(s)
 					},
-					captureReleaseEvidence(releaseDefinitionExtNode),
 				),
 			},
 			{Config: config(first), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -353,7 +353,7 @@ func releaseDefinitionStageParityCreateRelease(t *testing.T, projectID string, d
 	if err != nil {
 		t.Fatalf("building client: %v", err)
 	}
-	created, err := clients.ReleaseClient.CreateRelease(clients.Ctx, release.CreateReleaseArgs{
+	created, err := clients.ReleaseClient.CreateRelease(context.Background(), release.CreateReleaseArgs{
 		Project: &projectID,
 		ReleaseStartMetadata: &release.ReleaseStartMetadata{
 			DefinitionId: definitionID,
@@ -365,7 +365,7 @@ func releaseDefinitionStageParityCreateRelease(t *testing.T, projectID string, d
 	}
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		def, err := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, release.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: definitionID})
+		def, err := clients.ReleaseClient.GetReleaseDefinition(context.Background(), release.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: definitionID})
 		if err != nil {
 			t.Fatalf("reading definition %d: %v", *definitionID, err)
 		}

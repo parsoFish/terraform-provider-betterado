@@ -90,7 +90,7 @@ func (d *servicehookEventTypesDataSource) Read(ctx context.Context, req datasour
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
-	listed, err := hooks.ListEventTypes(d.client.Ctx, servicehooks.ListEventTypesArgs{PublisherId: &publisherID})
+	listed, err := hooks.ListEventTypes(ctx, servicehooks.ListEventTypesArgs{PublisherId: &publisherID})
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing the event types of publisher %q: %s", publisherID, err))
 		return

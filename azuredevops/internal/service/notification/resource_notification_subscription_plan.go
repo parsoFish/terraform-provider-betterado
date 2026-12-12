@@ -53,7 +53,7 @@ func (r *notificationSubscriptionResource) ModifyPlan(ctx context.Context, req r
 		}
 	}
 
-	custom := notifSubPlanUseCustomAddress(&config, plan.ChannelUseCustomAddress, state)
+	custom := notifSubPlanUseCustomAddress(&config, state)
 	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("channel_use_custom_address"), custom)...)
 
 	address := notifSubPlanAddress(&config, plan.ChannelAddress, custom, state)
@@ -62,7 +62,7 @@ func (r *notificationSubscriptionResource) ModifyPlan(ctx context.Context, req r
 	notifSubModifyFilterPlan(ctx, &config, &plan, resp)
 }
 
-func notifSubPlanUseCustomAddress(config *notificationSubscriptionModel, planned types.Bool, state *notificationSubscriptionModel) types.Bool {
+func notifSubPlanUseCustomAddress(config *notificationSubscriptionModel, state *notificationSubscriptionModel) types.Bool {
 	if !config.ChannelUseCustomAddress.IsNull() {
 		return config.ChannelUseCustomAddress // configured (or unknown until apply)
 	}

@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -89,7 +88,7 @@ func checkGitPullRequestIterationsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		iterations, err := clients.GitReposClient.GetPullRequestIterations(clients.Ctx, git.GetPullRequestIterationsArgs{
+		iterations, err := clients.GitReposClient.GetPullRequestIterations(context.Background(), git.GetPullRequestIterationsArgs{
 			Project:       converter.String(attrs["project_id"]),
 			RepositoryId:  converter.String(attrs["repository_id"]),
 			PullRequestId: converter.Int(id),
@@ -104,9 +103,6 @@ func checkGitPullRequestIterationsAgainstTheService() resource.TestCheckFunc {
 		if first.SourceRefCommit == nil || first.SourceRefCommit.CommitId == nil || *first.SourceRefCommit.CommitId != attrs["iterations.0.source_commit_id"] {
 			return fmt.Errorf("source commit: the service says %v, the data source %s", first.SourceRefCommit, attrs["iterations.0.source_commit_id"])
 		}
-		url := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/pullRequests/%s/iterations?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], attrs["repository_id"], attrs["pull_request_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_pull_request_iterations", url, iterations)
 		return nil
 	}
 }

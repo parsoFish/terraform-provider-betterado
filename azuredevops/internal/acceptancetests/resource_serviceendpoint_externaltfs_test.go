@@ -12,10 +12,9 @@ import (
 )
 
 const (
-	svcEpExternalTFSType          = "betterado_serviceendpoint_externaltfs"
-	svcEpExternalTFSNode          = svcEpExternalTFSType + ".serviceendpoint"
-	svcEpExternalTFSEvidenceLabel = "acceptance-resource-externaltfs"
-	svcEpExternalTFSURL           = "https://dev.azure.com/myorganization"
+	svcEpExternalTFSType = "betterado_serviceendpoint_externaltfs"
+	svcEpExternalTFSNode = svcEpExternalTFSType + ".serviceendpoint"
+	svcEpExternalTFSURL  = "https://dev.azure.com/myorganization"
 )
 
 // svcEpExternalTFSAlreadyExistsError matches the error the service returns for a
@@ -44,7 +43,6 @@ func TestAccServiceEndpointExternalTFS_PersonalTokenBasic(t *testing.T) {
 					resource.TestCheckResourceAttr(svcEpExternalTFSNode, "connection_url", svcEpExternalTFSURL),
 					resource.TestCheckResourceAttr(svcEpExternalTFSNode, "authorization.scheme", "Token"),
 					testutils.CheckServiceEndpointExistsWithName(svcEpExternalTFSNode, serviceEndpointName),
-					captureSvcEpEvidence(svcEpExternalTFSEvidenceLabel, svcEpExternalTFSNode),
 				),
 			},
 			{
@@ -181,7 +179,6 @@ func TestAccServiceEndpointExternalTFS_basicAuth(t *testing.T) {
 					resource.TestCheckResourceAttr(svcEpExternalTFSNode, "auth_personal.#", "0"),
 					resource.TestCheckResourceAttr(svcEpExternalTFSNode, "authorization.scheme", "UsernamePassword"),
 					testutils.CheckServiceEndpointExistsWithName(svcEpExternalTFSNode, name),
-					captureSvcEpEvidence(svcEpExternalTFSEvidenceLabel, svcEpExternalTFSNode),
 				),
 			},
 			{

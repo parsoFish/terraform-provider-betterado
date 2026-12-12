@@ -3,12 +3,12 @@
 page_title: "betterado_release_organization_pipeline_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the release pipeline settings of the Azure DevOps organization. There is one set per organization: creating the resource takes the settings over, and destroying it puts back the values the organization had before.
+  Manages the release pipeline settings of the Azure DevOps organization. There is one set per organization: creating the resource adopts the existing settings, and destroying it restores the values recorded then. A resource that was imported has no recorded value, so destroying it leaves the settings as they are.
 ---
 
 # betterado_release_organization_pipeline_settings (Resource)
 
-Manages the release pipeline settings of the Azure DevOps organization. There is one set per organization: creating the resource takes the settings over, and destroying it puts back the values the organization had before.
+Manages the release pipeline settings of the Azure DevOps organization. There is one set per organization: creating the resource adopts the existing settings, and destroying it restores the values recorded then. A resource that was imported has no recorded value, so destroying it leaves the settings as they are.
 
 ## Example Usage
 

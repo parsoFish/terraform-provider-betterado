@@ -11,7 +11,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -49,8 +49,6 @@ func (r *servicehookStorageQueuePipelinesResource) Configure(_ context.Context, 
 	r.client = c
 }
 
-// ── Create ───────────────────────────────────────────────────────────────────
-
 func (r *servicehookStorageQueuePipelinesResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_servicehook_storage_queue_pipelines Create: provider client not configured")
@@ -64,7 +62,7 @@ func (r *servicehookStorageQueuePipelinesResource) Create(ctx context.Context, r
 	}
 
 	subscription := r.expandModel(model)
-	created, err := r.client.ServiceHooksClient.CreateSubscription(r.client.Ctx, servicehooks.CreateSubscriptionArgs{
+	created, err := r.client.ServiceHooksClient.CreateSubscription(ctx, servicehooks.CreateSubscriptionArgs{
 		Subscription: subscription,
 	})
 	if err != nil {
@@ -78,7 +76,7 @@ func (r *servicehookStorageQueuePipelinesResource) Create(ctx context.Context, r
 	var statusErr error
 	if wanted := sqpWantedStatus(model); wanted != "" && !sqpHasStatus(created, wanted) && created.Id != nil {
 		subscription.Id = created.Id
-		final, statusErr = r.client.ServiceHooksClient.ReplaceSubscription(r.client.Ctx, servicehooks.ReplaceSubscriptionArgs{
+		final, statusErr = r.client.ServiceHooksClient.ReplaceSubscription(ctx, servicehooks.ReplaceSubscriptionArgs{
 			Subscription:   subscription,
 			SubscriptionId: created.Id,
 		})
@@ -102,8 +100,6 @@ func (r *servicehookStorageQueuePipelinesResource) Create(ctx context.Context, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ─────────────────────────────────────────────────────────────────────
-
 func (r *servicehookStorageQueuePipelinesResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_servicehook_storage_queue_pipelines Read: provider client not configured")
@@ -116,8 +112,12 @@ func (r *servicehookStorageQueuePipelinesResource) Read(ctx context.Context, req
 		return
 	}
 
-	subscriptionID := converter.UUID(model.ID.ValueString())
-	subscription, err := r.client.ServiceHooksClient.GetSubscription(r.client.Ctx, servicehooks.GetSubscriptionArgs{
+	subscriptionUUID, subscriptionIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !subscriptionIDParsed {
+		return
+	}
+	subscriptionID := &subscriptionUUID
+	subscription, err := r.client.ServiceHooksClient.GetSubscription(ctx, servicehooks.GetSubscriptionArgs{
 		SubscriptionId: subscriptionID,
 	})
 	if err != nil {
@@ -134,8 +134,6 @@ func (r *servicehookStorageQueuePipelinesResource) Read(ctx context.Context, req
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ───────────────────────────────────────────────────────────────────
 
 func (r *servicehookStorageQueuePipelinesResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -164,7 +162,7 @@ func (r *servicehookStorageQueuePipelinesResource) Update(ctx context.Context, r
 	}
 	subscription.Id = &parsedID
 
-	updated, err := r.client.ServiceHooksClient.ReplaceSubscription(r.client.Ctx, servicehooks.ReplaceSubscriptionArgs{
+	updated, err := r.client.ServiceHooksClient.ReplaceSubscription(ctx, servicehooks.ReplaceSubscriptionArgs{
 		Subscription:   subscription,
 		SubscriptionId: &parsedID,
 	})
@@ -179,8 +177,6 @@ func (r *servicehookStorageQueuePipelinesResource) Update(ctx context.Context, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Delete ───────────────────────────────────────────────────────────────────
-
 func (r *servicehookStorageQueuePipelinesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_servicehook_storage_queue_pipelines Delete: provider client not configured")
@@ -193,16 +189,21 @@ func (r *servicehookStorageQueuePipelinesResource) Delete(ctx context.Context, r
 		return
 	}
 
-	subscriptionID := converter.UUID(model.ID.ValueString())
-	if err := r.client.ServiceHooksClient.DeleteSubscription(r.client.Ctx, servicehooks.DeleteSubscriptionArgs{
+	subscriptionUUID, subscriptionIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !subscriptionIDParsed {
+		return
+	}
+	subscriptionID := &subscriptionUUID
+	if err := r.client.ServiceHooksClient.DeleteSubscription(ctx, servicehooks.DeleteSubscriptionArgs{
 		SubscriptionId: subscriptionID,
 	}); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting servicehook storage queue pipelines subscription: %s", err))
 	}
 }
 
-// ── ImportState ───────────────────────────────────────────────────────────────
-
 func (r *servicehookStorageQueuePipelinesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), req.ID); !parsed {
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }

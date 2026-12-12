@@ -40,7 +40,7 @@ func boardCardRulesDSTestRead(t *testing.T, mock *azdosdkmocks.MockWorkClient) *
 	vals["team_id"] = tftypes.NewValue(tftypes.String, boardCardRulesTestTeamID)
 	vals["board"] = tftypes.NewValue(tftypes.String, boardCardRulesTestBoard)
 
-	d := &BoardCardRulesDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	d := &BoardCardRulesDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(obj, nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: tftypes.NewValue(obj, vals)}}, resp)
 	return resp

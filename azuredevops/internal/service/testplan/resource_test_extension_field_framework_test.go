@@ -72,7 +72,7 @@ func testExtensionFieldDefinition(id int, name string) test.CustomTestFieldDefin
 
 func newTestExtensionFieldResourceFor(fake *testExtensionFieldFake) *TestExtensionFieldResource {
 	return &TestExtensionFieldResource{
-		client:         &client.AggregatedClient{TestExtensionFieldsClient: fake, Ctx: context.Background()},
+		client:         &client.AggregatedClient{TestExtensionFieldsClient: fake},
 		settleTimeout:  200 * time.Millisecond,
 		settleInterval: 10 * time.Millisecond,
 	}
@@ -105,27 +105,6 @@ func testExtensionFieldCreate(t *testing.T, r *TestExtensionFieldResource) *reso
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: st.Schema, Raw: tftypes.NewValue(st.Schema.Type().TerraformType(context.Background()), nil)}}
 	r.Create(context.Background(), req, resp)
 	return resp
-}
-
-func TestUnitTestExtensionField_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestExtensionFieldResource()
-
-	var meta resource.MetadataResponse
-	r.Metadata(ctx, resource.MetadataRequest{}, &meta)
-	assert.Equal(t, "betterado_test_extension_field", meta.TypeName)
-
-	var resp resource.SchemaResponse
-	r.Schema(ctx, resource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "Schema() must not emit diagnostics: %v", resp.Diagnostics)
-	for _, attr := range []string{"id", "project_id", "name", "type", "scope"} {
-		_, ok := resp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist", attr)
-	}
-	for _, required := range []string{"project_id", "name", "type", "scope"} {
-		assert.True(t, resp.Schema.Attributes[required].IsRequired(), "%s must be required", required)
-	}
-	assert.True(t, resp.Schema.Attributes["id"].IsComputed())
 }
 
 func TestUnitTestExtensionField_CreateSendsTheDefinitionAndTrustsTheWriteResponse(t *testing.T) {

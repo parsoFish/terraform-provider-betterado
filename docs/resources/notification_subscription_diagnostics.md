@@ -3,22 +3,33 @@
 page_title: "betterado_notification_subscription_diagnostics Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. The settings exist for as long as the subscription does: creating this resource adopts them, and destroying it switches off the tracing blocks that are on. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave delivery_results_enabled unset there.
+  Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. The settings exist for as long as the subscription does, so creating this resource adopts them (the current switches are recorded) and destroying it puts the recorded switches back. An imported resource has no recorded switches: destroying it leaves them as they are. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave delivery_results_enabled unset there.
 ---
 
 # betterado_notification_subscription_diagnostics (Resource)
 
-Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. The settings exist for as long as the subscription does: creating this resource adopts them, and destroying it switches off the tracing blocks that are on. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave `delivery_results_enabled` unset there.
+Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. The settings exist for as long as the subscription does, so creating this resource adopts them (the current switches are recorded) and destroying it puts the recorded switches back. An imported resource has no recorded switches: destroying it leaves them as they are. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave `delivery_results_enabled` unset there.
 
 ## Example Usage
 
 ```terraform
+resource "betterado_notification_subscription" "example" {
+  subscription_type = "ms.vss-work.workitem-changed-event"
+  subscriber_id     = var.subscriber_id
+  channel_type      = "EmailHtml"
+}
+
 # Diagnostics (tracing) settings of an existing notification subscription.
 resource "betterado_notification_subscription_diagnostics" "example" {
   subscription_id = betterado_notification_subscription.example.id
 
   delivery_tracing_enabled   = true
   evaluation_tracing_enabled = true
+}
+
+variable "subscriber_id" {
+  type        = string
+  description = "Identity id of the user or group that receives the notifications."
 }
 ```
 

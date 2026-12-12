@@ -15,9 +15,17 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
+
+// teamFieldValuesPriorKey is the private-state key that holds the area paths the
+// team owned when the resource adopted it.
+const teamFieldValuesPriorKey = "prior_team_field_values"
 
 // Compile-time interface checks.
 var (
@@ -44,13 +52,15 @@ func (r *TeamFieldValuesResource) Metadata(_ context.Context, _ resource.Metadat
 }
 
 func (r *TeamFieldValuesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(teamFieldValuesUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		Description: "Manages the area paths a team owns: the work items under them show on the team's boards and " +
-			"backlogs. A team has exactly one set of area paths, so this resource adopts it rather than creating it; " +
-			"a team created through the API starts with none. The service refuses a team that owns no area path, so " +
-			"destroying the resource leaves the area paths on the team and only stops Terraform managing them. " +
+		Description: "Adopts the area paths a team already owns when it is created, recording them, and puts the " +
+			"recorded area paths back when it is destroyed; a resource that was imported has no record, so destroying " +
+			"it leaves the area paths as they are. The work items under the area paths show on the team's boards and " +
+			"backlogs. A team has exactly one set of area paths, so this resource adopts it rather than creating it. " +
+			"The service refuses a team that owns no area path: if the team owned none when it was adopted, destroying " +
+			"the resource leaves the area paths on the team and says so in a warning. " +
 			"Manage the area paths of a team with one resource only.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -157,9 +167,10 @@ func (r *TeamFieldValuesResource) ValidateConfig(ctx context.Context, req resour
 }
 
 // write sends the plan to the service and returns what the service holds once its
-// reads show the write. The state is built from the write's own response; the
+// reads show the write. accepted, when set, is called with the plan as soon as the
+// service has accepted the write, before the reads that can still fail. The state is built from the write's own response; the
 // settled read stands in when the response does not carry what was written.
-func (r *TeamFieldValuesResource) write(ctx context.Context, plan teamFieldValuesResourceModel) (teamFieldValuesResourceModel, error) {
+func (r *TeamFieldValuesResource) write(ctx context.Context, plan teamFieldValuesResourceModel, accepted func(teamFieldValuesResourceModel)) (teamFieldValuesResourceModel, error) {
 	projectID, teamID := plan.ProjectID.ValueString(), plan.TeamID.ValueString()
 	patch, diags := teamFieldValuesExpand(ctx, plan.DefaultValue, plan.Values)
 	if diags.HasError() {
@@ -169,6 +180,9 @@ func (r *TeamFieldValuesResource) write(ctx context.Context, plan teamFieldValue
 	if err != nil {
 		return teamFieldValuesResourceModel{}, fmt.Errorf("team %s, project %s: %w", teamID, projectID, err)
 	}
+	if accepted != nil {
+		accepted(plan)
+	}
 	settled, err := teamFieldValuesSettle(ctx, r.client, r.settle, projectID, teamID, patch)
 	if err != nil {
 		return teamFieldValuesResourceModel{}, err
@@ -177,7 +191,7 @@ func (r *TeamFieldValuesResource) write(ctx context.Context, plan teamFieldValue
 	if !teamFieldValuesMatches(source, patch) {
 		source = settled
 	}
-	state, diags := teamFieldValuesFlattenResource(projectID, teamID, source)
+	state, diags := teamFieldValuesFlattenResource(ctx, projectID, teamID, source)
 	if diags.HasError() {
 		return teamFieldValuesResourceModel{}, fmt.Errorf("building the state: %v", diags)
 	}
@@ -190,7 +204,28 @@ func (r *TeamFieldValuesResource) Create(ctx context.Context, req resource.Creat
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.write(ctx, plan)
+	projectID, teamID := plan.ProjectID.ValueString(), plan.TeamID.ValueString()
+
+	// A team's area paths exist before Terraform manages them: record them so
+	// that destroying the resource puts them back.
+	prior, err := teamFieldValuesGet(ctx, r.client, projectID, teamID)
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.Diagnostics.AddError("Team not found", fmt.Sprintf("team %s in project %s does not exist", teamID, projectID))
+			return
+		}
+		resp.Diagnostics.AddError("Reading the area paths of the team", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, teamFieldValuesPriorKey, teamFieldValuesPriorOf(prior))...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	state, err := r.write(ctx, plan, func(accepted teamFieldValuesResourceModel) {
+		accepted.ID = types.StringValue(teamFieldValuesResourceID(projectID, teamID))
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &accepted)...)
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Setting the area paths of the team", err.Error())
 		return
@@ -215,7 +250,7 @@ func (r *TeamFieldValuesResource) Read(ctx context.Context, req resource.ReadReq
 		resp.Diagnostics.AddError("Reading the area paths of the team", err.Error())
 		return
 	}
-	state, diags := teamFieldValuesFlattenResource(projectID, teamID, got)
+	state, diags := teamFieldValuesFlattenResource(ctx, projectID, teamID, got)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -229,7 +264,7 @@ func (r *TeamFieldValuesResource) Update(ctx context.Context, req resource.Updat
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.write(ctx, plan)
+	state, err := r.write(ctx, plan, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Updating the area paths of the team", err.Error())
 		return
@@ -237,16 +272,52 @@ func (r *TeamFieldValuesResource) Update(ctx context.Context, req resource.Updat
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete removes the resource from state and leaves the area paths on the team: the
-// service refuses a team that owns none ("You must specify at least one team field
-// value"), so there is no state to put back. The area paths go with the team.
+// Delete puts the area paths the team owned when the resource adopted it back and
+// reads them back. A resource without that record (an imported one) leaves them as
+// they are. The service refuses a team without area paths, so a team that owned none
+// keeps the ones the resource set, and a warning says so.
 func (r *TeamFieldValuesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state teamFieldValuesResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	log.Printf("[DEBUG] betterado_team_field_values: leaving the area paths of team %s on the team", state.TeamID.ValueString())
+	projectID, teamID := state.ProjectID.ValueString(), state.TeamID.ValueString()
+
+	prior, found, diags := adoption.Recorded[adowork.TeamFieldValuesPatch](ctx, req.Private, teamFieldValuesPriorKey)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if found && (prior.Values == nil || len(*prior.Values) == 0) {
+		resp.Diagnostics.AddWarning("Area paths left on the team", fmt.Sprintf(
+			"team %s owned no area path when the resource adopted it, and the service refuses a team without one, "+
+				"so the area paths the resource set stay on the team", teamID,
+		))
+		return
+	}
+
+	resp.Diagnostics.Append(adoption.Restore(ctx, req.Private, adoption.Plan[adowork.TeamFieldValuesPatch]{
+		What: fmt.Sprintf("area paths of team %s", teamID),
+		Key:  teamFieldValuesPriorKey,
+		Put: func(ctx context.Context, want adowork.TeamFieldValuesPatch) error {
+			_, err := teamFieldValuesPatch(ctx, r.client, projectID, teamID, &want)
+			return err
+		},
+		Get: func(ctx context.Context) (adowork.TeamFieldValuesPatch, error) {
+			got, err := teamFieldValuesGet(ctx, r.client, projectID, teamID)
+			if err != nil {
+				return adowork.TeamFieldValuesPatch{}, err
+			}
+			return teamFieldValuesPriorOf(got), nil
+		},
+		Matches: func(want, got adowork.TeamFieldValuesPatch) bool {
+			return teamFieldValuesMatches(&adowork.TeamFieldValues{DefaultValue: got.DefaultValue, Values: got.Values}, &want)
+		},
+		Gone:     utils.ResponseWasNotFound,
+		Timeout:  r.settle.timeout,
+		Interval: r.settle.interval,
+	})...)
 }
 
 // ImportState adopts the area paths of a team, by "<project_id>/<team_id>".

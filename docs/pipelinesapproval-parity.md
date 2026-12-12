@@ -1,11 +1,11 @@
 # pipelinesapproval — verified parity record
 
-Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (vendored SDK, live route listing) against this provider, and from the outcome of each item's implementation. It supersedes the row statuses in the older gap matrices for this area. Do not edit by hand.
+Maintained by hand: one row per item of the Azure DevOps API (vendored SDK, live route listing) compared with this provider, with its status and the tests that cover it. `TestParityRecord*` in `azuredevops/internal/provider/records_parity_test.go` checks that every test named here exists, that every row names only types the provider serves, and that the counts add up. The statuses and class codes are defined in [`gap-registry.md`](./gap-registry.md).
 
 | Status | Items |
 |---|---:|
 | implemented | 66 |
-| ruled out of scope by the operator (2026-12-04) | 3 |
+| ruled out of scope | 3 |
 
 "Implemented, not live-verified" means the code and offline unit tests exist and the acceptance test skips because this organisation lacks its prerequisite; the prerequisite is named in the detail column.
 
@@ -48,8 +48,8 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 | pipelinesapproval-033 | `betterado_pipeline_approvals` | approvals.comment | defect | implemented | approvals[].comment is now taken from the step comments (the service has no approval-level comment); live: an approval decided with comment 'ship it' reads back with that comment, null when none. | TestAccDataPipelineApprovals, TestPipelineApprovalsDataSource_Read_FlattensEveryField, TestPipelineApprovalsDataSource_Read_NobodyHasActedIsNullNotEmpty |
 | pipelinesapproval-034 | `betterado_pipeline_approvals` |  | defect | implemented | Read now calls PipelinesApprovalClient.QueryApprovals (no ClientImpl type assertion, no hand-rolled JSON); SDK QueryApprovalsArgs extended with AssignedTo, State and Top; unit-tested with the SDK mock. | TestPipelineApprovalsDataSource_Read_PassesFiltersToTheService, TestPipelineApprovalsDataSource_Read_DefaultsToExpandingSteps, TestAccDataPipelineApprovals |
 | pipelinesapproval-035 | `betterado_pipeline_approvals` | pipeline_run_id | validator-parity | implemented | pipeline_run_id is validated as a positive integer (regex ^[1-9][0-9]*$) and parsed with strconv.Atoi in Read; unit test of accepted and rejected values. It is also now Optional (a run is only one of the filters). | TestPipelineApprovalsDataSource_Validators, TestPipelineApprovalsDataSource_Schema |
-| pipelinesapproval-036 | `betterado_pipeline_approvals` |  | missing-acceptance-test | implemented | TestAccDataPipelineApprovals: builds repo+pipeline+environment+approval check, queues five runs through the SDK, reads them back through every filter of the data source, idempotency plan step, cancels runs, CheckDestroy on the pipeline and check; passes live on the committed tree. | TestAccDataPipelineApprovals |
-| pipelinesapproval-037 | `betterado_pipeline_approval (data source)` |  | missing-data-source | implemented | New data source betterado_pipeline_approval reads one approval by project and id with steps, permissions and pipeline expanded; registered in framework_provider.go; example added. | TestAccPipelineApprovalDataSource, TestPipelineApprovalDataSource_Read, TestFrameworkProvider_PipelinesApproval01_HasPipelineApprovalDataSource |
+| pipelinesapproval-036 | `betterado_pipeline_approvals` |  | missing-acceptance-test | implemented | TestAccDataPipelineApprovals: builds repo+pipeline+environment+approval check, queues five runs through the SDK, reads them back through every filter of the data source, idempotency plan step, cancels runs, CheckDestroy on the pipeline and check. | TestAccDataPipelineApprovals |
+| pipelinesapproval-037 | `betterado_pipeline_approval (data source)` |  | missing-data-source | implemented | New data source betterado_pipeline_approval reads one approval by project and id with steps, permissions and pipeline expanded; registered in framework_provider.go; example added. | TestAccPipelineApprovalDataSource, TestPipelineApprovalDataSource_Read, TestFrameworkProvider_SchemaContract |
 | pipelinesapproval-038 | `betterado_pipeline_approvals` | approval_ids | missing-writable-field | implemented | approval_ids: Optional set of UUIDs (validated), sent as approvalIds; live: two named approvals return exactly those. | TestAccDataPipelineApprovals, TestPipelineApprovalsDataSource_Read_PassesFiltersToTheService, TestPipelineApprovalsDataSource_Validators |
 | pipelinesapproval-039 | `betterado_pipeline_approvals` | assigned_to | missing-writable-field | implemented | assigned_to: Optional set of identity ids/descriptors/e-mails, sent comma-joined as assignedTo (SDK extended; api-version 7.2-preview.2); live: assigned_to=[caller] narrows to the run's approval. | TestAccDataPipelineApprovals, TestPipelineApprovalsDataSource_Read_PassesFiltersToTheService |
 | pipelinesapproval-040 | `betterado_pipeline_approvals` | state | missing-writable-field | implemented | state: Optional, validated against ApprovalStatus values, sent as state (SDK extended); live: state=pending/approved/deferred filter correctly. | TestAccDataPipelineApprovals, TestPipelineApprovalsDataSource_Validators |
@@ -82,7 +82,7 @@ Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (v
 
 ## Ruled out of scope
 
-Each row is outside declarative management for the reason given; the classes were ruled by the operator on 2026-12-04.
+Each row is outside declarative management for the reason given; the classes are listed in the gap registry.
 
 | ID | Target | API reference | Class | Reason |
 |---|---|---|---|---|

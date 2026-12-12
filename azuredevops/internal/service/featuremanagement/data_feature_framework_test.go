@@ -91,31 +91,6 @@ func featureDefinitionFullAPI() *featuremanagementapi.ContributedFeature {
 	}
 }
 
-func TestUnitFeatureDataSource_Schema(t *testing.T) {
-	d := NewFeatureDataSource()
-	meta := datasource.MetadataResponse{}
-	d.Metadata(context.Background(), datasource.MetadataRequest{}, &meta)
-	assert.Equal(t, "betterado_feature", meta.TypeName)
-
-	resp := datasource.SchemaResponse{}
-	d.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	attrs := resp.Schema.Attributes
-
-	assert.True(t, attrs["feature_id"].IsRequired())
-	assert.True(t, attrs["service_host"].IsOptional())
-	assert.False(t, attrs["service_host"].IsComputed())
-	for _, name := range []string{
-		"id", "name", "description", "default_state", "scopes", "tags", "order", "include_as_claim",
-		"feature_properties", "default_value_rules", "override_rules", "feature_state_changed_listeners",
-		"service_instance_type",
-	} {
-		require.Contains(t, attrs, name)
-		assert.True(t, attrs[name].IsComputed(), "%s must be computed", name)
-		assert.False(t, attrs[name].IsRequired(), "%s must not be required", name)
-	}
-}
-
 func TestUnitFeatureDataSource_ServiceHostValidator(t *testing.T) {
 	d := NewFeatureDataSource()
 	resp := datasource.SchemaResponse{}
@@ -248,7 +223,7 @@ func TestUnitFeatureDataSource_ReadOtherServiceHost(t *testing.T) {
 	var askedHost string
 	agg := &client.AggregatedClient{
 		FeatureManagementClient: orgMock,
-		FeatureManagementHostClient: func(host string) (featuremanagementapi.Client, error) {
+		FeatureManagementHostClient: func(_ context.Context, host string) (featuremanagementapi.Client, error) {
 			askedHost = host
 			return hostMock, nil
 		},
@@ -266,7 +241,7 @@ func TestUnitFeatureDataSource_ReadOrgHostNamedExplicitly(t *testing.T) {
 	orgMock.EXPECT().GetFeature(gomock.Any(), gomock.Any()).Return(featureDefinitionFullAPI(), nil)
 	agg := &client.AggregatedClient{
 		FeatureManagementClient: orgMock,
-		FeatureManagementHostClient: func(string) (featuremanagementapi.Client, error) {
+		FeatureManagementHostClient: func(context.Context, string) (featuremanagementapi.Client, error) {
 			return nil, errors.New("the org host must not need a per-host client")
 		},
 	}
@@ -277,7 +252,7 @@ func TestUnitFeatureDataSource_ReadOrgHostNamedExplicitly(t *testing.T) {
 
 func TestUnitFeatureDataSource_ReadHostClientError(t *testing.T) {
 	agg := &client.AggregatedClient{
-		FeatureManagementHostClient: func(string) (featuremanagementapi.Client, error) {
+		FeatureManagementHostClient: func(context.Context, string) (featuremanagementapi.Client, error) {
 			return nil, errors.New("host unavailable")
 		},
 	}

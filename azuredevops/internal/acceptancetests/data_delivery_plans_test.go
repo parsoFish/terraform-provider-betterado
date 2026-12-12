@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -33,7 +34,7 @@ func TestAccDeliveryPlansDataSource_lists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	team, err := clients.CoreClient.GetTeam(clients.Ctx, adocore.GetTeamArgs{
+	team, err := clients.CoreClient.GetTeam(context.Background(), adocore.GetTeamArgs{
 		ProjectId: converter.String(projectID),
 		TeamId:    converter.String(SharedFixtureProjectName + " Team"),
 	})
@@ -43,7 +44,7 @@ func TestAccDeliveryPlansDataSource_lists(t *testing.T) {
 
 	planName := testutils.GenerateResourceName()
 	planType := adowork.PlanTypeValues.DeliveryTimelineView
-	created, err := clients.WorkClient.CreatePlan(clients.Ctx, adowork.CreatePlanArgs{
+	created, err := clients.WorkClient.CreatePlan(context.Background(), adowork.CreatePlanArgs{
 		Project: converter.String(projectID),
 		PostedPlan: &adowork.CreatePlan{
 			Name:        converter.String(planName),
@@ -61,7 +62,7 @@ func TestAccDeliveryPlansDataSource_lists(t *testing.T) {
 	}
 	planID := created.Id.String()
 	t.Cleanup(func() {
-		if delErr := clients.WorkClient.DeletePlan(clients.Ctx, adowork.DeletePlanArgs{
+		if delErr := clients.WorkClient.DeletePlan(context.Background(), adowork.DeletePlanArgs{
 			Project: converter.String(projectID),
 			Id:      converter.String(planID),
 		}); delErr != nil {
@@ -96,8 +97,7 @@ data "betterado_delivery_plans" "test" {
 }
 
 // checkDeliveryPlansListsPlan asserts the plan appears in the data source with
-// the attributes the service holds for it, and captures the service's answer as
-// live evidence.
+// the attributes the service holds for it.
 func checkDeliveryPlansListsPlan(name, id string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[deliveryPlansTF]
@@ -109,16 +109,13 @@ func checkDeliveryPlansListsPlan(name, id string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		live, err := clients.WorkClient.GetPlan(clients.Ctx, adowork.GetPlanArgs{
+		live, err := clients.WorkClient.GetPlan(context.Background(), adowork.GetPlanArgs{
 			Project: converter.String(attrs["project_id"]),
 			Id:      converter.String(id),
 		})
 		if err != nil {
 			return fmt.Errorf("reading plan %s from the service: %w", id, err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/work/plans/%s?api-version=7.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"], id)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-delivery-plans", url, live)
 
 		n, _ := strconv.Atoi(attrs["plans.#"])
 		for i := 0; i < n; i++ {

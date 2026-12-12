@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -19,15 +19,15 @@ import (
 )
 
 // buildTestClient creates an AggregatedClient from environment variables.
-// Used by framework-based tests that cannot call testutils.GetProvider().Meta().
+// Used by framework-based tests that cannot call testutils.GetCheckClient().
 func buildTestClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // TestAccProjectTags_basic operates on the betterado-standing-demo fixture project
-// so that the captured evidence honestly references the standing-demo project GUID.
+// so that it references the standing-demo project GUID.
 func TestAccProjectTags_basic(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
@@ -48,7 +48,6 @@ func TestAccProjectTags_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
 					resource.TestCheckResourceAttr(tfNode, "tags.0", "tag1"),
 					resource.TestCheckResourceAttr(tfNode, "tags.1", "tag2"),
-					captureProjectTagsEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -69,39 +68,6 @@ func TestAccProjectTags_basic(t *testing.T) {
 			},
 		},
 	})
-}
-
-// captureProjectTagsEvidence captures live evidence of project_tags
-// for the forge demo pipeline. Best-effort: never fails the test check.
-func captureProjectTagsEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		if orgURL == "" {
-			return nil
-		}
-		projectID, err := uuid.Parse(rs.Primary.Attributes["project_id"])
-		if err != nil {
-			return nil
-		}
-		clients, err := buildTestClient()
-		if err != nil {
-			return nil
-		}
-		props, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
-			ProjectId: &projectID,
-			Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
-		})
-		if err != nil || props == nil {
-			return nil
-		}
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/properties?keys=Microsoft.TeamFoundation.Project.Tag.*&api-version=7.1-preview.1", orgURL, projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_project_tags", apiURL, props)
-		return nil
-	}
 }
 
 // TestAccProjectTags_update runs on the fixture project, like every project tags
@@ -203,7 +169,7 @@ func checkProjectTagsDestroyed(s *terraform.State) error {
 		}
 
 		err = testutils.EventuallyGone(func() error {
-			tags, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
+			tags, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{
 				ProjectId: &projectID,
 				Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
 			})
@@ -242,7 +208,7 @@ func CheckProjectTagsExist() resource.TestCheckFunc {
 			return err
 		}
 
-		_, err = clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
+		_, err = clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{
 			ProjectId: &projectID,
 			Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
 		})

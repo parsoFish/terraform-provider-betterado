@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -29,6 +30,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -44,7 +46,6 @@ type inheritedWorkItemTypeResource struct {
 	client *client.AggregatedClient
 }
 
-// NewInheritedWorkItemTypeResource returns the inherited work item type resource.
 func NewInheritedWorkItemTypeResource() resource.Resource {
 	return &inheritedWorkItemTypeResource{}
 }
@@ -84,8 +85,10 @@ func (r *inheritedWorkItemTypeResource) Metadata(_ context.Context, req resource
 func (r *inheritedWorkItemTypeResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Customizes a system or inherited work item type of a derived process: its colour, description, icon " +
-			"and whether it is enabled. A system type is customized by creating an inherited type of the same name in the " +
-			"process; destroying the resource removes it again, so the system type is back as it was. Use " +
+			"and whether it is enabled. A type that is already inherited is adopted on create (its current customization is " +
+			"recorded) and destroying the resource puts the recorded values back; a system type is customized by creating an " +
+			"inherited type of the same name, which destroying the resource removes again. An imported resource has no " +
+			"record, so destroying it leaves the type as it is. Use " +
 			"`betterado_workitemtrackingprocess_workitemtype` for custom work item types.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -98,7 +101,7 @@ func (r *inheritedWorkItemTypeResource) Schema(_ context.Context, _ resource.Sch
 			"process_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The ID of the derived process the work item type belongs to.",
-				Validators:    []validator.String{processUUIDValidator},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"reference_name": schema.StringAttribute{
@@ -164,9 +167,13 @@ func (r *inheritedWorkItemTypeResource) Configure(_ context.Context, req resourc
 
 // get reads the work item type without expansions.
 func (r *inheritedWorkItemTypeResource) get(ctx context.Context, processID, referenceName string) (*workitemtrackingprocess.ProcessWorkItemType, error) {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", processID)
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.None
 	wit, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &referenceName,
 		Expand:     &expand,
 	})
@@ -180,6 +187,10 @@ func (r *inheritedWorkItemTypeResource) get(ctx context.Context, processID, refe
 }
 
 func (r *inheritedWorkItemTypeResource) adopt(ctx context.Context, processID string, system *workitemtrackingprocess.ProcessWorkItemType, model inheritedWorkItemTypeModel) (*workitemtrackingprocess.ProcessWorkItemType, error) {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", processID)
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	if system.Name == nil || system.ReferenceName == nil {
 		return nil, fmt.Errorf("work item type %s has no name", model.ReferenceName.ValueString())
 	}
@@ -207,7 +218,7 @@ func (r *inheritedWorkItemTypeResource) adopt(ctx context.Context, processID str
 		}
 	}
 	wit, err := r.client.WorkItemTrackingProcessClient.CreateProcessWorkItemType(ctx, workitemtrackingprocess.CreateProcessWorkItemTypeArgs{
-		ProcessId:    converter.UUID(processID),
+		ProcessId:    processUUID,
 		WorkItemType: request,
 	})
 	if err != nil {
@@ -220,8 +231,12 @@ func (r *inheritedWorkItemTypeResource) adopt(ctx context.Context, processID str
 }
 
 func (r *inheritedWorkItemTypeResource) patch(ctx context.Context, processID, referenceName string, update *workitemtrackingprocess.UpdateProcessWorkItemTypeRequest) (*workitemtrackingprocess.ProcessWorkItemType, error) {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", processID)
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	wit, err := r.client.WorkItemTrackingProcessClient.UpdateProcessWorkItemType(ctx, workitemtrackingprocess.UpdateProcessWorkItemTypeArgs{
-		ProcessId:          converter.UUID(processID),
+		ProcessId:          processUUID,
 		WitRefName:         &referenceName,
 		WorkItemTypeUpdate: update,
 	})
@@ -242,6 +257,9 @@ func (r *inheritedWorkItemTypeResource) Create(ctx context.Context, req resource
 	var model inheritedWorkItemTypeModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
 		return
 	}
 	processID, referenceName := model.ProcessID.ValueString(), model.ReferenceName.ValueString()
@@ -303,6 +321,9 @@ func (r *inheritedWorkItemTypeResource) Read(ctx context.Context, req resource.R
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	wit, err := r.get(ctx, model.ProcessID.ValueString(), model.ID.ValueString())
 	if err != nil {
@@ -328,6 +349,9 @@ func (r *inheritedWorkItemTypeResource) Update(ctx context.Context, req resource
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString()); !parsed {
 		return
 	}
 	processID, referenceName := prior.ProcessID.ValueString(), prior.ID.ValueString()
@@ -363,6 +387,10 @@ func (r *inheritedWorkItemTypeResource) Delete(ctx context.Context, req resource
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 	processID, referenceName := model.ProcessID.ValueString(), model.ID.ValueString()
 
 	raw, diags := req.Private.GetKey(ctx, inheritedWitPrivateKey)
@@ -386,21 +414,36 @@ func (r *inheritedWorkItemTypeResource) Delete(ctx context.Context, req resource
 	var err error
 	if private.Adopted {
 		err = r.client.WorkItemTrackingProcessClient.DeleteProcessWorkItemType(ctx, workitemtrackingprocess.DeleteProcessWorkItemTypeArgs{
-			ProcessId:  converter.UUID(processID),
+			ProcessId:  processUUID,
 			WitRefName: &referenceName,
 		})
 	} else {
 		original := private.Original
-		_, err = r.patch(ctx, processID, referenceName, &workitemtrackingprocess.UpdateProcessWorkItemTypeRequest{
+		var restored *workitemtrackingprocess.ProcessWorkItemType
+		restored, err = r.patch(ctx, processID, referenceName, &workitemtrackingprocess.UpdateProcessWorkItemTypeRequest{
 			Color:       &original.Color,
 			Description: &original.Description,
 			Icon:        &original.Icon,
 			IsDisabled:  &original.IsDisabled,
 		})
+		// The service's own answer to the write confirms the restore.
+		if err == nil {
+			if shown := inheritedWitOriginalOf(restored); !inheritedWitSameOriginal(original, shown) {
+				resp.Diagnostics.AddError("Delete error", fmt.Sprintf(
+					"restoring work item type %s: the recorded customization %+v could not be put back, the service shows %+v", referenceName, original, shown,
+				))
+			}
+		}
 	}
 	if err != nil && !witNotFound(err) {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("restoring work item type %s: %s", referenceName, err))
 	}
+}
+
+// inheritedWitSameOriginal reports whether two customizations hold the same values (a colour
+// is the same in either case).
+func inheritedWitSameOriginal(a, b inheritedWitOriginal) bool {
+	return strings.EqualFold(a.Color, b.Color) && a.Description == b.Description && a.Icon == b.Icon && a.IsDisabled == b.IsDisabled
 }
 
 // ImportState imports by "process_id/reference_name", the reference name being the one of the customized

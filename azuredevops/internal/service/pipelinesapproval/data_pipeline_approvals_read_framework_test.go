@@ -36,7 +36,7 @@ func pipelineApprovalsReadSetup(t *testing.T) (datasource.DataSource, *azdosdkmo
 	d := plpkg.NewPipelineApprovalsDataSource()
 	cfg := &datasource.ConfigureResponse{}
 	d.(datasource.DataSourceWithConfigure).Configure(context.Background(),
-		datasource.ConfigureRequest{ProviderData: &client.AggregatedClient{PipelinesApprovalClient: mock, Ctx: context.Background()}}, cfg)
+		datasource.ConfigureRequest{ProviderData: &client.AggregatedClient{PipelinesApprovalClient: mock}}, cfg)
 	require.False(t, cfg.Diagnostics.HasError())
 	var resp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &resp)

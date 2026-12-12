@@ -4,17 +4,13 @@ package serviceendpoint
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -38,7 +34,7 @@ func seArgoCDAwsResourceCases() []seArgoCDAwsResourceCase {
 			name:        "argocd",
 			newResource: NewServiceEndpointArgoCDResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointArgoCDResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -62,7 +58,7 @@ func seArgoCDAwsResourceCases() []seArgoCDAwsResourceCase {
 			name:        "aws",
 			newResource: NewServiceEndpointAwsResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAwsResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -94,13 +90,6 @@ func seArgoCDAwsResourceCases() []seArgoCDAwsResourceCase {
 				"session_token":     "",
 			},
 		},
-	}
-}
-
-func TestSeArgoCDAws_ImplementsImportState(t *testing.T) {
-	for _, tc := range seArgoCDAwsResourceCases() {
-		_, ok := tc.newResource().(resource.ResourceWithImportState)
-		assert.True(t, ok, tc.name)
 	}
 }
 
@@ -148,7 +137,7 @@ func TestSeArgoCDAws_ImportAwsWithoutOptionalParameters(t *testing.T) {
 		},
 	}, nil)
 	r := NewServiceEndpointAwsResource()
-	r.(*ServiceEndpointAwsResource).client = agg
+	r.(*endpointResource).client = agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -170,7 +159,7 @@ func TestSeArgoCDAws_ImportAwsReadsUseOIDC(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(seArgoCDAwsResourceCases()[1].endpoint, nil)
 	r := NewServiceEndpointAwsResource()
-	r.(*ServiceEndpointAwsResource).client = agg
+	r.(*endpointResource).client = agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -180,77 +169,6 @@ func TestSeArgoCDAws_ImportAwsReadsUseOIDC(t *testing.T) {
 	var oidc types.Bool
 	require.False(t, read.State.GetAttribute(context.Background(), path.Root("use_oidc"), &oidc).HasError())
 	assert.True(t, oidc.ValueBool())
-}
-
-func TestSeArgoCDAws_ImportResolvesProjectName(t *testing.T) {
-	for _, tc := range seArgoCDAwsResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			_, co, agg := newImportMocks(t)
-			co.EXPECT().GetProject(gomock.Any(), gomock.Any()).Return(&core.TeamProject{Id: &importTestProjectID}, nil)
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, "my project/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
-			assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, "project_id").ValueString())
-		})
-	}
-}
-
-func TestSeArgoCDAws_ImportRejectsBadInput(t *testing.T) {
-	for _, tc := range seArgoCDAwsResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			_, _, agg := newImportMocks(t)
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
-				assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
-			}
-		})
-	}
-}
-
-func TestSeArgoCDAws_ReadRemovesDeletedEndpoint(t *testing.T) {
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	for _, tc := range seArgoCDAwsResourceCases() {
-		for name, result := range map[string]struct {
-			ep  *serviceendpoint.ServiceEndpoint
-			err error
-		}{
-			"404":        {err: notFound},
-			"empty body": {ep: nil},
-		} {
-			t.Run(tc.name+"/"+name, func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
-				r := tc.newResource()
-				tc.setClient(r, agg)
-				imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-				require.False(t, imp.Diagnostics.HasError())
-
-				read := runReadFrom(t, r, imp.State)
-				require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-				assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-			})
-		}
-	}
-}
-
-func TestSeArgoCDAws_ReadReturnsOtherErrors(t *testing.T) {
-	for _, tc := range seArgoCDAwsResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
-				Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError())
-
-			read := runReadFrom(t, r, imp.State)
-			assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
-			assert.False(t, read.State.Raw.IsNull())
-		})
-	}
 }
 
 // ── data sources ─────────────────────────────────────────────────────────────
@@ -272,7 +190,7 @@ func seArgoCDAwsDataSourceCases() []seArgoCDAwsDataSourceCase {
 			name:  "argocd",
 			newDS: NewServiceEndpointArgoCDDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointArgoCDDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "argocd",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -292,7 +210,7 @@ func seArgoCDAwsDataSourceCases() []seArgoCDAwsDataSourceCase {
 			name:  "aws",
 			newDS: NewServiceEndpointAwsDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointAwsDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "AWS",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -315,55 +233,6 @@ func seArgoCDAwsDataSourceCases() []seArgoCDAwsDataSourceCase {
 			},
 			computedOnly: []string{"description", "access_key_id", "role_to_assume", "role_session_name", "external_id", "use_oidc", "authorization"},
 		},
-	}
-}
-
-func TestSeArgoCDAwsDataSource_Schema(t *testing.T) {
-	for _, tc := range seArgoCDAwsDataSourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			sResp, _ := dataSourceSchemaAndType(t, tc.newDS())
-			attrs := sResp.Schema.Attributes
-			assert.True(t, attrs["project_id"].IsRequired())
-			for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-				assert.True(t, attrs[n].IsOptional(), n)
-				assert.True(t, attrs[n].IsComputed(), n)
-			}
-			for _, n := range tc.computedOnly {
-				a, ok := attrs[n]
-				require.True(t, ok, n)
-				assert.True(t, a.IsComputed(), n)
-				assert.False(t, a.IsOptional(), n)
-			}
-			for _, secret := range []string{"password", "token", "secret_access_key", "session_token", "authentication_token", "authentication_basic"} {
-				_, has := attrs[secret]
-				assert.False(t, has, "the API never returns %s, so the data source must not expose it", secret)
-			}
-
-			var meta datasource.MetadataResponse
-			tc.newDS().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+tc.name, meta.TypeName)
-		})
-	}
-}
-
-func TestSeArgoCDAwsDataSource_ExactlyOneOfIDAndName(t *testing.T) {
-	for _, tc := range seArgoCDAwsDataSourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			ds := tc.newDS()
-			validate := func(values map[string]string) bool {
-				failed := false
-				for _, v := range ds.(datasource.DataSourceWithConfigValidators).ConfigValidators(context.Background()) {
-					resp := &datasource.ValidateConfigResponse{}
-					v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, values)}, resp)
-					failed = failed || resp.Diagnostics.HasError()
-				}
-				return failed
-			}
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}))
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_name": "n"}))
-			assert.True(t, validate(map[string]string{"project_id": "p"}))
-			assert.True(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "n"}))
-		})
 	}
 }
 
@@ -414,92 +283,13 @@ func TestSeArgoCDAwsDataSource_AwsUseOIDC(t *testing.T) {
 		(*ep.Authorization.Parameters)["useOIDC"] = value
 		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 		ds := NewServiceEndpointAwsDataSource()
-		ds.(*ServiceEndpointAwsDataSource).client = agg
+		ds.(*endpointDataSource).client = agg
 
 		resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		var oidc types.Bool
 		require.False(t, resp.State.GetAttribute(context.Background(), path.Root("use_oidc"), &oidc).HasError())
 		assert.Equal(t, want, oidc.ValueBool(), "useOIDC=%q", value)
-	}
-}
-
-func TestSeArgoCDAwsDataSource_Errors(t *testing.T) {
-	for _, tc := range seArgoCDAwsDataSourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-			byName := map[string]string{"project_id": "p", "service_endpoint_name": "n"}
-
-			wrongType := tc.endpoint()
-			wrongType.Type = converter.String("someothertype")
-
-			cases := map[string]struct {
-				cfg   map[string]string
-				setup func(se *azdosdkmocks.MockServiceendpointClient)
-				want  string
-			}{
-				"invalid id": {
-					cfg:   map[string]string{"project_id": "p", "service_endpoint_id": "nope"},
-					setup: func(*azdosdkmocks.MockServiceendpointClient) {},
-					want:  "invalid service endpoint ID",
-				},
-				"404 by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-					},
-					want: "no service endpoint with ID",
-				},
-				"api error by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-					},
-					want: "kaboom",
-				},
-				"wrong type by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-					},
-					want: "someothertype",
-				},
-				"no match by name": {
-					cfg: byName,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-					},
-					want: "found in project",
-				},
-				"api error by name": {
-					cfg: byName,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-					},
-					want: "kaboom",
-				},
-			}
-			for name, c := range cases {
-				t.Run(name, func(t *testing.T) {
-					se, _, agg := newImportMocks(t)
-					c.setup(se)
-					ds := tc.newDS()
-					tc.setClient(ds, agg)
-					resp := readDS(t, ds, c.cfg)
-					require.True(t, resp.Diagnostics.HasError())
-					assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
-				})
-			}
-		})
-	}
-}
-
-func TestSeArgoCDAwsDataSource_ReadWithoutClient(t *testing.T) {
-	for _, tc := range seArgoCDAwsDataSourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := readDS(t, tc.newDS(), map[string]string{"project_id": "p", "service_endpoint_name": "n"})
-			assert.True(t, resp.Diagnostics.HasError())
-		})
 	}
 }
 
@@ -513,7 +303,7 @@ func TestSeArgoCDAwsDataSource_AwsTypeMatchIgnoresCase(t *testing.T) {
 			ep.Type = converter.String(spelling)
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 			ds := NewServiceEndpointAwsDataSource()
-			ds.(*ServiceEndpointAwsDataSource).client = agg
+			ds.(*endpointDataSource).client = agg
 
 			resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

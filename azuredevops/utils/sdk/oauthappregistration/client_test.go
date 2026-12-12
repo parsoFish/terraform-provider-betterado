@@ -4,7 +4,6 @@ package oauthappregistration
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -47,69 +45,6 @@ func oauthAppRegistrationTestBody() string {
 	return `{"registrationId":"` + oauthAppRegistrationTestID + `","registrationName":"app","clientType":"confidential","isValid":true,"secret":"must-not-leak"}`
 }
 
-func TestCreateRegistration_PostsBodyToTheRegistrationRoute(t *testing.T) {
-	var seen oauthAppRegistrationTestRequest
-	c := oauthAppRegistrationTestClient(t, http.StatusOK, oauthAppRegistrationTestBody(), &seen)
-	name := "app"
-
-	got, err := c.CreateRegistration(context.Background(), CreateRegistrationArgs{Registration: &delegatedauthorization.Registration{RegistrationName: &name}})
-	require.NoError(t, err)
-
-	assert.Equal(t, http.MethodPost, seen.method)
-	assert.Equal(t, "/_apis/DelegatedAuth/Registration", seen.path)
-	assert.Contains(t, seen.accept, "api-version=7.1")
-	assert.NotEmpty(t, seen.auth)
-	var sent map[string]any
-	require.NoError(t, json.Unmarshal([]byte(seen.body), &sent))
-	assert.Equal(t, "app", sent["registrationName"])
-	require.NotNil(t, got.RegistrationId)
-	assert.Equal(t, oauthAppRegistrationTestID, got.RegistrationId.String())
-}
-
-func TestCreateRegistration_RejectsNilRegistration(t *testing.T) {
-	var seen oauthAppRegistrationTestRequest
-	c := oauthAppRegistrationTestClient(t, http.StatusOK, "{}", &seen)
-	_, err := c.CreateRegistration(context.Background(), CreateRegistrationArgs{})
-	require.Error(t, err)
-	assert.Empty(t, seen.method, "no request may be sent")
-}
-
-func TestUpdateRegistration_PutsBodyCarryingTheID(t *testing.T) {
-	var seen oauthAppRegistrationTestRequest
-	c := oauthAppRegistrationTestClient(t, http.StatusOK, oauthAppRegistrationTestBody(), &seen)
-	id := uuid.MustParse(oauthAppRegistrationTestID)
-	name := "renamed"
-
-	got, err := c.UpdateRegistration(context.Background(), UpdateRegistrationArgs{Registration: &delegatedauthorization.Registration{RegistrationId: &id, RegistrationName: &name}})
-	require.NoError(t, err)
-
-	assert.Equal(t, http.MethodPut, seen.method)
-	assert.Equal(t, "/_apis/DelegatedAuth/Registration", seen.path)
-	var sent map[string]any
-	require.NoError(t, json.Unmarshal([]byte(seen.body), &sent))
-	assert.Equal(t, oauthAppRegistrationTestID, sent["registrationId"])
-	assert.Equal(t, "renamed", sent["registrationName"])
-	require.NotNil(t, got)
-}
-
-func TestUpdateRegistration_RequiresTheRegistrationID(t *testing.T) {
-	var seen oauthAppRegistrationTestRequest
-	c := oauthAppRegistrationTestClient(t, http.StatusOK, "{}", &seen)
-	_, err := c.UpdateRegistration(context.Background(), UpdateRegistrationArgs{Registration: &delegatedauthorization.Registration{}})
-	require.Error(t, err)
-	assert.Empty(t, seen.method)
-}
-
-func TestUpdateRegistration_EmptyResponseBodyIsNotAnError(t *testing.T) {
-	var seen oauthAppRegistrationTestRequest
-	c := oauthAppRegistrationTestClient(t, http.StatusNoContent, "", &seen)
-	id := uuid.MustParse(oauthAppRegistrationTestID)
-
-	got, err := c.UpdateRegistration(context.Background(), UpdateRegistrationArgs{Registration: &delegatedauthorization.Registration{RegistrationId: &id}})
-	require.NoError(t, err)
-	assert.Nil(t, got, "an empty body yields no registration")
-}
-
 func TestGetRegistration_GetsByIDInTheRoute(t *testing.T) {
 	var seen oauthAppRegistrationTestRequest
 	c := oauthAppRegistrationTestClient(t, http.StatusOK, oauthAppRegistrationTestBody(), &seen)
@@ -141,24 +76,6 @@ func TestGetRegistration_RequiresTheID(t *testing.T) {
 	_, err := c.GetRegistration(context.Background(), GetRegistrationArgs{})
 	require.Error(t, err)
 	assert.Empty(t, seen.method)
-}
-
-func TestDeleteRegistration_DeletesByID(t *testing.T) {
-	var seen oauthAppRegistrationTestRequest
-	c := oauthAppRegistrationTestClient(t, http.StatusNoContent, "", &seen)
-	id := uuid.MustParse(oauthAppRegistrationTestID)
-
-	require.NoError(t, c.DeleteRegistration(context.Background(), DeleteRegistrationArgs{RegistrationId: &id}))
-
-	assert.Equal(t, http.MethodDelete, seen.method)
-	assert.Equal(t, "/_apis/DelegatedAuth/Registration/"+oauthAppRegistrationTestID, seen.path)
-}
-
-func TestDeleteRegistration_ServerErrorIsReturned(t *testing.T) {
-	var seen oauthAppRegistrationTestRequest
-	c := oauthAppRegistrationTestClient(t, http.StatusForbidden, `{"message":"denied"}`, &seen)
-	id := uuid.MustParse(oauthAppRegistrationTestID)
-	require.Error(t, c.DeleteRegistration(context.Background(), DeleteRegistrationArgs{RegistrationId: &id}))
 }
 
 func TestBaseURLForOrganization(t *testing.T) {

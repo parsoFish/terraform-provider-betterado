@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -109,7 +109,7 @@ func checkProjectsDataSourceListFields(tfNode string) resource.TestCheckFunc {
 		}
 		top := 500
 		withImage := true
-		page, err := clients.CoreClient.GetProjects(clients.Ctx, core.GetProjectsArgs{Top: &top, GetDefaultTeamImageUrl: &withImage})
+		page, err := clients.CoreClient.GetProjects(context.Background(), core.GetProjectsArgs{Top: &top, GetDefaultTeamImageUrl: &withImage})
 		if err != nil {
 			return fmt.Errorf("listing projects: %w", err)
 		}
@@ -123,8 +123,6 @@ func checkProjectsDataSourceListFields(tfNode string) resource.TestCheckFunc {
 		if api == nil {
 			return fmt.Errorf("project %q is not in the first %d projects of the list", SharedFixtureProjectName, top)
 		}
-		url := os.Getenv("AZDO_ORG_SERVICE_URL") + "/_apis/projects?getDefaultTeamImageUrl=true&api-version=7.1-preview.4"
-		_ = testutils.CaptureLiveEvidence("acceptance-data-projects", url, api)
 
 		want := map[string]string{"abbreviation": ""}
 		if api.Description != nil {

@@ -51,7 +51,6 @@ func TestAccServicehookZapierSendNotification_basic(t *testing.T) {
 		consumer:     "zapier",
 		action:       "sendNotification",
 		eventType:    "workitem.updated",
-		evidence:     "acceptance-resource-servicehook-zapier-send-notification",
 		configA:      zapierSendNotificationConfig(projectID, "workitem.updated", urlA, "first "+name, ""),
 		configB:      zapierSendNotificationConfig(projectID, "workitem.updated", urlB, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

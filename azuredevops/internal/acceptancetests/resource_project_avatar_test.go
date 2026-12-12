@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -12,7 +13,6 @@ import (
 	"image/color"
 	"image/png"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -25,7 +25,7 @@ import (
 )
 
 func projectAvatarDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // projectAvatarPNG returns a square single-colour PNG, base64 encoded, and the
@@ -104,13 +104,9 @@ func checkProjectAvatarProjectResolves(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		project, err := clients.CoreClient.GetProject(clients.Ctx, adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)})
-		if err != nil {
+		if _, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)}); err != nil {
 			return fmt.Errorf("reading the project: %w", err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-project-avatar",
-			fmt.Sprintf("%s/_apis/projects/%s?api-version=7.1", orgURL, rs.Primary.ID), project)
 		return nil
 	}
 }
@@ -125,7 +121,7 @@ func checkProjectAvatarProjectIntact(s *terraform.State) error {
 		if rs.Type != "betterado_project_avatar" {
 			continue
 		}
-		if _, err := clients.CoreClient.GetProject(clients.Ctx, adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)}); err != nil {
+		if _, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)}); err != nil {
 			return fmt.Errorf("project %s is gone after the avatar was destroyed: %w", rs.Primary.ID, err)
 		}
 	}

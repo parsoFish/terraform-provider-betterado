@@ -3,7 +3,10 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -31,13 +34,9 @@ func NewTestPlanDataSource() datasource.DataSource {
 	return &TestPlanDataSource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *TestPlanDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_test_plan"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *TestPlanDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -130,8 +129,6 @@ func (d *TestPlanDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *TestPlanDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -176,8 +173,6 @@ type testPlanDataModel struct {
 	UpdatedDate                    types.String `tfsdk:"updated_date"`
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (d *TestPlanDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model testPlanDataModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
@@ -192,12 +187,12 @@ func (d *TestPlanDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 
-	plan, err := d.client.TestPlanClient.GetTestPlanById(d.client.Ctx, testplan.GetTestPlanByIdArgs{
+	plan, err := d.client.TestPlanClient.GetTestPlanById(ctx, testplan.GetTestPlanByIdArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 	})
 	if err != nil {
-		if testPlanIsNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.Diagnostics.AddError("Test plan not found", fmt.Sprintf("No test plan found with id %d in project %s", planID, projectID))
 			return
 		}

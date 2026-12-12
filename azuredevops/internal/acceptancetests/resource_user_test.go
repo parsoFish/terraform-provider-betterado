@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -313,7 +314,7 @@ func TestAccUserResource_invalidConfig(t *testing.T) {
 			invalid(fmt.Sprintf("  mail_address   = %q\n  update_mapping = { origin_id = \"x\" }", identities), "(?s)Invalid Attribute Combination"),
 			invalid("  update_mapping = { origin_id = \"x\", principal_name = \"y@example.invalid\" }", "(?s)Invalid Attribute Combination"),
 			invalid("  update_mapping = {}", "(?s)Invalid Attribute Combination"),
-			invalid(fmt.Sprintf("  mail_address = %q\n  user_id      = \"not-a-uuid\"", identities), "(?s)Invalid UUID"),
+			invalid(fmt.Sprintf("  mail_address = %q\n  user_id      = \"not-a-uuid\"", identities), `"not-a-uuid"\s+given\s+for\s+"user_id"\s+is\s+not\s+a\s+UUID`),
 		},
 	})
 }
@@ -377,7 +378,7 @@ func userResourceExistingDescriptor(t *testing.T) string {
 		if token != "" {
 			args.ContinuationToken = &token
 		}
-		page, err := clients.GraphClient.ListUsers(clients.Ctx, args)
+		page, err := clients.GraphClient.ListUsers(context.Background(), args)
 		if err != nil {
 			t.Fatalf("listing users: %v", err)
 		}
@@ -410,7 +411,7 @@ func userResourceSkipIfExists(t *testing.T, identities ...string) {
 		if token != "" {
 			args.ContinuationToken = &token
 		}
-		page, err := clients.GraphClient.ListUsers(clients.Ctx, args)
+		page, err := clients.GraphClient.ListUsers(context.Background(), args)
 		if err != nil {
 			t.Fatalf("listing users: %v", err)
 		}
@@ -445,12 +446,11 @@ func userResourceCheckAPI(tfNode string, expect func(user *graph.GraphUser, stor
 			return err
 		}
 		descriptor := res.Primary.Attributes["descriptor"]
-		user, err := clients.GraphClient.GetUser(clients.Ctx, graph.GetUserArgs{UserDescriptor: &descriptor})
+		user, err := clients.GraphClient.GetUser(context.Background(), graph.GetUserArgs{UserDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("reading user %s: %w", descriptor, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-user", "GET https://vssps.dev.azure.com/{organization}/_apis/graph/users/{userDescriptor}?api-version=7.1-preview.1", user)
-		key, err := clients.GraphClient.GetStorageKey(clients.Ctx, graph.GetStorageKeyArgs{SubjectDescriptor: &descriptor})
+		key, err := clients.GraphClient.GetStorageKey(context.Background(), graph.GetStorageKeyArgs{SubjectDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("reading the storage key of %s: %w", descriptor, err)
 		}
@@ -474,15 +474,14 @@ func userResourceCheckLive(tfNode, present, absent string) resource.TestCheckFun
 			return err
 		}
 		descriptor := res.Primary.Attributes["descriptor"]
-		user, err := clients.GraphClient.GetUser(clients.Ctx, graph.GetUserArgs{UserDescriptor: &descriptor})
+		user, err := clients.GraphClient.GetUser(context.Background(), graph.GetUserArgs{UserDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("reading user %s: %w", descriptor, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-user", "GET https://vssps.dev.azure.com/{organization}/_apis/graph/users/{userDescriptor}?api-version=7.1-preview.1", user)
 		if want := res.Primary.Attributes["mail_address"]; !strings.EqualFold(converter.ToString(user.MailAddress, ""), want) {
 			return fmt.Errorf("the service reports mail address %v, expected %s", user.MailAddress, want)
 		}
-		key, err := clients.GraphClient.GetStorageKey(clients.Ctx, graph.GetStorageKeyArgs{SubjectDescriptor: &descriptor})
+		key, err := clients.GraphClient.GetStorageKey(context.Background(), graph.GetStorageKeyArgs{SubjectDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("reading the storage key of %s: %w", descriptor, err)
 		}
@@ -490,7 +489,7 @@ func userResourceCheckLive(tfNode, present, absent string) resource.TestCheckFun
 			return fmt.Errorf("the service reports storage key %v, state holds %s", key, res.Primary.Attributes["user_id"])
 		}
 
-		memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+		memberships, err := clients.GraphClient.ListMemberships(context.Background(), graph.ListMembershipsArgs{
 			SubjectDescriptor: &descriptor,
 			Direction:         &graph.GraphTraversalDirectionValues.Up,
 			Depth:             converter.Int(1),
@@ -538,7 +537,7 @@ func userResourceCheckDestroyed(s *terraform.State) error {
 
 func userResourceGone(clients *client.AggregatedClient, descriptor string) error {
 	return testutils.EventuallyGone(func() error {
-		_, err := clients.GraphClient.GetUser(clients.Ctx, graph.GetUserArgs{UserDescriptor: &descriptor})
+		_, err := clients.GraphClient.GetUser(context.Background(), graph.GetUserArgs{UserDescriptor: &descriptor})
 		if err == nil {
 			return fmt.Errorf("user %s is still served after destroy", descriptor)
 		}

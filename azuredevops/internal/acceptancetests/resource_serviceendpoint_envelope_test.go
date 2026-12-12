@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
@@ -35,8 +34,8 @@ func envelopeEndpoint(s *terraform.State, node string) (*serviceendpoint.Service
 		return nil, fmt.Errorf("service endpoint ID %q is not a UUID: %w", res.Primary.ID, err)
 	}
 	projectID := res.Primary.Attributes["project_id"]
-	clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
-	return clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
+	clients := testutils.GetCheckClient()
+	return clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(), serviceendpoint.GetServiceEndpointDetailsArgs{
 		EndpointId: &id,
 		Project:    &projectID,
 	})
@@ -78,9 +77,6 @@ func envelopeCheckAgainstAPI(node string, wantDisabled bool) resource.TestCheckF
 		if ep.ModifiedBy != nil && ep.ModifiedBy.Id != nil && *ep.ModifiedBy.Id != attrs["modified_by.id"] {
 			return fmt.Errorf("the API reports modifiedBy=%+v, state has %q", ep.ModifiedBy, attrs["modified_by.id"])
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", orgURL, attrs["project_id"], attrs["id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-serviceendpoint-envelope", url, ep)
 		return nil
 	}
 }
@@ -91,7 +87,7 @@ const envelopeNoIDPlaceholder = "id-attribute-not-set"
 // envelopeCheckDestroy waits until the service no longer serves the endpoints of the given type.
 func envelopeCheckDestroy(resourceType string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
+		clients := testutils.GetCheckClient()
 		for _, res := range s.RootModule().Resources {
 			if res.Type != resourceType {
 				continue
@@ -105,7 +101,7 @@ func envelopeCheckDestroy(resourceType string) resource.TestCheckFunc {
 			}
 			projectID := res.Primary.Attributes["project_id"]
 			err = testutils.EventuallyGone(func() error {
-				ep, getErr := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
+				ep, getErr := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(), serviceendpoint.GetServiceEndpointDetailsArgs{
 					EndpointId: &id,
 					Project:    &projectID,
 				})

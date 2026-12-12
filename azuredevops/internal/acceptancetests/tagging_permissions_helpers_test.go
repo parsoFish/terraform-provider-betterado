@@ -3,11 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"strings"
 
-	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
@@ -51,8 +49,8 @@ resource "betterado_tagging_permissions" "test" {
 
 // taggingPermissionsNamespace builds the tagging namespace of the project the node is in.
 func taggingPermissionsNamespace(clients *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
-	return securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.Tagging,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+	return securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.Tagging,
+		func(_ *client.AggregatedClient) (string, error) {
 			return "/" + projectID, nil
 		})
 }
@@ -114,36 +112,6 @@ func checkTaggingPermissionsLive(tfNode string, want map[string]string, exactOth
 	}
 }
 
-// captureTaggingPermissionsEvidence records the access control list the provider read.
-func captureTaggingPermissionsEvidence(tfNode, label string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("resource %s not found in state", tfNode)
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return err
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		principal := res.Primary.Attributes["principal"]
-		sn, err := taggingPermissionsNamespace(clients, projectID)
-		if err != nil {
-			return err
-		}
-		perms, err := sn.GetPrincipalPermissions(&[]string{principal})
-		if err != nil {
-			return err
-		}
-		_ = testutils.CaptureLiveEvidence(label,
-			fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=/%s&descriptors=%s&includeExtendedInfo=true",
-				strings.TrimRight(clients.OrganizationURL, "/"),
-				uuid.UUID(securityhelper.SecurityNamespaceIDValues.Tagging).String(), projectID, principal),
-			perms)
-		return nil
-	}
-}
-
 // taggingPermissionsIdentity remembers the identity descriptor of the node's principal
 // while the group still exists, for the destroy check after the group is gone.
 type taggingPermissionsIdentity struct {
@@ -162,7 +130,7 @@ func (i *taggingPermissionsIdentity) remember(tfNode string) resource.TestCheckF
 			return err
 		}
 		subject := res.Primary.Attributes["principal"]
-		ids, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
+		ids, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
 		if err != nil {
 			return fmt.Errorf("resolving the principal: %w", err)
 		}

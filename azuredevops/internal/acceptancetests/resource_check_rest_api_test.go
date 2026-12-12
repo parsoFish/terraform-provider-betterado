@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -36,7 +35,7 @@ func checkRestAPIDestroyed(s *terraform.State) error {
 				return fmt.Errorf("check id %q is not an integer: %w", res.Primary.ID, err)
 			}
 			projectID := res.Primary.Attributes["project_id"]
-			_, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(clients.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+			_, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
 				Project: &projectID, Id: &id,
 			})
 			if err == nil {
@@ -50,8 +49,8 @@ func checkRestAPIDestroyed(s *terraform.State) error {
 	})
 }
 
-// checkRestAPICaptureEvidence records the service's own answer for the check once per run.
-func checkRestAPICaptureEvidence(tfNode string) resource.TestCheckFunc {
+// checkRestAPIReadsBack reads the check configuration (with its settings) straight from the API.
+func checkRestAPIReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -66,14 +65,12 @@ func checkRestAPICaptureEvidence(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		check, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(clients.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+		_, err = clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
 			Project: &projectID, Id: &id, Expand: converter.ToPtr(pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings),
 		})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/checks/configurations/%d?$expand=settings", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-check-rest-api", url, check)
 		return nil
 	}
 }
@@ -107,7 +104,7 @@ func TestAccCheckRestAPI_basic(t *testing.T) {
 				Config: hclCheckRestAPIResourceBasic(projectID, serviceConnectionName, displayName),
 				Check: resource.ComposeTestCheckFunc(
 					testutils.CheckPipelineCheckExistsWithName(checkRestAPINode, displayName),
-					checkRestAPICaptureEvidence(checkRestAPINode),
+					checkRestAPIReadsBack(checkRestAPINode),
 					resource.TestCheckResourceAttr(checkRestAPINode, "project_id", projectID),
 					resource.TestCheckResourceAttr(checkRestAPINode, "target_resource_type", "endpoint"),
 					resource.TestCheckResourceAttrPair(checkRestAPINode, "target_resource_id", "betterado_serviceendpoint_generic.test", "id"),
@@ -286,7 +283,7 @@ func TestAccCheckRestAPI_validation(t *testing.T) {
 		mutate func(*checkRestAPIValidationInput)
 		expect string
 	}{
-		{"project_id", func(in *checkRestAPIValidationInput) { in.projectID = "Fabrikam" }, "must be a valid UUID"},
+		{"project_id", func(in *checkRestAPIValidationInput) { in.projectID = "Fabrikam" }, `"Fabrikam"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 		{"target_resource_type", func(in *checkRestAPIValidationInput) { in.targetType = "pool" }, "must be one of"},
 		{"method", func(in *checkRestAPIValidationInput) { in.method = "CONNECT" }, "must be one of"},
 		{"connected_service_name_selector", func(in *checkRestAPIValidationInput) { in.selector = "other" }, "must be one of"},

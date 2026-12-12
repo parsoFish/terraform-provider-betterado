@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/stretchr/testify/assert"
@@ -41,13 +40,6 @@ func TestBuildOptionDefinitions_Schema(t *testing.T) {
 	}
 	assert.True(t, s.Attributes["options"].IsComputed())
 	assert.False(t, s.Attributes["project_id"].IsRequired(), "the options route takes an optional project")
-}
-
-func TestBuildOptionDefinitions_Metadata(t *testing.T) {
-	t.Parallel()
-	var resp datasource.MetadataResponse
-	NewBuildOptionDefinitionsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_build_option_definitions", resp.TypeName)
 }
 
 func TestBuildOptionDefinitions_ReadMapsEveryField(t *testing.T) {

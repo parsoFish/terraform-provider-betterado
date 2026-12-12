@@ -32,8 +32,6 @@ func TestAccBranchPolicyBuildValidation_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(buildValidationTfNode, "created_by"),
 					resource.TestMatchResourceAttr(buildValidationTfNode, "created_date", regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T`)),
 					resource.TestCheckResourceAttr(buildValidationTfNode, "is_enterprise_managed", "false"),
-					// Capture a real API GET of the live policy config as forge demo evidence.
-					captureBuildValidationPolicyEvidence(buildValidationTfNode),
 				),
 			}, {
 				// Idempotency: the same config plans no change.

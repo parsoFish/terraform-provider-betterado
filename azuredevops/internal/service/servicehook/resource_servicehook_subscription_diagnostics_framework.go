@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -14,11 +13,19 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
+
+// subscriptionDiagnosticsPriorKey is the private-state key that holds the switches the
+// subscription had when the resource adopted its diagnostics.
+const subscriptionDiagnosticsPriorKey = "prior_switches"
 
 // Ensure interface compliance.
 var (
@@ -29,8 +36,8 @@ var (
 
 // servicehookSubscriptionDiagnosticsResource manages the diagnostic settings of
 // one service hook subscription (betterado_servicehook_subscription_diagnostics).
-// The settings are a singleton of the subscription: destroying the resource
-// switches the writable settings off rather than deleting anything.
+// The settings are a singleton of the subscription: destroying the resource puts the
+// switches recorded at adoption back rather than deleting anything.
 type servicehookSubscriptionDiagnosticsResource struct {
 	client *client.AggregatedClient
 }
@@ -84,7 +91,8 @@ func diagnosticSettingAttribute(what string, writable bool) schema.SingleNestedA
 func (r *servicehookSubscriptionDiagnosticsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages the diagnostic settings (delivery tracing and evaluation tracing; the delivery results setting is reported read-only) of one Azure DevOps service hook subscription. " +
-			"The settings are a singleton of the subscription and cannot be deleted: destroying this resource switches both tracing settings off. " +
+			"The settings are a singleton of the subscription and always exist, so creating this resource adopts them (the current tracing switches are recorded) and destroying it puts the recorded switches back. " +
+			"An imported resource has no recorded switches: destroying it leaves the settings as they are. " +
 			"This uses a preview API.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -97,7 +105,7 @@ func (r *servicehookSubscriptionDiagnosticsResource) Schema(_ context.Context, _
 				MarkdownDescription: "The id (a UUID) of the service hook subscription. Changing it creates a new resource.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(subscriptionIDPattern, "must be a subscription id (a UUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"delivery_results":   diagnosticSettingAttribute("retaining the results of each delivery. The service rejects writes to it for the consumers this provider manages (webhook and storage queue subscriptions; it is always on), so it is read-only", false),
@@ -123,17 +131,44 @@ func (r *servicehookSubscriptionDiagnosticsResource) Configure(_ context.Context
 }
 
 func (r *servicehookSubscriptionDiagnosticsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(ctx, req.Plan, resp.Private, &resp.State)...)
+}
+
+// create adopts the diagnostics: it records the switches the subscription has now, writes the
+// plan, and saves state as soon as the service accepted the write so a failed settle cannot lose
+// the record.
+func (r *servicehookSubscriptionDiagnosticsResource) create(ctx context.Context, planned tfsdk.Plan, private adoption.Store, state *tfsdk.State) diag.Diagnostics {
+	var diags diag.Diagnostics
 	var model subscriptionDiagnosticsModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
+	diags.Append(planned.Get(ctx, &model)...)
+	if diags.HasError() {
+		return diags
 	}
-	written, diags := r.write(ctx, model, "creating")
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
+	if r.client == nil {
+		diags.AddError("Client not configured", "betterado_servicehook_subscription_diagnostics: provider client not configured")
+		return diags
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &written)...)
+	id := model.SubscriptionID.ValueString()
+	current, err := r.client.ServiceHooksClient.GetSubscriptionDiagnostics(ctx, servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id})
+	if err != nil {
+		diags.AddError("Read error", fmt.Sprintf("reading diagnostics of subscription %s before adopting them: %s", id, err))
+		return diags
+	}
+	diags.Append(adoption.Record(ctx, private, subscriptionDiagnosticsPriorKey, diagnosticsPriorOf(current))...)
+	if diags.HasError() {
+		return diags
+	}
+	written, writeDiags := r.writeThen(ctx, model, "creating", func() {
+		kept := model
+		kept.ID = types.StringValue(id)
+		diags.Append(adoption.Keep(ctx, state, &kept)...)
+	})
+	diags.Append(writeDiags...)
+	if diags.HasError() {
+		return diags
+	}
+	diags.Append(state.Set(ctx, &written)...)
+	return diags
 }
 
 func (r *servicehookSubscriptionDiagnosticsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -153,6 +188,12 @@ func (r *servicehookSubscriptionDiagnosticsResource) Update(ctx context.Context,
 // write sends the configured settings (when there are any) and returns the
 // state they produced, built from the write's own response.
 func (r *servicehookSubscriptionDiagnosticsResource) write(ctx context.Context, model subscriptionDiagnosticsModel, verb string) (subscriptionDiagnosticsModel, diag.Diagnostics) {
+	return r.writeThen(ctx, model, verb, nil)
+}
+
+// writeThen is write with a hook that runs as soon as the service has accepted the write, before
+// the poll that confirms it.
+func (r *servicehookSubscriptionDiagnosticsResource) writeThen(ctx context.Context, model subscriptionDiagnosticsModel, verb string, accepted func()) (subscriptionDiagnosticsModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	if r.client == nil {
 		diags.AddError("Client not configured", "betterado_servicehook_subscription_diagnostics: provider client not configured")
@@ -176,13 +217,13 @@ func (r *servicehookSubscriptionDiagnosticsResource) write(ctx context.Context, 
 		}
 	} else {
 		var err error
-		got, err = putDiagnostics(ctx, r.client.ServiceHooksClient, id, params)
+		got, err = putDiagnosticsThen(ctx, r.client.ServiceHooksClient, id, params, accepted)
 		if err != nil {
 			diags.AddError("Write error", fmt.Sprintf("%s diagnostics of subscription %s: %s", verb, id, err))
 			return model, diags
 		}
 	}
-	diags.Append(flattenDiagnostics(id, got, &model)...)
+	diags.Append(flattenDiagnostics(ctx, id, got, &model)...)
 	return model, diags
 }
 
@@ -206,32 +247,47 @@ func (r *servicehookSubscriptionDiagnosticsResource) Read(ctx context.Context, r
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading diagnostics of subscription %s: %s", id, err))
 		return
 	}
-	resp.Diagnostics.Append(flattenDiagnostics(id, got, &model)...)
+	resp.Diagnostics.Append(flattenDiagnostics(ctx, id, got, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// Delete switches the writable settings off. A subscription that is already gone has
-// nothing left to reset.
+// Delete puts the tracing switches back to what the subscription had when the resource adopted
+// its diagnostics. A resource without that record (an imported one) leaves them as they are.
 func (r *servicehookSubscriptionDiagnosticsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Client not configured", "betterado_servicehook_subscription_diagnostics Delete: provider client not configured")
-		return
-	}
 	var model subscriptionDiagnosticsModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	id := model.SubscriptionID.ValueString()
-	if _, err := putDiagnostics(ctx, r.client.ServiceHooksClient, id, resetDiagnosticsParameters()); err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("switching off diagnostics of subscription %s: %s", id, err))
+	resp.Diagnostics.Append(r.restore(ctx, model.SubscriptionID.ValueString(), req.Private)...)
+}
+
+func (r *servicehookSubscriptionDiagnosticsResource) restore(ctx context.Context, id string, private adoption.Store) diag.Diagnostics {
+	if r.client == nil {
+		var diags diag.Diagnostics
+		diags.AddError("Client not configured", "betterado_servicehook_subscription_diagnostics Delete: provider client not configured")
+		return diags
 	}
+	return adoption.Restore(ctx, private, adoption.Plan[diagnosticsPrior]{
+		What: "diagnostics of subscription " + id,
+		Key:  subscriptionDiagnosticsPriorKey,
+		Put: func(ctx context.Context, want diagnosticsPrior) error {
+			_, err := putDiagnostics(ctx, r.client.ServiceHooksClient, id, diagnosticsParametersFor(want))
+			return err
+		},
+		Get: func(ctx context.Context) (diagnosticsPrior, error) {
+			got, err := r.client.ServiceHooksClient.GetSubscriptionDiagnostics(ctx, servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id})
+			if err != nil {
+				return diagnosticsPrior{}, err
+			}
+			return diagnosticsPriorOf(got), nil
+		},
+		Matches: func(want, got diagnosticsPrior) bool { return want == got },
+		Gone:    utils.ResponseWasNotFound,
+	})
 }
 
 func (r *servicehookSubscriptionDiagnosticsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

@@ -3,13 +3,12 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -18,10 +17,10 @@ import (
 )
 
 // TestAccProjectPermissionsFramework exercises the terraform-plugin-framework
-// implementation of betterado_project_permissions via the mux provider path:
+// implementation of betterado_project_permissions:
 //
 //  1. apply — sets project-level permissions on the Readers group of an existing project
-//  2. read-back checkpoint — asserts each permission value + captures live evidence
+//  2. read-back checkpoint — asserts each permission value
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
 //  4. destroy — cleans up cleanly
 //
@@ -60,7 +59,6 @@ func TestAccProjectPermissionsFramework(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.EDIT_BUILD_STATUS", "notset"),
 					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.WORK_ITEM_MOVE", "allow"),
 					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.DELETE_TEST_RESULTS", "deny"),
-					captureProjectPermissionsFrameworkEvidence(tfNodePermissions),
 				),
 			},
 			{
@@ -74,46 +72,28 @@ func TestAccProjectPermissionsFramework(t *testing.T) {
 }
 
 // resolveProjectPermissionsFixtureProject returns the ID of an existing ADO
-// project without creating a new one. Prefers the shared fixture project
-// (SharedFixtureProjectName = "betterado-standing-demo") and falls back to
-// the first WellFormed project in the org.
+// project without creating a new one: the shared fixture project
+// (SharedFixtureProjectName = "betterado-standing-demo"). It fails when that
+// project is missing rather than reaching for another project of the organisation.
 func resolveProjectPermissionsFixtureProject(t *testing.T) string {
 	t.Helper()
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	clients, err := client.GetAzdoClient(authProvider, orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 	if err != nil {
 		t.Fatalf("resolveProjectPermissionsFixtureProject: GetAzdoClient: %v", err)
 	}
 
-	// Prefer the canonical shared fixture project.
-	if existing, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+	if existing, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 		ProjectId: converter.String(SharedFixtureProjectName),
 	}); err == nil && existing != nil && existing.Id != nil {
 		return existing.Id.String()
 	}
 
-	// Fall back: pick the first WellFormed project in the org.
-	resp, err := clients.CoreClient.GetProjects(clients.Ctx, core.GetProjectsArgs{
-		StateFilter: converter.ToPtr(core.ProjectStateValues.WellFormed),
-	})
-	if err != nil {
-		t.Fatalf("resolveProjectPermissionsFixtureProject: GetProjects: %v", err)
-	}
-	for _, p := range resp.Value {
-		if p.Id != nil && !keepProjects[*p.Name] {
-			return p.Id.String()
-		}
-	}
-	// keepProjects entries are also valid — use the first available project of any kind.
-	for _, p := range resp.Value {
-		if p.Id != nil {
-			return p.Id.String()
-		}
-	}
-	t.Fatalf("resolveProjectPermissionsFixtureProject: no WellFormed project found in org")
+	t.Fatalf("resolveProjectPermissionsFixtureProject: fixture project %q not found; "+
+		"no other project of the organisation is used as a substitute", SharedFixtureProjectName)
 	return ""
 }
 
@@ -140,37 +120,4 @@ resource "betterado_project_permissions" "fw_permissions" {
   }
 }
 `, projectID, groupName)
-}
-
-// captureProjectPermissionsFrameworkEvidence writes
-// .forge/live-evidence/acceptance-resource.json with a real ADO Security REST API
-// ACL GET URL. Best-effort: a failure never fails the test.
-//
-// Token format: "$PROJECT:vstfs:///Classification/TeamProject/{projectId}"
-// URL: {orgURL}/_apis/accesscontrollists/52d39943-cb85-4d7f-8fa8-c6baac873819?token={encodedToken}&api-version=7.1
-func captureProjectPermissionsFrameworkEvidence(tfNode string) resource.TestCheckFunc {
-	// Project security namespace ID (from namespaces.go SecurityNamespaceIDValues.Project)
-	const projectNsID = "52d39943-cb85-4d7f-8fa8-c6baac873819"
-
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		if projectID == "" {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		// Build the ACL token exactly as buildProjectToken() does.
-		token := fmt.Sprintf("$PROJECT:vstfs:///Classification/TeamProject/%s", projectID)
-		url := fmt.Sprintf(
-			"%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1",
-			orgURL,
-			projectNsID,
-			token,
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource", url, nil)
-		return nil
-	}
 }

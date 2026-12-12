@@ -177,7 +177,7 @@ func TestGroupEntitlementExpand_SendsDescriptionMsdnAndProjects(t *testing.T) {
 	model.MsdnLicenseType = types.StringValue("professional")
 	model.ProjectEntitlements = set
 
-	ge, err := expandGroupEntitlementFramework(&model, "Basic", "msdn")
+	ge, err := expandGroupEntitlementFramework(context.Background(), &model, "Basic", "msdn")
 	require.NoError(t, err)
 	require.Equal(t, "express", string(*ge.LicenseRule.AccountLicenseType), "basic is sent as the service's express")
 	require.Equal(t, "professional", string(*ge.LicenseRule.MsdnLicenseType))
@@ -193,7 +193,7 @@ func TestGroupEntitlementExpand_SendsDescriptionMsdnAndProjects(t *testing.T) {
 	bare.DisplayName = types.StringValue("ops")
 	bare.Origin = types.StringValue("vsts")
 	bare.OriginID = types.StringValue("")
-	ge, err = expandGroupEntitlementFramework(&bare, "express", "account")
+	ge, err = expandGroupEntitlementFramework(context.Background(), &bare, "express", "account")
 	require.NoError(t, err)
 	require.Nil(t, ge.LicenseRule.MsdnLicenseType)
 	require.Nil(t, ge.Group.Description)
@@ -211,7 +211,7 @@ func TestGroupEntitlementExpand_RejectsBadProjectID(t *testing.T) {
 	set, _ := types.SetValue(types.ObjectType{AttrTypes: groupEntitlementProjectAttrTypes()}, []attr.Value{obj})
 	model := groupEntitlementImportModel("")
 	model.ProjectEntitlements = set
-	_, err := expandGroupEntitlementFramework(&model, "express", "account")
+	_, err := expandGroupEntitlementFramework(context.Background(), &model, "express", "account")
 	require.ErrorContains(t, err, "not a UUID")
 }
 

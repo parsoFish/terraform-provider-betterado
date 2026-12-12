@@ -9,14 +9,12 @@ package build
 // from ours can never produce an "inconsistent result after apply".
 
 import (
-	"regexp"
-
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
@@ -38,7 +36,6 @@ var (
 		string(model.JobExecutionOptionsTypeValues.None),
 		string(model.JobExecutionOptionsTypeValues.MultiConfiguration),
 	}
-	bdFwUUIDRegexp = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
 // bdFwJobsBlock describes the classic designer jobs of the definition.
@@ -245,8 +242,7 @@ func bdFwJobStepsBlock() schema.Block {
 				"task_id": schema.StringAttribute{
 					Required:    true,
 					Description: "The ID (GUID) of the task the step runs.",
-					Validators: []validator.String{stringvalidator.RegexMatches(bdFwUUIDRegexp,
-						"task_id must be a GUID")},
+					Validators:  []validator.String{validate.UUIDStringCanonical()},
 				},
 				"task_version_spec": schema.StringAttribute{
 					Required:    true,

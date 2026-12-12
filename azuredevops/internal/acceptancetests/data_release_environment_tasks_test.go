@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -99,15 +100,14 @@ func checkDataReleaseEnvironmentTasksHoldDelay(tfDataNode string) resource.TestC
 	}
 }
 
-// checkDataReleaseEnvironmentTasksMatchAPI compares the listing with the API's, and captures the API response as
-// live evidence.
+// checkDataReleaseEnvironmentTasksMatchAPI compares the listing with the API's.
 func checkDataReleaseEnvironmentTasksMatchAPI(tfDataNode string, fixture releaseTrackingAccFixture, deployPhaseID *int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
 		if err != nil {
 			return err
 		}
-		tasks, err := clients.ReleaseTrackingClient.GetEnvironmentTasks(clients.Ctx, releasetracking.GetEnvironmentTasksArgs{
+		tasks, err := clients.ReleaseTrackingClient.GetEnvironmentTasks(context.Background(), releasetracking.GetEnvironmentTasksArgs{
 			Project: &fixture.ProjectID, ReleaseID: &fixture.ReleaseID, EnvironmentID: &fixture.EnvironmentID, DeployPhaseID: deployPhaseID,
 		})
 		if err != nil {
@@ -116,8 +116,6 @@ func checkDataReleaseEnvironmentTasksMatchAPI(tfDataNode string, fixture release
 		if got, want := mustReleaseTrackingAttr(s, tfDataNode, "tasks.#"), strconv.Itoa(len(tasks)); got != want {
 			return fmt.Errorf("tasks.# = %q, the API lists %s", got, want)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d/environments/%d/tasks?api-version=7.1", releaseTrackingAccVsrmURL(), fixture.ProjectID, fixture.ReleaseID, fixture.EnvironmentID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-environment-tasks", url, tasks)
 		return nil
 	}
 }

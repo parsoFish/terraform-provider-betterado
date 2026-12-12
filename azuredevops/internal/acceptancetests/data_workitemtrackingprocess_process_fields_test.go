@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -42,7 +43,7 @@ func TestAccWorkitemtrackingprocessProcessFields_DataSource_List(t *testing.T) {
 						"name":        "Assigned To",
 						"is_identity": "true",
 					}),
-					captureProcessFieldsEvidence(),
+					checkProcessFieldsReadBack(),
 				),
 			},
 			{
@@ -103,21 +104,20 @@ func processFieldsCheckEntry(tfNode, referenceName string, want map[string]strin
 	}
 }
 
-// captureProcessFieldsEvidence records the catalogue the API returns for the process.
-func captureProcessFieldsEvidence() resource.TestCheckFunc {
+// checkProcessFieldsReadBack lists the process fields of the agile system process through the Azure
+// DevOps API and fails when the list cannot be read.
+func checkProcessFieldsReadBack() resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return err
 		}
 		processID := uuid.MustParse(agileSystemProcessTypeId)
-		apiResponse, err := agg.WitProcessFieldClient.ListProcessFields(agg.Ctx, &witprocessfield.ListProcessFieldsArgs{ProcessId: &processID})
+		_, err = agg.WitProcessFieldClient.ListProcessFields(context.Background(), &witprocessfield.ListProcessFieldsArgs{ProcessId: &processID})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/fields?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"), processID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-process-fields", url, apiResponse)
 		return nil
 	}
 }

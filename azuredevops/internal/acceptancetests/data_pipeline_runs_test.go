@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -112,7 +111,7 @@ func queueDataPipelineRunsRun(tfResNode string, runID *int) resource.TestCheckFu
 		if err != nil {
 			return fmt.Errorf("queueDataPipelineRunsRun: build client: %v", err)
 		}
-		run, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		run, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project:       &projectID,
 			PipelineId:    &pipelineID,
 			RunParameters: &adoPipelines.RunPipelineParameters{},
@@ -128,7 +127,7 @@ func queueDataPipelineRunsRun(tfResNode string, runID *int) resource.TestCheckFu
 		deadline := time.Now().Add(pipelineRunsDSRunTimeout)
 		for time.Now().Before(deadline) {
 			time.Sleep(10 * time.Second)
-			r, err := clients.PipelinesClient.GetRun(clients.Ctx, adoPipelines.GetRunArgs{
+			r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{
 				Project:    &projectID,
 				PipelineId: &pipelineID,
 				RunId:      run.Id,
@@ -145,7 +144,7 @@ func queueDataPipelineRunsRun(tfResNode string, runID *int) resource.TestCheckFu
 }
 
 // checkDataPipelineRunsListsRun asserts the queued run is the listed run, with
-// the name the API reports for it, and persists the API list as live evidence.
+// the name the API reports for it.
 func checkDataPipelineRunsListsRun(tfDataNode string, runID *int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfDataNode]
@@ -161,13 +160,10 @@ func checkDataPipelineRunsListsRun(tfDataNode string, runID *int) resource.TestC
 		if err != nil {
 			return fmt.Errorf("checkDataPipelineRunsListsRun: build client: %v", err)
 		}
-		runs, err := clients.PipelinesClient.ListRuns(clients.Ctx, adoPipelines.ListRunsArgs{Project: &projectID, PipelineId: &pipelineID})
+		runs, err := clients.PipelinesClient.ListRuns(context.Background(), adoPipelines.ListRunsArgs{Project: &projectID, PipelineId: &pipelineID})
 		if err != nil {
 			return fmt.Errorf("checkDataPipelineRunsListsRun: ListRuns: %v", err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/%d/runs?api-version=7.1-preview.1", orgURL, projectID, pipelineID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline-runs", url, runs)
 
 		if runs == nil || len(*runs) != 1 || (*runs)[0].Id == nil || *(*runs)[0].Id != *runID {
 			return fmt.Errorf("API runs %v do not hold exactly the queued run %d", runs, *runID)
@@ -194,7 +190,7 @@ func checkDataPipelineRunsPipelineGone(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
+			_, err := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
 				Project:    &projectID,
 				PipelineId: &pipelineID,
 			})

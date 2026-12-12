@@ -390,7 +390,6 @@ func TestAccServiceEndpointJFrogDistributionV2_importAndDataSource(t *testing.T)
 					resource.TestCheckResourceAttr(node, "url", "https://first.example.com"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-jfrog-distribution-v2", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

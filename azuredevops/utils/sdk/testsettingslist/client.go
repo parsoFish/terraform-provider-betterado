@@ -36,7 +36,6 @@ func NewClient(_ context.Context, connection *azuredevops.Connection) Client {
 	return &ClientImpl{Client: *client}
 }
 
-// ListTestSettings implements Client.
 func (client *ClientImpl) ListTestSettings(ctx context.Context, project string) ([]test.TestSettings2, error) {
 	if project == "" {
 		return nil, &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "project"}

@@ -3,12 +3,12 @@
 page_title: "betterado_dashboard_group Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the name and position of the dashboards in the dashboard group of a team. The group exists with the team: creating this resource adopts it, and destroying it only removes it from state (the dashboards go with the team). Dashboards of the team that are not listed in dashboard_entries are left as they are. Do not set the same dashboard's name or position here and in betterado_dashboard: the two would overwrite each other.
+  Manages the name and position of the dashboards in the dashboard group of a team. The group exists with the team, so creating this resource adopts it (the current name and position of every listed dashboard is recorded) and destroying it puts the recorded names and positions back. An imported resource has no recorded values: destroying it leaves the dashboards as they are. Dashboards of the team that are not listed in dashboard_entries are left as they are. Do not set the same dashboard's name or position here and in betterado_dashboard: the two would overwrite each other.
 ---
 
 # betterado_dashboard_group (Resource)
 
-Manages the name and position of the dashboards in the dashboard group of a team. The group exists with the team: creating this resource adopts it, and destroying it only removes it from state (the dashboards go with the team). Dashboards of the team that are not listed in `dashboard_entries` are left as they are. Do not set the same dashboard's name or position here and in `betterado_dashboard`: the two would overwrite each other.
+Manages the name and position of the dashboards in the dashboard group of a team. The group exists with the team, so creating this resource adopts it (the current name and position of every listed dashboard is recorded) and destroying it puts the recorded names and positions back. An imported resource has no recorded values: destroying it leaves the dashboards as they are. Dashboards of the team that are not listed in `dashboard_entries` are left as they are. Do not set the same dashboard's name or position here and in `betterado_dashboard`: the two would overwrite each other.
 
 ## Example Usage
 

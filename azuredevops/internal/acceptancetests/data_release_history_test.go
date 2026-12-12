@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -48,8 +49,8 @@ func TestAccDataReleaseHistory_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseHistoryMatchesAPI compares the data source with the history as the API returns it
-// and captures the API response as live evidence.
+// checkDataReleaseHistoryMatchesAPI compares the data source with the history as the API returns
+// it.
 func checkDataReleaseHistoryMatchesAPI(tfDataNode string, fixture releaseRuntimeAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[tfDataNode]
@@ -60,7 +61,7 @@ func checkDataReleaseHistoryMatchesAPI(tfDataNode string, fixture releaseRuntime
 		if err != nil {
 			return err
 		}
-		history, err := clients.ReleaseRuntimeReadsClient.GetReleaseHistory(clients.Ctx, releaseruntimereads.GetReleaseHistoryArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
+		history, err := clients.ReleaseRuntimeReadsClient.GetReleaseHistory(context.Background(), releaseruntimereads.GetReleaseHistoryArgs{Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID})
 		if err != nil {
 			return err
 		}
@@ -82,8 +83,6 @@ func checkDataReleaseHistoryMatchesAPI(tfDataNode string, fixture releaseRuntime
 				return fmt.Errorf("%s = %q, the API says %q", attr, got, want)
 			}
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d/history?api-version=7.1", releaseRuntimeAccVsrmURL(), fixture.ProjectID, fixture.ReleaseID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-history", url, history)
 		return nil
 	}
 }

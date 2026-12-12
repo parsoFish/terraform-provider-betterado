@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -85,14 +85,12 @@ func testPointsMatchLive(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("testPointsMatchLive: building the client: %w", err)
 		}
 		identityRef := true
-		live, err := clients.TestPlanClient.GetPointsList(clients.Ctx, testplan.GetPointsListArgs{
+		live, err := clients.TestPlanClient.GetPointsList(context.Background(), testplan.GetPointsListArgs{
 			Project: &projectID, PlanId: &planID, SuiteId: &suiteID, ReturnIdentityRef: &identityRef,
 		})
 		if err != nil {
 			return fmt.Errorf("testPointsMatchLive: listing the points: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Plans/%d/Suites/%d/TestPoint?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, planID, suiteID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-points", url, live)
 
 		if len(live.Value) == 0 {
 			return fmt.Errorf("the suite has no test points on the service")
@@ -125,7 +123,7 @@ func testPointsCheckPlansGone(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			plan, err := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{Project: &projectID, PlanId: &planID})
+			plan, err := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{Project: &projectID, PlanId: &planID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

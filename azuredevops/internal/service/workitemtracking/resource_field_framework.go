@@ -2,6 +2,7 @@ package workitemtracking
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -18,6 +19,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // referenceNameValidChars matches strings that do NOT contain forbidden characters.
@@ -28,8 +30,8 @@ var referenceNameValidChars = regexp.MustCompile(`^[^,;~:/\\*|?"&%$!+=()[\]{}<>\
 // from the write's own response and only poll the read (within these bounds) when the
 // response leaves a computed value unresolved.
 var (
-	fieldSettleTimeout  = 30 * time.Second
-	fieldSettleInterval = 2 * time.Second
+	fieldSettleTimeout  time.Duration // zero: the retry package's default
+	fieldSettleInterval time.Duration // zero: the retry package's default
 	fieldDeleteTimeout  = 5 * time.Minute
 )
 
@@ -51,13 +53,9 @@ func NewFieldResource() resource.Resource {
 	return &FieldResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *FieldResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_workitemtracking_field"
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *FieldResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -106,8 +104,6 @@ func fieldProjectArg(project types.String) *string {
 	return converter.String(project.ValueString())
 }
 
-// ── Create ────────────────────────────────────────────────────────────────────
-
 func (r *FieldResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan fieldModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -125,7 +121,7 @@ func (r *FieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 			FieldNameOrRefName: &referenceName,
 			Payload:            &workitemtracking.FieldUpdate{IsDeleted: converter.Bool(false)},
 		}
-		restored, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(r.client.Ctx, args)
+		restored, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(ctx, args)
 		if err != nil {
 			resp.Diagnostics.AddError("Error restoring field", err.Error())
 			return
@@ -141,7 +137,7 @@ func (r *FieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		created, err := r.client.WorkItemTrackingClient.CreateWorkItemField(r.client.Ctx, workitemtracking.CreateWorkItemFieldArgs{
+		created, err := r.client.WorkItemTrackingClient.CreateWorkItemField(ctx, workitemtracking.CreateWorkItemFieldArgs{
 			WorkItemField: field,
 			Project:       fieldProjectArg(plan.ProjectID),
 		})
@@ -244,8 +240,6 @@ func fieldBoolOrFalse(v types.Bool) bool {
 	return !v.IsNull() && !v.IsUnknown() && v.ValueBool()
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *FieldResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state fieldModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -253,7 +247,7 @@ func (r *FieldResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
-	field, err := r.fieldFetch(state.ID.ValueString())
+	field, err := r.fieldFetch(ctx, state.ID.ValueString())
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -269,8 +263,6 @@ func (r *FieldResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *FieldResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan fieldModel
@@ -302,7 +294,7 @@ func (r *FieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	var written *workitemtracking.WorkItemField2
 	if changed {
-		updated, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(r.client.Ctx, workitemtracking.UpdateWorkItemFieldArgs{
+		updated, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(ctx, workitemtracking.UpdateWorkItemFieldArgs{
 			FieldNameOrRefName: &referenceName,
 			Payload:            payload,
 		})
@@ -322,8 +314,6 @@ func (r *FieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state fieldModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -337,7 +327,7 @@ func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	}
 
 	err := utils.RetryOnCondition(ctx, fieldDeleteTimeout, func() error {
-		delErr := r.client.WorkItemTrackingClient.DeleteWorkItemField(r.client.Ctx, args)
+		delErr := r.client.WorkItemTrackingClient.DeleteWorkItemField(ctx, args)
 		if !fieldDeleteRetryable(delErr) && utils.ResponseWasStatusCode(delErr, http.StatusNotFound) {
 			return nil // already gone
 		}
@@ -356,8 +346,6 @@ func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 func fieldDeleteRetryable(err error) bool {
 	return utils.ResponseWasTypeKey(err, "UnexpectedException") || utils.ResponseContainsStatusMessage(err, "VS402806", "VS402805")
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState accepts `<reference_name>` or `<project_id>/<reference_name>`. A reference
 // name cannot contain a slash, so the two forms never collide.
@@ -380,7 +368,7 @@ func (r *FieldResource) ImportState(ctx context.Context, req resource.ImportStat
 		SupportedOperations: types.ListValueMust(types.ObjectType{AttrTypes: operationAttrTypes}, []attr.Value{}),
 	}
 
-	field, err := r.fieldFetch(referenceName)
+	field, err := r.fieldFetch(ctx, referenceName)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
 		return
@@ -398,8 +386,8 @@ func (r *FieldResource) ImportState(ctx context.Context, req resource.ImportStat
 // fieldFetch reads one field by reference name at organization scope. A project-scoped
 // lookup answers TF51535 (not found) for a field no process of the project uses yet, so
 // it cannot be the resource's read path.
-func (r *FieldResource) fieldFetch(referenceName string) (*workitemtracking.WorkItemField2, error) {
-	field, err := r.client.WorkItemTrackingClient.GetWorkItemField(r.client.Ctx, workitemtracking.GetWorkItemFieldArgs{
+func (r *FieldResource) fieldFetch(ctx context.Context, referenceName string) (*workitemtracking.WorkItemField2, error) {
+	field, err := r.client.WorkItemTrackingClient.GetWorkItemField(ctx, workitemtracking.GetWorkItemFieldArgs{
 		FieldNameOrRefName: &referenceName,
 	})
 	if err != nil {
@@ -424,30 +412,30 @@ func (r *FieldResource) fieldSettle(ctx context.Context, m *fieldModel, written 
 	}
 
 	referenceName := m.ID.ValueString()
-	deadline := time.Now().Add(fieldSettleTimeout)
-	for {
-		field, err := r.fieldFetch(referenceName)
-		switch {
-		case err == nil:
-			d.Append(fieldApply(m, field, true)...)
-			if d.HasError() || !fieldHasUnknown(m) {
-				return d
-			}
-		case !utils.ResponseWasNotFound(err):
-			d.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
-			return d
+	err := retry.Until(ctx, retry.Options{
+		What:      fmt.Sprintf("field %s to become readable after the write", referenceName),
+		Timeout:   fieldSettleTimeout,
+		Interval:  fieldSettleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(context.Context) (bool, error) {
+		field, err := r.fieldFetch(ctx, referenceName)
+		if err != nil {
+			return false, err
 		}
-		if !time.Now().Before(deadline) {
-			d.AddError("Error reading field", fmt.Sprintf("field %s did not become readable within %s after the write", referenceName, fieldSettleTimeout))
-			return d
-		}
-		select {
-		case <-ctx.Done():
-			d.AddError("Error reading field", fmt.Sprintf("waiting for field %s: %v", referenceName, ctx.Err()))
-			return d
-		case <-time.After(fieldSettleInterval):
-		}
+		d.Append(fieldApply(m, field, true)...)
+		return d.HasError() || !fieldHasUnknown(m), nil
+	})
+	var timeout *retry.TimeoutError
+	switch {
+	case err == nil:
+	case errors.As(err, &timeout) && !retry.ContextEnded(err):
+		d.AddError("Error reading field", fmt.Sprintf("field %s did not become readable within %s after the write", referenceName, timeout.Timeout))
+	case ctx.Err() != nil:
+		d.AddError("Error reading field", retry.Wrapf(err, "waiting for field %s", referenceName).Error())
+	default:
+		d.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
 	}
+	return d
 }
 
 // fieldHasUnknown reports whether any computed attribute is still unresolved.

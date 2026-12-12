@@ -10,29 +10,9 @@ import (
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/require"
 )
-
-// taskagent23ReadDataSource configures the data source with config (a model struct, the
-// computed attributes left null), runs Read and returns the response.
-func taskagent23ReadDataSource(t *testing.T, ds datasource.DataSource, config any) *datasource.ReadResponse {
-	t.Helper()
-	ctx := context.Background()
-	schemaResp := datasource.SchemaResponse{}
-	ds.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)
-	require.False(t, schemaResp.Schema.ValidateImplementation(ctx).HasError())
-
-	st := tfsdk.State{Schema: schemaResp.Schema}
-	require.False(t, st.Set(ctx, config).HasError())
-	cfg := tfsdk.Config{Schema: schemaResp.Schema, Raw: st.Raw}
-
-	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
-	ds.Read(ctx, datasource.ReadRequest{Config: cfg}, resp)
-	return resp
-}
 
 // taskagent23State decodes the state a successful Read produced.
 func taskagent23State(t *testing.T, resp *datasource.ReadResponse, out any) {

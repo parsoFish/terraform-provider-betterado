@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -120,7 +121,7 @@ func checkGitPRStatusesAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		statuses, err := clients.GitReposClient.GetPullRequestStatuses(clients.Ctx, git.GetPullRequestStatusesArgs{
+		statuses, err := clients.GitReposClient.GetPullRequestStatuses(context.Background(), git.GetPullRequestStatusesArgs{
 			Project:       converter.String(attrs["project_id"]),
 			RepositoryId:  converter.String(attrs["repository_id"]),
 			PullRequestId: converter.Int(id),
@@ -131,9 +132,6 @@ func checkGitPRStatusesAgainstTheService() resource.TestCheckFunc {
 		if statuses == nil || strconv.Itoa(len(*statuses)) != attrs["statuses.#"] {
 			return fmt.Errorf("the service lists %v statuses, the data source %s", statuses, attrs["statuses.#"])
 		}
-		url := gitPRStatusFixtureEvidenceURL(attrs["project_id"], attrs["repository_id"],
-			"pullRequests/"+attrs["pull_request_id"]+"/statuses?api-version=7.1")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_pull_request_statuses", url, statuses)
 		return nil
 	}
 }

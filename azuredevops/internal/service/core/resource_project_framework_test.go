@@ -61,7 +61,7 @@ func newProjectResource(t *testing.T) (*ProjectResource, projectMocks) {
 	fastProjectPolling(t)
 	ctrl := gomock.NewController(t)
 	mocks := projectMocks{core: azdosdkmocks.NewMockCoreClient(ctrl), ops: azdosdkmocks.NewMockOperationsClient(ctrl)}
-	agg := &client.AggregatedClient{CoreClient: mocks.core, OperationsClient: mocks.ops, Ctx: context.Background()}
+	agg := &client.AggregatedClient{CoreClient: mocks.core, OperationsClient: mocks.ops}
 	return &ProjectResource{client: agg}, mocks
 }
 
@@ -116,7 +116,7 @@ func apiProject(name string) *core.TeamProject {
 	state := core.ProjectStateValues.WellFormed
 	return &core.TeamProject{
 		Id: &testProjectID, Name: converter.String(name), Visibility: &vis, State: &state,
-		Revision:       converter.UInt64(7),
+		Revision:       converter.ToPtr(uint64(7)),
 		LastUpdateTime: &azuredevops.Time{Time: testUpdateTime},
 		DefaultTeam:    &core.WebApiTeamRef{Id: &testTeamID, Name: converter.String(name + " Team")},
 		Links:          map[string]interface{}{"web": map[string]interface{}{"href": "https://example.invalid/" + name}},

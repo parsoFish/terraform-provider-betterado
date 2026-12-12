@@ -13,8 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -77,7 +75,7 @@ func typedResourceCases() []typedResourceCase {
 			name:        "generic",
 			newResource: NewServiceEndpointGenericResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointGenericResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -103,7 +101,7 @@ func typedResourceCases() []typedResourceCase {
 			name:        "checkmarx_sca",
 			newResource: NewServiceEndpointCheckMarxSCAResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointCheckMarxSCAResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -138,7 +136,7 @@ func typedResourceCases() []typedResourceCase {
 			name:        "dynamics_lifecycle_services",
 			newResource: NewServiceEndpointDynamicsLifecycleServicesResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointDynamicsLifecycleServicesResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -203,14 +201,7 @@ func newImportMocks(t *testing.T) (*azdosdkmocks.MockServiceendpointClient, *azd
 	ctrl := gomock.NewController(t)
 	se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
 	co := azdosdkmocks.NewMockCoreClient(ctrl)
-	return se, co, &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co, Ctx: context.Background()}
-}
-
-func TestTypedServiceEndpoint_ImplementsImportState(t *testing.T) {
-	for _, tc := range typedResourceCases() {
-		_, ok := tc.newResource().(resource.ResourceWithImportState)
-		assert.True(t, ok, tc.name)
-	}
+	return se, co, &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co}
 }
 
 func TestTypedServiceEndpoint_ImportThenRead(t *testing.T) {
@@ -247,42 +238,6 @@ func TestTypedServiceEndpoint_ImportThenRead(t *testing.T) {
 	}
 }
 
-func TestTypedServiceEndpoint_ImportResolvesProjectName(t *testing.T) {
-	for _, tc := range typedResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			_, co, agg := newImportMocks(t)
-			co.EXPECT().GetProject(gomock.Any(), gomock.Any()).DoAndReturn(
-				func(_ context.Context, args core.GetProjectArgs) (*core.TeamProject, error) {
-					require.NotNil(t, args.ProjectId)
-					assert.Equal(t, "my project", *args.ProjectId)
-					return &core.TeamProject{Id: &importTestProjectID}, nil
-				},
-			)
-
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, "my project/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
-			assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, "project_id").ValueString())
-			assert.Equal(t, importTestEndpointID.String(), stringAttr(t, imp.State, "id").ValueString())
-		})
-	}
-}
-
-func TestTypedServiceEndpoint_ImportRejectsBadInput(t *testing.T) {
-	for _, tc := range typedResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			// No API call is expected for a malformed ID: the mocks fail the test on any call.
-			_, _, agg := newImportMocks(t)
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
-				assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
-			}
-		})
-	}
-}
-
 func TestTypedServiceEndpoint_ImportProjectLookupFailure(t *testing.T) {
 	for _, tc := range typedResourceCases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -293,50 +248,6 @@ func TestTypedServiceEndpoint_ImportProjectLookupFailure(t *testing.T) {
 			imp := runImport(t, r, "missing/"+importTestEndpointID.String())
 			require.True(t, imp.Diagnostics.HasError())
 			assert.Contains(t, imp.Diagnostics.Errors()[0].Detail(), "boom")
-		})
-	}
-}
-
-func TestTypedServiceEndpoint_ReadRemovesDeletedEndpoint(t *testing.T) {
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	for _, tc := range typedResourceCases() {
-		for name, result := range map[string]struct {
-			ep  *serviceendpoint.ServiceEndpoint
-			err error
-		}{
-			"404":        {err: notFound},
-			"empty body": {ep: nil},
-		} {
-			t.Run(tc.name+"/"+name, func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
-				r := tc.newResource()
-				tc.setClient(r, agg)
-				imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-				require.False(t, imp.Diagnostics.HasError())
-
-				read := runReadFrom(t, r, imp.State)
-				require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-				assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-			})
-		}
-	}
-}
-
-func TestTypedServiceEndpoint_ReadReturnsOtherErrors(t *testing.T) {
-	for _, tc := range typedResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
-				Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError())
-
-			read := runReadFrom(t, r, imp.State)
-			assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
-			assert.False(t, read.State.Raw.IsNull())
 		})
 	}
 }

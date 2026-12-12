@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // workItemStableString is a server-computed string that is stable once set.
@@ -47,14 +48,14 @@ func workItemSchema() schema.Schema {
 			"description": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
-				// TODO: Remove Computed in a major release — matches SDKv2 behaviour.
+				// TODO: Remove Computed in a major release — provider 2.0.2 behaved this way.
 				PlanModifiers: []planmodifier.String{workItemUseStateForUnknown()},
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				PlanModifiers: []planmodifier.String{workItemRequiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"type": schema.StringAttribute{

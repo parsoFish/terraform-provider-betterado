@@ -3,10 +3,8 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -14,6 +12,7 @@ import (
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -28,7 +27,6 @@ type ProjectTagsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectTagsDataSource returns a new datasource.DataSource.
 func NewProjectTagsDataSource() datasource.DataSource {
 	return &ProjectTagsDataSource{}
 }
@@ -56,10 +54,7 @@ func (d *ProjectTagsDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"tags": schema.SetAttribute{
@@ -99,7 +94,7 @@ func (d *ProjectTagsDataSource) Read(ctx context.Context, req datasource.ReadReq
 		return
 	}
 
-	props, err := d.client.CoreClient.GetProjectProperties(d.client.Ctx, adocore.GetProjectPropertiesArgs{
+	props, err := d.client.CoreClient.GetProjectProperties(ctx, adocore.GetProjectPropertiesArgs{
 		ProjectId: &projectID,
 		Keys:      &[]string{projectTagsKeyPrefix + "*"},
 	})

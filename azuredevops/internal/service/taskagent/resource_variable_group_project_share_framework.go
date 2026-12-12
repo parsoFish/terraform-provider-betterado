@@ -22,13 +22,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 const (
-	// variableGroupProjectSharePollTimeout bounds how long a write waits for the share to show.
-	variableGroupProjectSharePollTimeout = 5 * time.Minute
-	// variableGroupProjectSharePollInterval is the pause between two read-backs.
-	variableGroupProjectSharePollInterval = 3 * time.Second
 	// variableGroupProjectShareImportParts is the number of parts of an import id.
 	variableGroupProjectShareImportParts = 3
 )
@@ -65,15 +63,9 @@ type variableGroupProjectShareModel struct {
 	Description     types.String `tfsdk:"description"`
 }
 
+// pollTiming is the interval and timeout of a wait; zero is the retry package's default.
 func (r *VariableGroupProjectShareResource) pollTiming() (interval, timeout time.Duration) {
-	interval, timeout = variableGroupProjectSharePollInterval, variableGroupProjectSharePollTimeout
-	if r.pollInterval > 0 {
-		interval = r.pollInterval
-	}
-	if r.pollTimeout > 0 {
-		timeout = r.pollTimeout
-	}
-	return interval, timeout
+	return r.pollInterval, r.pollTimeout
 }
 
 func (r *VariableGroupProjectShareResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -103,13 +95,13 @@ func (r *VariableGroupProjectShareResource) Schema(_ context.Context, _ resource
 				Required:      true,
 				Description:   "The ID of a project that already holds the variable group. Its name and description are read there to build the share.",
 				PlanModifiers: requiresReplace,
-				Validators:    []validator.String{variableGroupUUIDValidator()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The ID of the project to share the variable group with.",
 				PlanModifiers: requiresReplace,
-				Validators:    []validator.String{variableGroupUUIDValidator()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Computed:      true,
@@ -335,28 +327,27 @@ func (r *VariableGroupProjectShareResource) readShare(ctx context.Context, group
 // group as the project sees it is returned.
 func (r *VariableGroupProjectShareResource) waitForShare(ctx context.Context, groupID int, project string, present bool) (*taskagent.VariableGroup, error) {
 	interval, timeout := r.pollTiming()
-	deadline := time.Now().Add(timeout)
-	for {
+	state := "appear in"
+	if !present {
+		state = "disappear from"
+	}
+	group, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("variable group %d to %s project %s", groupID, state, project),
+		Timeout:  retry.Or(timeout, variableGroupProjectSharePollTimeout),
+		Interval: interval,
+	}, func(ctx context.Context) (*taskagent.VariableGroup, bool, error) {
 		group, err := r.readShare(ctx, groupID, project)
 		if err != nil {
-			return nil, fmt.Errorf("reading variable group %d in project %s: %w", groupID, project, err)
+			return nil, false, fmt.Errorf("reading variable group %d in project %s: %w", groupID, project, err)
 		}
-		if (group != nil) == present {
-			return group, nil
-		}
-		if time.Now().Add(interval).After(deadline) {
-			state := "appear in"
-			if !present {
-				state = "disappear from"
-			}
-			return nil, fmt.Errorf("variable group %d did not %s project %s within %s", groupID, state, project, timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(interval):
-		}
+		return group, (group != nil) == present, nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("variable group %d did not %s project %s within %s", groupID, state, project, t.Timeout)
+		})
 	}
+	return group, nil
 }
 
 func variableGroupProjectShareID(groupID int, project string) string {
@@ -384,3 +375,6 @@ func variableGroupProjectShareParseImportID(id string) (source string, groupID i
 	}
 	return parts[0], groupID, parts[2], nil
 }
+
+// variableGroupProjectSharePollTimeout bounds how long a write waits for the share to show.
+const variableGroupProjectSharePollTimeout = 5 * time.Minute

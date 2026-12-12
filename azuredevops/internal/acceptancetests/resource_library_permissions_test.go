@@ -3,14 +3,12 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -137,6 +135,12 @@ func TestAccLibraryPermissions_import(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"permissions.Create"},
 			},
 			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
 				ResourceName:  libraryPermissionsAccNode,
 				ImportState:   true,
 				ImportStateId: "Library/not-a-project/vssgp.Uy0xLTktMTIzNDU2",
@@ -261,8 +265,8 @@ func libraryPermissionsLiveACE(s *terraform.State, tfNode string) (*securityhelp
 	if err != nil {
 		return nil, "", "", err
 	}
-	ns, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.Library,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	ns, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.Library,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -290,21 +294,9 @@ func checkLibraryPermissionsLive(tfNode string, want map[string]string) resource
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			captureLibraryPermissionsEvidence(token, details)
 			return nil
 		})
 	}
-}
-
-var libraryPermissionsEvidenceOnce sync.Once
-
-// captureLibraryPermissionsEvidence persists the real ACL GET as live evidence, once.
-func captureLibraryPermissionsEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	libraryPermissionsEvidenceOnce.Do(func() {
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), libraryPermissionsAccNamespace, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-library-permissions", url, details)
-	})
 }
 
 // checkLibraryPermissionsCleared is the CheckDestroy of the tests above: the resource

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -11,8 +12,10 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	featuremanagementapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -23,7 +26,6 @@ const (
 	// extra theme in the theme picker) that is "undefined" unless someone set it.
 	featureFlagOrgTestFeatureID = "ms.vss-web.additional-preview-themes-feature"
 	featureFlagTFNode           = "betterado_feature_flag.test"
-	featureFlagUndefinedState   = "undefined"
 )
 
 // TestAccFeatureFlag_basic exercises betterado_feature_flag at project scope:
@@ -33,12 +35,17 @@ const (
 //   - Step 4: idempotency re-plan
 //   - Step 5: import by "<feature_id>/<scope_name>/<scope_value>"
 //
-// CheckDestroy verifies the feature state is "undefined" again after destroy.
+// CheckDestroy reads the feature state back through the API and verifies destroy put back the
+// state the feature had before the resource adopted it.
 func TestAccFeatureFlag_basic(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("TF_ACC not set; skipping live acceptance test")
+	}
+	prior := featureFlagAccProjectPrior(t, featureFlagTestFeatureID)
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkFeatureFlagDestroyed,
+		CheckDestroy:             checkFeatureFlagDestroyed(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: hclFeatureFlagBasic("enabled", "acceptance enable", "acc-on"),
@@ -51,7 +58,6 @@ func TestAccFeatureFlag_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(featureFlagTFNode, "change_reason_code", "acc-on"),
 					resource.TestCheckResourceAttrSet(featureFlagTFNode, "overridden"),
 					checkFeatureFlagIDAndReadBack(featureFlagTFNode, "enabled"),
-					captureFeatureFlagEvidence(featureFlagTFNode),
 				),
 			},
 			{
@@ -86,19 +92,17 @@ func TestAccFeatureFlag_basic(t *testing.T) {
 
 // TestAccFeatureFlag_organizationScope manages a feature at the organization
 // (host) scope, with scope_name and scope_value omitted. The organization-wide
-// state is restorable only when it was unset beforehand, so the test skips
-// otherwise; destroy resets the feature to "undefined".
+// state is recorded before the test and put back by destroy, which the check reads back through
+// the API (a safety net also restores it when the test ends).
 func TestAccFeatureFlag_organizationScope(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("TF_ACC not set; skipping live acceptance test")
+	}
+	prior := featureFlagAccOrganizationPrior(t, featureFlagOrgTestFeatureID)
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-			if prior := featureFlagOrganizationState(t); prior != featureFlagUndefinedState {
-				t.Skipf("organization-wide state of %s is %q, not %q: destroy could not restore it",
-					featureFlagOrgTestFeatureID, prior, featureFlagUndefinedState)
-			}
-		},
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkFeatureFlagOrganizationDestroyed,
+		CheckDestroy:             checkFeatureFlagOrganizationDestroyed(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: hclFeatureFlagOrganization("enabled"),
@@ -109,7 +113,6 @@ func TestAccFeatureFlag_organizationScope(t *testing.T) {
 					resource.TestCheckNoResourceAttr(featureFlagTFNode, "scope_value"),
 					resource.TestCheckResourceAttr(featureFlagTFNode, "id", featureFlagOrgTestFeatureID),
 					checkFeatureFlagOrganizationReadBack(featureFlagTFNode, "enabled"),
-					captureFeatureFlagOrganizationEvidence(),
 				),
 			},
 			{
@@ -207,7 +210,7 @@ func featureFlagOrganizationState(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("building ADO client: %v", err)
 	}
-	state, err := clients.FeatureManagementClient.GetFeatureState(clients.Ctx, featuremanagementapi.GetFeatureStateArgs{
+	state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
 		FeatureId: converter.String(featureFlagOrgTestFeatureID),
 		UserScope: converter.String("host"),
 	})
@@ -238,7 +241,7 @@ func checkFeatureFlagIDAndReadBack(tfNode, wantState string) resource.TestCheckF
 		if err != nil {
 			return fmt.Errorf("building ADO client: %v", err)
 		}
-		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(clients.Ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
+		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
 			FeatureId:  converter.String(attrs["feature_id"]),
 			UserScope:  converter.String("host"),
 			ScopeName:  converter.String(attrs["scope_name"]),
@@ -261,7 +264,7 @@ func checkFeatureFlagOrganizationReadBack(tfNode, wantState string) resource.Tes
 		if err != nil {
 			return fmt.Errorf("building ADO client: %v", err)
 		}
-		state, err := clients.FeatureManagementClient.GetFeatureState(clients.Ctx, featuremanagementapi.GetFeatureStateArgs{
+		state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
 			FeatureId: converter.String(res.Primary.Attributes["feature_id"]),
 			UserScope: converter.String("host"),
 		})
@@ -289,130 +292,170 @@ func featureFlagCompareReadBack(attrs map[string]string, state *featuremanagemen
 	return nil
 }
 
-// checkFeatureFlagDestroyed verifies that after destroy the project-scope
-// feature is back to "undefined". The service can serve the old state for a few
-// seconds after the reset, so the check retries.
-func checkFeatureFlagDestroyed(s *terraform.State) error {
+// featureFlagAccProjectPrior reads the state a feature has at project scope on the shared fixture
+// project before the test, and restores it when the test ends (a safety net: destroy must
+// already have put it back).
+func featureFlagAccProjectPrior(t *testing.T, featureID string) string {
+	t.Helper()
 	clients, err := getDirectClient()
 	if err != nil {
-		return fmt.Errorf("checkFeatureFlagDestroyed: failed to build ADO client: %v", err)
+		t.Fatalf("building ADO client: %v", err)
 	}
-
-	for addr, res := range s.RootModule().Resources {
-		if res.Type != "betterado_feature_flag" || strings.HasPrefix(addr, "data.") {
-			continue
-		}
-		attrs := res.Primary.Attributes
-		err := testutils.EventuallyGone(func() error {
-			state, err := clients.FeatureManagementClient.GetFeatureStateForScope(clients.Ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
-				FeatureId:  converter.String(attrs["feature_id"]),
-				UserScope:  converter.String("host"),
-				ScopeName:  converter.String(attrs["scope_name"]),
-				ScopeValue: converter.String(attrs["scope_value"]),
-			})
-			return featureFlagExpectUndefined(attrs["id"], state, err)
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	if err != nil || project == nil || project.Id == nil {
+		t.Fatalf("resolving the shared fixture project %s: %v", SharedFixtureProjectName, err)
+	}
+	projectID := project.Id.String()
+	read := func() (string, error) {
+		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
+			FeatureId:  converter.String(featureID),
+			UserScope:  converter.String("host"),
+			ScopeName:  converter.String("project"),
+			ScopeValue: converter.String(projectID),
 		})
 		if err != nil {
-			return err
+			return "", err
 		}
+		if state == nil || state.State == nil {
+			return "", fmt.Errorf("the service returned no state for %s", featureID)
+		}
+		return string(*state.State), nil
 	}
-	return nil
-}
-
-func checkFeatureFlagOrganizationDestroyed(s *terraform.State) error {
-	clients, err := getDirectClient()
+	prior, err := read()
 	if err != nil {
-		return fmt.Errorf("checkFeatureFlagOrganizationDestroyed: failed to build ADO client: %v", err)
+		t.Fatalf("reading the project-scope state of %s: %v", featureID, err)
 	}
-
-	for addr, res := range s.RootModule().Resources {
-		if res.Type != "betterado_feature_flag" || strings.HasPrefix(addr, "data.") {
-			continue
+	t.Cleanup(func() {
+		if now, err := read(); err == nil && now == prior {
+			return
 		}
-		featureID := res.Primary.Attributes["feature_id"]
-		err := testutils.EventuallyGone(func() error {
-			state, err := clients.FeatureManagementClient.GetFeatureState(clients.Ctx, featuremanagementapi.GetFeatureStateArgs{
+		state := featuremanagementapi.ContributedFeatureEnabledValue(prior)
+		_, err := clients.FeatureManagementClient.SetFeatureStateForScope(context.Background(), featuremanagementapi.SetFeatureStateForScopeArgs{
+			Feature: &featuremanagementapi.ContributedFeatureState{
 				FeatureId: converter.String(featureID),
-				UserScope: converter.String("host"),
-			})
-			return featureFlagExpectUndefined(featureID, state, err)
+				State:     &state,
+				Scope:     &featuremanagementapi.ContributedFeatureSettingScope{SettingScope: converter.String("project"), UserScoped: converter.Bool(false)},
+			},
+			FeatureId:  converter.String(featureID),
+			UserScope:  converter.String("host"),
+			ScopeName:  converter.String("project"),
+			ScopeValue: converter.String(projectID),
 		})
 		if err != nil {
-			return err
+			t.Errorf("restoring the project-scope state of %s to %q: %v", featureID, prior, err)
 		}
-	}
-	return nil
+	})
+	return prior
 }
 
-func featureFlagExpectUndefined(id string, state *featuremanagementapi.ContributedFeatureState, err error) error {
+// featureFlagAccOrganizationPrior is featureFlagAccProjectPrior for the organization-wide state.
+func featureFlagAccOrganizationPrior(t *testing.T, featureID string) string {
+	t.Helper()
+	clients, err := getDirectClient()
+	if err != nil {
+		t.Fatalf("building ADO client: %v", err)
+	}
+	prior := featureFlagOrganizationState(t)
+	t.Cleanup(func() {
+		if now := featureFlagOrganizationStateOrEmpty(clients, featureID); now == prior {
+			return
+		}
+		state := featuremanagementapi.ContributedFeatureEnabledValue(prior)
+		_, err := clients.FeatureManagementClient.SetFeatureState(context.Background(), featuremanagementapi.SetFeatureStateArgs{
+			Feature: &featuremanagementapi.ContributedFeatureState{
+				FeatureId: converter.String(featureID),
+				State:     &state,
+				Scope:     &featuremanagementapi.ContributedFeatureSettingScope{UserScoped: converter.Bool(false)},
+			},
+			FeatureId: converter.String(featureID),
+			UserScope: converter.String("host"),
+		})
+		if err != nil {
+			t.Errorf("restoring the organization-wide state of %s to %q: %v", featureID, prior, err)
+		}
+	})
+	return prior
+}
+
+func featureFlagOrganizationStateOrEmpty(clients *client.AggregatedClient, featureID string) string {
+	state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
+		FeatureId: converter.String(featureID),
+		UserScope: converter.String("host"),
+	})
+	if err != nil || state == nil || state.State == nil {
+		return ""
+	}
+	return string(*state.State)
+}
+
+// checkFeatureFlagDestroyed verifies that after destroy the project-scope feature is back to the
+// state it had before the resource adopted it. The service can serve the old state for a few
+// seconds after the restore, so the check retries.
+func checkFeatureFlagDestroyed(prior string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkFeatureFlagDestroyed: failed to build ADO client: %v", err)
+		}
+
+		for addr, res := range s.RootModule().Resources {
+			if res.Type != "betterado_feature_flag" || strings.HasPrefix(addr, "data.") {
+				continue
+			}
+			attrs := res.Primary.Attributes
+			err := testutils.EventuallyGone(func() error {
+				state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
+					FeatureId:  converter.String(attrs["feature_id"]),
+					UserScope:  converter.String("host"),
+					ScopeName:  converter.String(attrs["scope_name"]),
+					ScopeValue: converter.String(attrs["scope_value"]),
+				})
+				return featureFlagExpectState(attrs["id"], prior, state, err)
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+func checkFeatureFlagOrganizationDestroyed(prior string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("checkFeatureFlagOrganizationDestroyed: failed to build ADO client: %v", err)
+		}
+
+		for addr, res := range s.RootModule().Resources {
+			if res.Type != "betterado_feature_flag" || strings.HasPrefix(addr, "data.") {
+				continue
+			}
+			featureID := res.Primary.Attributes["feature_id"]
+			err := testutils.EventuallyGone(func() error {
+				state, err := clients.FeatureManagementClient.GetFeatureState(context.Background(), featuremanagementapi.GetFeatureStateArgs{
+					FeatureId: converter.String(featureID),
+					UserScope: converter.String("host"),
+				})
+				return featureFlagExpectState(featureID, prior, state, err)
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+func featureFlagExpectState(id, want string, state *featuremanagementapi.ContributedFeatureState, err error) error {
 	if err != nil {
 		return fmt.Errorf("reading feature flag %q after destroy: %v", id, err)
 	}
 	if state == nil || state.State == nil {
 		return fmt.Errorf("feature flag %q: the service returned no state after destroy", id)
 	}
-	if got := string(*state.State); got != featureFlagUndefinedState {
-		return fmt.Errorf("feature flag %q is still %q after destroy, expected %q", id, got, featureFlagUndefinedState)
+	if got := string(*state.State); got != want {
+		return fmt.Errorf("feature flag %q is %q after destroy, it was %q before the resource adopted it", id, got, want)
 	}
 	return nil
-}
-
-// captureFeatureFlagEvidence performs a live API GET of the feature state and
-// writes the evidence file. Best-effort: a capture failure never fails the test.
-func captureFeatureFlagEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		attrs := res.Primary.Attributes
-
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(clients.Ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
-			FeatureId:  converter.String(attrs["feature_id"]),
-			UserScope:  converter.String("host"),
-			ScopeName:  converter.String(attrs["scope_name"]),
-			ScopeValue: converter.String(attrs["scope_value"]),
-		})
-		if err != nil || state == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf(
-			"%s/_apis/FeatureManagement/FeatureStates/host/%s/%s/%s?api-version=7.1-preview.1",
-			orgURL, attrs["scope_name"], attrs["scope_value"], attrs["feature_id"],
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feature-flag", url, state)
-		return nil
-	}
-}
-
-// captureFeatureFlagOrganizationEvidence records the organization-scope GET.
-func captureFeatureFlagOrganizationEvidence() resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[featureFlagTFNode]
-		if !ok {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-		featureID := res.Primary.Attributes["feature_id"]
-		state, err := clients.FeatureManagementClient.GetFeatureState(clients.Ctx, featuremanagementapi.GetFeatureStateArgs{
-			FeatureId: converter.String(featureID),
-			UserScope: converter.String("host"),
-		})
-		if err != nil || state == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/FeatureManagement/FeatureStates/host/%s?api-version=7.1-preview.1", orgURL, featureID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feature-flag-organization", url, state)
-		return nil
-	}
 }

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -18,68 +19,12 @@ import (
 )
 
 // getDirectExtensionClient builds an AggregatedClient directly from AZDO env vars.
-// Used by CheckDestroy and evidence helpers because ProtoV6ProviderFactories does
-// not wire the SDKv2 provider singleton's Meta, so testutils.GetProvider().Meta()
-// would be nil when the test uses the mux provider factory.
+// Used by CheckDestroy and read-back helpers: the provider the test harness
+// starts runs in another process.
 func getDirectExtensionClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
-
-// captureExtensionEvidence fetches the live extension GET URL and writes forge live evidence.
-// Best-effort: it never fails the test.
-func captureExtensionEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		_ = tryCaptureLiveExtensionEvidence(tfNode, s) //nolint:errcheck
-		return nil
-	}
-}
-
-// tryCaptureLiveExtensionEvidence performs the actual evidence capture and returns
-// an error on failure (caller ignores it).
-func tryCaptureLiveExtensionEvidence(tfNode string, s *terraform.State) error {
-	res, ok := s.RootModule().Resources[tfNode]
-	if !ok {
-		return fmt.Errorf("resource %s not found in state", tfNode)
-	}
-
-	publisherID := res.Primary.Attributes["publisher_id"]
-	extensionID := res.Primary.Attributes["extension_id"]
-
-	orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-	// Extension Management GET URL per WI-2 spec.
-	getURL := fmt.Sprintf(
-		"https://extmgmt.dev.azure.com/%s/_apis/extensionmanagement/installedextensionsbyname/%s/%s?api-version=7.1",
-		extractExtensionOrgName(orgURL),
-		publisherID,
-		extensionID,
-	)
-
-	clients, err := getDirectExtensionClient()
-	if err != nil {
-		return err
-	}
-
-	resp, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(clients.Ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
-		PublisherName: &publisherID,
-		ExtensionName: &extensionID,
-	})
-	if err != nil {
-		return err
-	}
-
-	return testutils.CaptureLiveEvidence("acceptance-resource-extension", getURL, resp)
-}
-
-// extractExtensionOrgName returns the last path segment from an ADO org URL like
-// https://dev.azure.com/myorg → "myorg".
-func extractExtensionOrgName(orgURL string) string {
-	parts := strings.Split(strings.TrimRight(orgURL, "/"), "/")
-	if len(parts) == 0 {
-		return orgURL
-	}
-	return parts[len(parts)-1]
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 const (
@@ -90,6 +35,16 @@ const (
 	// A published version of the extension that is not the latest one.
 	extensionTestVersionOld = "1.10.0"
 )
+
+// extensionPreCheck is the PreCheck of every test that installs the test extension. The
+// extension is organisation-wide and these tests run in more than one process, so each takes
+// the extension's cross-process lock and holds it until it has uninstalled the extension.
+func extensionPreCheck(t *testing.T) func() {
+	return func() {
+		testutils.PreCheck(t, nil)
+		testutils.LockExtension(t, extensionTestPublisher, extensionTestName)
+	}
+}
 
 // extensionImportStep imports the extension by publisher and name. The uninstall reason is a
 // destroy-time argument the service does not return, so it is not set by an import.
@@ -111,7 +66,7 @@ func extensionIdempotentStep(config string) resource.TestStep {
 func TestAccExtension_basic(t *testing.T) {
 	config := hclExtensionBasic(extensionTestPublisher, extensionTestName)
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -119,7 +74,6 @@ func TestAccExtension_basic(t *testing.T) {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					resource.TestCheckResourceAttr(extensionTestNode, "id", extensionTestPublisher+"/"+extensionTestName),
 					resource.TestCheckResourceAttr(extensionTestNode, "extension_id", extensionTestName),
 					resource.TestCheckResourceAttr(extensionTestNode, "publisher_id", extensionTestPublisher),
@@ -139,7 +93,7 @@ func TestAccExtension_basic(t *testing.T) {
 func TestAccExtension_complete(t *testing.T) {
 	config := hclExtensionComplete(extensionTestPublisher, extensionTestName)
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -147,7 +101,6 @@ func TestAccExtension_complete(t *testing.T) {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					resource.TestCheckResourceAttr(extensionTestNode, "disabled", "false"),
 					resource.TestCheckResourceAttrSet(extensionTestNode, "publisher_name"),
 					resource.TestCheckResourceAttrSet(extensionTestNode, "extension_name"),
@@ -165,7 +118,7 @@ func TestAccExtension_update(t *testing.T) {
 	disabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, true)
 	enabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, false)
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -173,7 +126,6 @@ func TestAccExtension_update(t *testing.T) {
 				Config: hclExtensionBasic(extensionTestPublisher, extensionTestName),
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					resource.TestCheckResourceAttr(extensionTestNode, "disabled", "false"),
 					checkExtensionAttributesSet(extensionTestNode),
 				),
@@ -210,6 +162,46 @@ func TestAccExtension_update(t *testing.T) {
 	})
 }
 
+// TestAccExtension_createDisabled installs the extension already disabled (a non-default value on
+// create, which needs a second call after the install), then enables it again. The scenario came
+// from the acceptance test of betterado_extension_install, removed in 3.0.0.
+func TestAccExtension_createDisabled(t *testing.T) {
+	disabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, true)
+	enabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, false)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 extensionPreCheck(t),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkExtensionDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: disabled,
+				Check: resource.ComposeTestCheckFunc(
+					checkExtensionExist(extensionTestName),
+					resource.TestCheckResourceAttr(extensionTestNode, "disabled", "true"),
+					resource.TestCheckResourceAttrWith(extensionTestNode, "install_state_flags", func(value string) error {
+						if !strings.Contains(value, "disabled") {
+							return fmt.Errorf("install_state_flags is %q, expected it to hold the disabled flag", value)
+						}
+						return nil
+					}),
+					checkExtensionMatchesService(extensionTestNode),
+				),
+			},
+			extensionIdempotentStep(disabled),
+			{
+				Config: enabled,
+				Check: resource.ComposeTestCheckFunc(
+					checkExtensionExist(extensionTestName),
+					resource.TestCheckResourceAttr(extensionTestNode, "disabled", "false"),
+					checkExtensionMatchesService(extensionTestNode),
+				),
+			},
+			extensionIdempotentStep(enabled),
+			extensionImportStep(),
+		},
+	})
+}
+
 // TestAccExtension_version installs the extension, then pins the version the service installed.
 // The service installs and keeps the latest published version, so pinning that version is the one
 // pin that holds: it changes nothing, and it survives an import.
@@ -220,7 +212,6 @@ func TestAccExtension_version(t *testing.T) {
 			Config: hclExtensionBasic(extensionTestPublisher, extensionTestName),
 			Check: resource.ComposeTestCheckFunc(
 				checkExtensionExist(extensionTestName),
-				captureExtensionEvidence(extensionTestNode),
 				checkExtensionAttributesSet(extensionTestNode),
 				func(s *terraform.State) error {
 					installedVersion = s.RootModule().Resources[extensionTestNode].Primary.Attributes["version"]
@@ -250,7 +241,7 @@ func TestAccExtension_version(t *testing.T) {
 		return nil
 	})
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps:                    steps,
@@ -262,7 +253,7 @@ func TestAccExtension_version(t *testing.T) {
 // has installed the extension. The identity is kept in state, so the test's destroy uninstalls it.
 func TestAccExtension_versionNotLatestIsRejected(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -288,7 +279,7 @@ func TestAccExtension_uninstallReason(t *testing.T) {
 	second := hclExtensionUninstallReason(extensionTestPublisher, extensionTestName, "one", secondReason, "cleanup")
 	replaced := hclExtensionUninstallReason(extensionTestPublisher, extensionTestName, "two", secondReason, "cleanup")
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -296,7 +287,6 @@ func TestAccExtension_uninstallReason(t *testing.T) {
 				Config: first,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason", firstReason),
 					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason_code", "other"),
 				),
@@ -350,7 +340,7 @@ func TestAccExtension_blankIdentifiers(t *testing.T) {
 func TestAccExtension_requireImportError(t *testing.T) {
 	config := hclExtensionBasic(extensionTestPublisher, extensionTestName)
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -358,7 +348,6 @@ func TestAccExtension_requireImportError(t *testing.T) {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					captureExtensionEvidence(extensionTestNode),
 					checkExtensionAttributesSet(extensionTestNode),
 				),
 			},
@@ -404,7 +393,7 @@ func checkExtensionExist(expectedExtensionId string) resource.TestCheckFunc {
 			return fmt.Errorf("unexpected extension resource ID format: %s", res.Primary.ID)
 		}
 
-		extension, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(clients.Ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
+		extension, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(), extensionmanagement.GetInstalledExtensionByNameArgs{
 			PublisherName: &ids[0],
 			ExtensionName: &ids[1],
 		})

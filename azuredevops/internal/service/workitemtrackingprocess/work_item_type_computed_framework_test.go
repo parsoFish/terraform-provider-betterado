@@ -121,7 +121,7 @@ func newWitClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockWor
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	m := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
-	return &client.AggregatedClient{WorkItemTrackingProcessClient: m, Ctx: context.Background()}, m
+	return &client.AggregatedClient{WorkItemTrackingProcessClient: m}, m
 }
 
 // ── flatten ───────────────────────────────────────────────────────────────────
@@ -243,7 +243,9 @@ func TestUnitWorkItemType_witNotFound(t *testing.T) {
 	// The live service answers HTTP 500 with this type key for a deleted work item type.
 	assert.True(t, witNotFound(wrapped(http.StatusInternalServerError, "ProcessWorkItemTypeNotFoundException", "VS1640142: Work item type not found")))
 	assert.True(t, witNotFound(wrapped(http.StatusNotFound, "", "gone")))
-	assert.True(t, witNotFound(wrapped(http.StatusBadRequest, "", "VS1640142: Work item type not found")))
+	// A 400 that carries VS1640142 is not "gone": the message also says "or you do not have
+	// permission", and the service answers a missing type with the 500 above.
+	assert.False(t, witNotFound(wrapped(http.StatusBadRequest, "", "VS1640142: Work item type not found")))
 	assert.False(t, witNotFound(wrapped(http.StatusInternalServerError, "SomethingElseException", "boom")))
 	assert.False(t, witNotFound(wrapped(http.StatusForbidden, "", "denied")))
 	assert.False(t, witNotFound(nil))

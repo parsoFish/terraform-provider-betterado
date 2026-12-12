@@ -20,6 +20,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -38,7 +39,6 @@ type TestResultRetentionSettingsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTestResultRetentionSettingsResource returns a new resource.Resource.
 func NewTestResultRetentionSettingsResource() resource.Resource {
 	return &TestResultRetentionSettingsResource{}
 }
@@ -59,7 +59,7 @@ type testResultRetentionSettingsModel struct {
 
 func (r *TestResultRetentionSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages the test result retention settings of an Azure DevOps project. Destroying the resource restores the settings the project had when Terraform took them over.",
+		Description: "Manages the test result retention settings of an Azure DevOps project. They always exist, so creating the resource adopts them and records the values the project has; destroying it puts the recorded values back. An imported resource has no recorded values, so destroying it leaves the settings as they are.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -128,8 +128,8 @@ func (r *TestResultRetentionSettingsResource) Create(ctx context.Context, req re
 	if wrote {
 		// Once the settings are written the resource exists, even when the service does
 		// not confirm every value: Terraform must track it (it is tainted), so that
-		// destroying it restores the original settings.
-		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		// destroying it restores the original settings. Unknown values are saved as null.
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &plan)...)
 	}
 }
 
@@ -163,7 +163,7 @@ func (r *TestResultRetentionSettingsResource) createSettings(ctx context.Context
 	}
 	if err != nil {
 		diags.AddError("creating the test result retention settings", err.Error())
-		return diags, settled != nil
+		return diags, settled != nil || testSingletonWriteAccepted(err)
 	}
 	return diags, true
 }
@@ -228,7 +228,11 @@ func (r *TestResultRetentionSettingsResource) restore(ctx context.Context, proje
 	var diags diag.Diagnostics
 	encoded, d := private.GetKey(ctx, testResultRetentionOriginalKey)
 	diags.Append(d...)
-	if diags.HasError() || len(encoded) == 0 {
+	if diags.HasError() {
+		return diags
+	}
+	if len(encoded) == 0 {
+		diags.Append(adoption.NoRecord("test result retention settings of project " + projectID)...)
 		return diags
 	}
 	var original test.ResultRetentionSettings

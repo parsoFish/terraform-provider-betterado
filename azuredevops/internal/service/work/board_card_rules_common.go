@@ -129,13 +129,6 @@ func boardCardRulesPriorRules(ctx context.Context, rules types.List) (map[string
 	return byKind, order
 }
 
-// boardCardRulesKindOrder returns the kinds of a rule list in order of first
-// appearance.
-func boardCardRulesKindOrder(ctx context.Context, rules types.List) []string {
-	_, order := boardCardRulesPriorRules(ctx, rules)
-	return order
-}
-
 // boardCardRulesFlatten turns the service's answer into the Terraform list.
 // prior is the plan or state the answer is for: its kinds come first, in its
 // order, any other kind follows alphabetically, and a value the service only

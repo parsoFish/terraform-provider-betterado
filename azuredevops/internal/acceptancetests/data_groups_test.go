@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -181,16 +181,11 @@ func testAccCheckGroupsDataSourceMatchesAPI(tfNode, prefix string) resource.Test
 			if !groupsDataSourceBuiltInNames[res.Primary.Attributes[base+"display_name"]] {
 				continue
 			}
-			grp, err := clients.GraphClient.GetGroup(clients.Ctx, graph.GetGroupArgs{
+			grp, err := clients.GraphClient.GetGroup(context.Background(), graph.GetGroupArgs{
 				GroupDescriptor: converter.String(descriptor),
 			})
 			if err != nil {
 				return fmt.Errorf("looking up group %s: %v", descriptor, err)
-			}
-			if checked == 0 {
-				orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-				_ = testutils.CaptureLiveEvidence("acceptance-data-groups",
-					fmt.Sprintf("%s/_apis/graph/groups/%s?api-version=7.1-preview.1", orgURL, descriptor), grp)
 			}
 			want := map[string]string{
 				"description":  groupsDataSourceStr(grp.Description),

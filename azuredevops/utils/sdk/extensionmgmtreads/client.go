@@ -16,7 +16,7 @@ import (
 )
 
 // ResourceAreaId is the Extension Management resource area.
-var ResourceAreaId, _ = uuid.Parse("6c2b0933-3600-42ae-bf8b-93d4f7e83594") //nolint:errcheck
+var ResourceAreaId = uuid.MustParse("6c2b0933-3600-42ae-bf8b-93d4f7e83594")
 
 const (
 	// extensionStatesLocationID is the ExtensionStates route.

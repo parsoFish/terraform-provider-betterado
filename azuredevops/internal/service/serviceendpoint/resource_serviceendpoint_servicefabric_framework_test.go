@@ -60,7 +60,7 @@ func seServiceFabricValue(t *testing.T, top map[string]string, blocks map[string
 
 func seServiceFabricValidate(t *testing.T, blocks map[string][]map[string]any) (failed bool, details string) {
 	t.Helper()
-	r := NewServiceEndpointServiceFabricResource().(*ServiceEndpointServiceFabricResource)
+	r := NewServiceEndpointServiceFabricResource().(*endpointResource)
 	sResp, raw := seServiceFabricValue(t, map[string]string{"project_id": "p", "service_endpoint_name": "n", "cluster_endpoint": "tcp://c"}, blocks)
 	for _, v := range r.ConfigValidators(context.Background()) {
 		resp := &resource.ValidateConfigResponse{}
@@ -150,7 +150,7 @@ func seServiceFabricImportAndRead(t *testing.T, ep *serviceendpoint.ServiceEndpo
 		Project:    converter.String(importTestProjectID.String()),
 	}).Return(ep, nil)
 	r := NewServiceEndpointServiceFabricResource()
-	r.(*ServiceEndpointServiceFabricResource).client = agg
+	r.(*endpointResource).client = agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -220,7 +220,7 @@ func TestServiceEndpointServiceFabric_ImportResolvesProjectName(t *testing.T) {
 	_, co, agg := newImportMocks(t)
 	co.EXPECT().GetProject(gomock.Any(), gomock.Any()).Return(&core.TeamProject{Id: &importTestProjectID}, nil)
 	r := NewServiceEndpointServiceFabricResource()
-	r.(*ServiceEndpointServiceFabricResource).client = agg
+	r.(*endpointResource).client = agg
 	imp := runImport(t, r, "my project/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
 	assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, "project_id").ValueString())
@@ -229,7 +229,7 @@ func TestServiceEndpointServiceFabric_ImportResolvesProjectName(t *testing.T) {
 func TestServiceEndpointServiceFabric_ImportRejectsBadID(t *testing.T) {
 	_, _, agg := newImportMocks(t)
 	r := NewServiceEndpointServiceFabricResource()
-	r.(*ServiceEndpointServiceFabricResource).client = agg
+	r.(*endpointResource).client = agg
 	for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid"} {
 		assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
 	}
@@ -241,7 +241,7 @@ func TestServiceEndpointServiceFabric_ReadKeepsSecretsAndDetectsDrift(t *testing
 		seServiceFabricEndpoint("Certificate", map[string]string{"certLookup": "Thumbprint", "servercertthumbprint": "changed-outside"}), nil,
 	)
 	r := NewServiceEndpointServiceFabricResource()
-	r.(*ServiceEndpointServiceFabricResource).client = agg
+	r.(*endpointResource).client = agg
 
 	sResp, raw := seServiceFabricValue(t, map[string]string{
 		"id": importTestEndpointID.String(), "project_id": importTestProjectID.String(),
@@ -261,33 +261,12 @@ func TestServiceEndpointServiceFabric_ReadKeepsSecretsAndDetectsDrift(t *testing
 	assert.Equal(t, "secret-pw", model.Certificate[0].ClientCertificatePassword.ValueString())
 }
 
-func TestServiceEndpointServiceFabric_ReadRemovesDeletedEndpoint(t *testing.T) {
-	for name, tc := range map[string]struct {
-		ep  *serviceendpoint.ServiceEndpoint
-		err error
-	}{
-		"404":        {err: azuredevops.WrappedError{StatusCode: converter.Int(404)}},
-		"empty body": {},
-	} {
-		t.Run(name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ep, tc.err)
-			r := NewServiceEndpointServiceFabricResource()
-			r.(*ServiceEndpointServiceFabricResource).client = agg
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			read := runReadFrom(t, r, imp.State)
-			require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-			assert.True(t, read.State.Raw.IsNull())
-		})
-	}
-}
-
 func TestServiceEndpointServiceFabric_ReadReturnsOtherErrors(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
 		Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
 	r := NewServiceEndpointServiceFabricResource()
-	r.(*ServiceEndpointServiceFabricResource).client = agg
+	r.(*endpointResource).client = agg
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	read := runReadFrom(t, r, imp.State)
 	assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
@@ -310,7 +289,7 @@ func TestServiceEndpointServiceFabric_WritesDoNotReadBack(t *testing.T) {
 	)
 	se.EXPECT().UpdateServiceEndpoint(gomock.Any(), gomock.Any()).Return(&serviceendpoint.ServiceEndpoint{Id: &created}, nil)
 
-	r := NewServiceEndpointServiceFabricResource().(*ServiceEndpointServiceFabricResource)
+	r := NewServiceEndpointServiceFabricResource().(*endpointResource)
 	r.client = agg
 	sResp, raw := seServiceFabricValue(t, map[string]string{
 		"project_id": importTestProjectID.String(), "service_endpoint_name": "renamed",

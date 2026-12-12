@@ -23,6 +23,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -44,13 +46,9 @@ func NewWikiResource() resource.Resource {
 	return &WikiResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *WikiResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_wiki"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *WikiResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -81,7 +79,7 @@ func (r *WikiResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:    true,
 				Computed:    true,
 				Description: "The ID of the project that contains the wiki. Changing it forces a new resource.",
-				Validators:  []validator.String{uuidValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplaceIfConfigured(),
@@ -100,7 +98,7 @@ func (r *WikiResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:    true,
 				Computed:    true,
 				Description: "The ID of the git repository that backs a `codeWiki`. The API cannot change it, so a change forces a new resource.",
-				Validators:  []validator.String{uuidValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplaceIfConfigured(),
@@ -151,8 +149,6 @@ func (r *WikiResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 		},
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *WikiResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -213,7 +209,7 @@ func (r *WikiResource) Create(ctx context.Context, req resource.CreateRequest, r
 		wikiArgs.Version = &git.GitVersionDescriptor{Version: converter.String(versions[0])}
 	}
 
-	created, err := r.client.WikiClient.CreateWiki(r.client.Ctx, azwiki.CreateWikiArgs{WikiCreateParams: wikiArgs})
+	created, err := r.client.WikiClient.CreateWiki(ctx, azwiki.CreateWikiArgs{WikiCreateParams: wikiArgs})
 	if err != nil {
 		if wikiType == azwiki.WikiTypeValues.ProjectWiki && strings.Contains(err.Error(), "already exists") {
 			// A project allows one project wiki. Never adopt (and later delete) a
@@ -234,10 +230,10 @@ func (r *WikiResource) Create(ctx context.Context, req resource.CreateRequest, r
 
 	if len(versions) > 1 {
 		project := projectArg(created, model.ProjectID)
-		_, err := r.client.WikiClient.UpdateWiki(r.client.Ctx, azwiki.UpdateWikiArgs{
+		_, err := r.client.WikiClient.UpdateWiki(ctx, azwiki.UpdateWikiArgs{
 			WikiIdentifier:   converter.String(created.Id.String()),
 			Project:          project,
-			UpdateParameters: &azwiki.WikiUpdateParameters{Versions: ptrTo(versionDescriptors(versions))},
+			UpdateParameters: &azwiki.WikiUpdateParameters{Versions: converter.ToPtr(versionDescriptors(versions))},
 		})
 		var updated *azwiki.WikiV2
 		if err == nil {
@@ -305,11 +301,11 @@ func (r *WikiResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		changed = true
 	}
 	if want := desiredVersions(&plan); want != nil && !plan.Versions.Equal(state.Versions) {
-		params.Versions = ptrTo(versionDescriptors(want))
+		params.Versions = converter.ToPtr(versionDescriptors(want))
 		changed = true
 	}
 	if changed {
-		_, err := r.client.WikiClient.UpdateWiki(r.client.Ctx, azwiki.UpdateWikiArgs{
+		_, err := r.client.WikiClient.UpdateWiki(ctx, azwiki.UpdateWikiArgs{
 			WikiIdentifier:   converter.String(state.ID.ValueString()),
 			Project:          converter.String(state.ProjectID.ValueString()),
 			UpdateParameters: params,
@@ -413,24 +409,26 @@ func (r *WikiResource) deleteProjectWiki(ctx context.Context, resp *resource.Del
 	// in the wiki REST API. Poll for up to 60 s before giving up.
 	// A wiki is considered "gone" if GetWiki returns 404, or if IsDisabled=true
 	// (ADO marks the wiki disabled when its backing repo is soft-deleted).
-	for attempt := 0; attempt < 12; attempt++ {
-		time.Sleep(5 * time.Second)
-
-		if ctx.Err() != nil {
-			break
-		}
-
+	err = retry.UntilGone(ctx, retry.Options{
+		What:     fmt.Sprintf("wiki %s to disappear", wikiID),
+		Timeout:  time.Minute, // a wiki still served after a minute is reported by the final delete below
+		Delay:    wikiDeleteSettleInterval,
+		Interval: wikiDeleteSettleInterval,
+	}, func(ctx context.Context) (bool, error) {
 		w, checkErr := r.client.WikiClient.GetWiki(ctx, azwiki.GetWikiArgs{
 			WikiIdentifier: converter.String(wikiID),
 		})
-		if checkErr != nil {
-			// Any error (especially 404) means the wiki is gone.
-			return
-		}
-		if w != nil && w.IsDisabled != nil && *w.IsDisabled {
-			// Wiki is disabled (backing repo deleted) — treat as gone.
-			return
-		}
+		// Any error (especially 404) means the wiki is gone.
+		return checkErr == nil && !(w != nil && w.IsDisabled != nil && *w.IsDisabled), nil
+	})
+	if err == nil {
+		return
+	}
+	if ctx.Err() != nil || retry.ContextEnded(err) || !retry.IsTimeout(err) {
+		// The apply is stopping, or the wait failed for another reason: say so. The wiki is
+		// already out of state, so the error names what may be left behind.
+		resp.Diagnostics.AddError("waiting for the deleted wiki to disappear", err.Error())
+		return
 	}
 
 	// Final attempt: if still present after polling, try DeleteWiki one more time
@@ -447,6 +445,10 @@ func (r *WikiResource) deleteProjectWiki(ctx context.Context, resp *resource.Del
 		)
 	}
 }
+
+// wikiDeleteSettleInterval is the pause before and between the reads that wait for a deleted
+// wiki to disappear: the wiki REST API reflects the deletion of its repository after a few seconds.
+const wikiDeleteSettleInterval = 5 * time.Second
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -466,5 +468,3 @@ func projectArg(w *azwiki.WikiV2, fallback types.String) *string {
 	}
 	return nil
 }
-
-func ptrTo[T any](v T) *T { return &v }

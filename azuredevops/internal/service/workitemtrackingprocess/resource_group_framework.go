@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -21,7 +22,8 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -108,8 +110,6 @@ func (d groupStaticBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolRe
 	resp.PlanValue = types.BoolValue(d.value)
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type groupResource struct {
 	client *client.AggregatedClient
 }
@@ -118,8 +118,6 @@ type groupResource struct {
 func NewGroupResource() resource.Resource {
 	return &groupResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 // groupControlModel represents a control nested inside a group.
 type groupControlModel struct {
@@ -192,13 +190,9 @@ var groupControlAttrTypes = map[string]attr.Type{
 
 var groupControlObjectType = types.ObjectType{AttrTypes: groupControlAttrTypes}
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *groupResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_group"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *groupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	contributionSchema := func(description string) schema.ListNestedAttribute {
@@ -244,6 +238,7 @@ func (r *groupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					groupRequiresReplaceString{},
@@ -381,8 +376,6 @@ func (r *groupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *groupResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -401,7 +394,7 @@ func (r *groupResource) Configure(_ context.Context, req resource.ConfigureReque
 // the layout until it reflects what was written. Variables so tests can poll fast.
 var (
 	groupPollTimeout  = 10 * time.Minute
-	groupPollInterval = 1 * time.Second
+	groupPollInterval time.Duration // zero: the retry package's default
 )
 
 const (
@@ -420,6 +413,10 @@ func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	group, diags := expandGroupWrite(ctx, model)
 	resp.Diagnostics.Append(diags...)
@@ -433,7 +430,6 @@ func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 	group.Controls = controls
 
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	pageID := model.PageID.ValueString()
 	sectionID := model.SectionID.ValueString()
@@ -474,25 +470,21 @@ func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, 
 // groupPollTimeout and the context; a group that is not visible yet counts as
 // not settled, any other read error aborts.
 func (r *groupResource) groupReadUntilWritten(ctx context.Context, want groupResourceModel, expectedControls, settledReads int) (groupResourceModel, error) {
-	result, err := pollUntilConsistent(ctx, groupPollTimeout, groupPollInterval, settledReads, func() (interface{}, string, error) {
+	settled, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("group %q to reflect the write", want.ID.ValueString()),
+		Timeout:   groupPollTimeout,
+		Interval:  groupPollInterval,
+		Stable:    settledReads,
+		Retryable: func(err error) bool { return errors.Is(err, errGroupNotFound) },
+	}, func(ctx context.Context) (groupResourceModel, bool, error) {
 		current := want
 		if err := r.readGroupIntoModel(ctx, &current); err != nil {
-			if errors.Is(err, errGroupNotFound) {
-				return nil, "inconsistent", nil
-			}
-			return nil, "", err
+			return current, false, err
 		}
-		if !groupReflectsWrite(want, current, expectedControls) {
-			return nil, "inconsistent", nil
-		}
-		return current, "consistent", nil
+		return current, groupReflectsWrite(want, current, expectedControls), nil
 	})
 	if err != nil {
-		return want, fmt.Errorf("waiting for group %q to reflect the write: %w", want.ID.ValueString(), err)
-	}
-	settled, ok := result.(groupResourceModel)
-	if !ok {
-		return want, fmt.Errorf("waiting for group %q: unexpected poll result %T", want.ID.ValueString(), result)
+		return want, retry.Wrapf(err, "waiting for group %q to reflect the write", want.ID.ValueString())
 	}
 	return settled, nil
 }
@@ -521,8 +513,6 @@ func groupReflectsWrite(want, got groupResourceModel, expectedControls int) bool
 // groupKnown reports whether a plan value carries a concrete value.
 func groupKnown(v attr.Value) bool { return !v.IsNull() && !v.IsUnknown() }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *groupResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_group Read: provider client not configured")
@@ -532,6 +522,9 @@ func (r *groupResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	var model groupResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
 		return
 	}
 
@@ -547,8 +540,6 @@ func (r *groupResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ─────────────────────────────────────────────────────────────────────
-
 func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_group Update: provider client not configured")
@@ -561,10 +552,13 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	plan.ID = currentState.ID
 	groupID := plan.ID.ValueString()
-	processID := converter.UUID(plan.ProcessID.ValueString())
 	witRefName := plan.WorkItemTypeID.ValueString()
 	pageID := plan.PageID.ValueString()
 	sectionID := plan.SectionID.ValueString()
@@ -621,8 +615,6 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 // groupDeleteRetryTimeout bounds the retry of a group delete the service refuses with TF401349.
 const groupDeleteRetryTimeout = 10 * time.Minute
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *groupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_group Delete: provider client not configured")
@@ -634,9 +626,12 @@ func (r *groupResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	groupID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	pageID := model.PageID.ValueString()
 	sectionID := model.SectionID.ValueString()
@@ -656,8 +651,6 @@ func (r *groupResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting group %q: %s", model.Label.ValueString(), err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports by "process_id/work_item_type_reference_name/page_id/section_id/group_id".
 func (r *groupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

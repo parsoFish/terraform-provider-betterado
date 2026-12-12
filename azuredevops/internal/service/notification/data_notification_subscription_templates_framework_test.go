@@ -206,12 +206,6 @@ func TestNotificationSubscriptionTemplates_SchemaIsAllComputed(t *testing.T) {
 	}
 }
 
-func TestNotificationSubscriptionTemplates_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewNotificationSubscriptionTemplatesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_notification_subscription_templates", resp.TypeName)
-}
-
 func notificationSubscriptionTemplatesRead(t *testing.T, ds *notificationSubscriptionTemplatesDataSource) datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()
@@ -227,7 +221,7 @@ func notificationSubscriptionTemplatesRead(t *testing.T, ds *notificationSubscri
 func notificationSubscriptionTemplatesDataSourceWith(ctrl *gomock.Controller, templates *[]notificationapi.NotificationSubscriptionTemplate, err error) *notificationSubscriptionTemplatesDataSource {
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
 	mock.EXPECT().GetSubscriptionTemplates(gomock.Any(), notificationapi.GetSubscriptionTemplatesArgs{}).Return(templates, err).Times(1)
-	return &notificationSubscriptionTemplatesDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: context.Background()}}
+	return &notificationSubscriptionTemplatesDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 }
 
 func TestNotificationSubscriptionTemplates_ReadSetsStateOrderedByID(t *testing.T) {

@@ -80,7 +80,7 @@ func (d *CheckConfigurationsDataSource) Read(ctx context.Context, req datasource
 	targetType := model.TargetResourceType.ValueString()
 
 	expand := pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings
-	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(d.client.Ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
+	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
 		Project: &projectID, ResourceType: &targetType, ResourceId: &targetID, Expand: &expand,
 	})
 	if err != nil {
@@ -91,7 +91,7 @@ func (d *CheckConfigurationsDataSource) Read(ctx context.Context, req datasource
 	if checks != nil {
 		found = *checks
 	}
-	list, err := flattenCheckConfigList(found)
+	list, err := flattenCheckConfigList(ctx, found)
 	if err != nil {
 		resp.Diagnostics.AddError("Error flattening check configurations", err.Error())
 		return

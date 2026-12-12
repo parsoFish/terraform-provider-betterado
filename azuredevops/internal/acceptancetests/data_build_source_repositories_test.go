@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -38,7 +39,7 @@ func checkBuildSourceRepositoryLive() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.BuildClient.ListRepositories(clients.Ctx, build.ListRepositoriesArgs{
+		got, err := clients.BuildClient.ListRepositories(context.Background(), build.ListRepositoriesArgs{
 			Project:      converter.String(SharedFixtureProjectName),
 			ProviderName: converter.String("TfsGit"),
 			Repository:   &repoID,
@@ -50,8 +51,6 @@ func checkBuildSourceRepositoryLive() resource.TestCheckFunc {
 			return fmt.Errorf("the API lists %v repositories for %s, want 1", got, repoID)
 		}
 		repo := (*got.Repositories)[0]
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-source-repositories",
-			fmt.Sprintf("sourceProviders/TfsGit/repositories?repository=%s", repoID), got)
 		node := "data.betterado_build_source_repositories.test"
 		return resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(node, "repositories.0.id", converter.ToString(repo.Id, "")),

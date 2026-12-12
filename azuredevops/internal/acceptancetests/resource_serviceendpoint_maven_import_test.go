@@ -48,7 +48,6 @@ func TestAccServiceEndpointMaven_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "repository_id", "first-repository"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
-					captureSvcEpEvidence("acceptance-resource-maven", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

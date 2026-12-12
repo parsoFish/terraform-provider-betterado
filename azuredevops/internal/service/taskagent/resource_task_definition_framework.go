@@ -21,7 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 var (
@@ -176,7 +176,7 @@ func (r *taskDefinitionResource) Create(ctx context.Context, req resource.Create
 			fmt.Sprintf("version %s of task %s (%s) already exists in the organisation; import it with `%s/%s` instead of creating it",
 				pkg.Version, pkg.TaskID, pkg.Name, pkg.TaskID, pkg.Version))
 		return
-	} else if !taskagentorgextras.IsNotFound(err) {
+	} else if !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Error checking for an existing task definition",
 			fmt.Sprintf("reading version %s of task %s: %v", pkg.Version, pkg.TaskID, err))
 		return
@@ -208,7 +208,7 @@ func (r *taskDefinitionResource) waitForDefinition(ctx context.Context, taskID u
 	err := orgExtrasSettle(ctx, r.settleInterval, r.settleTimeout, func() (bool, string, error) {
 		def, err := r.client.TaskAgentOrgExtrasClient.GetTaskDefinition(ctx, taskID, version)
 		if err != nil {
-			if taskagentorgextras.IsNotFound(err) {
+			if utils.ResponseWasNotFound(err) {
 				return false, fmt.Sprintf("version %s of task %s is not served yet", version, taskID), nil
 			}
 			return false, "", fmt.Errorf("reading version %s of task %s: %w", version, taskID, err)
@@ -233,7 +233,7 @@ func (r *taskDefinitionResource) Read(ctx context.Context, req resource.ReadRequ
 	}
 	def, err := r.client.TaskAgentOrgExtrasClient.GetTaskDefinition(ctx, taskID, state.Version.ValueString())
 	if err != nil {
-		if taskagentorgextras.IsNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -301,7 +301,7 @@ func (r *taskDefinitionResource) Delete(ctx context.Context, req resource.Delete
 		return
 	}
 	if err := r.client.TaskAgentOrgExtrasClient.DeleteTaskDefinition(ctx, taskID, state.Version.ValueString()); err != nil {
-		if taskagentorgextras.IsNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			return
 		}
 		resp.Diagnostics.AddError("Error deleting the task definition",

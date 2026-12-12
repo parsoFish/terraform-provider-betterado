@@ -7,27 +7,16 @@ import (
 	internalprovider "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/provider"
 )
 
-// GetProviderFactories returns a ProtoV6ProviderFactories map that serves the
-// pure framework provider for use in acceptance tests. This replaces the former
-// GetMuxedProviderFactories which used tf5to6server and tf6muxserver.
+// GetProviderFactories returns the ProtoV6ProviderFactories map every acceptance test
+// uses (GetMuxProviderFactories is this under its older name). It is the only place a
+// provider is built for the tests, so the pool cannot be bypassed.
 //
-// When AZDO_TEST_PROJECT_POOL=1 the betterado_project resource it serves creates
-// by restoring a soft-deleted fixture project (see project_pool.go); without the
-// variable it is exactly the provider the plugin serves.
+// When AZDO_TEST_PROJECT_POOL=1 the betterado_project resource it serves leases a
+// standing project by rename and never creates or deletes one (see project_pool.go);
+// without the variable it is exactly the provider the plugin serves.
 func GetProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providerFactories(ProjectPoolEnabled())
-}
-
-// GetProviderFactoriesNoPool is GetProviderFactories that never wraps the project
-// resource, whatever the environment says. The tests of the project resource use it:
-// they exist to prove real creation.
-func GetProviderFactoriesNoPool() map[string]func() (tfprotov6.ProviderServer, error) {
-	return providerFactories(false)
-}
-
-func providerFactories(pool bool) map[string]func() (tfprotov6.ProviderServer, error) {
 	return map[string]func() (tfprotov6.ProviderServer, error){
-		"betterado": providerserver.NewProtocol6WithError(newAcceptanceProvider(pool)),
+		"betterado": providerserver.NewProtocol6WithError(newAcceptanceProvider(ProjectPoolEnabled())),
 	}
 }
 

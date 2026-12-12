@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -48,11 +49,10 @@ func checkLicensingAssignedExtensionsAgainstService(tf string) resource.TestChec
 		if err != nil {
 			return fmt.Errorf("building the Azure DevOps client: %w", err)
 		}
-		found, err := clients.LicensingClient.GetAccountAssignedExtensions(clients.Ctx, licensing.GetAccountAssignedExtensionsArgs{})
+		found, err := clients.LicensingClient.GetAccountAssignedExtensions(context.Background(), licensing.GetAccountAssignedExtensionsArgs{})
 		if err != nil {
 			return fmt.Errorf("reading the assigned extensions: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-licensing-account-assigned-extensions", licensingAccServiceURL("vssps", "_apis/licensing/accountassignedextensions"), found)
 		if found == nil {
 			return fmt.Errorf("the service returned no list")
 		}

@@ -4,7 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -84,18 +83,12 @@ func TestAccDataCheckConfiguration_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(branch, "display_name", checkName),
 					resource.TestCheckResourceAttrPair(branch, "timeout", "betterado_check_branch_control.branch", "timeout"),
 					resource.TestCheckResourceAttrSet(branch, "version"),
-					resource.TestCheckResourceAttrWith(branch, "settings_json", func(v string) error {
-						if !strings.Contains(v, branches) || !strings.Contains(v, checkName) {
-							return fmt.Errorf("settings_json %q does not carry the allowed branches %q and the display name %q", v, branches, checkName)
-						}
-						return nil
-					}),
+					resource.TestCheckNoResourceAttr(branch, "settings_json"),
 					resource.TestCheckResourceAttrSet(branch, "created_by"),
 					resource.TestCheckResourceAttrSet(branch, "created_on"),
 					resource.TestCheckResourceAttr(lock, "check_type_id", checkConfigAccExclusiveLockTypeID),
 					resource.TestCheckResourceAttr(lock, "timeout", "43200"),
 					resource.TestCheckResourceAttrPair(lock, "id", "betterado_check_exclusive_lock.lock", "id"),
-					checkConfigAccEvidence("acceptance-data-check-configuration", "betterado_check_branch_control.branch"),
 				),
 			},
 			{
@@ -143,7 +136,6 @@ data "betterado_check_configurations" "test" {
 					}),
 					resource.TestCheckTypeSetElemAttrPair(ds, "checks.*.id", "betterado_check_branch_control.branch", "id"),
 					resource.TestCheckTypeSetElemAttrPair(ds, "checks.*.id", "betterado_check_exclusive_lock.lock", "id"),
-					checkConfigAccEvidence("acceptance-data-check-configurations", "betterado_check_branch_control.branch"),
 				),
 			},
 			{
@@ -217,7 +209,6 @@ data "betterado_check_configurations_query" "test" {
 					}),
 					resource.TestCheckTypeSetElemAttrPair(ds, "checks.*.id", "betterado_check_branch_control.env", "id"),
 					resource.TestCheckTypeSetElemAttrPair(ds, "checks.*.id", "betterado_check_exclusive_lock.lock", "id"),
-					checkConfigAccEvidence("acceptance-data-check-configurations-query", "betterado_check_branch_control.env"),
 				),
 			},
 			{

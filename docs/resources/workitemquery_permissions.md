@@ -60,13 +60,13 @@ output "readers_can_read" {
 ### Optional
 
 - `path` (String) The path of the query folder below `Shared Queries` (`/` is `Shared Queries` itself). Without it the permissions are set on the project's query root.
-- `replace` (Boolean) With `true` (the default) the principal's entry on the query folder is replaced: permissions not named in `permissions` are cleared. With `false` the named permissions are merged into the existing entry and every other permission is left as it is.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this query folder that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
 - `effective_permissions` (Map of String) The explicit and inherited permissions combined, as the service resolves them: every permission of the namespace mapped to `allow`, `deny` or `notset`. Null when the service sends no extended information.
-- `id` (String) `<acl token>/<principal>`; the token holds slashes, the principal descriptor none.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 - `inherit_permissions` (Boolean) Whether the ACL of the query folder inherits permissions from its parent. It is a property of the folder, not of the principal; `betterado_security_acl` changes it. Null when the folder has no ACL.
 - `inherited_permissions` (Map of String) The permissions the principal inherits from parent folders: every permission of the namespace mapped to `allow`, `deny` or `notset`. Null when the service sends no extended information.
 

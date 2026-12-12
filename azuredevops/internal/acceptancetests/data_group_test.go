@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -175,15 +175,12 @@ func checkGroupDataMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		descriptor := res.Primary.Attributes["descriptor"]
-		grp, err := clients.GraphClient.GetGroup(clients.Ctx, graph.GetGroupArgs{
+		grp, err := clients.GraphClient.GetGroup(context.Background(), graph.GetGroupArgs{
 			GroupDescriptor: converter.String(descriptor),
 		})
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-group",
-			fmt.Sprintf("%s/_apis/graph/groups/%s?api-version=7.1-preview.1", orgURL, descriptor), grp)
 
 		str := func(p *string) string {
 			if p == nil {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -17,8 +16,15 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
+
+// teamIterationDaysOffPriorKey is the private-state key that holds the days off the
+// iteration had when the resource adopted it.
+const teamIterationDaysOffPriorKey = "prior_days_off"
 
 // Compile-time interface checks.
 var (
@@ -45,11 +51,13 @@ func (r *TeamIterationDaysOffResource) Metadata(_ context.Context, _ resource.Me
 }
 
 func (r *TeamIterationDaysOffResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(boardChartUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	resp.Schema = schema.Schema{
-		Description: "Manages the days the whole team is off in one of its iterations. The resource owns the " +
-			"complete list: the ranges named here replace the ones the iteration has, and destroying the " +
-			"resource clears the list. The iteration must already be one of the team's iterations.",
+		Description: "Adopts the days the whole team is off in one of its iterations when it is created, recording " +
+			"the list the iteration has, and puts the recorded list back when it is destroyed; a resource that was " +
+			"imported has no record, so destroying it leaves the days off as they are. The resource owns the " +
+			"complete list while it exists: the ranges named here replace the ones the iteration has. The " +
+			"iteration must already be one of the team's iterations.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -143,7 +151,32 @@ func (r *TeamIterationDaysOffResource) Create(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, diags := r.apply(ctx, plan, "Setting the days off")
+
+	// An iteration has a list of days off before Terraform manages it: record it so
+	// that destroying the resource puts it back.
+	current, err := r.getDaysOff(ctx, plan)
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.Diagnostics.AddError("Iteration not found", fmt.Sprintf("iteration %s of team %s in project %s does not exist",
+				plan.IterationID.ValueString(), plan.TeamID.ValueString(), plan.ProjectID.ValueString()))
+			return
+		}
+		resp.Diagnostics.AddError("Reading the days off", err.Error())
+		return
+	}
+	prior, err := teamIterationDaysOffFromAPI(current)
+	if err != nil {
+		resp.Diagnostics.AddError("Reading the days off", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, teamIterationDaysOffPriorKey, prior)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	state, diags := r.apply(ctx, plan, "Setting the days off", func(accepted teamIterationDaysOffModel) {
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &accepted)...)
+	})
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -187,7 +220,7 @@ func (r *TeamIterationDaysOffResource) Update(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, diags := r.apply(ctx, plan, "Updating the days off")
+	state, diags := r.apply(ctx, plan, "Updating the days off", nil)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -195,17 +228,34 @@ func (r *TeamIterationDaysOffResource) Update(ctx context.Context, req resource.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete clears the list: days off cannot be removed from an iteration any other way.
+// Delete puts the list of days off the iteration had when the resource adopted it
+// back and reads it back. A resource without that record (an imported one) leaves
+// the days off as they are.
 func (r *TeamIterationDaysOffResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state teamIterationDaysOffModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, err := r.patchDaysOff(ctx, state, nil)
-	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Clearing the days off", err.Error())
-	}
+	resp.Diagnostics.Append(adoption.Restore(ctx, req.Private, adoption.Plan[[]teamIterationDaysOffRange]{
+		What: fmt.Sprintf("days off of iteration %s of team %s", state.IterationID.ValueString(), state.TeamID.ValueString()),
+		Key:  teamIterationDaysOffPriorKey,
+		Put: func(ctx context.Context, want []teamIterationDaysOffRange) error {
+			_, err := r.patchDaysOff(ctx, state, want)
+			return err
+		},
+		Get: func(ctx context.Context) ([]teamIterationDaysOffRange, error) {
+			got, err := r.getDaysOff(ctx, state)
+			if err != nil {
+				return nil, err
+			}
+			return teamIterationDaysOffFromAPI(got)
+		},
+		Matches:  teamIterationDaysOffEqual,
+		Gone:     utils.ResponseWasNotFound,
+		Timeout:  r.settle.timeout,
+		Interval: r.settle.interval,
+	})...)
 }
 
 // ImportState adopts the days off of an iteration, by "<project_id>/<team_id>/<iteration_id>".
@@ -221,10 +271,12 @@ func (r *TeamIterationDaysOffResource) ImportState(ctx context.Context, req reso
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("iteration_id"), iterationID)...)
 }
 
-// apply writes the planned list and returns the state it produces. The service is eventually
+// apply writes the planned list and returns the state it produces. accepted, when set, is called
+// with the plan as soon as the service has accepted the write, before the reads that can still fail.
+// The service is eventually
 // consistent after a write, so the days off are read until they show the list (within the settle
 // bound) before the state is built, and the reads that follow agree with it.
-func (r *TeamIterationDaysOffResource) apply(ctx context.Context, plan teamIterationDaysOffModel, action string) (teamIterationDaysOffModel, diag.Diagnostics) {
+func (r *TeamIterationDaysOffResource) apply(ctx context.Context, plan teamIterationDaysOffModel, action string, accepted func(teamIterationDaysOffModel)) (teamIterationDaysOffModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	want, wantDiags := teamIterationDaysOffFromSet(ctx, plan.DaysOff)
 	diags.Append(wantDiags...)
@@ -236,8 +288,13 @@ func (r *TeamIterationDaysOffResource) apply(ctx context.Context, plan teamItera
 		diags.AddError(action, err.Error())
 		return teamIterationDaysOffModel{}, diags
 	}
+	if accepted != nil {
+		kept := plan
+		kept.ID = types.StringValue(teamIterationDaysOffResourceID(plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.IterationID.ValueString()))
+		accepted(kept)
+	}
 	got, _ := teamIterationDaysOffIfReadable(written)
-	pollErr := boardChartPoll(ctx, r.settle, "the days off to show the new list", func(ctx context.Context) (bool, error) {
+	pollErr := retry.Until(ctx, r.settle.options("the days off to show the new list"), func(ctx context.Context) (bool, error) {
 		seenResp, getErr := r.getDaysOff(ctx, plan)
 		if getErr != nil {
 			return false, getErr

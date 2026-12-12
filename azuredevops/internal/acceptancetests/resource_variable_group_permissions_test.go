@@ -3,14 +3,12 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -137,6 +135,12 @@ func TestAccVariableGroupPermissions_import(t *testing.T) {
 				ImportStateVerify: true,
 				// The configuration spelled Create "Allow"; the import reads the service's lower case.
 				ImportStateVerifyIgnore: []string{"permissions.Create"},
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:  variableGroupPermissionsAccNode,
@@ -277,8 +281,8 @@ func variableGroupPermissionsLiveACE(s *terraform.State, tfNode string) (*securi
 	if err != nil {
 		return nil, "", "", err
 	}
-	ns, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.Library,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	ns, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.Library,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -306,21 +310,9 @@ func checkVariableGroupPermissionsLive(tfNode string, want map[string]string) re
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			captureVariableGroupPermissionsEvidence(token, details)
 			return nil
 		})
 	}
-}
-
-var variableGroupPermissionsEvidenceOnce sync.Once
-
-// captureVariableGroupPermissionsEvidence persists the real ACL GET as live evidence, once.
-func captureVariableGroupPermissionsEvidence(token string, details *securityhelper.PrincipalACEDetails) {
-	variableGroupPermissionsEvidenceOnce.Do(func() {
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), variableGroupPermissionsAccNamespace, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-variable-group-permissions", url, details)
-	})
 }
 
 // checkVariableGroupPermissionsCleared is the CheckDestroy of the tests above: the resource

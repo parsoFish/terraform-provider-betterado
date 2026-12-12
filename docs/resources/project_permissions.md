@@ -52,15 +52,15 @@ resource "betterado_project_permissions" "example" {
 
 ### Optional
 
-- `replace` (Boolean) If true (default), the entry of the principal on the project ends up holding exactly the permissions in `permissions`: every permission bit not named there is cleared. If false, only the named permissions change and the others are left as they are.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this project that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
-- `effective_permissions` (Map of String) For each permission named in `permissions`, the inheritance-resolved result (`allow`, `deny` or `notset`) the principal holds on the project.
-- `id` (String) The resource ID, formed as `<token>/<principal>`.
+- `effective_permissions` (Map of String) The permissions the principal ends up with on this project (explicit and inherited, combined): every permission of the namespace mapped to `allow`, `deny` or `notset`.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 - `inherit_permissions` (Boolean) Whether the project token inherits permissions from its parent. A property of the token, shared by every principal; it is changed with `betterado_security_acl`, not here.
-- `inherited_permissions` (Map of String) For each permission named in `permissions`, what the principal inherits from parent tokens (`allow`, `deny` or `notset`).
+- `inherited_permissions` (Map of String) The permissions the principal inherits from parent tokens: every permission of the namespace mapped to `allow`, `deny` or `notset`.
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`

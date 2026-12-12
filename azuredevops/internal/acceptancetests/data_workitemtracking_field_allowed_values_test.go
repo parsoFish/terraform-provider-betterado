@@ -4,13 +4,9 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -34,35 +30,6 @@ data "betterado_workitemtracking_field_allowed_values" "title" {
   field_name     = "System.Title"
 }
 `, SharedFixtureProjectName)
-}
-
-// witAllowedValuesCaptureEvidence reads the field from the API and keeps the
-// response as live evidence. Best-effort: it never fails the test.
-func witAllowedValuesCaptureEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		witType := res.Primary.Attributes["work_item_type"]
-		field := res.Primary.Attributes["field_name"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		expand := workitemtracking.WorkItemTypeFieldsExpandLevelValues.AllowedValues
-		got, err := clients.WorkItemTrackingClient.GetWorkItemTypeFieldWithReferences(clients.Ctx, workitemtracking.GetWorkItemTypeFieldWithReferencesArgs{
-			Project: &projectID, Type: &witType, Field: &field, Expand: &expand,
-		})
-		if err != nil || got == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/workitemtypes/%s/fields/%s?$expand=allowedValues&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, witType, field)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtracking-field-allowed-values", url, got)
-		return nil
-	}
 }
 
 // TestAccWorkItemTrackingFieldAllowedValuesDataSource_Read reads the allowed
@@ -92,7 +59,6 @@ func TestAccWorkItemTrackingFieldAllowedValuesDataSource_Read(t *testing.T) {
 					resource.TestCheckResourceAttr(titleNode, "name", "Title"),
 					resource.TestCheckResourceAttr(titleNode, "allowed_values.#", "0"),
 					resource.TestCheckResourceAttr(titleNode, "default_value", ""),
-					witAllowedValuesCaptureEvidence(stateNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

@@ -50,7 +50,7 @@ resource "betterado_git_pull_request_status" "example" {
 
 - `context_genre` (String) The genre of the status, typically the service or tool that reports it, for example `continuous-integration`.
 - `description` (String) A description of the status, typically what it currently is.
-- `iteration_id` (Number) The ID of the iteration of the pull request the status is for; 1 is the first. Without it the status is for the pull request as a whole.
+- `iteration_id` (Number) The ID of the iteration of the pull request the status is for; 1 is the first. Without it the status is for the pull request as a whole. A status of an iteration is one of the pull request's statuses (the service lists it under the pull request and under the iteration), so this resource manages both kinds.
 - `target_url` (String) A URL with the details of the status.
 
 ### Read-Only

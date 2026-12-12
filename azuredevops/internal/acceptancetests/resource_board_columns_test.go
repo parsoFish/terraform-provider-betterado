@@ -57,14 +57,15 @@ func boardColumnsAccIDUnchanged(index int, want *string) resource.TestCheckFunc 
 }
 
 // The columns are one singleton of the default team's Stories board: the test is
-// serial and puts the columns back when it ends.
+// serial, and destroying the resource puts back the columns the board held before
+// (the destroy check reads them through the API; the test also restores them when it ends).
 func TestAccBoardColumns_basic(t *testing.T) {
-	boardColumnsAccRestore(t, boardColumnsAccBoard)
+	prior := boardColumnsAccRestore(t, boardColumnsAccBoard)
 	var activeID string
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             boardColumnsAccCheckDestroyed,
+		CheckDestroy:             boardColumnsAccCheckRestored(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: boardColumnsAccConfig(boardColumnsAccFirst),
@@ -86,7 +87,6 @@ func TestAccBoardColumns_basic(t *testing.T) {
 					boardColumnsAccLiveColumn(boardColumnsAccNode, 1, "Active", "inProgress", 3, true, "done means reviewed", map[string]string{"User Story": "Active"}),
 					boardColumnsAccLiveColumn(boardColumnsAccNode, 3, "Closed", "outgoing", 0, false, "", map[string]string{"User Story": "Closed"}),
 					boardColumnsAccRememberID(1, &activeID),
-					boardColumnsAccEvidence(boardColumnsAccNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

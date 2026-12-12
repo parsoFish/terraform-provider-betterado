@@ -28,7 +28,6 @@ const workItemTestProject = "00000000-0000-0000-0000-000000000001"
 func workItemTestResource(mock *azdosdkmocks.MockWorkitemtrackingClient) *WorkItemResource {
 	return &WorkItemResource{client: &client.AggregatedClient{
 		WorkItemTrackingClient: mock,
-		Ctx:                    context.Background(),
 		OrganizationURL:        workItemTestOrgURL,
 	}}
 }
@@ -310,7 +309,7 @@ func TestWorkItemDataSource_readsAWorkItemByID(t *testing.T) {
 		},
 	)
 
-	d := &WorkItemDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}
+	d := &WorkItemDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}
 	var sresp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError())
@@ -339,7 +338,7 @@ func TestWorkItemDataSource_notFoundIsAnError(t *testing.T) {
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
 	status := http.StatusNotFound
 	mock.EXPECT().GetWorkItem(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &status})
-	d := &WorkItemDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}
+	d := &WorkItemDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}
 	var sresp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	cfgModel := workItemDataModelFrom(workItemNullModel())

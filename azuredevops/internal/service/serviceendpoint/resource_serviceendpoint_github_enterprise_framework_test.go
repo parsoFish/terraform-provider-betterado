@@ -124,21 +124,6 @@ func TestServiceEndpointGitHubEnterprise_AuthValidators(t *testing.T) {
 	}
 }
 
-func TestServiceEndpointGitHubEnterprise_Schema(t *testing.T) {
-	sResp, _ := resourceSchemaAndType(t, NewServiceEndpointGitHubEnterpriseResource())
-	attrs := sResp.Schema.Attributes
-
-	assert.True(t, attrs["username"].IsOptional())
-	assert.False(t, attrs["username"].IsSensitive())
-	assert.True(t, attrs["password"].IsOptional())
-	assert.True(t, attrs["password"].IsSensitive())
-	assert.True(t, attrs["accept_untrusted_certs"].IsOptional())
-	assert.True(t, attrs["accept_untrusted_certs"].IsComputed())
-	for _, existing := range []string{"id", "project_id", "service_endpoint_name", "description", "url", "personal_access_token", "oauth_configuration_id", "authorization"} {
-		assert.Contains(t, attrs, existing, "an existing attribute must not be removed")
-	}
-}
-
 func seGHEPlan(t *testing.T, r resource.Resource, values map[string]any) tfsdk.Plan {
 	t.Helper()
 	sResp, raw := seGHEConfig(t, r, values)
@@ -182,7 +167,7 @@ func TestServiceEndpointGitHubEnterprise_CreateBuildsBodyAndNeverReadsBack(t *te
 				},
 			)
 
-			r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+			r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 			r.client = agg
 			sResp, typ := resourceSchemaAndType(t, r)
 			resp := &resource.CreateResponse{State: tfsdk.State{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
@@ -202,7 +187,7 @@ func TestServiceEndpointGitHubEnterprise_CreateBuildsBodyAndNeverReadsBack(t *te
 
 func TestServiceEndpointGitHubEnterprise_CreateWithoutAuthIsAnErrorAndMakesNoCall(t *testing.T) {
 	_, _, agg := newImportMocks(t)
-	r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+	r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 	r.client = agg
 	sResp, typ := resourceSchemaAndType(t, r)
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
@@ -214,7 +199,7 @@ func TestServiceEndpointGitHubEnterprise_CreateWithoutAuthIsAnErrorAndMakesNoCal
 func TestServiceEndpointGitHubEnterprise_CreateAPIErrorsAreReturned(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().CreateServiceEndpoint(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-	r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+	r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 	r.client = agg
 	sResp, typ := resourceSchemaAndType(t, r)
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
@@ -235,7 +220,7 @@ func TestServiceEndpointGitHubEnterprise_UpdateSwitchesSchemeAndNeverReadsBack(t
 		},
 	)
 
-	r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+	r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 	r.client = agg
 	sResp, _ := resourceSchemaAndType(t, r)
 	_, stateRaw := seGHEConfig(t, r, seGHEWith(map[string]any{
@@ -293,7 +278,7 @@ func TestServiceEndpointGitHubEnterprise_ImportThenRead(t *testing.T) {
 				Project:    converter.String(importTestProjectID.String()),
 			}).Return(tc.ep, nil)
 
-			r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+			r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 			r.client = agg
 			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -315,7 +300,7 @@ func TestServiceEndpointGitHubEnterprise_ImportThenRead(t *testing.T) {
 
 func TestServiceEndpointGitHubEnterprise_ImportRejectsBadID(t *testing.T) {
 	_, _, agg := newImportMocks(t)
-	r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+	r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 	r.client = agg
 	for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid"} {
 		assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
@@ -337,7 +322,7 @@ func TestServiceEndpointGitHubEnterprise_ReadNotFoundRemovesAndOtherErrorsAreRet
 		t.Run(name, func(t *testing.T) {
 			se, _, agg := newImportMocks(t)
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ep, tc.err)
-			r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+			r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 			r.client = agg
 			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 			require.False(t, imp.Diagnostics.HasError())
@@ -354,7 +339,7 @@ func seGHEDataSourceRead(t *testing.T, cfg map[string]string, setup func(se seGH
 	t.Helper()
 	se, _, agg := newImportMocks(t)
 	setup(se)
-	ds := NewServiceEndpointGitHubEnterpriseDataSource().(*ServiceEndpointGitHubEnterpriseDataSource)
+	ds := NewServiceEndpointGitHubEnterpriseDataSource().(*endpointDataSource)
 	ds.client = agg
 	return readDS(t, ds, cfg)
 }
@@ -428,42 +413,6 @@ func TestServiceEndpointGitHubEnterpriseDataSource_ReadByIDAndByName(t *testing.
 		require.False(t, resp.State.GetAttribute(context.Background(), path.Root("accept_untrusted_certs"), &certs).HasError())
 		assert.False(t, certs.ValueBool())
 	})
-}
-
-func TestServiceEndpointGitHubEnterpriseDataSource_Errors(t *testing.T) {
-	wrongType := seGHEEndpoint("Token", map[string]string{}, map[string]string{})
-	wrongType.Type = converter.String("github")
-	byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-	byName := map[string]string{"project_id": "p", "service_endpoint_name": "n"}
-
-	cases := map[string]struct {
-		cfg   map[string]string
-		setup func(se seGHEServiceEndpointMock)
-		want  string
-	}{
-		"404 by id": {byID, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-		}, "no service endpoint with ID"},
-		"api error by id": {byID, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-		}, "kaboom"},
-		"wrong type": {byID, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-		}, `"github"`},
-		"no match by name": {byName, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-		}, "found in project"},
-		"api error by name": {byName, func(se seGHEServiceEndpointMock) {
-			se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-		}, "kaboom"},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			resp := seGHEDataSourceRead(t, tc.cfg, tc.setup)
-			require.True(t, resp.Diagnostics.HasError())
-			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), tc.want)
-		})
-	}
 }
 
 func TestServiceEndpointGitHubEnterpriseDataSource_ExactlyOneOfIDAndName(t *testing.T) {

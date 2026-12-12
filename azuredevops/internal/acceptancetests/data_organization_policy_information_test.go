@@ -3,9 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -14,7 +13,6 @@ import (
 )
 
 const (
-	organizationPolicyInformationEvidenceLabel = "acceptance-data-organization-policy-information"
 	// organizationPolicyInformationKnownName is a policy the service describes.
 	organizationPolicyInformationKnownName = "Policy.AllowAnonymousAccess"
 )
@@ -82,12 +80,10 @@ func checkOrganizationPolicyInformationMatchesTheAPI(node, policyName string) re
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		got, err := clients.OrgSettingsReadsClient.GetOrganizationPolicyInformation(clients.Ctx, policyName)
+		got, err := clients.OrgSettingsReadsClient.GetOrganizationPolicyInformation(context.Background(), policyName)
 		if err != nil {
 			return fmt.Errorf("reading the policy information of %q: %w", policyName, err)
 		}
-		_ = testutils.CaptureLiveEvidence(organizationPolicyInformationEvidenceLabel,
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")+"/_apis/OrganizationPolicy/PolicyInformation/"+policyName+"?api-version=7.1-preview.1", got)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

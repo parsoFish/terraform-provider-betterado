@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -75,15 +76,14 @@ func TestAccDataReleaseDeployments_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseDeploymentsMatchAPI compares the deployment with the API's, and captures the API response as
-// live evidence.
+// checkDataReleaseDeploymentsMatchAPI compares the deployment with the API's.
 func checkDataReleaseDeploymentsMatchAPI(tfDataNode string, fixture releaseTrackingAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
 		if err != nil {
 			return err
 		}
-		listing, err := clients.ReleaseClient.GetDeployments(clients.Ctx, releaseapi.GetDeploymentsArgs{
+		listing, err := clients.ReleaseClient.GetDeployments(context.Background(), releaseapi.GetDeploymentsArgs{
 			Project: &fixture.ProjectID, DefinitionId: &fixture.DefinitionID,
 		})
 		if err != nil {
@@ -102,8 +102,6 @@ func checkDataReleaseDeploymentsMatchAPI(tfDataNode string, fixture releaseTrack
 		if got := mustReleaseTrackingAttr(s, tfDataNode, "deployments.0.operation_status"); got != string(*deployment.OperationStatus) {
 			return fmt.Errorf("deployments.0.operation_status = %q, the API says %q", got, *deployment.OperationStatus)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/deployments?definitionId=%d&api-version=7.1", releaseTrackingAccVsrmURL(), fixture.ProjectID, fixture.DefinitionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-deployments", url, listing.Value)
 		return nil
 	}
 }

@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -28,12 +28,12 @@ func TestAccDataNotificationEventTypes_basic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	all, err := clients.NotificationClient.ListEventTypes(clients.Ctx, notificationapi.ListEventTypesArgs{})
+	all, err := clients.NotificationClient.ListEventTypes(context.Background(), notificationapi.ListEventTypesArgs{})
 	if err != nil || all == nil || len(*all) == 0 {
 		t.Fatalf("listing the event types: %v", err)
 	}
 	publisher := notificationEventTypesAccPublisher
-	filtered, err := clients.NotificationClient.ListEventTypes(clients.Ctx, notificationapi.ListEventTypesArgs{PublisherId: &publisher})
+	filtered, err := clients.NotificationClient.ListEventTypes(context.Background(), notificationapi.ListEventTypesArgs{PublisherId: &publisher})
 	if err != nil || filtered == nil || len(*filtered) == 0 {
 		t.Fatalf("listing the event types of %s: %v", publisher, err)
 	}
@@ -90,9 +90,6 @@ func notificationEventTypesAccFirstMatches(node string, want []notificationapi.N
 		if got := rs.Primary.Attributes["event_types.0.publisher_id"]; got != publisher {
 			return fmt.Errorf("event_types.0.publisher_id = %q, want %q", got, publisher)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-notification-event-types",
-			fmt.Sprintf("%s/_apis/notification/EventTypes?publisherId=%s&api-version=7.1-preview.1", orgURL, publisher), want)
 		return nil
 	}
 }

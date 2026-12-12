@@ -19,6 +19,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/environmentvm"
 )
 
@@ -26,10 +27,7 @@ import (
 // was just created can answer 404 for a few seconds, and a deleted one can
 // still be served. A write is therefore followed by a bounded, context-aware
 // wait before state is built from a read.
-const (
-	environmentVMSettleInterval = 2 * time.Second
-	environmentVMSettleTimeout  = 2 * time.Minute
-)
+const ()
 
 // environmentVMMachineAttrTypes is the object type of one entry of a virtual
 // machine group's virtual_machines list.
@@ -140,35 +138,13 @@ func environmentVMMachineID(machine taskagent.VirtualMachine) int {
 	return *machine.Id
 }
 
-// environmentVMWaitUntil calls check every interval until it reports done, it
-// fails, ctx ends or timeout passes. A timeout names what was waited for.
+// environmentVMWaitUntil calls check until it reports done, it fails, ctx ends
+// or timeout passes. A timeout names what was waited for. A zero interval or
+// timeout is the retry package's default.
 func environmentVMWaitUntil(ctx context.Context, interval, timeout time.Duration, what string, check func() (bool, error)) error {
-	if interval <= 0 {
-		interval = environmentVMSettleInterval
-	}
-	if timeout <= 0 {
-		timeout = environmentVMSettleTimeout
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		done, err := check()
-		if err != nil {
-			return err
-		}
-		if done {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for %s: %w", what, ctx.Err())
-		case <-deadline.C:
-			return fmt.Errorf("timed out after %s waiting for %s", timeout, what)
-		case <-ticker.C:
-		}
-	}
+	return retry.Until(ctx, retry.Options{What: what, Timeout: retry.Or(timeout, environmentVMSettleTimeout), Interval: interval}, func(context.Context) (bool, error) {
+		return check()
+	})
 }
 
 // environmentVMIsNotFound reports that the group or machine, its environment or
@@ -233,3 +209,6 @@ func environmentVMAgentVersionValidator() validator.String {
 	return stringvalidator.RegexMatches(environmentVMAgentVersionPattern,
 		"must be of the format major.minor.patch with an optional -semver suffix, for example 2.220.0")
 }
+
+// environmentVMSettleTimeout bounds the wait for a virtual machine group or machine to reflect a write.
+const environmentVMSettleTimeout = 2 * time.Minute

@@ -1,95 +1,14 @@
 package acceptancetests
 
 import (
-	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-// getGroupDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used because ProtoV6ProviderFactories does not configure the SDKv2 provider singleton,
-// so testutils.GetProvider().Meta() would be nil when using GetProviderFactories().
-func getGroupDirectClient() (*client.AggregatedClient, error) {
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
-
-// captureWitProcessGroupEvidence performs a real live API GET of the created group and persists
-// the response as forge demo live-evidence (before the resource is destroyed).
-// Best-effort: a capture failure never fails the test.
-func captureWitProcessGroupEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		processId := res.Primary.Attributes["process_id"]
-		witRefName := res.Primary.Attributes["work_item_type_reference_name"]
-		groupId := res.Primary.ID
-
-		clients, err := getGroupDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort: client build failure does not fail the test
-		}
-
-		expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout
-		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(),
-			workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-				ProcessId:  converter.UUID(processId),
-				WitRefName: &witRefName,
-				Expand:     &expand,
-			})
-		if err != nil || workItemType == nil || workItemType.Layout == nil {
-			return nil //nolint:nilerr // best-effort: API failure does not fail the test
-		}
-
-		// Find the group in the layout
-		var foundGroup *workitemtrackingprocess.Group
-		if workItemType.Layout.Pages != nil {
-			for _, page := range *workItemType.Layout.Pages {
-				if page.Sections == nil {
-					continue
-				}
-				for _, section := range *page.Sections {
-					if section.Groups == nil {
-						continue
-					}
-					for _, g := range *section.Groups {
-						if g.Id != nil && *g.Id == groupId {
-							gCopy := g
-							foundGroup = &gCopy
-							break
-						}
-					}
-					if foundGroup != nil {
-						break
-					}
-				}
-				if foundGroup != nil {
-					break
-				}
-			}
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/work/processdefinitions/%s/workItemTypes/%s/layout?api-version=7.1", orgURL, processId, witRefName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-group", url, foundGroup)
-		return nil
-	}
-}
 
 func TestAccWorkitemtrackingprocessGroup_Basic(t *testing.T) {
 	workItemTypeName := testutils.GenerateWorkItemTypeName()
@@ -112,7 +31,6 @@ func TestAccWorkitemtrackingprocessGroup_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "visible", "true"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "order"),
-					captureWitProcessGroupEvidence(tfNode),
 				),
 			},
 			{
@@ -250,25 +168,17 @@ func TestAccWorkitemtrackingprocessGroup_WithMultipleControlTypes(t *testing.T) 
 	const multivaluePublisher = "ms-devlabs"
 	const multivalueExtension = "vsts-extensions-multivalue-control"
 
-	// Serial on purpose: the extension is organisation-wide and
-	// TestAccWorkitemtrackingprocessControl_Contribution uninstalls it in its
-	// CheckDestroy. A serial test finishes before any parallel test starts, so
-	// the two never race over the extension (VS403120 "Contribution does not exist").
 	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
-			// Ensure the multivalue-control extension is installed before the test
-			// runs. Managing it as a Terraform resource causes TF1590010 flakiness
-			// when a previous test run left it installed. We install it directly via
-			// the API and clean up in CheckDestroy instead.
-			testutils.EnsureExtensionInstalled(t, multivaluePublisher, multivalueExtension)
-			witGroupWaitForExtensionContribution(t, multivaluePublisher, multivalueExtension)
+			// The multivalue-control extension is organisation-wide: UseExtension holds a
+			// cross-process lock, installs it only if absent and removes it afterwards only
+			// if this test installed it. Managing it as a Terraform resource fails with
+			// TF1590010 when a previous run left it installed.
+			testutils.UseExtension(t, multivaluePublisher, multivalueExtension)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy: func(s *terraform.State) error {
-			testutils.EnsureExtensionUninstalled(t, multivaluePublisher, multivalueExtension)
-			return testutils.CheckProcessDestroyed(s)
-		},
+		CheckDestroy:             testutils.CheckProcessDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config:       groupWithMultipleControlTypes(workItemTypeName, processName),
@@ -399,7 +309,7 @@ func groupWithMultipleControlTypes(workItemTypeName string, processName string) 
 %s
 
 # Note: the ms-devlabs.vsts-extensions-multivalue-control extension is installed
-# by the test PreCheck via EnsureExtensionInstalled (not managed as a Terraform
+# by the test PreCheck via UseExtension (not managed as a Terraform
 # resource) to avoid TF1590010 "already installed" failures in parallel/retry runs.
 
 resource "betterado_workitemtrackingprocess_group" "test" {
@@ -502,7 +412,6 @@ func TestAccWorkitemtrackingprocessGroup_Attributes(t *testing.T) {
 						firstGroupID = value
 						return nil
 					}),
-					captureWitProcessGroupEvidence(tfNode),
 				),
 			},
 			{
@@ -667,33 +576,4 @@ resource "betterado_workitemtrackingprocess_group" "test" {
   ]
 }
 `, workItemType, height, contributionID, height)
-}
-
-// witGroupWaitForExtensionContribution waits until a freshly installed extension's
-// contributions are known to the organisation: a layout write that references the
-// contribution right after the install is rejected with VS403120 until they are.
-func witGroupWaitForExtensionContribution(t *testing.T, publisher, extension string) {
-	t.Helper()
-	clients, err := getGroupDirectClient()
-	if err != nil {
-		t.Fatalf("building client: %v", err)
-	}
-	const (
-		timeout  = 2 * time.Minute
-		interval = 3 * time.Second
-		settle   = 20 * time.Second
-	)
-	deadline := time.Now().Add(timeout)
-	for {
-		installed, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(),
-			extensionmanagement.GetInstalledExtensionByNameArgs{PublisherName: &publisher, ExtensionName: &extension})
-		if err == nil && installed != nil && installed.Contributions != nil && len(*installed.Contributions) > 0 {
-			time.Sleep(settle)
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("extension %s.%s still has no contributions after %s (last error: %v)", publisher, extension, timeout, err)
-		}
-		time.Sleep(interval)
-	}
 }

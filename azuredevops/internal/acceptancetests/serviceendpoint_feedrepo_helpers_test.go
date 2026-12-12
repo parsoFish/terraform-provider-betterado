@@ -19,7 +19,7 @@ import (
 // holds it and not only in state.
 func checkSvcEpFeedRepoAPI(tfNode string, assert func(ep *serviceendpoint.ServiceEndpoint) error) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		_, ep, ok := fetchSvcEpForEvidence(s, tfNode)
+		ep, ok := fetchSvcEp(s, tfNode)
 		if !ok {
 			return fmt.Errorf("could not read the service endpoint behind %s from the API", tfNode)
 		}

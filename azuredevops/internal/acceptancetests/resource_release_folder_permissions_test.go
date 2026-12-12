@@ -3,16 +3,13 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -94,12 +91,58 @@ func TestAccReleaseFolderPermissions_basic(t *testing.T) {
 	})
 }
 
+// TestAccReleaseFolderPermissions_replace proves what replace does: with replace = false a permission the
+// configuration stops naming is kept, with replace = true it is cleared from the principal's entry.
+func TestAccReleaseFolderPermissions_replace(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	tfNode := "betterado_release_folder_permissions.test"
+	replaced := hclReleaseFolderPermissionsExtra(name, "replace = true", map[string]string{"ViewReleases": "allow"})
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkReleaseFolderPermissionsDestroyed(name),
+		Steps: []resource.TestStep{
+			{
+				Config: hclReleaseFolderPermissionsExtra(name, "replace = false", map[string]string{"ViewReleases": "allow", "DeleteReleases": "deny"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "false"),
+					checkReleaseFolderPermissionsACL(tfNode, name, map[string]string{"ViewReleases": "allow", "DeleteReleases": "deny"}),
+				),
+			},
+			{
+				// Merge: DeleteReleases is no longer named and is left as it is.
+				Config: hclReleaseFolderPermissionsExtra(name, "replace = false", map[string]string{"ViewReleases": "allow"}),
+				Check:  checkReleaseFolderPermissionsACL(tfNode, name, map[string]string{"ViewReleases": "allow", "DeleteReleases": "deny"}),
+			},
+			{
+				// Replace: whatever the configuration does not name is cleared from the entry.
+				Config: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "true"),
+					checkReleaseFolderPermissionsACL(tfNode, name, map[string]string{"ViewReleases": "allow", "DeleteReleases": "notset"}),
+				),
+			},
+			{
+				Config:             replaced,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 // releaseFolderPermissionsFolderPath is the path of the nested folder the permissions are set on.
 func releaseFolderPermissionsFolderPath(name string) string {
 	return `\FolderPerms-` + name + `\child`
 }
 
 func hclReleaseFolderPermissions(name string, permissions map[string]string) string {
+	return hclReleaseFolderPermissionsExtra(name, "", permissions)
+}
+
+// hclReleaseFolderPermissionsExtra is hclReleaseFolderPermissions with more arguments of the resource, such as replace.
+func hclReleaseFolderPermissionsExtra(name, extra string, permissions map[string]string) string {
 	var lines []string
 	for action, value := range permissions {
 		lines = append(lines, fmt.Sprintf("    %s = %q", action, value))
@@ -130,18 +173,19 @@ resource "betterado_release_folder_permissions" "test" {
   project_id = data.betterado_project.project.id
   path       = betterado_release_folder.child.path
   principal  = data.betterado_group.readers.descriptor
+  %[4]s
 
   permissions = {
 %[3]s
   }
 }
-`, name, SharedFixtureProjectName, strings.Join(lines, "\n"))
+`, name, SharedFixtureProjectName, strings.Join(lines, "\n"), extra)
 }
 
 // releaseFolderPermissionsACLReadBack reads the principal's permissions on the folder's token straight from the ACL.
 func releaseFolderPermissionsACLReadBack(clients *client.AggregatedClient, projectID, principal, token string) (map[securityhelper.ActionName]securityhelper.PermissionType, error) {
-	sn, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +205,7 @@ func releaseFolderPermissionsACLReadBack(clients *client.AggregatedClient, proje
 }
 
 // checkReleaseFolderPermissionsACL asserts the ACL of the folder's token carries the wanted permissions for the
-// principal, and captures the ACL as live evidence.
+// principal.
 func checkReleaseFolderPermissionsACL(tfNode, name string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -193,15 +237,6 @@ func checkReleaseFolderPermissionsACL(tfNode, name string, want map[string]strin
 			return nil
 		}); err != nil {
 			return err
-		}
-		namespaceUUID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.ReleaseManagement2)
-		acl, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
-			SecurityNamespaceId: &namespaceUUID,
-			Token:               &token,
-		})
-		if err == nil {
-			url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), namespaceUUID, token)
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-release-folder-permissions", url, acl)
 		}
 		return nil
 	}

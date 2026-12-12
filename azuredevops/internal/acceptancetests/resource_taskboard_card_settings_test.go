@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -32,7 +33,7 @@ resource "betterado_taskboard_card_settings" "test" {
 // taskboardCardSettingsPrepareTeam gives the team the test created the backlog
 // iteration and the team field (area path) of the fixture project's default team.
 // Until a team has both the service refuses its taskboard card settings
-// (TF400497, TF400499), and nothing else on the trunk sets them. It writes to the
+// (TF400497, TF400499), and nothing else in the provider sets them. It writes to the
 // team of this test only, which is destroyed with the test.
 func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
@@ -45,7 +46,7 @@ func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("building the client: %w", err)
 		}
 		project := rs.Primary.Attributes["project_id"]
-		defaults, err := clients.WorkClient.GetTeamSettings(clients.Ctx, adowork.GetTeamSettingsArgs{
+		defaults, err := clients.WorkClient.GetTeamSettings(context.Background(), adowork.GetTeamSettingsArgs{
 			Project: converter.String(project),
 			Team:    converter.String(SharedFixtureProjectName + " Team"),
 		})
@@ -55,7 +56,7 @@ func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 		if defaults == nil || defaults.BacklogIteration == nil || defaults.BacklogIteration.Id == nil {
 			return fmt.Errorf("the default team of the fixture project has no backlog iteration")
 		}
-		_, err = clients.WorkClient.UpdateTeamSettings(clients.Ctx, adowork.UpdateTeamSettingsArgs{
+		_, err = clients.WorkClient.UpdateTeamSettings(context.Background(), adowork.UpdateTeamSettingsArgs{
 			TeamSettingsPatch: &adowork.TeamSettingsPatch{BacklogIteration: defaults.BacklogIteration.Id},
 			Project:           converter.String(project),
 			Team:              converter.String(rs.Primary.ID),
@@ -64,7 +65,7 @@ func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("choosing the backlog iteration of team %s: %w", rs.Primary.ID, err)
 		}
 
-		fields, err := clients.WorkClient.GetTeamFieldValues(clients.Ctx, adowork.GetTeamFieldValuesArgs{
+		fields, err := clients.WorkClient.GetTeamFieldValues(context.Background(), adowork.GetTeamFieldValuesArgs{
 			Project: converter.String(project),
 			Team:    converter.String(SharedFixtureProjectName + " Team"),
 		})
@@ -74,7 +75,7 @@ func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 		if fields == nil || fields.DefaultValue == nil || fields.Values == nil {
 			return fmt.Errorf("the default team of the fixture project has no team field values")
 		}
-		_, err = clients.WorkClient.UpdateTeamFieldValues(clients.Ctx, adowork.UpdateTeamFieldValuesArgs{
+		_, err = clients.WorkClient.UpdateTeamFieldValues(context.Background(), adowork.UpdateTeamFieldValuesArgs{
 			Patch:   &adowork.TeamFieldValuesPatch{DefaultValue: fields.DefaultValue, Values: fields.Values},
 			Project: converter.String(project),
 			Team:    converter.String(rs.Primary.ID),
@@ -109,7 +110,7 @@ func TestAccTaskboardCardSettings_basic(t *testing.T) {
     { work_item_type = "Task", field_identifier = "System.AssignedTo", display_format = "FullName" },
     { work_item_type = "Bug", field_identifier = "System.Title" },`
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             taskboardCardCheckTeamDestroyed,
@@ -158,7 +159,7 @@ func TestAccTaskboardCardSettings_rejectsACardWithoutATitle(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{

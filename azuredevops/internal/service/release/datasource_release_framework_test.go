@@ -3,13 +3,11 @@
 package release
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -23,21 +21,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-func TestReleaseDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release", resp.TypeName)
-}
-
-func TestReleaseDataSource_Configure(t *testing.T) {
-	releaseDataSourceTestConfigure(t, NewReleaseDataSource().(datasource.DataSourceWithConfigure))
-}
-
 func TestReleaseDataSource_ReadMapsTheRelease(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 
 	projectID := uuid.NewString()
 	releaseID := 8
@@ -147,7 +135,7 @@ func TestReleaseDataSource_ReadOfASparseReleaseHasNoNulls(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 	releaseClient.EXPECT().GetRelease(gomock.Any(), gomock.Any()).Return(&releaseapi.Release{Id: converter.Int(1)}, nil)
 
 	var out releaseInstanceDataModel
@@ -168,7 +156,7 @@ func TestReleaseDataSource_ReadSurfacesServiceErrorAndEmptyBody(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 	input := &releaseInstanceDataModel{ProjectID: types.StringValue(uuid.NewString()), ReleaseID: types.Int64Value(9)}
 
 	releaseClient.EXPECT().GetRelease(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))

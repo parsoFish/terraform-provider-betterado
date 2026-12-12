@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -113,7 +114,6 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 						"data:azureSubscriptionName": azure.subscriptionName,
 						"param:azureEnvironment":     "AzureCloud",
 					}),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-kubernetes", svcEpKubernetesNode),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -205,7 +205,6 @@ func TestAccServiceEndpointKubernetes_serviceAccount(t *testing.T) {
 						"data:acceptUntrustedCerts":     "true",
 						"param:isCreatedFromSecretYaml": "true",
 					}),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-kubernetes-serviceaccount", svcEpKubernetesNode),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -479,7 +478,7 @@ func checkSvcEpKubernetesAPI(tfNode string, want map[string]string) resource.Tes
 			return err
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 			serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("reading service endpoint %s: %w", id, err)

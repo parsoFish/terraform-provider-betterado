@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -32,16 +33,13 @@ func TestAccLicensingAccountEntitlementsDataSource_all(t *testing.T) {
 						return err
 					}
 					top, skip := licensingAccountEntitlementsAccTop, 0
-					want, err := clients.LicensingReadsClient.ListAccountEntitlements(clients.Ctx, licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip})
+					want, err := clients.LicensingReadsClient.ListAccountEntitlements(context.Background(), licensingreads.ListAccountEntitlementsArgs{Top: &top, Skip: &skip})
 					if err != nil {
 						return fmt.Errorf("listing the licences from the API: %w", err)
 					}
 					if len(*want) == 0 {
 						return fmt.Errorf("the organization lists no licence, the data source cannot be compared")
 					}
-					// The evidence carries the count only: the licences are personal data.
-					_ = testutils.CaptureLiveEvidence("acceptance-data-licensing-account-entitlements",
-						memberEntitlement05VsspsURL("licensing/entitlements"), map[string]int{"count": len(*want)})
 					first := (*want)[0]
 					return resource.ComposeTestCheckFunc(
 						resource.TestCheckResourceAttr(ds, "id", "all"),
@@ -92,12 +90,12 @@ data "betterado_licensing_account_entitlements" "test" {
 					if err != nil {
 						return err
 					}
-					me, err := clients.LicensingReadsClient.GetMyAccountEntitlement(clients.Ctx)
+					me, err := clients.LicensingReadsClient.GetMyAccountEntitlement(context.Background())
 					if err != nil {
 						return fmt.Errorf("reading the calling identity's licence from the API: %w", err)
 					}
 					filter := fmt.Sprintf("name eq '%s'", *me.User.DisplayName)
-					want, err := clients.LicensingReadsClient.SearchAccountEntitlements(clients.Ctx, licensingreads.SearchAccountEntitlementsArgs{Filter: &filter})
+					want, err := clients.LicensingReadsClient.SearchAccountEntitlements(context.Background(), licensingreads.SearchAccountEntitlementsArgs{Filter: &filter})
 					if err != nil {
 						return fmt.Errorf("searching the licences through the API: %w", err)
 					}
@@ -113,8 +111,6 @@ data "betterado_licensing_account_entitlements" "test" {
 					if !found {
 						return fmt.Errorf("the search did not find the calling identity")
 					}
-					_ = testutils.CaptureLiveEvidence("acceptance-data-licensing-account-entitlements-search",
-						memberEntitlement05VsspsURL("licensing/entitlements/search"), map[string]int{"count": len(*want.AccountEntitlements)})
 					return resource.ComposeTestCheckFunc(
 						resource.TestCheckResourceAttr(ds, "entitlements.#", fmt.Sprint(len(*want.AccountEntitlements))),
 						resource.TestCheckTypeSetElemNestedAttrs(ds, "entitlements.*", map[string]string{"user_id": me.UserId.String()}),

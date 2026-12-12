@@ -232,7 +232,11 @@ func (r *SecureFileResource) Create(ctx context.Context, req resource.CreateRequ
 // rollbackCreate removes a file whose creation failed half way, so the failed apply does
 // not leave an object that is in neither state nor configuration.
 func (r *SecureFileResource) rollbackCreate(ctx context.Context, projectID string, fileID uuid.UUID, resp *resource.CreateResponse) {
-	if err := r.client.SecureFilesClient.DeleteSecureFile(ctx, &securefiles.DeleteSecureFileArgs{
+	// A cancelled apply still removes what it half made: the cleanup does not run on the request's
+	// cancellation, only on its own bound.
+	cleanup, done := utils.CleanupContext(ctx)
+	defer done()
+	if err := r.client.SecureFilesClient.DeleteSecureFile(cleanup, &securefiles.DeleteSecureFileArgs{
 		Project: &projectID, SecureFileID: &fileID,
 	}); err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddWarning("Secure file left behind",
@@ -364,7 +368,11 @@ func (r *SecureFileResource) Delete(ctx context.Context, req resource.DeleteRequ
 		return
 	}
 	projectID := model.ProjectID.ValueString()
-	if err := r.client.SecureFilesClient.DeleteSecureFile(ctx, &securefiles.DeleteSecureFileArgs{
+	// A cancelled apply still removes what it half made: the cleanup does not run on the request's
+	// cancellation, only on its own bound.
+	cleanup, done := utils.CleanupContext(ctx)
+	defer done()
+	if err := r.client.SecureFilesClient.DeleteSecureFile(cleanup, &securefiles.DeleteSecureFileArgs{
 		Project: &projectID, SecureFileID: &fileID,
 	}); err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting secure file", err.Error())

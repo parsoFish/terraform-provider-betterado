@@ -31,7 +31,7 @@ func build05NewEnv(t *testing.T) build05Env {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockBuildClient(ctrl)
-	return build05Env{mock: mock, client: &client.AggregatedClient{BuildClient: mock, Ctx: context.Background()}}
+	return build05Env{mock: mock, client: &client.AggregatedClient{BuildClient: mock}}
 }
 
 // build05Err builds the error the SDK returns for a failed call.
@@ -56,7 +56,6 @@ func build05DataSourceRead(t *testing.T, d datasource.DataSource, cfg any) *data
 	return resp
 }
 
-// build05Schema returns the schema of a data source.
 func build05Schema(t *testing.T, d datasource.DataSource) dsschema.Schema {
 	t.Helper()
 	var resp datasource.SchemaResponse

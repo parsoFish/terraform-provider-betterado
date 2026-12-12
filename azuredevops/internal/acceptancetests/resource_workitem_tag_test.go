@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -23,7 +23,7 @@ import (
 // workItemTagAccClient builds an AggregatedClient from the AZDO env vars, for the
 // read-back and destroy checks (the provider factories do not expose Meta).
 func workItemTagAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // workItemTagAccHCL tags a work item of the shared fixture project and adopts the
@@ -66,12 +66,12 @@ func workItemTagAccLive(s *terraform.State, node string) (*workitemtracking.Work
 		return nil, err
 	}
 	project, id := res.Primary.Attributes["project_id"], res.Primary.ID
-	return clients.WorkItemTrackingClient.GetTag(clients.Ctx, workitemtracking.GetTagArgs{Project: &project, TagIdOrName: &id})
+	return clients.WorkItemTrackingClient.GetTag(context.Background(), workitemtracking.GetTagArgs{Project: &project, TagIdOrName: &id})
 }
 
 // workItemTagAccCheckLive asserts the live tag carries the name and the id of the
-// state, and captures the evidence. The service shows a rename a few seconds late,
-// so the name is awaited rather than read once.
+// state. The service shows a rename a few seconds late, so the name is awaited
+// rather than read once.
 func workItemTagAccCheckLive(node, wantName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		var tag *workitemtracking.WorkItemTagDefinition
@@ -96,8 +96,6 @@ func workItemTagAccCheckLive(node, wantName string) resource.TestCheckFunc {
 		if tag.LastUpdated == nil || attrs["last_updated"] == "" {
 			return fmt.Errorf("last_updated must be set (live %v, state %q)", tag.LastUpdated, attrs["last_updated"])
 		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/tags/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], tag.Id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitem_tag", url, tag)
 		return nil
 	}
 }
@@ -114,7 +112,7 @@ func workItemTagAccDestroyed(s *terraform.State) error {
 		}
 		project, id := res.Primary.Attributes["project_id"], res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.WorkItemTrackingClient.GetTag(clients.Ctx, workitemtracking.GetTagArgs{Project: &project, TagIdOrName: &id})
+			_, getErr := clients.WorkItemTrackingClient.GetTag(context.Background(), workitemtracking.GetTagArgs{Project: &project, TagIdOrName: &id})
 			if getErr == nil {
 				return fmt.Errorf("tag %s still exists after destroy", id)
 			}

@@ -143,7 +143,7 @@ func TestReleaseDefinitionCreate_keepsPlannedValuesOnStaleResponse(t *testing.T)
 		},
 	)
 	mockRelease.EXPECT().GetDefinitionTags(gomock.Any(), gomock.Any()).Return(&[]string{}, nil)
-	r.client = &client.AggregatedClient{ReleaseClient: mockRelease, Ctx: ctx}
+	r.client = &client.AggregatedClient{ReleaseClient: mockRelease}
 
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)}}
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &resp)

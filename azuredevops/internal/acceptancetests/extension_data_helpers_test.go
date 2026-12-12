@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -29,18 +30,7 @@ type extensionMgmtHost struct {
 // env vars: ProtoV6ProviderFactories does not hand the test a configured
 // provider.
 func extensionMgmtDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
-}
-
-// extensionMgmtOrgName returns the organisation name from AZDO_ORG_SERVICE_URL.
-func extensionMgmtOrgName() string {
-	parts := strings.Split(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "/")
-	return parts[len(parts)-1]
-}
-
-// extensionMgmtURL renders a GET url on the extension management host for evidence capture.
-func extensionMgmtURL(route string) string {
-	return fmt.Sprintf("https://extmgmt.dev.azure.com/%s/_apis/ExtensionManagement/%s?api-version=7.1-preview.1", extensionMgmtOrgName(), route)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // extensionMgmtFindHost picks an installed extension to work against: the first,
@@ -53,7 +43,7 @@ func extensionMgmtFindHost(t *testing.T, needRegistration bool) extensionMgmtHos
 	if err != nil {
 		t.Fatalf("building the ADO client: %v", err)
 	}
-	installed, err := clients.ExtensionManagementClient.GetInstalledExtensions(clients.Ctx, extensionmanagement.GetInstalledExtensionsArgs{})
+	installed, err := clients.ExtensionManagementClient.GetInstalledExtensions(context.Background(), extensionmanagement.GetInstalledExtensionsArgs{})
 	if err != nil {
 		t.Fatalf("listing installed extensions: %v", err)
 	}
@@ -91,7 +81,7 @@ func extensionMgmtGetDocument(host extensionMgmtHost, scopeType, scopeValue, col
 	if err != nil {
 		return nil, err
 	}
-	return clients.ExtensionMgmtDataClient.GetDocument(clients.Ctx, &extensionmgmtdata.DocumentArgs{
+	return clients.ExtensionMgmtDataClient.GetDocument(context.Background(), &extensionmgmtdata.DocumentArgs{
 		CollectionArgs: extensionmgmtdata.CollectionArgs{
 			PublisherName: &host.Publisher, ExtensionName: &host.Extension,
 			ScopeType: &scopeType, ScopeValue: &scopeValue, CollectionName: &collection,

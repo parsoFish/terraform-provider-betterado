@@ -18,11 +18,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 )
-
-// tagDefinitionUUIDPattern matches a canonical UUID.
-var tagDefinitionUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // Compile-time interface checks.
 var (
@@ -39,7 +38,6 @@ type TagDefinitionResource struct {
 	settleCfg writeSettleConfig
 }
 
-// NewTagDefinitionResource returns a new resource.Resource.
 func NewTagDefinitionResource() resource.Resource {
 	return &TagDefinitionResource{}
 }
@@ -69,7 +67,7 @@ func (r *TagDefinitionResource) Schema(_ context.Context, _ resource.SchemaReque
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The id of the project the tag definition is scoped to.",
-				Validators:    []validator.String{stringvalidator.RegexMatches(tagDefinitionUUIDPattern, "must be a valid UUID")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"name": schema.StringAttribute{
@@ -287,7 +285,7 @@ func (r *TagDefinitionResource) Delete(ctx context.Context, req resource.DeleteR
 		resp.Diagnostics.AddError("deleting tag definition", err.Error())
 		return
 	}
-	if err := r.client.TaggingClient.DeleteTag(ctx, scope, tagID); err != nil && !tagging.IsNotFound(err) {
+	if err := r.client.TaggingClient.DeleteTag(ctx, scope, tagID); err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("deleting tag definition", err.Error())
 	}
 }
@@ -321,7 +319,7 @@ func findTagDefinition(ctx context.Context, c tagging.Client, scope, tagID uuid.
 	}
 	tag, err := c.GetTag(ctx, scope, tagID)
 	if err != nil {
-		if tagging.IsNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			return nil, nil
 		}
 		return nil, err

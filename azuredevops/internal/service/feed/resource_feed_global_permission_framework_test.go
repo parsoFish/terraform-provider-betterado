@@ -5,6 +5,7 @@ package feed
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,7 +50,7 @@ func feedGlobalPermissionTestResource(t *testing.T) (*feedGlobalPermissionResour
 	feedGlobalPermissionPollInterval, feedGlobalPermissionPollTimeout = time.Millisecond, 50*time.Millisecond
 	t.Cleanup(func() { feedGlobalPermissionPollInterval, feedGlobalPermissionPollTimeout = fast, fastTimeout })
 	return &feedGlobalPermissionResource{client: &client.AggregatedClient{
-		FeedClient: m.feed, GraphClient: m.graph, IdentityClient: m.identity, Ctx: context.Background(),
+		FeedClient: m.feed, GraphClient: m.graph, IdentityClient: m.identity,
 	}}, m
 }
 
@@ -244,8 +246,8 @@ func TestFeedGlobalPermissionResource_IdentityGone(t *testing.T) {
 	m.graph.EXPECT().GetStorageKey(gomock.Any(), gomock.Any()).Return(nil, feedWP05NotFound())
 	assert.False(t, feedWP05Delete(t, r, feedGlobalPermissionTestState("feedCreator")).Diagnostics.HasError())
 
-	assert.False(t, feedGlobalPermissionNotFound(errors.New("boom")))
-	assert.False(t, feedGlobalPermissionNotFound(nil))
+	assert.False(t, utils.ResponseWasStatusCode(errors.New("boom"), http.StatusNotFound))
+	assert.False(t, utils.ResponseWasStatusCode(nil, http.StatusNotFound))
 }
 
 func TestFeedGlobalPermissionResource_Update(t *testing.T) {

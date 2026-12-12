@@ -4,9 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -33,7 +31,6 @@ func TestAccFeedIdsDataSource_listsTheFeedsOfAProjectAndTheOrganisation(t *testi
 					resource.TestCheckResourceAttr("data.betterado_feed_ids.organization", "id", "organization"),
 					checkFeedIdsListsFeed("data.betterado_feed_ids.project", feedName),
 					checkFeedIdsListsFeed("data.betterado_feed_ids.organization", feedName),
-					captureFeedIdsEvidence("data.betterado_feed_ids.project"),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -82,31 +79,6 @@ func checkFeedIdsListsFeed(node, feedName string) resource.TestCheckFunc {
 		if found != 1 {
 			return fmt.Errorf("%s lists feed %q %d times, want once (of %d feeds)", node, feedName, found, count)
 		}
-		return nil
-	}
-}
-
-// captureFeedIdsEvidence does a real GET of the FeedIds route and persists the
-// response as live evidence. Best-effort: it never fails the test.
-func captureFeedIdsEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		ds, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		projectID := ds.Primary.ID
-		ids, err := clients.FeedPackagesClient.GetFeedIds(clients.Ctx, projectID)
-		if err != nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		feedsURL := strings.Replace(orgURL, "https://dev.azure.com/", "https://feeds.dev.azure.com/", 1)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-ids",
-			fmt.Sprintf("%s/%s/_apis/Packaging/FeedIds?api-version=7.1-preview.1", feedsURL, projectID), ids)
 		return nil
 	}
 }

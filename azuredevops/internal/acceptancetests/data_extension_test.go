@@ -4,14 +4,11 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -63,7 +60,6 @@ func TestAccExtensionDataSource_builtIn(t *testing.T) {
 					resource.TestCheckResourceAttrSet(extensionDataNode, "service_instance_type"),
 					checkExtensionDataAttributesSet(extensionDataNode),
 					checkExtensionMatchesService(extensionDataNode),
-					captureExtensionDataEvidence(extensionDataNode),
 				),
 			},
 			{
@@ -79,7 +75,7 @@ func TestAccExtensionDataSource_builtIn(t *testing.T) {
 // data source holds the same values as the resource.
 func TestAccExtensionDataSource_installed(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
@@ -117,31 +113,6 @@ func TestAccExtensionDataSource_notInstalled(t *testing.T) {
 			},
 		},
 	})
-}
-
-// captureExtensionDataEvidence writes the live GET of the extension the data source read.
-func captureExtensionDataEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return fmt.Errorf("data source %s not found in state", node)
-		}
-		publisherID, extensionID := res.Primary.Attributes["publisher_id"], res.Primary.Attributes["extension_id"]
-		clients, err := getDirectExtensionClient()
-		if err != nil {
-			return nil
-		}
-		ext, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(clients.Ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
-			PublisherName: &publisherID, ExtensionName: &extensionID,
-		})
-		if err != nil {
-			return nil
-		}
-		url := fmt.Sprintf("https://extmgmt.dev.azure.com/%s/_apis/extensionmanagement/installedextensionsbyname/%s/%s?api-version=7.1-preview.1",
-			extractExtensionOrgName(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")), publisherID, extensionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-extension", url, ext)
-		return nil
-	}
 }
 
 func hclExtensionDataSource(publisherID, extensionID string) string {

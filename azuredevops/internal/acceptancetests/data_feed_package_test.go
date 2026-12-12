@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -51,7 +51,6 @@ func TestAccFeedPackageDataSource_findsAPackageByNameAndByID(t *testing.T) {
 					resource.TestCheckResourceAttr(byID, "name", pkgName),
 					resource.TestCheckResourceAttr(byID, "versions.#", "2"),
 					checkFeedPackageVersions(byID, "1.0.0", "1.1.0"),
-					captureFeedPackageEvidence(ref, byID),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -78,7 +77,7 @@ func feedPackagePublishTwoVersions(t *testing.T, ref *feedPackagesFeedRef, name 
 	feedID, projectID := ref.get()
 	protocol := "npm"
 	if err := feedPackagesWait(name+" in the package list", func() error {
-		listed, listErr := clients.FeedClient.GetPackages(clients.Ctx, feedapi.GetPackagesArgs{
+		listed, listErr := clients.FeedClient.GetPackages(context.Background(), feedapi.GetPackagesArgs{
 			FeedId: &feedID, Project: &projectID, ProtocolType: &protocol, PackageNameQuery: &name, IncludeAllVersions: boolPtrFeedPackage(true),
 		})
 		if listErr != nil {
@@ -112,34 +111,6 @@ func checkFeedPackageVersions(node string, want ...string) resource.TestCheckFun
 				return fmt.Errorf("%s does not report version %s (reports %v)", node, v, got)
 			}
 		}
-		return nil
-	}
-}
-
-// captureFeedPackageEvidence does a real GET of the package and persists the
-// response as live evidence. Best-effort: it never fails the test.
-func captureFeedPackageEvidence(ref *feedPackagesFeedRef, node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		ds, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		feedID, projectID := ref.get()
-		packageID := ds.Primary.ID
-		pkg, err := clients.FeedClient.GetPackage(clients.Ctx, feedapi.GetPackageArgs{
-			FeedId: &feedID, Project: &projectID, PackageId: &packageID, IncludeAllVersions: boolPtrFeedPackage(true),
-		})
-		if err != nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		feedsURL := strings.Replace(orgURL, "https://dev.azure.com/", "https://feeds.dev.azure.com/", 1)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-package",
-			fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/packages/%s?includeAllVersions=true&api-version=7.1", feedsURL, projectID, feedID, packageID), pkg)
 		return nil
 	}
 }

@@ -178,7 +178,6 @@ func TestAccPipelineApproval(t *testing.T) {
 						resource.TestCheckResourceAttr(reassignedNode, "steps.0.history.0.created_by.id", me),
 						resource.TestCheckResourceAttrSet(reassignedNode, "steps.0.history.0.created_on"),
 						func(*terraform.State) error {
-							pipelineApprovalAccCapture("acceptance-resource-pipeline_approval", deferred)
 							return nil
 						},
 					},

@@ -41,12 +41,6 @@ func speTestRunDataSource(t *testing.T, d *ServicePrincipalEntitlementDataSource
 	return resp, got
 }
 
-func TestServicePrincipalEntitlementDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewServicePrincipalEntitlementDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	require.Equal(t, "betterado_service_principal_entitlement", resp.TypeName)
-}
-
 func TestServicePrincipalEntitlementDataSource_ReadsByID(t *testing.T) {
 	r, mock := speTestMockedResource(t)
 	api := speTestAPIEntitlement(licensing.AccountLicenseTypeValues.EarlyAdopter, licensing.LicensingSourceValues.Account,

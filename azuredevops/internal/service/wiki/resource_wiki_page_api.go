@@ -104,7 +104,6 @@ func updateWikiPageContent(ctx context.Context, c azwiki.Client, a wikiPageAddre
 	return err
 }
 
-// deleteWikiPage deletes a page.
 func deleteWikiPage(ctx context.Context, c azwiki.Client, a wikiPageAddress, comment *string) error {
 	if a.byPath() {
 		_, err := c.DeletePage(ctx, azwiki.DeletePageArgs{
