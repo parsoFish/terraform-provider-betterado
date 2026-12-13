@@ -518,6 +518,7 @@ func (r *feedPermissionFrameworkResource) waitForPermission(ctx context.Context,
 		What:      fmt.Sprintf("role %q to be set directly on feed %s for identity %s", want, feedID, identityDescriptor),
 		Timeout:   retry.Or(timeout, feedPermissionPollTimeout),
 		Interval:  interval,
+		Stable:    feedSettleStableReads,
 		Retryable: utils.ResponseWasNotFound,
 	}, func(context.Context) (*feedapi.FeedPermission, bool, error) {
 		perm, err := r.findPermission(ctx, feedID, projectID, identityDescriptor)

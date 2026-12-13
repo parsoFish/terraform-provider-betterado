@@ -275,8 +275,10 @@ func TestUnitFeedPermission_createWaitsOutAStaleReadAndIgnoresInheritedRows(t *t
 				return nil, nil
 			}),
 		h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&stale, nil),
-		h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&stale, nil),
 		h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&fresh, nil),
+		// another replica still lags: the streak starts again
+		h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&stale, nil),
+		h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&fresh, nil).Times(feedSettleStableReads),
 	)
 
 	plan := feedPermissionTestPlan(t, h, feedPermissionTestModel("", "reader"))
@@ -314,7 +316,7 @@ func TestUnitFeedPermission_updateWaitsForTheNewRoleNotTheOldRow(t *testing.T) {
 		h.feed.EXPECT().SetFeedPermissions(gomock.Any(), gomock.Any()).Return(nil, nil),
 		// The row exists but still carries the old role: the poll must go on.
 		h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&old, nil),
-		h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&updated, nil),
+		h.feed.EXPECT().GetFeedPermissions(gomock.Any(), gomock.Any()).Return(&updated, nil).Times(feedSettleStableReads),
 	)
 
 	prior := feedPermissionTestModel("", "reader")
