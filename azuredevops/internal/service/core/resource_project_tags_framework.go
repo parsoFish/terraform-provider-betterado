@@ -59,7 +59,7 @@ func (r *ProjectTagsResource) Metadata(_ context.Context, _ resource.MetadataReq
 
 func (r *ProjectTagsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages the tags of an Azure DevOps project: the whole set. Creating it on a project that has tags `tags` does not name fails; name them or import the project's tags first.",
+		Description: "Manages the tags of an Azure DevOps project: the whole set. Creating it on a project that already has other tags fails and names them: add them to the configuration, or import the resource first.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
