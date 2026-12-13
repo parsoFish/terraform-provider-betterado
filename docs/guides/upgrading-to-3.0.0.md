@@ -738,6 +738,7 @@ The provider goes from 141 resources and 60 data sources in 2.0.2 to 296 resourc
 * `betterado_git_repository_branch` no longer fails with 'Update not supported' when a `ref_branch`, `ref_tag` or `ref_commit_id` is configured on a branch that was imported (the ref is recorded in state).
 * data source betterado_git_repositories with a name filter and no project no longer returns every repository when none matches the name; it returns an empty list.
 * `betterado_feed` now renames in place instead of destroying and recreating the feed (and soft-deleting its packages), and `update` sends the changed fields instead of an empty request.
+* `betterado_feed` waits after an update or a restore, up to a minute, until reads show what was written, so the next plan no longer shows the change again; if the service is still behind it warns, and state holds what the service accepted.
 * `data.betterado_feed` now fails with "Feed not found" when the feed does not exist instead of returning an empty data source.
 * `betterado_feed_permission` id is now derived (`<feed_id>/<identity_descriptor>`, with the project id prefixed for project feeds) instead of a random value, so an imported resource has an id; legacy ids are migrated on the next refresh.
 * `betterado_feed_permission` no longer reads an inherited role back as the directly set role, no longer treats an inherited role as an existing permission on create, and waits for the written role to be visible before saving state.

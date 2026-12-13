@@ -22,9 +22,10 @@ const (
 	// teamConvergeInterval is the pause between those reads.
 	teamConvergeInterval = 2 * time.Second
 	// teamConvergeStableReads is how many reads in a row must show the write.
-	// Reads served by different replicas can flip between the old and the new
-	// value for a short while, so one matching read is not proof.
-	teamConvergeStableReads = 3
+	// Reads are served by replicas that answer a few seconds apart and can flip
+	// between the old and the new value; three agreeing reads were still
+	// followed by a stale one in the acceptance runs.
+	teamConvergeStableReads = 6
 )
 
 // teamConvergeConfig is the bound of a team write's wait: the same as every other settle.

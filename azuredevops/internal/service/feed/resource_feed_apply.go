@@ -17,7 +17,59 @@ var (
 	// consistent). Variables so tests can shorten them.
 	feedRestorePollInterval time.Duration // zero: the retry package's default
 	feedRestoreTimeout      = 2 * time.Minute
+	// feedSettleInterval is the pause between the reads of settleFeed. A variable
+	// so tests can shorten it.
+	feedSettleInterval = time.Second
+	// feedSettleTimeout bounds that wait. A variable so tests can shorten it.
+	feedSettleTimeout = time.Minute
 )
+
+// feedSettleStableReads is how many reads in a row must show a feed write: reads
+// are served by replicas that catch up one at a time, so a read that shows the
+// write can be followed by one that does not.
+const feedSettleStableReads = 5
+
+// settleFeed waits until reads of the feed show what was written, so that the
+// next refresh does not plan the write again. State is built from the write's
+// own response (written) and the service has accepted the write, so a wait that
+// does not finish is a warning, never an error: an error would leave a restored
+// feed out of state.
+func (r *feedFrameworkResource) settleFeed(ctx context.Context, written feedModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+	feedID, projectID := written.ID.ValueString(), written.ProjectID.ValueString()
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("feed %s to read back as written", feedID),
+		Timeout:  feedSettleTimeout,
+		Interval: feedSettleInterval,
+		Stable:   feedSettleStableReads,
+	}, func(ctx context.Context) (bool, error) {
+		got, err := r.client.FeedClient.GetFeed(ctx, feedapi.GetFeedArgs{FeedId: &feedID, Project: nilIfEmpty(projectID)})
+		if err != nil {
+			return false, err
+		}
+		return feedShowsWrite(ctx, written, got)
+	})
+	if err != nil {
+		diags.AddWarning("The feed did not read back as written",
+			fmt.Sprintf("The service accepted the write of feed %s, so it is stored in state, but a plan run now can still show the earlier values: %s", feedID, err))
+	}
+	return diags
+}
+
+// feedShowsWrite reports whether a read of the feed leaves nothing to send to
+// reach what was written.
+func feedShowsWrite(ctx context.Context, written feedModel, got *feedapi.Feed) (bool, error) {
+	if got == nil || got.Id == nil || got.DeletedDate != nil {
+		return false, nil
+	}
+	read, diags := feedFlatten(ctx, written, got)
+	body, d := feedUpdateBody(ctx, written, read)
+	diags.Append(d...)
+	if diags.HasError() {
+		return false, fmt.Errorf("%s: %s", diags.Errors()[0].Summary(), diags.Errors()[0].Detail())
+	}
+	return body == nil && read.IsEnabled.Equal(written.IsEnabled), nil
+}
 
 // patchFeed sends one PATCH and returns the feed the service answered with.
 func (r *feedFrameworkResource) patchFeed(ctx context.Context, feedID string, projectID string, body *feedapi.FeedUpdate) (*feedapi.Feed, error) {
@@ -78,7 +130,8 @@ func (r *feedFrameworkResource) applyUpdate(ctx context.Context, plan, current f
 			return current, diags
 		}
 	}
-	if last == nil {
+	wrote := last != nil
+	if !wrote {
 		// Nothing was written (only the features block changed): read the
 		// feed so every computed attribute is known.
 		got, err := r.client.FeedClient.GetFeed(ctx, feedapi.GetFeedArgs{FeedId: &feedID, Project: nilIfEmpty(projectID)})
@@ -90,6 +143,9 @@ func (r *feedFrameworkResource) applyUpdate(ctx context.Context, plan, current f
 	}
 	final, d := feedFlatten(ctx, plan, last)
 	diags.Append(d...)
+	if wrote && !diags.HasError() {
+		diags.Append(r.settleFeed(ctx, final)...)
+	}
 	return final, diags
 }
 
@@ -128,6 +184,9 @@ func (r *feedFrameworkResource) applyFollowUp(ctx context.Context, plan, current
 	}
 	final, d := feedFlatten(ctx, plan, last)
 	diags.Append(d...)
+	if !diags.HasError() {
+		diags.Append(r.settleFeed(ctx, final)...)
+	}
 	return final, diags
 }
 

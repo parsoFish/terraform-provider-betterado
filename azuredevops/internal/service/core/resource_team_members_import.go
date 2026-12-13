@@ -75,7 +75,7 @@ func (r *TeamMembersResource) readMembers(ctx context.Context, team *adocore.Web
 func (r *TeamMembersResource) settleMembers(ctx context.Context, team *adocore.WebApiTeam, want []string, overwrite bool) error {
 	cfg := r.converge
 	if cfg == (teamConvergeConfig{}) {
-		cfg = defaultTeamMembersConverge
+		cfg = defaultTeamConverge
 	}
 	return settleTeamMembersAfterWrite(ctx, func(ctx context.Context) ([]string, error) {
 		return r.readMembers(ctx, team)
