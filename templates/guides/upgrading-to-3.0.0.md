@@ -723,6 +723,7 @@ The provider goes from 141 resources and 60 data sources in 2.0.2 to 296 resourc
 * destroying `betterado_team_members` no longer fails when the team or project was already deleted outside Terraform.
 * `betterado_team_administrators` no longer hides the removal of every managed administrator outside Terraform, waits for the service to show a change, and can be destroyed after its team or project was deleted.
 * `betterado_project_tags` is removed from state when its project was deleted outside Terraform, can be destroyed after that, and waits for the service to show a change.
+* `betterado_project_tags` manages the whole set of tags: creating it on a project that has tags the configuration does not name fails with their names and writes nothing. Name them in `tags`, or import the resource by project id so that the plan shows their removal.
 * betterado_workitemtrackingprocess_inherited_control no longer leaves label unknown after apply, no longer drops the resource from state on a read error other than not-found, and waits for the layout to reflect a customisation before storing state.
 * betterado_workitemtrackingprocess_inherited_page no longer drops itself from state when a read fails for a reason other than the page being gone; the error is reported.
 * betterado_workitemtrackingprocess_inherited_page waits for the service to reflect a label change before saving state.

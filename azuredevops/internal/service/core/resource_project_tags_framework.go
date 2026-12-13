@@ -3,7 +3,9 @@ package core
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -57,7 +59,7 @@ func (r *ProjectTagsResource) Metadata(_ context.Context, _ resource.MetadataReq
 
 func (r *ProjectTagsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages tags on an Azure DevOps project.",
+		Description: "Manages the tags of an Azure DevOps project: the whole set. Creating it on a project that has tags `tags` does not name fails; name them or import the project's tags first.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -121,6 +123,20 @@ func (r *ProjectTagsResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
+	model.ID = types.StringValue(projectID.String())
+	unmanaged, err := r.unmanagedTags(ctx, model)
+	if err != nil {
+		resp.Diagnostics.AddError("reading project tags before create", err.Error())
+		return
+	}
+	if len(unmanaged) > 0 {
+		resp.Diagnostics.AddError("The project already has other tags", fmt.Sprintf(
+			"betterado_project_tags manages every tag of project %[1]s, which also has: %[2]s. Nothing was changed. "+
+				"Add them to tags, or run terraform import for this resource with the ID %[1]s so that the plan shows their removal.",
+			projectID, strings.Join(unmanaged, ", ")))
+		return
+	}
+
 	tags := r.expandTags(ctx, model.Tags)
 	if err := r.client.CoreClient.SetProjectProperties(ctx, adocore.SetProjectPropertiesArgs{
 		PatchDocument: tags,
@@ -130,7 +146,6 @@ func (r *ProjectTagsResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	model.ID = types.StringValue(projectID.String())
 	if err := r.settleTags(ctx, &model, r.flattenTagsFromSet(ctx, model.Tags)); err != nil {
 		resp.Diagnostics.AddError("reading project tags after create", err.Error())
 		return
@@ -294,6 +309,35 @@ func (r *ProjectTagsResource) flattenTagsFromSet(ctx context.Context, s types.Se
 	var tagNames []string
 	s.ElementsAs(ctx, &tagNames, false)
 	return tagNames
+}
+
+// projectTagsUnmanagedTimeout bounds how long a create waits for tags it does not name to go
+// away: reads can still show the tags of a resource that was destroyed a moment ago. A variable
+// so tests can shorten it.
+var projectTagsUnmanagedTimeout = 15 * time.Second
+
+// unmanagedTags returns the tags the project holds that the plan does not name. The resource
+// manages the whole set, so a create over them could never read back as planned, and removing
+// them would be a change the plan did not show.
+func (r *ProjectTagsResource) unmanagedTags(ctx context.Context, plan projectTagsModel) ([]string, error) {
+	want := r.flattenTagsFromSet(ctx, plan.Tags)
+	unmanaged, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the project to have no tags besides the planned ones",
+		Timeout:  projectTagsUnmanagedTimeout,
+		Interval: defaultProjectTagsConverge.interval,
+	}, func(ctx context.Context) ([]string, bool, error) {
+		current := plan
+		if err := r.readTags(ctx, &current); err != nil {
+			return nil, false, err
+		}
+		others := difference(r.flattenTagsFromSet(ctx, current.Tags), want)
+		return others, len(others) == 0, nil
+	})
+	if err != nil && (!retry.IsTimeout(err) || retry.ContextEnded(err)) {
+		return nil, err
+	}
+	sort.Strings(unmanaged)
+	return unmanaged, nil
 }
 
 func (r *ProjectTagsResource) readTags(ctx context.Context, model *projectTagsModel) error {

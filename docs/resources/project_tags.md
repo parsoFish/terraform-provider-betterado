@@ -3,12 +3,12 @@
 page_title: "betterado_project_tags Resource - betterado"
 subcategory: ""
 description: |-
-  Manages tags on an Azure DevOps project.
+  Manages the tags of an Azure DevOps project: the whole set. Creating it on a project that has tags tags does not name fails; name them or import the project's tags first.
 ---
 
 # betterado_project_tags (Resource)
 
-Manages tags on an Azure DevOps project.
+Manages the tags of an Azure DevOps project: the whole set. Creating it on a project that has tags `tags` does not name fails; name them or import the project's tags first.
 
 ## Example Usage
 
