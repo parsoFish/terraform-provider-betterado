@@ -11,7 +11,7 @@ import (
 )
 
 // agentPoolNameNotBlank rejects a name that is empty or only whitespace
-// (the SDKv2 StringIsNotWhiteSpace behaviour).
+// (as provider 2.0.2 did).
 type agentPoolNameNotBlank struct{}
 
 func (agentPoolNameNotBlank) Description(_ context.Context) string {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -33,11 +34,11 @@ func identitySnapshotAccResolve(t *testing.T) identitySnapshotAccFixture {
 		t.Fatalf("identity snapshot: building the API client: %v", err)
 	}
 	name := SharedFixtureProjectName
-	project, err := clients.CoreClient.GetProject(clients.Ctx, adocore.GetProjectArgs{ProjectId: &name})
+	project, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: &name})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("identity snapshot: looking up the shared fixture project: %v", err)
 	}
-	scope, err := clients.IdentityClient.GetScopeById(clients.Ctx, identity.GetScopeByIdArgs{ScopeId: project.Id})
+	scope, err := clients.IdentityClient.GetScopeById(context.Background(), identity.GetScopeByIdArgs{ScopeId: project.Id})
 	if err != nil || scope == nil || scope.Id == nil {
 		t.Fatalf("identity snapshot: looking up the identity scope of project %s: %v", project.Id, err)
 	}
@@ -96,7 +97,7 @@ func TestAccIdentitySnapshotDataSource_basic(t *testing.T) {
 }
 
 // identitySnapshotAccCheckMatchesAPI checks the scope and the default project
-// groups in state against the live API and records the scope as live evidence.
+// groups in state against the live API.
 func identitySnapshotAccCheckMatchesAPI(node string, fixture identitySnapshotAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
@@ -123,7 +124,7 @@ func identitySnapshotAccCheckMatchesAPI(node string, fixture identitySnapshotAcc
 		}
 
 		scopeID := fixture.scope.Id.String()
-		snapshot, err := fixture.clients.IdentityClient.GetIdentitySnapshot(fixture.clients.Ctx,
+		snapshot, err := fixture.clients.IdentityClient.GetIdentitySnapshot(context.Background(),
 			identity.GetIdentitySnapshotArgs{ScopeId: &scopeID})
 		if err != nil || snapshot == nil {
 			return fmt.Errorf("reading the snapshot of scope %s from the API: %v", scopeID, err)
@@ -131,8 +132,6 @@ func identitySnapshotAccCheckMatchesAPI(node string, fixture identitySnapshotAcc
 		if snapshot.Groups == nil || len(*snapshot.Groups) == 0 {
 			return fmt.Errorf("the API reports no groups in scope %s", scopeID)
 		}
-		apiURL := fmt.Sprintf("https://vssps.dev.azure.com/_apis/IdentitySnapshot/%s?api-version=7.1-preview.1", scopeID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-identity-snapshot", apiURL, snapshot.Scopes)
 		return nil
 	}
 }

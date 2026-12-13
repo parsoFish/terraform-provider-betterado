@@ -174,7 +174,7 @@ func newSecurityPermissionsFakeService(t *testing.T) *securityPermissionsFakeSer
 		identity: azdosdkmocks.NewMockIdentityClient(ctrl),
 	}
 	f.resource = &securityPermissionsFrameworkResource{
-		client:   &client.AggregatedClient{SecurityClient: f.security, IdentityClient: f.identity, Ctx: context.Background()},
+		client:   &client.AggregatedClient{SecurityClient: f.security, IdentityClient: f.identity},
 		converge: &securityPermissionsFastConverge,
 	}
 	f.security.EXPECT().QuerySecurityNamespaces(gomock.Any(), gomock.Any()).DoAndReturn(

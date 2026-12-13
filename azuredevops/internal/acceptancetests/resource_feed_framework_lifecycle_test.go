@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -78,11 +79,11 @@ func feedFrameworkCheckSoftDeleted(feedID, name, projectID string) error {
 		if err != nil {
 			return err
 		}
-		change, err := clients.FeedClient.GetFeedChange(clients.Ctx, feedapi.GetFeedChangeArgs{FeedId: &name, Project: nilIfEmptyStr(projectID)})
+		change, err := clients.FeedClient.GetFeedChange(context.Background(), feedapi.GetFeedChangeArgs{FeedId: &name, Project: nilIfEmptyStr(projectID)})
 		if err == nil && change != nil && change.ChangeType != nil && *change.ChangeType == feedapi.ChangeTypeValues.Delete {
 			return nil
 		}
-		f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{FeedId: &feedID, Project: nilIfEmptyStr(projectID)})
+		f, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{FeedId: &feedID, Project: nilIfEmptyStr(projectID)})
 		if err == nil && f != nil && f.DeletedDate != nil {
 			return nil
 		}
@@ -104,7 +105,7 @@ func checkFeedFrameworkPurged(s *terraform.State) error {
 				continue
 			}
 			id := res.Primary.ID
-			f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+			f, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 				FeedId:  &id,
 				Project: nilIfEmptyStr(res.Primary.Attributes["project_id"]),
 			})

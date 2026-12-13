@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,12 +72,6 @@ func releaseReadsAccCheckListItem(node, list, keyAttr, keyValue string, want map
 	}
 }
 
-// releaseReadsAccReleaseHostURL is the organisation URL on the release (vsrm) host, for evidence only.
-func releaseReadsAccReleaseHostURL() string {
-	org := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-	return strings.Replace(org, "://dev.azure.com", "://vsrm.dev.azure.com", 1)
-}
-
 // releaseReadsAccCheckDefinitionsGone asserts every betterado_release_definition of the state is
 // gone. The service can answer a lookup of a deleted object with an empty body, so the check looks at
 // the object, not only at the error, and waits for the service to settle.
@@ -96,7 +90,7 @@ func releaseReadsAccCheckDefinitionsGone(s *terraform.State) error {
 			return fmt.Errorf("release definition ID %q cannot be parsed: %w", res.Primary.ID, err)
 		}
 		if err := testutils.EventuallyGone(func() error {
-			def, err := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, releaseapi.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: &defID})
+			def, err := clients.ReleaseClient.GetReleaseDefinition(context.Background(), releaseapi.GetReleaseDefinitionArgs{Project: &projectID, DefinitionId: &defID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

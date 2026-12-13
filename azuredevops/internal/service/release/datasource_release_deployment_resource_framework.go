@@ -81,7 +81,7 @@ func (d *releaseDeploymentResourceDataSource) Read(ctx context.Context, req data
 
 	projectID := model.ProjectID.ValueString()
 	resourceID := int(model.ResourceID.ValueInt64())
-	body, err := d.client.ReleaseTrackingClient.GetDeploymentResource(d.client.Ctx, releasetracking.GetDeploymentResourceArgs{
+	body, err := d.client.ReleaseTrackingClient.GetDeploymentResource(ctx, releasetracking.GetDeploymentResourceArgs{
 		Project:    &projectID,
 		ResourceID: &resourceID,
 	})

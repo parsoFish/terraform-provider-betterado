@@ -1,9 +1,9 @@
 // Package graph provides Azure DevOps Graph API resources and data sources.
-// This file contains shared helper functions used by both the legacy SDKv2
-// implementations and the new framework implementations.
+// This file contains shared helper functions of the graph resources and data sources.
 package graph
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -20,7 +20,7 @@ import (
 
 // getProjectDescriptor returns the graph descriptor for a project by its UUID.
 // If projectID is empty, an empty string is returned (indicating collection scope).
-func getProjectDescriptor(clients *client.AggregatedClient, projectID string) (string, error) {
+func getProjectDescriptor(ctx context.Context, clients *client.AggregatedClient, projectID string) (string, error) {
 	if projectID == "" {
 		return "", nil
 	}
@@ -30,7 +30,7 @@ func getProjectDescriptor(clients *client.AggregatedClient, projectID string) (s
 		return "", err
 	}
 
-	descriptor, err := clients.GraphClient.GetDescriptor(clients.Ctx, graph.GetDescriptorArgs{StorageKey: &projectUUID})
+	descriptor, err := clients.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{StorageKey: &projectUUID})
 	if err != nil {
 		return "", err
 	}
@@ -40,20 +40,20 @@ func getProjectDescriptor(clients *client.AggregatedClient, projectID string) (s
 
 // getGroupsForDescriptor fetches all groups under the given project descriptor
 // (or all collection-level groups when projectDescriptor is empty).
-func getGroupsForDescriptor(clients *client.AggregatedClient, projectDescriptor string) (*[]graph.GraphGroup, error) {
-	return getGroupsForDescriptorOfTypes(clients, projectDescriptor, nil)
+func getGroupsForDescriptor(ctx context.Context, clients *client.AggregatedClient, projectDescriptor string) (*[]graph.GraphGroup, error) {
+	return getGroupsForDescriptorOfTypes(ctx, clients, projectDescriptor, nil)
 }
 
 // getGroupsForDescriptorOfTypes is getGroupsForDescriptor restricted to the
 // given subject types (nil: every type). The service applies the filter after
 // it pages, so a page can be empty and still carry a continuation token; every
 // page is requested with the same filter.
-func getGroupsForDescriptorOfTypes(clients *client.AggregatedClient, projectDescriptor string, subjectTypes *[]string) (*[]graph.GraphGroup, error) {
+func getGroupsForDescriptorOfTypes(ctx context.Context, clients *client.AggregatedClient, projectDescriptor string, subjectTypes *[]string) (*[]graph.GraphGroup, error) {
 	var groups []graph.GraphGroup
 	var currentToken string
 
 	for hasMore := true; hasMore; {
-		newGroups, latestToken, err := getGroupsWithContinuationToken(clients, projectDescriptor, subjectTypes, currentToken)
+		newGroups, latestToken, err := getGroupsWithContinuationToken(ctx, clients, projectDescriptor, subjectTypes, currentToken)
 		currentToken = latestToken
 		if err != nil {
 			return nil, err
@@ -93,7 +93,7 @@ func groupInScope(grp graph.GraphGroup, projectDescriptor string) bool {
 }
 
 // getGroupsWithContinuationToken fetches one page of groups from the API.
-func getGroupsWithContinuationToken(clients *client.AggregatedClient, projectDescriptor string, subjectTypes *[]string, continuationToken string) (*[]graph.GraphGroup, string, error) {
+func getGroupsWithContinuationToken(ctx context.Context, clients *client.AggregatedClient, projectDescriptor string, subjectTypes *[]string, continuationToken string) (*[]graph.GraphGroup, string, error) {
 	args := graph.ListGroupsArgs{SubjectTypes: subjectTypes}
 	if projectDescriptor != "" {
 		args.ScopeDescriptor = &projectDescriptor
@@ -102,7 +102,7 @@ func getGroupsWithContinuationToken(clients *client.AggregatedClient, projectDes
 		args.ContinuationToken = &continuationToken
 	}
 
-	response, err := clients.GraphClient.ListGroups(clients.Ctx, args)
+	response, err := clients.GraphClient.ListGroups(ctx, args)
 	if err != nil {
 		return nil, "", err
 	}
@@ -139,16 +139,16 @@ func selectGroup(groups *[]graph.GraphGroup, groupName string) *graph.GraphGroup
 
 // applyMembershipUpdate applies a membership delta: removes memberships first,
 // then adds new ones.
-func applyMembershipUpdate(clients *client.AggregatedClient, toAdd *[]graph.GraphMembership, toRemove *[]graph.GraphMembership) error {
+func applyMembershipUpdate(ctx context.Context, clients *client.AggregatedClient, toAdd *[]graph.GraphMembership, toRemove *[]graph.GraphMembership) error {
 	if toRemove != nil && len(*toRemove) > 0 {
-		err := removeMembers(clients, toRemove)
+		err := removeMembers(ctx, clients, toRemove)
 		if err != nil {
 			return fmt.Errorf("Removing group memberships during update: %+v", err)
 		}
 	}
 
 	if toAdd != nil && len(*toAdd) > 0 {
-		err := addMembers(clients, toAdd)
+		err := addMembers(ctx, clients, toAdd)
 		if err != nil {
 			return fmt.Errorf("Adding group memberships during update: %+v", err)
 		}
@@ -157,10 +157,10 @@ func applyMembershipUpdate(clients *client.AggregatedClient, toAdd *[]graph.Grap
 }
 
 // addMembers adds each membership to a group via the AzDO REST API.
-func addMembers(clients *client.AggregatedClient, memberships *[]graph.GraphMembership) error {
+func addMembers(ctx context.Context, clients *client.AggregatedClient, memberships *[]graph.GraphMembership) error {
 	if memberships != nil {
 		for _, membership := range *memberships {
-			_, err := clients.GraphClient.AddMembership(clients.Ctx, graph.AddMembershipArgs{
+			_, err := clients.GraphClient.AddMembership(ctx, graph.AddMembershipArgs{
 				SubjectDescriptor:   membership.MemberDescriptor,
 				ContainerDescriptor: membership.ContainerDescriptor,
 			})
@@ -176,10 +176,10 @@ func addMembers(clients *client.AggregatedClient, memberships *[]graph.GraphMemb
 }
 
 // removeMembers removes each membership from a group via the AzDO REST API.
-func removeMembers(clients *client.AggregatedClient, memberships *[]graph.GraphMembership) error {
+func removeMembers(ctx context.Context, clients *client.AggregatedClient, memberships *[]graph.GraphMembership) error {
 	if memberships != nil {
 		for _, membership := range *memberships {
-			err := clients.GraphClient.RemoveMembership(clients.Ctx, graph.RemoveMembershipArgs{
+			err := clients.GraphClient.RemoveMembership(ctx, graph.RemoveMembershipArgs{
 				SubjectDescriptor:   membership.MemberDescriptor,
 				ContainerDescriptor: membership.ContainerDescriptor,
 			})
@@ -192,8 +192,8 @@ func removeMembers(clients *client.AggregatedClient, memberships *[]graph.GraphM
 }
 
 // getGroupMemberships returns the current direct memberships of a group.
-func getGroupMemberships(clients *client.AggregatedClient, groupDescriptor string) (*[]graph.GraphMembership, error) {
-	return clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+func getGroupMemberships(ctx context.Context, clients *client.AggregatedClient, groupDescriptor string) (*[]graph.GraphMembership, error) {
+	return clients.GraphClient.ListMemberships(ctx, graph.ListMembershipsArgs{
 		SubjectDescriptor: &groupDescriptor,
 		Direction:         &graph.GraphTraversalDirectionValues.Down,
 		Depth:             converter.Int(1),
@@ -206,8 +206,8 @@ func getGroupMemberships(clients *client.AggregatedClient, groupDescriptor strin
 
 // groupReadMembers returns the current direct members of a group, returned as
 // GraphMembership entries with ContainerDescriptor set.
-func groupReadMembers(groupDescriptor string, clients *client.AggregatedClient) (*[]graph.GraphMembership, error) {
-	actualMembers, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+func groupReadMembers(ctx context.Context, groupDescriptor string, clients *client.AggregatedClient) (*[]graph.GraphMembership, error) {
+	actualMembers, err := clients.GraphClient.ListMemberships(ctx, graph.ListMembershipsArgs{
 		SubjectDescriptor: &groupDescriptor,
 		Direction:         &graph.GraphTraversalDirectionValues.Down,
 		Depth:             converter.Int(1),
@@ -229,8 +229,8 @@ func groupReadMembers(groupDescriptor string, clients *client.AggregatedClient) 
 
 // groupReadParents returns the descriptors of the groups the given group is a
 // direct member of.
-func groupReadParents(groupDescriptor string, clients *client.AggregatedClient) ([]string, error) {
-	memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+func groupReadParents(ctx context.Context, groupDescriptor string, clients *client.AggregatedClient) ([]string, error) {
+	memberships, err := clients.GraphClient.ListMemberships(ctx, graph.ListMembershipsArgs{
 		SubjectDescriptor: &groupDescriptor,
 		Direction:         &graph.GraphTraversalDirectionValues.Up,
 		Depth:             converter.Int(1),
@@ -268,8 +268,8 @@ func domain2ProjectID(domain string) (projectID string) {
 
 // getIdentityServicePrincipalsWithFilterValue fetches identity service principals
 // matching the given search filter and filter value.
-func getIdentityServicePrincipalsWithFilterValue(clients *client.AggregatedClient, searchFilter *string, filterValue string) (*[]identity.Identity, error) {
-	return clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{
+func getIdentityServicePrincipalsWithFilterValue(ctx context.Context, clients *client.AggregatedClient, searchFilter *string, filterValue string) (*[]identity.Identity, error) {
+	return clients.IdentityClient.ReadIdentities(ctx, identity.ReadIdentitiesArgs{
 		SearchFilter: searchFilter,
 		FilterValue:  &filterValue,
 	})
@@ -326,8 +326,8 @@ func validateIdentityServicePrincipal(servicePrincipals *[]identity.Identity, di
 }
 
 // getServicePrincipal fetches a graph service principal by its descriptor.
-func getServicePrincipal(clients *client.AggregatedClient, servicePrincipalDescriptor *string) (*graph.GraphServicePrincipal, error) {
-	return clients.GraphClient.GetServicePrincipal(clients.Ctx, graph.GetServicePrincipalArgs{
+func getServicePrincipal(ctx context.Context, clients *client.AggregatedClient, servicePrincipalDescriptor *string) (*graph.GraphServicePrincipal, error) {
+	return clients.GraphClient.GetServicePrincipal(ctx, graph.GetServicePrincipalArgs{
 		ServicePrincipalDescriptor: servicePrincipalDescriptor,
 	})
 }
@@ -340,7 +340,7 @@ func getServicePrincipal(clients *client.AggregatedClient, servicePrincipalDescr
 // the users and the next continuation token (empty string when exhausted).
 // scopeDescriptor, when not empty, lists the users of a project or collection
 // scope instead of the default one.
-func getUsersWithContinuationToken(clients *client.AggregatedClient, subjectTypes *[]string, scopeDescriptor, continuationToken string) ([]graph.GraphUser, string, error) {
+func getUsersWithContinuationToken(ctx context.Context, clients *client.AggregatedClient, subjectTypes *[]string, scopeDescriptor, continuationToken string) ([]graph.GraphUser, string, error) {
 	args := graph.ListUsersArgs{
 		SubjectTypes: subjectTypes,
 	}
@@ -350,7 +350,7 @@ func getUsersWithContinuationToken(clients *client.AggregatedClient, subjectType
 	if continuationToken != "" {
 		args.ContinuationToken = &continuationToken
 	}
-	response, err := clients.GraphClient.ListUsers(clients.Ctx, args)
+	response, err := clients.GraphClient.ListUsers(ctx, args)
 	if err != nil {
 		return nil, "", fmt.Errorf("Listing users: %q", err)
 	}

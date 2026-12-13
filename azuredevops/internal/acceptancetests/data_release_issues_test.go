@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -33,7 +34,7 @@ func TestAccDataReleaseIssues_Basic(t *testing.T) {
 		t.Fatalf("build client: %v", err)
 	}
 	projectID := resolveOrCreateFixtureProject(t, clients).Id.String()
-	builds, err := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{Project: &projectID, Top: converter.Int(1)})
+	builds, err := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{Project: &projectID, Top: converter.Int(1)})
 	if err != nil {
 		t.Fatalf("listing the builds of the fixture project: %v", err)
 	}
@@ -65,8 +66,7 @@ func TestAccDataReleaseIssues_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseIssuesMatchAPI compares the data source with the issues as the API returns them and
-// captures the API response as live evidence.
+// checkDataReleaseIssuesMatchAPI compares the data source with the issues as the API returns them.
 func checkDataReleaseIssuesMatchAPI(tfDataNode, projectID string, buildID int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[tfDataNode]
@@ -77,7 +77,7 @@ func checkDataReleaseIssuesMatchAPI(tfDataNode, projectID string, buildID int) r
 		if err != nil {
 			return err
 		}
-		issues, err := clients.ReleaseRuntimeReadsClient.GetBuildIssues(clients.Ctx, releaseruntimereads.GetBuildIssuesArgs{Project: &projectID, BuildId: &buildID})
+		issues, err := clients.ReleaseRuntimeReadsClient.GetBuildIssues(context.Background(), releaseruntimereads.GetBuildIssuesArgs{Project: &projectID, BuildId: &buildID})
 		if err != nil {
 			return err
 		}
@@ -87,8 +87,6 @@ func checkDataReleaseIssuesMatchAPI(tfDataNode, projectID string, buildID int) r
 		if got, want := ds.Primary.Attributes["issues.#"], strconv.Itoa(len(*issues)); got != want {
 			return fmt.Errorf("issues.# = %s, the API reports %s", got, want)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/issues/%d?api-version=7.1", releaseRuntimeAccVsrmURL(), projectID, buildID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-issues", url, issues)
 		return nil
 	}
 }

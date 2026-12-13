@@ -13,7 +13,6 @@ import (
 
 const (
 	svcEpNuGetResourceType  = "betterado_serviceendpoint_nuget"
-	svcEpNuGetEvidenceLabel = "acceptance-resource-serviceendpoint-nuget"
 	svcEpNuGetFirstFeedURL  = "https://api.nuget.org/v3/index.json"
 	svcEpNuGetSecondFeedURL = "https://pkgs.example.com/nuget/v3/index.json"
 )
@@ -42,7 +41,6 @@ func TestAccServiceEndpointNuGet_ApiKey(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "feed_url", svcEpNuGetFirstFeedURL),
 					resource.TestCheckResourceAttr(node, "description", name+"-description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "None"),
-					captureSvcEpEvidence(svcEpNuGetEvidenceLabel, node),
 				),
 			},
 			{

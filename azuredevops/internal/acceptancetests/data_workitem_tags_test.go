@@ -3,9 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -13,24 +15,67 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
-// hclWorkItemTagsDataSource tags a work item with tag, then reads the project's
-// tags after it exists.
-func hclWorkItemTagsDataSource(title, tag string) string {
-	return witCatalogAccProject() + fmt.Sprintf(`
+// hclWorkItemTagsDataSource tags a work item with tag and, when withData is set,
+// reads the project's tags after it exists.
+func hclWorkItemTagsDataSource(title, tag string, withData bool) string {
+	hcl := witCatalogAccProject() + fmt.Sprintf(`
 resource "betterado_workitem" "tagged" {
   project_id = data.betterado_project.project.id
   type       = "Issue"
   title      = %[1]q
   tags       = [%[2]q]
 }
-
+`, title, tag)
+	if !withData {
+		return hcl
+	}
+	return hcl + `
 data "betterado_workitem_tags" "project" {
   project_id = data.betterado_project.project.id
   depends_on = [betterado_workitem.tagged]
 }
-`, title, tag)
+`
+}
+
+// workItemTagsAccStableListings is how many consecutive listings must show the tag.
+const workItemTagsAccStableListings = 5
+
+// workItemTagsAccListed waits until the project's tag listing, which the list
+// data source reads, shows tag on several consecutive reads. The listing is
+// served by replicas that catch up one at a time, so a listing taken right
+// after the write, or one good read among bad ones, can still lack the tag.
+func workItemTagsAccListed(tag string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources["data.betterado_project.project"]
+		if !ok {
+			return fmt.Errorf("the project data source is not in state")
+		}
+		clients, err := witCatalogAccClient()
+		if err != nil {
+			return err
+		}
+		project := res.Primary.ID
+		return retry.Until(context.Background(), retry.Options{
+			What:     fmt.Sprintf("the listing of project %s to show tag %q", project, tag),
+			Timeout:  90 * time.Second,
+			Interval: time.Second,
+			Stable:   workItemTagsAccStableListings,
+		}, func(context.Context) (bool, error) {
+			tags, listErr := witTagsListFromAPI(clients, project)
+			if listErr != nil {
+				return false, listErr
+			}
+			for _, apiTag := range *tags {
+				if apiTag.Name != nil && *apiTag.Name == tag {
+					return true, nil
+				}
+			}
+			return false, nil
+		})
+	}
 }
 
 func TestAccWorkItemTagsDataSource_read(t *testing.T) {
@@ -43,19 +88,24 @@ func TestAccWorkItemTagsDataSource_read(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkWorkItemTagsFixtureDestroyed,
 		Steps: []resource.TestStep{
+			// Step 1: the tag alone, until the listing settles on showing it.
 			{
-				Config: hclWorkItemTagsDataSource(title, tag),
+				Config: hclWorkItemTagsDataSource(title, tag, false),
+				Check:  workItemTagsAccListed(tag),
+			},
+			// Step 2: read the list data source.
+			{
+				Config: hclWorkItemTagsDataSource(title, tag, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(node, "id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrPair(node, "project_id", "data.betterado_project.project", "id"),
 					witCatalogAccListHas(node, "tags", "name", tag),
 					checkWorkItemTagsMatchAPI(node, tag),
-					captureWorkItemTagsEvidence(node),
 				),
 			},
 			// Idempotency: re-planning the same configuration produces no diff.
 			{
-				Config:   hclWorkItemTagsDataSource(title, tag),
+				Config:   hclWorkItemTagsDataSource(title, tag, true),
 				PlanOnly: true,
 			},
 		},
@@ -79,7 +129,7 @@ func checkWorkItemTagsFixtureDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
+			_, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
 			if err == nil {
 				return fmt.Errorf("work item %d still exists after destroy", id)
 			}
@@ -95,7 +145,7 @@ func checkWorkItemTagsFixtureDestroyed(s *terraform.State) error {
 }
 
 func witTagsListFromAPI(clients *client.AggregatedClient, projectID string) (*[]workitemtracking.WorkItemTagDefinition, error) {
-	tags, err := clients.WorkItemTrackingClient.GetTags(clients.Ctx, workitemtracking.GetTagsArgs{Project: &projectID})
+	tags, err := clients.WorkItemTrackingClient.GetTags(context.Background(), workitemtracking.GetTagsArgs{Project: &projectID})
 	if err != nil || tags == nil {
 		return nil, fmt.Errorf("GetTags(%s): %v", projectID, err)
 	}
@@ -128,28 +178,5 @@ func checkWorkItemTagsMatchAPI(node, tag string) resource.TestCheckFunc {
 			return witCatalogAccListHas(node, "tags", "id", apiTag.Id.String())(s)
 		}
 		return fmt.Errorf("the live API does not list tag %q", tag)
-	}
-}
-
-// captureWorkItemTagsEvidence persists a live GET of the project tags as demo
-// evidence. Best-effort: a failure never fails the test.
-func captureWorkItemTagsEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		clients, err := witCatalogAccClient()
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		tags, err := witTagsListFromAPI(clients, projectID)
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/tags?api-version=7.1", witCatalogAccOrgURL(), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-tags", url, tags)
-		return nil
 	}
 }

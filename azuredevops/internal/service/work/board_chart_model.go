@@ -44,10 +44,6 @@ type boardChartSettings struct {
 	HideOutgoingColumn bool
 }
 
-// boardChartDefaultSettings is what a chart holds until someone changes it, and
-// what destroying the resource puts back.
-func boardChartDefaultSettings() boardChartSettings { return boardChartSettings{} }
-
 func boardChartResourceID(projectID, teamID, board, name string) string {
 	return strings.Join([]string{projectID, teamID, board, name}, "/")
 }

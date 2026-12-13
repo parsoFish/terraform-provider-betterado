@@ -3,16 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
 const (
@@ -67,7 +65,7 @@ func notificationsOnTheService(subscriptionID string) ([]servicehooks.Notificati
 	if err != nil {
 		return nil, fmt.Errorf("invalid subscription ID %q: %w", subscriptionID, err)
 	}
-	found, err := clients.ServiceHooksClient.GetNotifications(clients.Ctx, servicehooks.GetNotificationsArgs{SubscriptionId: &id})
+	found, err := clients.ServiceHooksClient.GetNotifications(context.Background(), servicehooks.GetNotificationsArgs{SubscriptionId: &id})
 	if err != nil {
 		return nil, err
 	}
@@ -78,9 +76,8 @@ func notificationsOnTheService(subscriptionID string) ([]servicehooks.Notificati
 }
 
 // checkNotificationDelivered waits, bounded, until the service holds a
-// completed notification for the subscription in state, and captures the
-// service's own answer as live evidence.
-func checkNotificationDelivered(evidenceLabel string) resource.TestCheckFunc {
+// completed notification for the subscription in state.
+func checkNotificationDelivered() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		hook, ok := s.RootModule().Resources[notificationHookNode]
 		if !ok {
@@ -94,9 +91,6 @@ func checkNotificationDelivered(evidenceLabel string) resource.TestCheckFunc {
 			}
 			for _, n := range found {
 				if n.Status != nil && *n.Status == servicehooks.NotificationStatusValues.Completed {
-					orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-					apiURL := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s/notifications?api-version=7.1", orgURL, hook.Primary.ID)
-					_ = testutils.CaptureLiveEvidence(evidenceLabel, apiURL, found)
 					return nil
 				}
 			}

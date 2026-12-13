@@ -68,7 +68,7 @@ func teamIterationTestArgs() adowork.GetTeamIterationArgs {
 
 func teamIterationTestResource(mock *azdosdkmocks.MockWorkClient) *TeamIterationResource {
 	return &TeamIterationResource{
-		client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()},
+		client: &client.AggregatedClient{WorkClient: mock},
 		settle: teamIterationTestFastSettle,
 	}
 }
@@ -467,7 +467,7 @@ func teamIterationTestDataSourceRead(t *testing.T, mock *azdosdkmocks.MockWorkCl
 		"finish_date":  tftypes.NewValue(tftypes.String, nil),
 		"time_frame":   tftypes.NewValue(tftypes.String, nil),
 	})
-	d := &TeamIterationDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	d := &TeamIterationDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: raw}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: raw}}, resp)
 	return resp

@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // witTypeBehaviorIDParts is the number of "/"-separated segments of the
@@ -22,6 +23,7 @@ const witTypeBehaviorIDParts = 3
 // witTypeBehaviorKey identifies one association between a work item type and a behavior.
 type witTypeBehaviorKey struct {
 	processID    string
+	process      *uuid.UUID // processID parsed; set by the constructors, which fail on a malformed id
 	workItemType string
 	behavior     string
 }
@@ -43,15 +45,16 @@ func parseWitTypeBehaviorID(id string) (witTypeBehaviorKey, error) {
 			return witTypeBehaviorKey{}, fmt.Errorf("expected process_id/work_item_type_id/behavior_ref_name, got %q with an empty segment", id)
 		}
 	}
-	if _, err := uuid.Parse(parts[0]); err != nil {
-		return witTypeBehaviorKey{}, fmt.Errorf("process_id %q is not a valid UUID: %w", parts[0], err)
+	process, err := validate.ParseUUIDPtr("process_id", parts[0])
+	if err != nil {
+		return witTypeBehaviorKey{}, err
 	}
-	return witTypeBehaviorKey{processID: parts[0], workItemType: parts[1], behavior: parts[2]}, nil
+	return witTypeBehaviorKey{processID: parts[0], process: process, workItemType: parts[1], behavior: parts[2]}, nil
 }
 
 func (k witTypeBehaviorKey) getArgs() workitemtrackingprocess.GetBehaviorForWorkItemTypeArgs {
 	return workitemtrackingprocess.GetBehaviorForWorkItemTypeArgs{
-		ProcessId:              converter.UUID(k.processID),
+		ProcessId:              k.process,
 		WitRefNameForBehaviors: converter.String(k.workItemType),
 		BehaviorRefName:        converter.String(k.behavior),
 	}
@@ -59,7 +62,7 @@ func (k witTypeBehaviorKey) getArgs() workitemtrackingprocess.GetBehaviorForWork
 
 func (k witTypeBehaviorKey) removeArgs() workitemtrackingprocess.RemoveBehaviorFromWorkItemTypeArgs {
 	return workitemtrackingprocess.RemoveBehaviorFromWorkItemTypeArgs{
-		ProcessId:              converter.UUID(k.processID),
+		ProcessId:              k.process,
 		WitRefNameForBehaviors: converter.String(k.workItemType),
 		BehaviorRefName:        converter.String(k.behavior),
 	}

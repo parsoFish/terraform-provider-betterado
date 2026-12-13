@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -31,7 +32,7 @@ func deploymentTargetsRequireClassicPipelines(t *testing.T) {
 		t.Fatalf("building direct client: %v", err)
 	}
 	canaryName := testutils.GenerateResourceName()
-	canary, err := clients.TaskAgentClient.AddDeploymentGroup(clients.Ctx, taskagent.AddDeploymentGroupArgs{
+	canary, err := clients.TaskAgentClient.AddDeploymentGroup(context.Background(), taskagent.AddDeploymentGroupArgs{
 		Project:         converter.String(SharedFixtureProjectName),
 		DeploymentGroup: &taskagent.DeploymentGroupCreateParameter{Name: &canaryName},
 	})
@@ -42,7 +43,7 @@ func deploymentTargetsRequireClassicPipelines(t *testing.T) {
 		t.Fatalf("canary deployment group: %v", err)
 	}
 	if canary != nil && canary.Id != nil {
-		if err := clients.TaskAgentClient.DeleteDeploymentGroup(clients.Ctx, taskagent.DeleteDeploymentGroupArgs{
+		if err := clients.TaskAgentClient.DeleteDeploymentGroup(context.Background(), taskagent.DeleteDeploymentGroupArgs{
 			Project:           converter.String(SharedFixtureProjectName),
 			DeploymentGroupId: canary.Id,
 		}); err != nil {
@@ -66,7 +67,7 @@ func checkDeploymentTargetsGroupDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.TaskAgentClient.GetDeploymentGroup(clients.Ctx, taskagent.GetDeploymentGroupArgs{
+			_, getErr := clients.TaskAgentClient.GetDeploymentGroup(context.Background(), taskagent.GetDeploymentGroupArgs{
 				Project: &projectID, DeploymentGroupId: &id,
 			})
 			if getErr == nil {
@@ -78,35 +79,6 @@ func checkDeploymentTargetsGroupDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// checkDeploymentTargetsEvidence records the live GET behind the data source.
-func checkDeploymentTargetsEvidence(groupNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[groupNode]
-		if !ok {
-			return nil
-		}
-		id, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort: evidence capture never fails a test
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		targets, err := clients.TaskAgentClient.GetDeploymentTargets(clients.Ctx, taskagent.GetDeploymentTargetsArgs{
-			Project: &projectID, DeploymentGroupId: &id,
-		})
-		if err != nil || targets == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/deploymentgroups/%d/targets?api-version=7.1-preview.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-deployment-targets", url, targets)
-		return nil
-	}
 }
 
 // TestAccDeploymentTargetsDataSource_emptyGroupWithFilters lists the targets of a
@@ -141,7 +113,6 @@ func TestAccDeploymentTargetsDataSource_emptyGroupWithFilters(t *testing.T) {
 					resource.TestCheckResourceAttr(dataNode, "expand", "capabilities"),
 					resource.TestCheckResourceAttr(dataNode, "tags.#", "2"),
 					resource.TestCheckResourceAttr(dataNode, "property_filters.#", "1"),
-					checkDeploymentTargetsEvidence(groupNode),
 				),
 			},
 			{
@@ -184,7 +155,6 @@ func TestAccDeploymentTargetsDataSource_absentGroup(t *testing.T) {
 					resource.TestCheckResourceAttr(dataNode, "expand", "capabilities"),
 					resource.TestCheckResourceAttr(dataNode, "tags.#", "2"),
 					resource.TestCheckResourceAttr(dataNode, "property_filters.#", "1"),
-					checkDeploymentTargetsAbsentGroupEvidence(),
 				),
 			},
 			{
@@ -286,26 +256,4 @@ data "betterado_deployment_targets" "test" {
   property_filters    = ["Role"]
 }
 `, deploymentTargetsAbsentGroupID, SharedFixtureProjectName)
-}
-
-// checkDeploymentTargetsAbsentGroupEvidence records the live GET behind the data source.
-func checkDeploymentTargetsAbsentGroupEvidence() resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort: evidence capture never fails a test
-		}
-		project := SharedFixtureProjectName
-		group := deploymentTargetsAbsentGroupID
-		targets, err := clients.TaskAgentClient.GetDeploymentTargets(clients.Ctx, taskagent.GetDeploymentTargetsArgs{
-			Project: &project, DeploymentGroupId: &group,
-		})
-		if err != nil || targets == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/deploymentgroups/%d/targets?api-version=7.1-preview.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), project, group)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-deployment-targets", url, targets)
-		return nil
-	}
 }

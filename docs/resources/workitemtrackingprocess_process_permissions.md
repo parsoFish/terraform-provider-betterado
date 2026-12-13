@@ -52,7 +52,7 @@ resource "betterado_workitemtrackingprocess_process_permissions" "example" {
 ### Read-Only
 
 - `effective_permissions` (Map of String) The permissions the principal ends up with on this process (explicit and inherited, combined): every permission of the namespace mapped to `allow`, `deny` or `notset`.
-- `id` (String) `<acl token>/<principal>`; the ACL token is `$PROCESS:<process id>:` or, for a process that inherits from another, `$PROCESS:<parent id>:<process id>:`.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 - `inherit_permissions` (Boolean) Whether the ACL of this process token inherits permissions from its parent token. It is a property of the token, not of the principal; manage it with `betterado_security_acl`.
 - `inherited_permissions` (Map of String) The permissions the principal inherits from parent tokens: every permission of the namespace mapped to `allow`, `deny` or `notset`.
 

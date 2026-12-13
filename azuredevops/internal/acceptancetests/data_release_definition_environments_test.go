@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -12,7 +13,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasereads"
 )
 
 // TestAccDataReleaseDefinitionEnvironments_Basic creates a task group and a release definition whose
@@ -38,7 +38,6 @@ func TestAccDataReleaseDefinitionEnvironments_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "environments.0.release_definition_name", name),
 					resource.TestCheckResourceAttrPair(node, "environments.0.release_definition_id", "betterado_release_definition.test", "id"),
 					resource.TestCheckResourceAttr(unusedNode, "environments.#", "0"),
-					captureReleaseDefinitionEnvironmentsEvidence(node),
 				),
 			},
 			// Idempotency.
@@ -137,32 +136,6 @@ data "betterado_release_definition_environments" "unused" {
 `, name, SharedFixtureProjectName, uuid.NewString())
 }
 
-// captureReleaseDefinitionEnvironmentsEvidence records the live API response the data source was read from.
-func captureReleaseDefinitionEnvironmentsEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		taskGroupID, err := uuid.Parse(res.Primary.Attributes["task_group_id"])
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort evidence
-		}
-		got, err := clients.ReleaseReadsClient.GetDefinitionEnvironments(clients.Ctx, releasereads.GetDefinitionEnvironmentsArgs{Project: &projectID, TaskGroupID: &taskGroupID})
-		if err != nil || got == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/release/definitionEnvironments?taskGroupId=%s&api-version=7.1", releaseReadsAccReleaseHostURL(), projectID, taskGroupID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-definition-environments", url, *got)
-		return nil
-	}
-}
-
 // checkReleaseDefinitionEnvironmentsDestroyed asserts the release definition and the task group of the
 // test are gone.
 func checkReleaseDefinitionEnvironmentsDestroyed(s *terraform.State) error {
@@ -183,7 +156,7 @@ func checkReleaseDefinitionEnvironmentsDestroyed(s *terraform.State) error {
 			return fmt.Errorf("task group ID %q cannot be parsed: %w", res.Primary.ID, err)
 		}
 		if err := testutils.EventuallyGone(func() error {
-			groups, err := clients.TaskAgentClient.GetTaskGroups(clients.Ctx, taskagent.GetTaskGroupsArgs{Project: &projectID, TaskGroupId: &tgID})
+			groups, err := clients.TaskAgentClient.GetTaskGroups(context.Background(), taskagent.GetTaskGroupsArgs{Project: &projectID, TaskGroupId: &tgID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

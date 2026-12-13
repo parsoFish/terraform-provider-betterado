@@ -67,7 +67,7 @@ func dashboardPositionClient(t *testing.T, fake *dashboardPositionFakeGroups) (*
 	t.Helper()
 	dashboardCRUDTestConverge(t)
 	mock := azdosdkmocks.NewMockDashboardClient(gomock.NewController(t))
-	return &DashboardResource{client: &client.AggregatedClient{DashboardClient: mock, DashboardClientExtra: fake, Ctx: context.Background()}}, mock
+	return &DashboardResource{client: &client.AggregatedClient{DashboardClient: mock, DashboardClientExtra: fake}}, mock
 }
 
 func dashboardPositionModels(planPosition, statePosition int64) (state, plan dashboardModel) {

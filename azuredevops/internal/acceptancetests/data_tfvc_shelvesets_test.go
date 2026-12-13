@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -55,15 +54,13 @@ func checkTfvcShelvesetsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		shelvesets, err := clients.TfvcClient.GetShelvesets(clients.Ctx, tfvc.GetShelvesetsArgs{})
+		shelvesets, err := clients.TfvcClient.GetShelvesets(context.Background(), tfvc.GetShelvesetsArgs{})
 		if err != nil {
 			return fmt.Errorf("reading the shelvesets: %w", err)
 		}
 		if shelvesets == nil || strconv.Itoa(len(*shelvesets)) != attrs["shelvesets.#"] {
 			return fmt.Errorf("the service lists %v shelvesets, the data source %s", shelvesets, attrs["shelvesets.#"])
 		}
-		url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/tfvc/shelvesets?api-version=7.1"
-		_ = testutils.CaptureLiveEvidence("acceptance-data-tfvc_shelvesets", url, shelvesets)
 		return nil
 	}
 }

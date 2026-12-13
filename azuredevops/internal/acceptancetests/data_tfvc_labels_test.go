@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -58,7 +58,7 @@ func checkTfvcLabelsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		labels, err := clients.TfvcClient.GetLabels(clients.Ctx, tfvc.GetLabelsArgs{
+		labels, err := clients.TfvcClient.GetLabels(context.Background(), tfvc.GetLabelsArgs{
 			Project:     converter.String(strings.TrimSuffix(attrs["id"], "/labels")),
 			RequestData: &git.TfvcLabelRequestData{},
 		})
@@ -73,8 +73,6 @@ func checkTfvcLabelsAgainstTheService() resource.TestCheckFunc {
 				return fmt.Errorf("label %d is %q, the service lists %q", i, got, want)
 			}
 		}
-		url := fmt.Sprintf("%s/%s/_apis/tfvc/labels?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), strings.TrimSuffix(attrs["id"], "/labels"))
-		_ = testutils.CaptureLiveEvidence("acceptance-data-tfvc_labels", url, labels)
 		return nil
 	}
 }

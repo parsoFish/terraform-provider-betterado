@@ -14,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -45,13 +46,13 @@ func (d *WikiDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project that contains the wiki.",
-				Validators:  []validator.String{uuidValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"id": schema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
 				Description: "The wiki ID (a UUID). Exactly one of `id` and `name` must be set.",
-				Validators:  []validator.String{uuidValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Optional:    true,

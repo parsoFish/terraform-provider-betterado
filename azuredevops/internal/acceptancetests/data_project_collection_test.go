@@ -3,13 +3,9 @@
 package acceptancetests
 
 import (
-	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -45,22 +41,8 @@ data "betterado_project_collection" "by_name" {
 					resource.TestCheckResourceAttrPair(byName, "id", list, "collections.0.collection_id"),
 					resource.TestCheckResourceAttrPair(byName, "collection_id", byID, "collection_id"),
 					resource.TestCheckResourceAttrSet(byID, "state"),
-					captureProjectCollectionEvidence(byID),
 				),
 			},
 		},
 	})
-}
-
-func captureProjectCollectionEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("resource %s not found in state", tfNode)
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-project-collection",
-			fmt.Sprintf("%s/_apis/projectCollections/%s?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), rs.Primary.ID),
-			rs.Primary.Attributes)
-		return nil
-	}
 }

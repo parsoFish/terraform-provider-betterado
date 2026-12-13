@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/permissionsreport"
 )
 
@@ -80,7 +81,7 @@ func (d *permissionsReportsDataSource) Schema(_ context.Context, _ datasource.Sc
 				Optional:    true,
 				Description: "Read only the report with this id. An unknown id is an error.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(securityPermissionUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"status": schema.StringAttribute{

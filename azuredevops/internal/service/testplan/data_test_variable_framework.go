@@ -3,8 +3,11 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -114,9 +117,9 @@ func (d *TestVariableDataSource) Read(ctx context.Context, req datasource.ReadRe
 	var v *testplan.TestVariable
 	var err error
 	if !model.VariableID.IsNull() && !model.VariableID.IsUnknown() {
-		v, err = d.testVariableByID(projectID, model.VariableID.ValueString())
+		v, err = d.testVariableByID(ctx, projectID, model.VariableID.ValueString())
 	} else {
-		v, err = d.testVariableByName(projectID, model.Name.ValueString())
+		v, err = d.testVariableByName(ctx, projectID, model.Name.ValueString())
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading test variable", err.Error())
@@ -130,17 +133,17 @@ func (d *TestVariableDataSource) Read(ctx context.Context, req datasource.ReadRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-func (d *TestVariableDataSource) testVariableByID(projectID, rawID string) (*testplan.TestVariable, error) {
+func (d *TestVariableDataSource) testVariableByID(ctx context.Context, projectID, rawID string) (*testplan.TestVariable, error) {
 	varID, err := strconv.Atoi(rawID)
 	if err != nil || varID <= 0 {
 		return nil, fmt.Errorf("variable_id must be a positive numeric string, got %q", rawID)
 	}
-	v, err := d.client.TestPlanClient.GetTestVariableById(d.client.Ctx, testplan.GetTestVariableByIdArgs{
+	v, err := d.client.TestPlanClient.GetTestVariableById(ctx, testplan.GetTestVariableByIdArgs{
 		Project:        &projectID,
 		TestVariableId: &varID,
 	})
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			return nil, fmt.Errorf("no test variable with id %d in project %s", varID, projectID)
 		}
 		return nil, err
@@ -153,10 +156,10 @@ func (d *TestVariableDataSource) testVariableByID(projectID, rawID string) (*tes
 
 // testVariableByName pages through the project's variables for an exact
 // (case-insensitive) name match; the service keeps names unique.
-func (d *TestVariableDataSource) testVariableByName(projectID, name string) (*testplan.TestVariable, error) {
+func (d *TestVariableDataSource) testVariableByName(ctx context.Context, projectID, name string) (*testplan.TestVariable, error) {
 	var token *string
 	for {
-		page, err := d.client.TestPlanClient.GetTestVariables(d.client.Ctx, testplan.GetTestVariablesArgs{
+		page, err := d.client.TestPlanClient.GetTestVariables(ctx, testplan.GetTestVariablesArgs{
 			Project:           &projectID,
 			ContinuationToken: token,
 		})

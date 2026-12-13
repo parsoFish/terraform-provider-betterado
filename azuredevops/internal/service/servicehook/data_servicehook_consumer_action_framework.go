@@ -84,7 +84,7 @@ func (d *servicehookConsumerActionDataSource) Read(ctx context.Context, req data
 		return
 	}
 
-	action, err := d.client.ServiceHooksClient.GetConsumerAction(d.client.Ctx, servicehooks.GetConsumerActionArgs{
+	action, err := d.client.ServiceHooksClient.GetConsumerAction(ctx, servicehooks.GetConsumerActionArgs{
 		ConsumerId:       converter.String(consumerID.ValueString()),
 		ConsumerActionId: converter.String(actionID.ValueString()),
 	})

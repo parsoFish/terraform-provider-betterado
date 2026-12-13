@@ -28,6 +28,7 @@ data "betterado_project_history" "test" {
 // TestAccProjectHistory_DataSource_basic reads the project history from the
 // shared fixture project's current revision and finds the project's own row.
 func TestAccProjectHistory_DataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -57,8 +58,6 @@ func TestAccProjectHistory_DataSource_basic(t *testing.T) {
 							}
 							prefix := strings.TrimSuffix(key, ".id")
 							if history.Primary.Attributes[prefix+".revision"] == wantRevision {
-								url := fmt.Sprintf("%s/_apis/projecthistory?minRevision=%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), wantRevision)
-								_ = testutils.CaptureLiveEvidence("acceptance-data-project-history", url, history.Primary.Attributes)
 								return nil
 							}
 						}

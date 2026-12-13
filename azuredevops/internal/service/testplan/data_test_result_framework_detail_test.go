@@ -217,13 +217,13 @@ func TestUnitTestResultDetail_Read_setsDetailAttributes(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	testClient := azdosdkmocks.NewMockTestClient(ctrl)
-	clients := &client.AggregatedClient{TestClient: testClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{TestClient: testClient}
 	ds := &TestResultDataSource{client: clients}
 
 	projectID, runID, resultID := "proj", 10, 7
 	details := testResultDetailsToInclude
 	testClient.EXPECT().
-		GetTestResultById(clients.Ctx, test.GetTestResultByIdArgs{
+		GetTestResultById(context.Background(), test.GetTestResultByIdArgs{
 			Project: &projectID, RunId: &runID, TestCaseResultId: &resultID, DetailsToInclude: &details,
 		}).
 		Return(testResultDetailFullResult(), nil).
@@ -245,7 +245,7 @@ func TestUnitTestResultDetail_Read_serviceErrorIsReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	testClient := azdosdkmocks.NewMockTestClient(ctrl)
-	clients := &client.AggregatedClient{TestClient: testClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{TestClient: testClient}
 	ds := &TestResultDataSource{client: clients}
 
 	testClient.EXPECT().GetTestResultById(gomock.Any(), gomock.Any()).

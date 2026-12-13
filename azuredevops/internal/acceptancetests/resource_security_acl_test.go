@@ -150,8 +150,6 @@ func sp20AccACLLiveOnce(s *terraform.State, tfNode string, inherit bool, entries
 		if got != entries {
 			return fmt.Errorf("live ACL of token %q has %d entries, want exactly %d (the ACL is authoritative)", token, got, entries)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-security-acl",
-			fmt.Sprintf("_apis/accesscontrollists/%s?token=%s", res.Primary.Attributes["namespace_id"], token), acl)
 		return nil
 	}
 }

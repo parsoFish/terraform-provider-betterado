@@ -24,6 +24,8 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -31,12 +33,10 @@ var (
 	_ resource.ResourceWithConfigure   = &securityACLResource{}
 	_ resource.ResourceWithImportState = &securityACLResource{}
 
-	securityACLUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 	// The service is eventually consistent after an ACL write: the resource polls
 	// the read until it reflects the write. Variables so the unit tests can shorten them.
-	securityACLPollTimeout  = 3 * time.Minute
-	securityACLPollInterval = 2 * time.Second
+	securityACLPollTimeout                = 3 * time.Minute
+	securityACLPollInterval time.Duration // zero: the retry package's default
 	// Reads are served by replicas that do not all see a write at the same time:
 	// a read that matches is followed by another before the write is trusted.
 	securityACLConfirmations = 2
@@ -99,7 +99,7 @@ func (r *securityACLResource) Schema(_ context.Context, _ resource.SchemaRequest
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(securityACLUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"token": schema.StringAttribute{
@@ -177,7 +177,7 @@ func (r *securityACLResource) desired(ctx context.Context, model securityACLMode
 	if len(entries) == 0 {
 		return snap, nil
 	}
-	actions, err := securityACLActionMap(r.client, namespaceID)
+	actions, err := securityACLActionMap(ctx, r.client, namespaceID)
 	if err != nil {
 		return snap, err
 	}
@@ -191,7 +191,7 @@ func (r *securityACLResource) desired(ctx context.Context, model securityACLMode
 		if err != nil {
 			return snap, fmt.Errorf("principal %q: %w", principal, err)
 		}
-		descriptor, err := resolveIdentityDescriptor(r.client, principal)
+		descriptor, err := resolveIdentityDescriptor(ctx, r.client, principal)
 		if err != nil {
 			return snap, fmt.Errorf("resolving principal %q: %w", principal, err)
 		}
@@ -204,8 +204,8 @@ func (r *securityACLResource) desired(ctx context.Context, model securityACLMode
 }
 
 // fetch reads the ACL of the token; found is false when the token has none.
-func (r *securityACLResource) fetch(namespaceID uuid.UUID, token string) (securityACLSnapshot, bool, error) {
-	acls, err := r.client.SecurityClient.QueryAccessControlLists(r.client.Ctx, security.QueryAccessControlListsArgs{
+func (r *securityACLResource) fetch(ctx context.Context, namespaceID uuid.UUID, token string) (securityACLSnapshot, bool, error) {
+	acls, err := r.client.SecurityClient.QueryAccessControlLists(ctx, security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &token,
 	})
@@ -253,30 +253,21 @@ func securityACLEmpty(s securityACLSnapshot, found bool) bool {
 
 // wait polls fetch until done accepts the result, a clear error on timeout.
 func (r *securityACLResource) wait(ctx context.Context, namespaceID uuid.UUID, token, what string, done func(securityACLSnapshot, bool) bool) error {
-	deadline := time.Now().Add(securityACLPollTimeout)
-	matched := 0
-	for {
-		snap, found, err := r.fetch(namespaceID, token)
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the ACL of token %q to %s", token, what),
+		Timeout:  securityACLPollTimeout,
+		Interval: securityACLPollInterval,
+		Stable:   securityACLConfirmations,
+	}, func(context.Context) (bool, error) {
+		snap, found, err := r.fetch(ctx, namespaceID, token)
 		if err != nil {
-			return fmt.Errorf("polling the ACL: %w", err)
+			return false, fmt.Errorf("polling the ACL: %w", err)
 		}
-		if done(snap, found) {
-			matched++
-			if matched >= securityACLConfirmations {
-				return nil
-			}
-		} else {
-			matched = 0
-			if time.Now().After(deadline) {
-				return fmt.Errorf("the ACL of token %q did not %s within %s", token, what, securityACLPollTimeout)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(securityACLPollInterval):
-		}
-	}
+		return done(snap, found), nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the ACL of token %q did not %s within %s", token, what, t.Timeout)
+	})
 }
 
 func (r *securityACLResource) write(ctx context.Context, op string, plan securityACLModel, diags *diag.Diagnostics) (securityACLModel, bool) {
@@ -303,7 +294,7 @@ func (r *securityACLResource) write(ctx context.Context, op string, plan securit
 	}
 	inherit := want.Inherit
 	count := 1
-	err = r.client.SecurityClient.SetAccessControlLists(r.client.Ctx, security.SetAccessControlListsArgs{
+	err = r.client.SecurityClient.SetAccessControlLists(ctx, security.SetAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		AccessControlLists: &azuredevops.VssJsonCollectionWrapper{
 			Count: &count,
@@ -367,7 +358,7 @@ func (r *securityACLResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 	token := model.Token.ValueString()
-	snap, found, err := r.fetch(namespaceID, token)
+	snap, found, err := r.fetch(ctx, namespaceID, token)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -377,7 +368,7 @@ func (r *securityACLResource) Read(ctx context.Context, req resource.ReadRequest
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	actions, err := securityACLActionMap(r.client, namespaceID)
+	actions, err := securityACLActionMap(ctx, r.client, namespaceID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -386,7 +377,7 @@ func (r *securityACLResource) Read(ctx context.Context, req resource.ReadRequest
 	for d := range snap.ACEs {
 		descriptors = append(descriptors, d)
 	}
-	subjects, err := securityACLSubjectsByDescriptor(r.client, descriptors)
+	subjects, err := securityACLSubjectsByDescriptor(ctx, r.client, descriptors)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -426,14 +417,14 @@ func (r *securityACLResource) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 	token := model.Token.ValueString()
-	if _, found, err := r.fetch(namespaceID, token); err != nil {
+	if _, found, err := r.fetch(ctx, namespaceID, token); err != nil {
 		resp.Diagnostics.AddError("Delete error", err.Error())
 		return
 	} else if !found {
 		return
 	}
 	recurse := false
-	removed, err := r.client.SecurityClient.RemoveAccessControlLists(r.client.Ctx, security.RemoveAccessControlListsArgs{
+	removed, err := r.client.SecurityClient.RemoveAccessControlLists(ctx, security.RemoveAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Tokens:              &token,
 		Recurse:             &recurse,

@@ -13,6 +13,8 @@ import (
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -27,7 +29,7 @@ var (
 // state from the write's own response and poll the read only when that
 // response does not yet show what was asked for.
 var (
-	taskboardColumnsPollInterval = 2 * time.Second
+	taskboardColumnsPollInterval time.Duration
 	taskboardColumnsPollTimeout  = 90 * time.Second
 )
 
@@ -71,7 +73,24 @@ func (r *TaskboardColumnsResource) Create(ctx context.Context, req resource.Crea
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.write(ctx, &plan, types.ListNull(types.ObjectType{AttrTypes: taskboardColumnAttrTypes}), &resp.State, &resp.Diagnostics, "creating")
+	// A team's taskboard columns exist before Terraform manages them: record them,
+	// so that destroying the resource puts them back.
+	project, team := plan.ProjectID.ValueString(), plan.TeamID.ValueString()
+	live, err := r.client.WorkClient.GetColumns(ctx, azwork.GetColumnsArgs{Project: &project, Team: &team})
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading taskboard columns before creating", err.Error())
+		return
+	}
+	recorded, err := taskboardColumnsRecordable(live)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading taskboard columns before creating", fmt.Sprintf("team %s: %s", team, err))
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, taskboardColumnsPriorKey, recorded)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	r.write(ctx, &plan, types.ListNull(types.ObjectType{AttrTypes: taskboardColumnAttrTypes}), &resp.State, &resp.Diagnostics, "creating", true)
 }
 
 func (r *TaskboardColumnsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -81,12 +100,15 @@ func (r *TaskboardColumnsResource) Update(ctx context.Context, req resource.Upda
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.write(ctx, &plan, state.Columns, &resp.State, &resp.Diagnostics, "updating")
+	r.write(ctx, &plan, state.Columns, &resp.State, &resp.Diagnostics, "updating", false)
 }
 
 // write PUTs the planned columns and records the settled result as state. prior
-// is the columns list the ids of unchanged columns are taken from.
-func (r *TaskboardColumnsResource) write(ctx context.Context, model *taskboardColumnsModel, prior types.List, state *tfsdk.State, diags *diag.Diagnostics, verb string) {
+// is the columns list the ids of unchanged columns are taken from. When keep is
+// set, the plan is saved as state as soon as the service has accepted the write,
+// before the wait, so that a failed wait still leaves the resource tracked with
+// its record of the prior columns.
+func (r *TaskboardColumnsResource) write(ctx context.Context, model *taskboardColumnsModel, prior types.List, state *tfsdk.State, diags *diag.Diagnostics, verb string, keep bool) {
 	body, d := taskboardColumnsExpand(ctx, model.Columns, prior)
 	diags.Append(d...)
 	if diags.HasError() {
@@ -101,6 +123,14 @@ func (r *TaskboardColumnsResource) write(ctx context.Context, model *taskboardCo
 	if err != nil {
 		diags.AddError("Error "+verb+" taskboard columns", err.Error())
 		return
+	}
+	if keep {
+		provisional := *model
+		provisional.ID = types.StringValue(taskboardColumnsID(project, team))
+		diags.Append(adoption.Keep(ctx, state, &provisional)...)
+		if diags.HasError() {
+			return
+		}
 	}
 	settled, settleErr := r.settle(ctx, project, team, body, written)
 	if settled == nil {
@@ -151,11 +181,18 @@ func (r *TaskboardColumnsResource) Read(ctx context.Context, req resource.ReadRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// Delete removes the resource from state only. The columns API has no delete
-// route and refuses a set of fewer than two columns, so a team's columns cannot
-// be returned to the process defaults: they stay as last written until the team
-// is deleted.
-func (r *TaskboardColumnsResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+// Delete puts the columns the team's taskboard had back, as recorded when the
+// resource first managed them, and reads them back: the columns API has no delete
+// route. A resource that was imported has no record and leaves the columns as they
+// are. The service keeps reporting the columns as customized once they have been
+// written; that flag cannot be put back.
+func (r *TaskboardColumnsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var model taskboardColumnsModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.restore(ctx, req.Private, model.ProjectID.ValueString(), model.TeamID.ValueString())...)
 }
 
 // ImportState accepts "<project_id>/<team_id>". Read fills in every other attribute.
@@ -179,25 +216,24 @@ func (r *TaskboardColumnsResource) settle(ctx context.Context, project, team str
 		return written, nil
 	}
 	last := written
-	deadline := time.Now().Add(taskboardColumnsPollTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the columns to show the written values",
+		Timeout:  taskboardColumnsPollTimeout,
+		Interval: taskboardColumnsPollInterval,
+	}, func(ctx context.Context) (*azwork.TaskboardColumns, bool, error) {
 		got, err := r.client.WorkClient.GetColumns(ctx, azwork.GetColumnsArgs{Project: &project, Team: &team})
 		if err != nil {
-			return last, err
-		}
-		if taskboardColumnsSatisfied(want, got) {
-			return got, nil
+			return last, false, err
 		}
 		if got != nil {
 			last = got
 		}
-		if time.Now().After(deadline) {
-			return last, fmt.Errorf("the columns did not show the written values within %s", taskboardColumnsPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(taskboardColumnsPollInterval):
-		}
+		return got, taskboardColumnsSatisfied(want, got), nil
+	})
+	if err != nil {
+		return last, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("the columns did not show the written values within %s", timeout.Timeout)
+		})
 	}
+	return got, nil
 }

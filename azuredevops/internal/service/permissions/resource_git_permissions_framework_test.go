@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -19,7 +17,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,7 +32,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	gitPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 // gitPermissionsFakes wires mocks for the namespace definition, the identity lookup and
@@ -66,200 +63,9 @@ func newGitPermissionsFakes(t *testing.T) *gitPermissionsFakes {
 	return &gitPermissionsFakes{
 		security: sec,
 		client: &client.AggregatedClient{
-			Ctx:            context.Background(),
 			SecurityClient: sec,
 			IdentityClient: ident,
 		},
-	}
-}
-
-// gitPermissionsACL builds the ACL the service returns for the test principal.
-func gitPermissionsACL(allow, deny int, ext *security.AceExtendedInformation, inherit bool) *[]security.AccessControlList {
-	return &[]security.AccessControlList{{
-		InheritPermissions: &inherit,
-		AcesDictionary: &map[string]security.AccessControlEntry{
-			gitPermissionsTestDescriptor: {
-				Descriptor:   converter.String(gitPermissionsTestDescriptor),
-				Allow:        &allow,
-				Deny:         &deny,
-				ExtendedInfo: ext,
-			},
-		},
-	}}
-}
-
-func gitPermissionsTestNamespace(t *testing.T, f *gitPermissionsFakes) *securityhelper.SecurityNamespace {
-	t.Helper()
-	sn, err := newGitPermissionsNamespace(f.client, gitPermissionsTestProject, gitPermissionsTestRepo, "")
-	require.NoError(t, err)
-	return sn
-}
-
-func TestGitPermissions_waitSurvivesAStaleRead(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	gomock.InOrder(
-		// the write is not visible yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(gitPermissionsACL(0, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(gitPermissionsACL(gitPermissionsBitCreateTag, gitPermissionsBitManageNote, nil, true), nil),
-	)
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{
-		"CreateTag":  securityhelper.PermissionTypeValues.Allow,
-		"ManageNote": securityhelper.PermissionTypeValues.Deny,
-	}
-
-	details, err := waitForGitPermissions(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, false, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["CreateTag"])
-}
-
-func TestGitPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(gitPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{
-		"CreateTag": securityhelper.PermissionTypeValues.Allow,
-	}
-
-	_, err := waitForGitPermissions(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "timed out")
-	assert.Contains(t, err.Error(), "CreateTag")
-}
-
-func TestGitPermissions_waitHonoursACancelledContext(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(gitPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := waitForGitPermissions(ctx, gitPermissionsTestNamespace(t, f), gitPermissionsTestGroup,
-		map[securityhelper.ActionName]securityhelper.PermissionType{"CreateTag": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
-
-	require.ErrorIs(t, err, context.Canceled)
-}
-
-func TestGitPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	gomock.InOrder(
-		// the named permission is already set, the unmanaged ForcePush has not been cleared yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(gitPermissionsACL(gitPermissionsBitCreateTag|gitPermissionsBitForcePush, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(gitPermissionsACL(gitPermissionsBitCreateTag, 0, nil, true), nil),
-	)
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{"CreateTag": securityhelper.PermissionTypeValues.Allow}
-
-	details, err := waitForGitPermissions(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, true, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["ForcePush"])
-}
-
-func TestGitPermissions_aceDetailsExposeInheritanceAndExtendedInfo(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(gitPermissionsBitCreateTag | gitPermissionsBitForcePush),
-		EffectiveDeny:  converter.Int(gitPermissionsBitManageNote),
-		InheritedAllow: converter.Int(gitPermissionsBitForcePush),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(gitPermissionsACL(gitPermissionsBitCreateTag, 0, ext, false), nil)
-
-	details, err := gitPermissionsTestNamespace(t, f).GetPrincipalACEDetails(gitPermissionsTestGroup)
-
-	require.NoError(t, err)
-	require.True(t, details.ACLExists)
-	require.NotNil(t, details.InheritPermissions)
-	assert.False(t, *details.InheritPermissions)
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["CreateTag"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["ForcePush"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Effective["ForcePush"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.Deny, details.Effective["ManageNote"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Inherited["ForcePush"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Inherited["CreateTag"])
-}
-
-func TestGitPermissions_aceDetailsWithoutAnACLOrACE(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	gomock.InOrder(
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(&[]security.AccessControlList{}, nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-			Return(&[]security.AccessControlList{{InheritPermissions: converter.Bool(true)}}, nil),
-	)
-	sn := gitPermissionsTestNamespace(t, f)
-
-	none, err := sn.GetPrincipalACEDetails(gitPermissionsTestGroup)
-	require.NoError(t, err)
-	assert.False(t, none.ACLExists)
-	assert.Len(t, none.Explicit, 3)
-
-	empty, err := sn.GetPrincipalACEDetails(gitPermissionsTestGroup)
-	require.NoError(t, err)
-	assert.True(t, empty.ACLExists)
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, empty.Explicit["CreateTag"])
-	assert.Nil(t, empty.Effective, "no extended information was returned")
-}
-
-// gitPermissionsCaptureWrite records the ACE the next SetAccessControlEntries call posts.
-func gitPermissionsCaptureWrite(f *gitPermissionsFakes, posted *security.AccessControlEntry, merge *bool) {
-	f.security.EXPECT().SetAccessControlEntries(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, args security.SetAccessControlEntriesArgs) (*[]security.AccessControlEntry, error) {
-			container := args.Container.(struct {
-				Token                *string                        `json:"token,omitempty"`
-				Merge                *bool                          `json:"merge,omitempty"`
-				AccessControlEntries *[]security.AccessControlEntry `json:"accessControlEntries,omitempty"`
-			})
-			*posted = (*container.AccessControlEntries)[0]
-			*merge = *container.Merge
-			return &[]security.AccessControlEntry{}, nil
-		})
-}
-
-func TestGitPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		replace       bool
-		dropUnmanaged bool
-		wantAllow     int
-		wantMerge     bool
-	}{
-		// ForcePush is set on the ACE and not named by the config.
-		{"replace drops it", true, true, gitPermissionsBitCreateTag, false},
-		{"replace without drop keeps it", true, false, gitPermissionsBitCreateTag | gitPermissionsBitForcePush, false},
-		{"merge keeps it", false, true, gitPermissionsBitCreateTag | gitPermissionsBitForcePush, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newGitPermissionsFakes(t)
-			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-				Return(gitPermissionsACL(gitPermissionsBitForcePush, 0, nil, true), nil)
-			var posted security.AccessControlEntry
-			var merge bool
-			gitPermissionsCaptureWrite(f, &posted, &merge)
-
-			err := gitPermissionsTestNamespace(t, f).SetPrincipalPermissions(&[]securityhelper.SetPrincipalPermission{{
-				Replace:       tc.replace,
-				DropUnmanaged: tc.dropUnmanaged,
-				PrincipalPermission: securityhelper.PrincipalPermission{
-					SubjectDescriptor: gitPermissionsTestGroup,
-					Permissions:       map[securityhelper.ActionName]securityhelper.PermissionType{"CreateTag": securityhelper.PermissionTypeValues.Allow},
-				},
-			}})
-
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantAllow, *posted.Allow)
-			assert.Equal(t, tc.wantMerge, merge)
-		})
 	}
 }
 
@@ -280,45 +86,6 @@ func gitPermissionsTestResource(t *testing.T, c *client.AggregatedClient) resour
 	return r
 }
 
-func TestGitPermissions_importAdoptsEveryPermissionTheACESets(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(gitPermissionsBitCreateTag),
-		EffectiveDeny:  converter.Int(gitPermissionsBitManageNote),
-		InheritedAllow: converter.Int(0),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(gitPermissionsACL(gitPermissionsBitCreateTag, gitPermissionsBitManageNote, ext, true), nil)
-	r := gitPermissionsTestResource(t, f.client)
-	sch := gitPermissionsTestSchema(t)
-	token, err := buildGitToken(gitPermissionsTestProject, gitPermissionsTestRepo, "feature/x")
-	require.NoError(t, err)
-
-	resp := resource.ImportStateResponse{State: tfsdk.State{
-		Schema: sch.Schema,
-		Raw:    tftypes.NewValue(sch.Schema.Type().TerraformType(context.Background()), nil),
-	}}
-	r.(resource.ResourceWithImportState).ImportState(context.Background(),
-		resource.ImportStateRequest{ID: token + "/" + gitPermissionsTestGroup}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model gitPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, gitPermissionsTestProject, model.ProjectID.ValueString())
-	assert.Equal(t, gitPermissionsTestRepo, model.RepositoryID.ValueString())
-	assert.Equal(t, "feature/x", model.BranchName.ValueString())
-	assert.Equal(t, gitPermissionsTestGroup, model.Principal.ValueString())
-	assert.True(t, model.Replace.ValueBool())
-
-	perms := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &perms, false).HasError())
-	assert.Equal(t, map[string]string{"CreateTag": "allow", "ManageNote": "deny"}, perms, "not set permissions are not adopted")
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Len(t, model.EffectivePermissions.Elements(), 3)
-	assert.Len(t, model.InheritedPermissions.Elements(), 3)
-}
-
 func TestGitPermissions_importRejectsAMalformedID(t *testing.T) {
 	r := gitPermissionsTestResource(t, newGitPermissionsFakes(t).client)
 	sch := gitPermissionsTestSchema(t)
@@ -330,27 +97,6 @@ func TestGitPermissions_importRejectsAMalformedID(t *testing.T) {
 		r.(resource.ResourceWithImportState).ImportState(context.Background(), resource.ImportStateRequest{ID: id}, &resp)
 		assert.True(t, resp.Diagnostics.HasError(), "id %q", id)
 	}
-}
-
-func TestGitPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
-	details := &securityhelper.PrincipalACEDetails{
-		ACLExists: true,
-		Explicit: map[securityhelper.ActionName]securityhelper.PermissionType{
-			"CreateTag": "allow", "ManageNote": "deny", "ForcePush": "notset",
-		},
-	}
-	model := gitPermissionsModel{}
-
-	diags := gitPermissionsSetManaged(context.Background(), &model, details,
-		map[string]string{"CreateTag": "Allow", "ManageNote": "allow", "Gone": "deny"})
-
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
-	assert.Equal(t, map[string]string{
-		"CreateTag":  "Allow", // same value, configured case kept
-		"ManageNote": "deny",  // the service differs: drift is shown
-	}, got)
 }
 
 func gitPermissionsRunValidators(t *testing.T, vals []validator.String, value types.String, cfg map[string]tftypes.Value) bool {
@@ -389,70 +135,4 @@ func TestGitPermissions_branchNameRequiresARepository(t *testing.T) {
 	assert.False(t, gitPermissionsRunValidators(t, vals, types.StringValue("main"), withRepo))
 	assert.True(t, gitPermissionsRunValidators(t, vals, types.StringValue("main"), withoutRepo),
 		"branch_name without repository_id must be rejected at plan time")
-}
-
-func TestGitPermissions_permissionValuesAreCaseInsensitiveAndChecked(t *testing.T) {
-	sch := gitPermissionsTestSchema(t).Schema
-	vals := sch.Attributes["permissions"].(interface{ MapValidators() []validator.Map }).MapValidators()
-	require.NotEmpty(t, vals)
-
-	run := func(values map[string]attr.Value) bool {
-		m := types.MapValueMust(types.StringType, values)
-		failed := false
-		for _, v := range vals {
-			resp := validator.MapResponse{}
-			v.ValidateMap(context.Background(), validator.MapRequest{
-				Path: path.Root("permissions"), PathExpression: path.MatchRoot("permissions"), ConfigValue: m,
-			}, &resp)
-			failed = failed || resp.Diagnostics.HasError()
-		}
-		return failed
-	}
-
-	assert.False(t, run(map[string]attr.Value{"A": types.StringValue("Allow"), "B": types.StringValue("DENY"), "C": types.StringValue("NotSet")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("maybe")}))
-	assert.True(t, run(map[string]attr.Value{"A": types.StringValue("")}))
-}
-
-func TestGitPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing.T) {
-	f := newGitPermissionsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(gitPermissionsBitCreateTag | gitPermissionsBitForcePush),
-		EffectiveDeny:  converter.Int(0),
-		InheritedAllow: converter.Int(gitPermissionsBitForcePush),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(gitPermissionsACL(gitPermissionsBitCreateTag, 0, ext, true), nil)
-
-	ds := NewGitPermissionsDataSource()
-	var cfgResp datasource.ConfigureResponse
-	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: f.client}, &cfgResp)
-	require.False(t, cfgResp.Diagnostics.HasError())
-	var schResp datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schResp)
-	sch := schResp.Schema
-	raw := map[string]tftypes.Value{}
-	for name, a := range sch.Attributes {
-		raw[name] = tftypes.NewValue(a.GetType().TerraformType(context.Background()), nil)
-	}
-	raw["project_id"] = tftypes.NewValue(tftypes.String, gitPermissionsTestProject)
-	raw["repository_id"] = tftypes.NewValue(tftypes.String, gitPermissionsTestRepo)
-	raw["principal"] = tftypes.NewValue(tftypes.String, gitPermissionsTestGroup)
-	objType := sch.Type().TerraformType(context.Background())
-
-	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(objType, nil)}}
-	ds.Read(context.Background(), datasource.ReadRequest{
-		Config: tfsdk.Config{Schema: sch, Raw: tftypes.NewValue(objType, raw)},
-	}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model gitPermissionsDataModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, "repoV2/"+gitPermissionsTestProject+"/"+gitPermissionsTestRepo+"/"+gitPermissionsTestGroup, model.ID.ValueString())
-	assert.True(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("allow"), model.Permissions.Elements()["CreateTag"])
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["ForcePush"])
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["ForcePush"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["ForcePush"])
 }

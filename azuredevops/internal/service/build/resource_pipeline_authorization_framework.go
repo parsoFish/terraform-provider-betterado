@@ -3,16 +3,11 @@ package build
 // resource_pipeline_authorization_framework.go — terraform-plugin-framework implementation of
 // betterado_pipeline_authorization.
 //
-// The SDKv2 ResourcePipelineAuthorization() in resource_pipeline_authorization.go remains
-// in place for state-file compatibility. The mux serves new apply/plan calls through this
-// framework resource once it is registered in framework_provider.go Resources().
-// The SDKv2 "betterado_pipeline_authorization" entry in provider.go ResourcesMap is removed
-// (commented with a migration note) to avoid "Invalid Provider Server Combination".
+// The resource is registered in framework_provider_resources.go.
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 //
-// Sub-packages like int64planmodifier / stringplanmodifier are not vendored, so we
-// implement the minimal plan-modifier interfaces inline (same pattern as
+// The minimal plan-modifier interfaces are implemented inline (same pattern as
 // resource_build_folder_framework.go).
 
 import (
@@ -43,15 +38,13 @@ var (
 // PipelineAuthorizationResource is the framework resource for betterado_pipeline_authorization.
 type PipelineAuthorizationResource struct {
 	client       *client.AggregatedClient
-	pollInterval time.Duration // zero means pipelineAuthorizationPollInterval; tests shorten it
+	pollInterval time.Duration // zero means the retry package's default; tests shorten it
 }
 
 // NewPipelineAuthorizationResource returns a new framework resource.Resource.
 func NewPipelineAuthorizationResource() resource.Resource {
 	return &PipelineAuthorizationResource{}
 }
-
-// ── Model ────────────────────────────────────────────────────────────────────
 
 type pipelineAuthorizationFrameworkModel struct {
 	ID                types.String `tfsdk:"id"`
@@ -72,7 +65,10 @@ func (r *PipelineAuthorizationResource) Metadata(_ context.Context, req resource
 
 func (r *PipelineAuthorizationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages pipeline authorization for a resource in an Azure DevOps project.",
+		Description: "Manages one entry of the pipeline authorisation of a resource (service connection, variable group, environment, agent queue, secure file or repository): " +
+			"it authorises one pipeline (or all pipelines, without `pipeline_id`) to use the resource and leaves every other entry alone. " +
+			"Do not manage the same resource with `betterado_pipeline_permissions` as well: that resource owns the whole set and revokes every pipeline it does not name, " +
+			"so the two undo each other on every apply.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -151,8 +147,8 @@ func (v paNotWhitespaceValidator) Description(_ context.Context) string {
 	return "value must not be empty or whitespace"
 }
 
-func (v paNotWhitespaceValidator) MarkdownDescription(_ context.Context) string {
-	return v.Description(context.Background())
+func (v paNotWhitespaceValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
 }
 
 func (v paNotWhitespaceValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
@@ -170,8 +166,8 @@ func (v paTypeValidator) Description(_ context.Context) string {
 	return "type must be one of: " + pipelineAuthorizationTypesText
 }
 
-func (v paTypeValidator) MarkdownDescription(_ context.Context) string {
-	return v.Description(context.Background())
+func (v paTypeValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
 }
 
 func (v paTypeValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
@@ -194,8 +190,8 @@ func (v paInt64AtLeastValidator) Description(_ context.Context) string {
 	return fmt.Sprintf("value must be at least %d", v.min)
 }
 
-func (v paInt64AtLeastValidator) MarkdownDescription(_ context.Context) string {
-	return v.Description(context.Background())
+func (v paInt64AtLeastValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
 }
 
 func (v paInt64AtLeastValidator) ValidateInt64(_ context.Context, req validator.Int64Request, resp *validator.Int64Response) {
@@ -210,7 +206,6 @@ func (v paInt64AtLeastValidator) ValidateInt64(_ context.Context, req validator.
 
 // ── Inline plan-modifiers ─────────────────────────────────────────────────────
 // Mirrors the pattern in resource_build_folder_framework.go.
-// Sub-packages (stringplanmodifier, int64planmodifier) are not vendored.
 
 type paUseStateForUnknownImpl struct{}
 
@@ -220,7 +215,7 @@ func (paUseStateForUnknownImpl) Description(_ context.Context) string {
 	return "use prior state value for unknown"
 }
 
-func (paUseStateForUnknownImpl) MarkdownDescription(_ context.Context) string {
+func (paUseStateForUnknownImpl) MarkdownDescription(ctx context.Context) string {
 	return "use prior state value for unknown"
 }
 
@@ -242,7 +237,7 @@ func (paRequiresReplaceStringImpl) Description(_ context.Context) string {
 	return "requires replacement if changed"
 }
 
-func (paRequiresReplaceStringImpl) MarkdownDescription(_ context.Context) string {
+func (paRequiresReplaceStringImpl) MarkdownDescription(ctx context.Context) string {
 	return "requires replacement if changed"
 }
 
@@ -264,7 +259,7 @@ func (paRequiresReplaceInt64Impl) Description(_ context.Context) string {
 	return "requires replacement if changed"
 }
 
-func (paRequiresReplaceInt64Impl) MarkdownDescription(_ context.Context) string {
+func (paRequiresReplaceInt64Impl) MarkdownDescription(ctx context.Context) string {
 	return "requires replacement if changed"
 }
 
@@ -277,8 +272,6 @@ func (paRequiresReplaceInt64Impl) PlanModifyInt64(_ context.Context, req planmod
 	}
 	resp.RequiresReplace = true
 }
-
-// ── Configure ────────────────────────────────────────────────────────────────
 
 func (r *PipelineAuthorizationResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -342,7 +335,7 @@ func (r *PipelineAuthorizationResource) Create(ctx context.Context, req resource
 			return r.client.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(ctx, params)
 		}
 		perm, err = pipelineAuthorizationWait(ctx, r.client, target, pipelineID,
-			r.pollIntervalOrDefault(), pipelineAuthorizationPollTimeout, resend)
+			r.pollInterval, 0, resend)
 		if err != nil {
 			resp.Diagnostics.AddError("Error waiting for pipeline authorization", err.Error())
 			return
@@ -364,14 +357,6 @@ func (r *PipelineAuthorizationResource) Create(ctx context.Context, req resource
 
 	plan = pipelineAuthorizationFlatten(plan, perm)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-}
-
-// pollIntervalOrDefault is the pause between two reads while Create waits for a write to show.
-func (r *PipelineAuthorizationResource) pollIntervalOrDefault() time.Duration {
-	if r.pollInterval > 0 {
-		return r.pollInterval
-	}
-	return pipelineAuthorizationPollInterval
 }
 
 func (r *PipelineAuthorizationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -466,8 +451,6 @@ func (r *PipelineAuthorizationResource) Delete(ctx context.Context, req resource
 		resp.Diagnostics.AddError("Error deleting pipeline authorization", fmt.Sprintf("deleting authorized resource: %+v", err))
 	}
 }
-
-// ── Import ───────────────────────────────────────────────────────────────────
 
 func (r *PipelineAuthorizationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	id, err := parsePipelineAuthorizationId(req.ID)

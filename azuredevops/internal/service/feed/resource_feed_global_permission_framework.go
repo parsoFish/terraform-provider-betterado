@@ -2,7 +2,6 @@ package feed
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -14,12 +13,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 var (
@@ -37,8 +37,8 @@ var feedGlobalPermissionRoles = []string{
 // feedGlobalPermissionPollInterval and feedGlobalPermissionPollTimeout bound the
 // wait for the service to serve a role it has just accepted.
 var (
-	feedGlobalPermissionPollInterval = 2 * time.Second
-	feedGlobalPermissionPollTimeout  = 60 * time.Second
+	feedGlobalPermissionPollInterval time.Duration // zero: the retry package's default
+	feedGlobalPermissionPollTimeout  = time.Minute
 )
 
 // feedGlobalPermissionResource implements betterado_feed_global_permission.
@@ -130,20 +130,6 @@ func feedGlobalPermissionIdentity(ctx context.Context, c *client.AggregatedClien
 	return ident, nil
 }
 
-// feedGlobalPermissionNotFound reports a 404 from the service, also when the
-// identity lookup has wrapped it with context.
-func feedGlobalPermissionNotFound(err error) bool {
-	var value azuredevops.WrappedError
-	if errors.As(err, &value) {
-		return value.StatusCode != nil && *value.StatusCode == http.StatusNotFound
-	}
-	var ptr *azuredevops.WrappedError
-	if errors.As(err, &ptr) && ptr != nil {
-		return ptr.StatusCode != nil && *ptr.StatusCode == http.StatusNotFound
-	}
-	return false
-}
-
 // feedGlobalPermissionFind returns the row of the permission list that belongs
 // to the identity, or nil.
 func feedGlobalPermissionFind(perms *[]feedapi.GlobalPermission, identityID uuid.UUID) *feedapi.GlobalPermission {
@@ -192,24 +178,20 @@ func (r *feedGlobalPermissionResource) set(ctx context.Context, ident *identity.
 		return nil
 	}
 
-	deadline := time.Now().Add(feedGlobalPermissionPollTimeout)
-	for {
+	err = retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the service to serve role %q for identity %s", role, ident.Id),
+		Timeout:  feedGlobalPermissionPollTimeout,
+		Interval: feedGlobalPermissionPollInterval,
+	}, func(ctx context.Context) (bool, error) {
 		perms, err := feedGlobalPermissionRead(ctx, r.client)
 		if err != nil {
-			return err
+			return false, err
 		}
-		if feedGlobalPermissionRole(feedGlobalPermissionFind(perms, *ident.Id)) == role {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("the service did not serve role %q for identity %s within %s", role, ident.Id, feedGlobalPermissionPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(feedGlobalPermissionPollInterval):
-		}
-	}
+		return feedGlobalPermissionRole(feedGlobalPermissionFind(perms, *ident.Id)) == role, nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the service did not serve role %q for identity %s within %s", role, ident.Id, t.Timeout)
+	})
 }
 
 func (r *feedGlobalPermissionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -267,7 +249,7 @@ func (r *feedGlobalPermissionResource) Read(ctx context.Context, req resource.Re
 	descriptor := state.IdentityDescriptor.ValueString()
 	ident, err := feedGlobalPermissionIdentity(ctx, r.client, descriptor)
 	if err != nil {
-		if feedGlobalPermissionNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -335,7 +317,7 @@ func (r *feedGlobalPermissionResource) Delete(ctx context.Context, req resource.
 	descriptor := state.IdentityDescriptor.ValueString()
 	ident, err := feedGlobalPermissionIdentity(ctx, r.client, descriptor)
 	if err != nil {
-		if feedGlobalPermissionNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			return
 		}
 		resp.Diagnostics.AddError("Identity resolution error", err.Error())

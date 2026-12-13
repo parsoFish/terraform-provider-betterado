@@ -36,7 +36,7 @@ func taskGroupSchemaAttributes(t *testing.T) map[string]schema.Attribute {
 }
 
 // TestUnitTaskGroup_Schema_RestoredSDKv2Validators holds the plan-time constraints
-// the SDKv2 resource had: not-blank names and task fields, UUID ids, non-negative
+// provider 2.0.2 had: not-blank names and task fields, UUID ids, non-negative
 // version numbers, at least one task and exactly one version.
 func TestUnitTaskGroup_Schema_RestoredSDKv2Validators(t *testing.T) {
 	attrs := taskGroupSchemaAttributes(t)
@@ -57,7 +57,7 @@ func TestUnitTaskGroup_Schema_RestoredSDKv2Validators(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			require.NotEmpty(t, c.validators, "the SDKv2 constraint is back")
+			require.NotEmpty(t, c.validators, "the constraint of provider 2.0.2 is back")
 			for value, wantErr := range c.values {
 				assert.Equal(t, wantErr, taskGroupRunStringValidators(c.validators, value), "value %q", value)
 			}
@@ -116,7 +116,7 @@ func TestUnitTaskGroupDataSource_Schema_ProjectIDValidator(t *testing.T) {
 	NewTaskGroupDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
 	require.False(t, resp.Diagnostics.HasError())
 	validators := resp.Schema.Attributes["project_id"].(dsschema.StringAttribute).Validators
-	require.NotEmpty(t, validators, "the SDKv2 IsUUID constraint is back")
+	require.NotEmpty(t, validators, "the UUID constraint of provider 2.0.2 is back")
 	for value, wantErr := range map[string]bool{uuid.NewString(): false, "": true, "not-a-uuid": true} {
 		assert.Equal(t, wantErr, taskGroupRunStringValidators(validators, value), "value %q", value)
 	}

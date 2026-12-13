@@ -2,21 +2,18 @@ package git
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-var gitListingUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // gitListingUUIDValidators rejects a value that is not a canonical UUID.
 func gitListingUUIDValidators() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(gitListingUUIDPattern, "must be a UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 // gitListingConfigure extracts the aggregated client from a data source's

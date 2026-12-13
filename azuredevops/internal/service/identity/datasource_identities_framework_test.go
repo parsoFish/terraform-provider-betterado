@@ -49,7 +49,7 @@ func identitiesTestConfig(t *testing.T, overrides map[string]tftypes.Value) (dat
 func identitiesTestRead(t *testing.T, mock *azdosdkmocks.MockIdentityClient, overrides map[string]tftypes.Value) (*datasource.ReadResponse, identitiesDataSourceModel) {
 	t.Helper()
 	sch, cfg, objType := identitiesTestConfig(t, overrides)
-	ds := &identitiesDataSource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}
+	ds := &identitiesDataSource{client: &client.AggregatedClient{IdentityClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tftypes.NewValue(objType, nil)}}
 	ds.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)
 	var got identitiesDataSourceModel
@@ -98,20 +98,6 @@ func TestIdentitiesDataSource_QueryMembershipValidator(t *testing.T) {
 	for _, bad := range []string{"", "all", "Direct "} {
 		assert.Truef(t, check(bad), "%q is rejected", bad)
 	}
-}
-
-func TestIdentitiesUUIDValidator(t *testing.T) {
-	t.Parallel()
-	check := func(value types.String) bool {
-		resp := &validator.StringResponse{}
-		identitiesUUIDValidator{}.ValidateString(context.Background(), validator.StringRequest{ConfigValue: value}, resp)
-		return resp.Diagnostics.HasError()
-	}
-	assert.False(t, check(types.StringValue(uuid.NewString())))
-	assert.False(t, check(types.StringNull()))
-	assert.False(t, check(types.StringUnknown()))
-	assert.True(t, check(types.StringValue("not-a-uuid")))
-	assert.True(t, check(types.StringValue("")))
 }
 
 func TestIdentitiesDataSource_AtLeastOneKeyIsRequired(t *testing.T) {

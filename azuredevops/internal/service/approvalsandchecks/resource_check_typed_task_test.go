@@ -6,7 +6,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -20,7 +19,7 @@ import (
 func TestTaskCheckResourceSchemasAreValid(t *testing.T) {
 	ctx := context.Background()
 	for _, r := range []resource.Resource{
-		NewTaskCheckResource(), NewAzureFunctionCheckResource(), NewAzureMonitorCheckResource(), NewEvaluateArtifactCheckResource(),
+		NewAzureFunctionCheckResource(), NewAzureMonitorCheckResource(), NewEvaluateArtifactCheckResource(),
 	} {
 		var resp resource.SchemaResponse
 		r.Schema(ctx, resource.SchemaRequest{}, &resp)
@@ -35,7 +34,7 @@ func TestTaskCheckResourceSchemasAreValid(t *testing.T) {
 func TestTaskCheckDataSourceSchemasAreValid(t *testing.T) {
 	ctx := context.Background()
 	for _, d := range []datasource.DataSource{
-		NewTaskCheckDataSource(), NewAzureFunctionCheckDataSource(), NewAzureMonitorCheckDataSource(), NewEvaluateArtifactCheckDataSource(),
+		NewAzureFunctionCheckDataSource(), NewAzureMonitorCheckDataSource(), NewEvaluateArtifactCheckDataSource(),
 	} {
 		var resp datasource.SchemaResponse
 		d.Schema(ctx, datasource.SchemaRequest{}, &resp)
@@ -54,7 +53,6 @@ func TestTaskCheckDataSourceSchemasAreValid(t *testing.T) {
 func TestTaskCheckTypeNames(t *testing.T) {
 	ctx := context.Background()
 	want := map[string]resource.Resource{
-		"betterado_check_task":              NewTaskCheckResource(),
 		"betterado_check_azure_function":    NewAzureFunctionCheckResource(),
 		"betterado_check_azure_monitor":     NewAzureMonitorCheckResource(),
 		"betterado_check_evaluate_artifact": NewEvaluateArtifactCheckResource(),
@@ -75,70 +73,6 @@ func TestTaskCheckImportStateParsesProjectAndID(t *testing.T) {
 		importCheckState(context.Background(), resource.ImportStateRequest{ID: bad}, &resp)
 		require.True(t, resp.Diagnostics.HasError(), "id %q must be rejected", bad)
 	}
-}
-
-// ── Generic task check ───────────────────────────────────────────────────────
-
-func TestTaskCheckExpandFlattenRoundTrip(t *testing.T) {
-	ctx := context.Background()
-	inputs, d := types.MapValueFrom(ctx, types.StringType, map[string]string{"k": "v", "n": "1"})
-	require.False(t, d.HasError())
-	in := taskCheckModel{
-		ProjectID: types.StringValue("proj"), TargetResourceID: types.StringValue("res"), TargetResourceType: types.StringValue("environment"),
-		DisplayName: types.StringValue("gate"), DefinitionID: types.StringValue("def"), DefinitionName: types.StringValue("Def"),
-		DefinitionVersion: types.StringValue("1.0.0"), Inputs: inputs, LinkedVariableGroup: types.StringValue("vars"),
-		RetryInterval: types.Int64Value(9), Timeout: types.Int64Value(60), Version: types.Int64Unknown(), ID: types.StringUnknown(),
-	}
-	check, err := expandTaskCheck(ctx, &in)
-	require.NoError(t, err)
-
-	check.Id = ptrInt(12)
-	var out taskCheckModel
-	out.Inputs = types.MapNull(types.StringType)
-	require.False(t, flattenTaskCheck(ctx, &out, check).HasError())
-	require.Equal(t, "12", out.ID.ValueString())
-	require.Equal(t, in.TargetResourceID, out.TargetResourceID)
-	require.Equal(t, in.TargetResourceType, out.TargetResourceType)
-	require.Equal(t, in.DisplayName, out.DisplayName)
-	require.Equal(t, in.DefinitionID, out.DefinitionID)
-	require.Equal(t, in.DefinitionName, out.DefinitionName)
-	require.Equal(t, in.DefinitionVersion, out.DefinitionVersion)
-	require.True(t, in.Inputs.Equal(out.Inputs))
-	require.Equal(t, in.LinkedVariableGroup, out.LinkedVariableGroup)
-	require.Equal(t, int64(9), out.RetryInterval.ValueInt64())
-	require.Equal(t, int64(60), out.Timeout.ValueInt64())
-}
-
-func TestTaskCheckFlattenKeepsAnUnsetInputsMapUnset(t *testing.T) {
-	ctx := context.Background()
-	check := &pipelineschecksextras.CheckConfiguration{
-		Id: ptrInt(3), Resource: &pipelineschecksextras.Resource{Id: ptrString("r"), Type: ptrString("endpoint")},
-		Settings: map[string]interface{}{"displayName": "x", "definitionRef": map[string]interface{}{"id": "d", "name": "n", "version": "1"}},
-	}
-	unset := taskCheckModel{Inputs: types.MapNull(types.StringType)}
-	require.False(t, flattenTaskCheck(ctx, &unset, check).HasError())
-	require.True(t, unset.Inputs.IsNull(), "no inputs configured and none returned stays null")
-
-	empty := taskCheckModel{Inputs: types.MapValueMust(types.StringType, map[string]attr.Value{})}
-	require.False(t, flattenTaskCheck(ctx, &empty, check).HasError())
-	require.False(t, empty.Inputs.IsNull(), "an explicit empty map stays an empty map")
-	require.Empty(t, empty.Inputs.Elements())
-}
-
-func TestTaskCheckWriteBuildsStateFromTheWriteResponse(t *testing.T) {
-	ctx := context.Background()
-	api := &taskCheckFakeAPI{}
-	r := &TaskCheckResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: api}}
-	plan := taskCheckModel{
-		ProjectID: types.StringValue("proj"), TargetResourceID: types.StringValue("res"), TargetResourceType: types.StringValue("endpoint"),
-		DisplayName: types.StringValue("gate"), DefinitionID: types.StringValue("def"), DefinitionName: types.StringValue("Def"),
-		DefinitionVersion: types.StringValue("1.0.0"), Inputs: types.MapNull(types.StringType), LinkedVariableGroup: types.StringNull(),
-		RetryInterval: types.Int64Value(0), Timeout: types.Int64Value(1440), Version: types.Int64Unknown(), ID: types.StringUnknown(),
-	}
-	require.False(t, r.write(ctx, &plan).HasError())
-	require.Equal(t, "41", plan.ID.ValueString())
-	require.Equal(t, int64(0), plan.Version.ValueInt64())
-	require.Equal(t, 0, api.gets)
 }
 
 // ── Azure Function ───────────────────────────────────────────────────────────

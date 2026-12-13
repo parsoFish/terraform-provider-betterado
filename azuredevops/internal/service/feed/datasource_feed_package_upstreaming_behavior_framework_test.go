@@ -14,7 +14,7 @@ import (
 )
 
 func feedUpstreamingDataSourceTest(fake *feedUpstreamingFake) *feedPackageUpstreamingBehaviorDataSource {
-	return &feedPackageUpstreamingBehaviorDataSource{client: &client.AggregatedClient{PackageUpstreamingClient: fake, Ctx: context.Background()}}
+	return &feedPackageUpstreamingBehaviorDataSource{client: &client.AggregatedClient{PackageUpstreamingClient: fake}}
 }
 
 func feedUpstreamingDataSourceConfig(protocol, pkg string) feedPackageUpstreamingBehaviorModel {

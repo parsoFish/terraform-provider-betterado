@@ -8,6 +8,7 @@ import (
 	adosettings "github.com/microsoft/azure-devops-go-api/azuredevops/v7/settings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The service answers a read straight after a write with the old value for a
@@ -123,28 +124,19 @@ func settingsEntryRemove(ctx context.Context, c adosettings.Client, a settingsEn
 // reads in a row, the timeout passes or ctx ends. check receives found=false for a
 // missing entry.
 func settingsEntryAwait(ctx context.Context, c adosettings.Client, a settingsEntryAddress, what string, check func(value interface{}, found bool) bool) error {
-	deadline := time.Now().Add(settingsEntryPollTimeout)
-	accepted := 0
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("settings entry %q to %s", a.key, what),
+		Timeout:  settingsEntryPollTimeout,
+		Interval: settingsEntryPollInterval,
+		Stable:   settingsEntryStableReads,
+	}, func(ctx context.Context) (bool, error) {
 		value, found, err := settingsEntryGet(ctx, c, a)
 		if err != nil {
-			return err
+			return false, err
 		}
-		if check(value, found) {
-			accepted++
-			if accepted >= settingsEntryStableReads {
-				return nil
-			}
-		} else {
-			accepted = 0
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("settings entry %q still did not %s after %s", a.key, what, settingsEntryPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(settingsEntryPollInterval):
-		}
-	}
+		return check(value, found), nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("settings entry %q still did not %s after %s", a.key, what, t.Timeout)
+	})
 }

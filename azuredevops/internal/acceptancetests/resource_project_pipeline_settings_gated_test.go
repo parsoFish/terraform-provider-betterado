@@ -11,7 +11,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// The tests below set settings the live organisation of the standing campaign either
+// The tests below set settings the live test organisation either
 // pins (it holds them at a value no project can change), ignores, or does not serve.
 // Each runs only when the variable naming its prerequisite is set; otherwise it skips.
 // They run on a throwaway project, so the settings they change are the project's own,
@@ -46,12 +46,11 @@ func projectPipelineSettingsGatedRun(t *testing.T, envVar string, attrs []projec
 	}
 	testutils.PreCheck(t, nil)
 	if os.Getenv(envVar) == "" {
-		t.Skipf("%s not set: needs a setting the organisation of the standing campaign does not let a project change", envVar)
+		t.Skipf("%s not set: needs a setting the live test organisation does not let a project change", envVar)
 	}
 
 	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_project_pipeline_settings.test"
-	var evidence bool
 
 	checks := func(value bool) resource.TestCheckFunc {
 		want := map[string]any{}
@@ -60,7 +59,7 @@ func projectPipelineSettingsGatedRun(t *testing.T, envVar string, attrs []projec
 			funcs = append(funcs, resource.TestCheckResourceAttr(tfNode, attr.attribute, fmt.Sprintf("%t", value)))
 			want[attr.apiKey] = value
 		}
-		funcs = append(funcs, checkProjectPipelineSettingsServed(&evidence, want))
+		funcs = append(funcs, checkProjectPipelineSettingsServed(want))
 		return resource.ComposeTestCheckFunc(funcs...)
 	}
 
@@ -78,7 +77,7 @@ func projectPipelineSettingsGatedRun(t *testing.T, envVar string, attrs []projec
 }
 
 // TestAccProjectPipelineSettings_unpinnedOrganizationSettings sets the two settings the
-// campaign organisation pins to true to false, then back to true.
+// live test organisation pins to true to false, then back to true.
 func TestAccProjectPipelineSettings_unpinnedOrganizationSettings(t *testing.T) {
 	projectPipelineSettingsGatedRun(t, projectPipelineSettingsUnpinnedEnv,
 		[]projectPipelineSettingsGatedAttr{

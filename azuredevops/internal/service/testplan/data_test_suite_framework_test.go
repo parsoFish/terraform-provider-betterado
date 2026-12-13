@@ -70,7 +70,7 @@ func testSuiteDataTestConfig(t *testing.T, suiteID, name, suiteType string) tfsd
 func testSuiteDataTestSource(t *testing.T) (*TestSuiteDataSource, *azdosdkmocks.MockTestplanClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
-	return &TestSuiteDataSource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}, m
+	return &TestSuiteDataSource{client: &client.AggregatedClient{TestPlanClient: m}}, m
 }
 
 func testSuiteDataTestRead(t *testing.T, d *TestSuiteDataSource, cfg tfsdk.Config) *datasource.ReadResponse {

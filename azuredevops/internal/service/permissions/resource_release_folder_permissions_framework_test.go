@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -26,6 +28,16 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
+type releaseFolderPermissionsModel struct {
+	Timeouts    timeouts.Value `tfsdk:"timeouts"`
+	ID          types.String   `tfsdk:"id"`
+	ProjectID   types.String   `tfsdk:"project_id"`
+	Path        types.String   `tfsdk:"path"`
+	Principal   types.String   `tfsdk:"principal"`
+	Permissions types.Map      `tfsdk:"permissions"`
+	Replace     types.Bool     `tfsdk:"replace"`
+}
+
 const (
 	releaseFolderPermsTestPrincipal  = "vssgp.Uy0xLTk"
 	releaseFolderPermsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9"
@@ -39,7 +51,7 @@ type releaseFolderPermsFixture struct {
 	security *azdosdkmocks.MockSecurityClient
 	identity *azdosdkmocks.MockIdentityClient
 	release  *azdosdkmocks.MockReleaseClient
-	res      *releaseFolderPermissionsFrameworkResource
+	res      *scopedPermissionsResource
 }
 
 func newReleaseFolderPermsFixture(t *testing.T) *releaseFolderPermsFixture {
@@ -50,14 +62,13 @@ func newReleaseFolderPermsFixture(t *testing.T) *releaseFolderPermsFixture {
 		identity: azdosdkmocks.NewMockIdentityClient(ctrl),
 		release:  azdosdkmocks.NewMockReleaseClient(ctrl),
 	}
-	f.res = NewReleaseFolderPermissionsResource().(*releaseFolderPermissionsFrameworkResource)
-	f.res.syncInterval = time.Millisecond
-	f.res.syncTimeout = 50 * time.Millisecond
+	f.res = NewReleaseFolderPermissionsResource().(*scopedPermissionsResource)
+	f.res.pollInterval = time.Millisecond
+	f.res.pollTimeout = 50 * time.Millisecond
 	f.res.client = &client.AggregatedClient{
 		SecurityClient: f.security,
 		IdentityClient: f.identity,
 		ReleaseClient:  f.release,
-		Ctx:            context.Background(),
 	}
 	subject, descriptor := releaseFolderPermsTestPrincipal, releaseFolderPermsTestDescriptor
 	f.identity.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).
@@ -94,6 +105,7 @@ func releaseFolderPermsModel(t *testing.T, folderPath string, perms map[string]s
 	permMap, diags := types.MapValueFrom(context.Background(), types.StringType, perms)
 	require.False(t, diags.HasError(), "%v", diags)
 	return releaseFolderPermissionsModel{
+		Timeouts:    aclPermissionsNullTimeouts(),
 		ID:          types.StringUnknown(),
 		ProjectID:   types.StringValue(releaseFolderPermsTestProject),
 		Path:        types.StringValue(folderPath),
@@ -118,12 +130,6 @@ func releaseFolderPermsTfValue(t *testing.T, model releaseFolderPermissionsModel
 	state := tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(context.Background()), nil)}
 	require.False(t, state.Set(context.Background(), &model).HasError())
 	return state.Raw
-}
-
-func TestReleaseFolderPermissionsResource_Metadata(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewReleaseFolderPermissionsResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_folder_permissions", resp.TypeName)
 }
 
 func TestReleaseFolderPermissionsResource_Configure(t *testing.T) {
@@ -340,13 +346,13 @@ func TestReleaseFolderPermissionsResource_ReadAfterImportReportsEveryExplicitPer
 
 	imported := releaseFolderPermsModel(t, `\Team`, nil)
 	imported.Permissions = types.MapNull(types.StringType)
-	imported.Replace = types.BoolNull()
+	imported.Replace = types.BoolValue(true) // an import sets replace like every other type
 	resp, out := releaseFolderPermsRead(t, f, imported)
 	require.False(t, resp.Diagnostics.HasError(), "diagnostics: %v", resp.Diagnostics)
 	got := map[string]string{}
 	require.False(t, out.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{"ViewReleases": "allow"}, got, "a permission that is not set is not reported")
-	assert.True(t, out.Replace.ValueBool(), "replace takes its default after an import")
+	assert.True(t, out.Replace.ValueBool(), "replace is true after an import")
 }
 
 func TestReleaseFolderPermissionsResource_ReadRemovesTheResourceWhenTheFolderIsGone(t *testing.T) {
@@ -390,7 +396,7 @@ func TestReleaseFolderPermissionsResource_ReadReturnsServiceErrors(t *testing.T)
 
 func TestReleaseFolderPermissionsResource_DeleteClearsTheDeclaredPermissions(t *testing.T) {
 	f := newReleaseFolderPermsFixture(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(releaseFolderPermsACL(releaseFolderPermsViewBit, releaseFolderPermsManageBit), nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(releaseFolderPermsACL(releaseFolderPermsViewBit, releaseFolderPermsManageBit), nil).AnyTimes()
 	var written map[string]any
 	f.security.EXPECT().SetAccessControlEntries(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args security.SetAccessControlEntriesArgs) (*[]security.AccessControlEntry, error) {
@@ -414,7 +420,9 @@ func TestReleaseFolderPermissionsResource_DeleteClearsTheDeclaredPermissions(t *
 }
 
 func TestReleaseFolderPermissionsResource_ImportStateParsesTheID(t *testing.T) {
-	r := NewReleaseFolderPermissionsResource().(resource.ResourceWithImportState)
+	f := newReleaseFolderPermsFixture(t)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(releaseFolderPermsACL(releaseFolderPermsViewBit, 0), nil)
+	var r resource.ResourceWithImportState = f.res
 	schemaResp := releaseFolderPermsSchema(t)
 	newResp := func() resource.ImportStateResponse {
 		return resource.ImportStateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(context.Background()), nil)}}

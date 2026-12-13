@@ -23,7 +23,7 @@ import (
 func elasticNodesDataSourceFixture(t *testing.T) (*ElasticNodesDataSource, *azdosdkmocks.MockElasticClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockElasticClient(gomock.NewController(t))
-	return &ElasticNodesDataSource{client: &client.AggregatedClient{ElasticClient: m, Ctx: context.Background()}}, m
+	return &ElasticNodesDataSource{client: &client.AggregatedClient{ElasticClient: m}}, m
 }
 
 func elasticNodesConfig(poolID int64, state types.String) elasticNodesDataModel {
@@ -40,12 +40,12 @@ func TestUnitElasticNodesDataSource_Read_FlattensEveryNodeOrderedByID(t *testing
 		{
 			Id: converter.Int(2), Name: converter.String("vm-a"), PoolId: converter.Int(12), AgentId: converter.Int(55),
 			AgentState: &agentState, ComputeId: converter.String("3"), ComputeState: &computeState,
-			DesiredState: &desired, RequestId: converter.UInt64(901), State: &nodeState,
+			DesiredState: &desired, RequestId: converter.ToPtr(uint64(901)), State: &nodeState,
 			StateChangedOn: &azuredevops.Time{Time: changed},
 		},
 	}, nil)
 
-	resp := taskagent23ReadDataSource(t, d, elasticNodesConfig(12, types.StringNull()))
+	resp := dataSourceRead(t, d, elasticNodesConfig(12, types.StringNull()))
 	var got elasticNodesDataModel
 	taskagent23State(t, resp, &got)
 
@@ -74,7 +74,7 @@ func TestUnitElasticNodesDataSource_Read_PassesTheStateFilter(t *testing.T) {
 	idle := elastic.ElasticNodeStateValues.Idle
 	m.EXPECT().GetElasticNodes(gomock.Any(), elastic.GetElasticNodesArgs{PoolId: converter.Int(5), State: &idle}).Return(&[]elastic.ElasticNode{}, nil)
 
-	resp := taskagent23ReadDataSource(t, d, elasticNodesConfig(5, types.StringValue("idle")))
+	resp := dataSourceRead(t, d, elasticNodesConfig(5, types.StringValue("idle")))
 	var got elasticNodesDataModel
 	taskagent23State(t, resp, &got)
 	assert.Equal(t, "5/idle", got.ID.ValueString())
@@ -85,7 +85,7 @@ func TestUnitElasticNodesDataSource_Read_APoolWithoutNodesIsAnEmptyList(t *testi
 	d, m := elasticNodesDataSourceFixture(t)
 	m.EXPECT().GetElasticNodes(gomock.Any(), gomock.Any()).Return(&[]elastic.ElasticNode{}, nil)
 
-	resp := taskagent23ReadDataSource(t, d, elasticNodesConfig(5, types.StringNull()))
+	resp := dataSourceRead(t, d, elasticNodesConfig(5, types.StringNull()))
 	var got elasticNodesDataModel
 	taskagent23State(t, resp, &got)
 	assert.NotNil(t, got.Nodes)
@@ -96,7 +96,7 @@ func TestUnitElasticNodesDataSource_Read_ReturnsTheApiError(t *testing.T) {
 	d, m := elasticNodesDataSourceFixture(t)
 	m.EXPECT().GetElasticNodes(gomock.Any(), gomock.Any()).Return(nil, errors.New("pool not found"))
 
-	resp := taskagent23ReadDataSource(t, d, elasticNodesConfig(5, types.StringNull()))
+	resp := dataSourceRead(t, d, elasticNodesConfig(5, types.StringNull()))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "pool not found")
 }

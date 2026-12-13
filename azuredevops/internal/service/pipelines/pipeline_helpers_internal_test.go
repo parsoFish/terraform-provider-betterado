@@ -15,8 +15,6 @@ import (
 
 func pipelineTestString(v string) *string { return &v }
 
-func pipelineTestInt(v int) *int { return &v }
-
 // pipelineTestWrappedError is an Azure DevOps error with a status code and an optional TypeKey.
 func pipelineTestWrappedError(status int, typeKey, message string) error {
 	wrapped := azuredevops.WrappedError{StatusCode: &status, Message: &message}

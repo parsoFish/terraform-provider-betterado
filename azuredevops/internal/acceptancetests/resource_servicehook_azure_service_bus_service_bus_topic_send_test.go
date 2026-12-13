@@ -57,7 +57,6 @@ func TestAccServicehookAzureServiceBusServiceBusTopicSend_basic(t *testing.T) {
 		consumer:     "azureServiceBus",
 		action:       "serviceBusTopicSend",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-azure-service-bus-topic-send",
 		configA:      azureServiceBusTopicSendConfig(projectID, connection, name, true, "minimal", "text", "html", "feeds the build topic", ""),
 		configB:      azureServiceBusTopicSendConfig(projectID, connection, name+"-b", false, "none", "markdown", "none", "feeds the second topic", "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

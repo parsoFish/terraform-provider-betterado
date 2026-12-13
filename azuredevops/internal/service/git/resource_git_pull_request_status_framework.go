@@ -228,8 +228,6 @@ func (r *gitPullRequestStatusResource) Update(ctx context.Context, req resource.
 	}
 }
 
-// ---------- Read -------------------------------------------------------------
-
 func (r *gitPullRequestStatusResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state gitPullRequestStatusModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -270,8 +268,6 @@ func (r *gitPullRequestStatusResource) Read(ctx context.Context, req resource.Re
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
 
-// ---------- Delete -----------------------------------------------------------
-
 func (r *gitPullRequestStatusResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state gitPullRequestStatusModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -301,8 +297,6 @@ func (r *gitPullRequestStatusResource) deleteStatus(ctx context.Context, ref git
 	}
 	return nil
 }
-
-// ---------- ImportState ------------------------------------------------------
 
 func (r *gitPullRequestStatusResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	ref, err := parseGitPullRequestStatusImportID(req.ID)

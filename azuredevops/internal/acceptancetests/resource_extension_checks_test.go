@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"time"
@@ -78,7 +79,7 @@ func checkExtensionMatchesService(tfNode string) resource.TestCheckFunc {
 		}
 		publisherID, extensionID := res.Primary.Attributes["publisher_id"], res.Primary.Attributes["extension_id"]
 		assets := []string{"*"}
-		ext, err := clients.ExtensionManagementExtras.GetInstalledExtensionByName(clients.Ctx, extensionmanagementextras.GetInstalledExtensionByNameArgs{
+		ext, err := clients.ExtensionManagementExtras.GetInstalledExtensionByName(context.Background(), extensionmanagementextras.GetInstalledExtensionByNameArgs{
 			PublisherName: &publisherID, ExtensionName: &extensionID, AssetTypes: &assets,
 		})
 		if err != nil {
@@ -171,7 +172,7 @@ func checkExtensionVersion(tfNode, version string) resource.TestCheckFunc {
 				return err
 			}
 			publisherID, extensionID := res.Primary.Attributes["publisher_id"], res.Primary.Attributes["extension_id"]
-			ext, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(clients.Ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
+			ext, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(), extensionmanagement.GetInstalledExtensionByNameArgs{
 				PublisherName: &publisherID, ExtensionName: &extensionID,
 			})
 			if err != nil {
@@ -193,7 +194,7 @@ func checkExtensionUninstalled(publisherID, extensionID string) error {
 		return fmt.Errorf("building the client: %w", err)
 	}
 	return testutils.EventuallyGone(func() error {
-		_, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(clients.Ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
+		_, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(), extensionmanagement.GetInstalledExtensionByNameArgs{
 			PublisherName: &publisherID,
 			ExtensionName: &extensionID,
 		})

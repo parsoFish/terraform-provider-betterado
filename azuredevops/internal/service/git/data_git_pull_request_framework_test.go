@@ -57,7 +57,7 @@ func gitPullRequestDataTestRead(t *testing.T, cfg gitPullRequestModel, setup fun
 	t.Helper()
 	gitMock := azdosdkmocks.NewMockGitClient(gomock.NewController(t))
 	setup(gitMock)
-	d := &gitPullRequestDataSource{clients: &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}}
+	d := &gitPullRequestDataSource{clients: &client.AggregatedClient{GitReposClient: gitMock}}
 
 	s := gitPullRequestDataTestSchema(t)
 	config := tfsdk.Config{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}

@@ -47,7 +47,6 @@ func TestAccServiceEndpointGitHubEnterpriseCloud_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "installation_name", ""),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "OAuth2"),
 					resource.TestCheckResourceAttrSet(node, "id"),
-					se28CaptureEndpointEvidence("acceptance-resource-serviceendpoint-github-enterprise-cloud", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

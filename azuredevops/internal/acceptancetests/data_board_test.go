@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -133,8 +134,7 @@ data "betterado_board" "features" {
 }
 
 // checkBoardDataSourceMatchesService compares every attribute of the data source with
-// what the service returns for the same board, and captures the response as
-// live evidence.
+// what the service returns for the same board.
 func checkBoardDataSourceMatchesService(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -146,7 +146,7 @@ func checkBoardDataSourceMatchesService(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		board, err := clients.WorkClient.GetBoard(clients.Ctx, adowork.GetBoardArgs{
+		board, err := clients.WorkClient.GetBoard(context.Background(), adowork.GetBoardArgs{
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 			Id:      converter.String(attrs["id"]),
@@ -156,11 +156,6 @@ func checkBoardDataSourceMatchesService(tfNode string) resource.TestCheckFunc {
 		}
 		if board == nil || board.Id == nil {
 			return fmt.Errorf("the service returned no board %s", attrs["id"])
-		}
-		if tfNode == "data.betterado_board.stories" {
-			url := fmt.Sprintf("%s/%s/%s/_apis/work/boards/%s?api-version=7.1-preview.1",
-				os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"], attrs["team_id"], attrs["id"])
-			_ = testutils.CaptureLiveEvidence("acceptance-data-board", url, board)
 		}
 
 		want := map[string]string{"id": board.Id.String()}

@@ -164,7 +164,7 @@ func (d *ElasticPoolsDataSource) Configure(_ context.Context, req datasource.Con
 }
 
 func (d *ElasticPoolsDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	pools, err := d.client.ElasticClient.GetElasticPools(d.client.Ctx, elastic.GetElasticPoolsArgs{})
+	pools, err := d.client.ElasticClient.GetElasticPools(ctx, elastic.GetElasticPoolsArgs{})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading elastic pools", fmt.Sprintf("listing elastic pools: %+v", err))
 		return

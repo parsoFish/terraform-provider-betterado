@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -18,45 +17,11 @@ import (
 )
 
 // getControlDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used because ProtoV6ProviderFactories does not configure the SDKv2 provider singleton.
+// Used because the provider the test harness starts runs in another process.
 func getControlDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
-
-// captureControlEvidence performs a real live API GET of the created control
-// and persists the response as forge demo live-evidence (before resource destroy).
-// Best-effort: a capture failure never fails the test.
-func captureControlEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		processId := res.Primary.Attributes["process_id"]
-		witRefName := res.Primary.Attributes["work_item_type_reference_name"]
-
-		clients, err := getControlDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout
-		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(),
-			workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-				ProcessId:  converter.UUID(processId),
-				WitRefName: &witRefName,
-				Expand:     &expand,
-			})
-		if err != nil || workItemType == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		url := fmt.Sprintf("%s/_apis/work/processdefinitions/%s/workItemTypes/%s/layout?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), processId, witRefName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-control", url, workItemType.Layout)
-		return nil
-	}
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 func TestAccWorkitemtrackingprocessControl_Basic(t *testing.T) {
@@ -83,7 +48,6 @@ func TestAccWorkitemtrackingprocessControl_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "inherited", "false"),
 					resource.TestCheckResourceAttr(tfNode, "overridden", "false"),
 					resource.TestCheckResourceAttr(tfNode, "control_type", "FieldControl"),
-					captureControlEvidence(tfNode),
 				),
 			},
 			{
@@ -236,17 +200,14 @@ func TestAccWorkitemtrackingprocessControl_Contribution(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
-			// Ensure the multivalue-control extension is installed before the test
-			// runs. Managing it as a Terraform resource causes TF1590010 flakiness
-			// when a previous test run left it installed. We install it directly via
-			// the API and clean up in CheckDestroy instead.
-			testutils.EnsureExtensionInstalled(t, multivaluePublisher, multivalueExtension)
+			// The multivalue-control extension is organisation-wide: UseExtension holds a
+			// cross-process lock, installs it only if absent and removes it afterwards only
+			// if this test installed it. Managing it as a Terraform resource fails with
+			// TF1590010 when a previous run left it installed.
+			testutils.UseExtension(t, multivaluePublisher, multivalueExtension)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy: func(s *terraform.State) error {
-			testutils.EnsureExtensionUninstalled(t, multivaluePublisher, multivalueExtension)
-			return testutils.CheckProcessDestroyed(s)
-		},
+		CheckDestroy:             testutils.CheckProcessDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: contributionControl(workItemTypeName, processName),
@@ -392,7 +353,7 @@ func contributionControl(workItemTypeName string, processName string) string {
 %s
 
 # Note: the ms-devlabs.vsts-extensions-multivalue-control extension is installed
-# by the test PreCheck via EnsureExtensionInstalled (not managed as a Terraform
+# by the test PreCheck via UseExtension (not managed as a Terraform
 # resource) to avoid TF1590010 "already installed" failures in parallel/retry runs.
 
 resource "betterado_workitemtrackingprocess_group" "test" {

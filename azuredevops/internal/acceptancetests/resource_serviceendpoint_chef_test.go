@@ -40,7 +40,6 @@ func TestAccServiceEndpointChef_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
 					resource.TestCheckResourceAttrSet(node, "id"),
-					se28CaptureEndpointEvidence("acceptance-resource-serviceendpoint-chef", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

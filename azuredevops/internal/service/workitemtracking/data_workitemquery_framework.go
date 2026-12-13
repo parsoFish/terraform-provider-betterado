@@ -15,6 +15,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -72,7 +73,7 @@ func (d *WorkItemQueryDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Required:    true,
 				Description: "The ID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"id": schema.StringAttribute{
@@ -80,7 +81,7 @@ func (d *WorkItemQueryDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Computed:    true,
 				Description: "The ID of the query. Exactly one of `id` and `path` is required.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"path": schema.StringAttribute{

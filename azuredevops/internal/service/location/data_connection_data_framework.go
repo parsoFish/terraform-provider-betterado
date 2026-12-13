@@ -39,7 +39,6 @@ type ConnectionDataDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewConnectionDataDataSource returns a new datasource.DataSource.
 func NewConnectionDataDataSource() datasource.DataSource {
 	return &ConnectionDataDataSource{}
 }

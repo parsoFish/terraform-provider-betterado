@@ -45,7 +45,8 @@ func feedTestResource(t *testing.T) (*feedFrameworkResource, *azdosdkmocks.MockF
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockFeedClient(ctrl)
-	return &feedFrameworkResource{client: &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}}, mock
+	feedTestFastSettle(t)
+	return &feedFrameworkResource{client: &client.AggregatedClient{FeedClient: &feedTestCaughtUpClient{MockFeedClient: mock}}}, mock
 }
 
 // feedTestState is a known state: an org-scoped feed with the service defaults.
@@ -331,7 +332,6 @@ func TestFeedResource_Update_RenameUsesTheResponseNotAStaleRead(t *testing.T) {
 		assert.Nil(t, args.Feed.UpstreamSources, "an unchanged list is not resent")
 		return feedTestAPIFeed("new-name"), nil
 	})
-	mock.EXPECT().GetFeed(gomock.Any(), gomock.Any()).Times(0).Return(feedTestAPIFeed("old-name"), nil)
 
 	resp := feedTestUpdate(t, r, state, plan)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

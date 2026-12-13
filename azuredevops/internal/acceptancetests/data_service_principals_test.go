@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -86,7 +86,7 @@ func checkServicePrincipalsReadBack(tfNode string) resource.TestCheckFunc {
 		count := 0
 		args := graph.ListServicePrincipalsArgs{}
 		for {
-			page, err := clients.GraphClient.ListServicePrincipals(clients.Ctx, args)
+			page, err := clients.GraphClient.ListServicePrincipals(context.Background(), args)
 			if err != nil || page == nil {
 				return fmt.Errorf("listing service principals: %v", err)
 			}
@@ -105,8 +105,6 @@ func checkServicePrincipalsReadBack(tfNode string) resource.TestCheckFunc {
 		if inState != count {
 			return fmt.Errorf("%s holds %d service principals, the service lists %d", tfNode, inState, count)
 		}
-		url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/graph/serviceprincipals?api-version=7.1-preview.1"
-		_ = testutils.CaptureLiveEvidence("acceptance-data-service-principals", url, count)
 		return nil
 	}
 }

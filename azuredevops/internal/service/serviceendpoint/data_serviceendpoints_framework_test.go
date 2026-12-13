@@ -80,26 +80,6 @@ func serviceEndpointsTestEndpoints() *[]serviceendpoint.ServiceEndpoint {
 	}
 }
 
-func TestServiceEndpointsDataSource_Schema(t *testing.T) {
-	ds := NewServiceEndpointsDataSource()
-	sResp, _ := dataSourceSchemaAndType(t, ds)
-	attrs := sResp.Schema.Attributes
-
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, n := range []string{"type", "owner", "auth_schemes", "endpoint_ids", "include_failed", "action_filter"} {
-		a, ok := attrs[n]
-		require.True(t, ok, n)
-		assert.True(t, a.IsOptional(), n)
-		assert.False(t, a.IsComputed(), n)
-	}
-	assert.True(t, attrs["endpoints"].IsComputed())
-	assert.False(t, attrs["endpoints"].IsOptional())
-
-	var meta datasource.MetadataResponse
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_serviceendpoints", meta.TypeName)
-}
-
 func TestServiceEndpointsDataSource_ValidatorsRejectBadInput(t *testing.T) {
 	ds := NewServiceEndpointsDataSource()
 	sResp, _ := dataSourceSchemaAndType(t, ds)

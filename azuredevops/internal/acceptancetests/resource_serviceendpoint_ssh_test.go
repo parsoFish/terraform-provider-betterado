@@ -12,8 +12,7 @@ import (
 )
 
 const (
-	svcEpSSHResourceType  = "betterado_serviceendpoint_ssh"
-	svcEpSSHEvidenceLabel = "acceptance-resource-serviceendpoint-ssh"
+	svcEpSSHResourceType = "betterado_serviceendpoint_ssh"
 )
 
 // svcEpSSHAlreadyExists matches the service's refusal of a second endpoint
@@ -44,7 +43,6 @@ func TestAccServiceEndpointSSH_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "port", "22"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "username", "username"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "UsernamePassword"),
-					captureSvcEpEvidence(svcEpSSHEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{
@@ -79,7 +77,6 @@ func TestAccServiceEndpointSSH_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "username", "username"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "description", description),
-					captureSvcEpEvidence(svcEpSSHEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{

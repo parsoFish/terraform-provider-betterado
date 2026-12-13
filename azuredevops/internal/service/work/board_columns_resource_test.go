@@ -31,7 +31,7 @@ const (
 )
 
 func boardColumnsTestResource(mock *azdosdkmocks.MockWorkClient) *BoardColumnsResource {
-	return &BoardColumnsResource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	return &BoardColumnsResource{client: &client.AggregatedClient{WorkClient: mock}}
 }
 
 func boardColumnsTestSchema(t *testing.T) resource.SchemaResponse {
@@ -97,6 +97,16 @@ func boardColumnsTestWritten(names ...string) *[]azwork.BoardColumn {
 	return &cols
 }
 
+// boardColumnsTestCreate creates through the framework server, which hands the resource
+// the private state that records what the board had.
+func boardColumnsTestCreate(t *testing.T, mock *azdosdkmocks.MockWorkClient, m *boardColumnsModel) *resource.CreateResponse {
+	t.Helper()
+	r := boardColumnsTestResource(mock)
+	h := newWorkAdoptionHarness(t, "betterado_board_columns", r.client, func() resource.Resource { return r })
+	raw, _, diags := h.create(context.Background(), boardColumnsTestPlan(t, m).Raw)
+	return &resource.CreateResponse{State: tfsdk.State{Schema: boardColumnsTestSchema(t).Schema, Raw: raw}, Diagnostics: diags}
+}
+
 func boardColumnsTestSettleFast(t *testing.T) {
 	t.Helper()
 	oldInterval, oldTimeout := boardColumnsPollInterval, boardColumnsPollTimeout
@@ -127,9 +137,7 @@ func TestBoardColumnsResource_Create_BuildsStateFromTheWriteResponse(t *testing.
 		},
 	).Times(1)
 
-	s := boardColumnsTestSchema(t).Schema
-	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
-	boardColumnsTestResource(mock).Create(context.Background(), resource.CreateRequest{Plan: boardColumnsTestPlan(t, boardColumnsTestModel(boardColumnsTestPlanned(t)))}, resp)
+	resp := boardColumnsTestCreate(t, mock, boardColumnsTestModel(boardColumnsTestPlanned(t)))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var got boardColumnsModel
@@ -283,7 +291,7 @@ func TestBoardColumnsDataSource_Read(t *testing.T) {
 		}
 		st := tfsdk.State{Schema: s, Raw: cfg.Raw}
 		require.False(t, st.Set(ctx, &model).HasError())
-		d := &BoardColumnsDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: ctx}}
+		d := &BoardColumnsDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 		resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: st.Raw}}
 		d.Read(ctx, datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: st.Raw}}, resp)
 		return resp, nil

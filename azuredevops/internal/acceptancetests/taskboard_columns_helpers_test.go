@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -23,19 +24,66 @@ const taskboardColumnsAccNode = "betterado_taskboard_columns.test"
 // (ProtoV6ProviderFactories does not expose the provider's own client).
 func taskboardColumnsAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
 }
 
-// taskboardColumnsAccTeamEnv names the team the resource acceptance test writes
-// the columns of. The columns of a team cannot be returned to the process
-// defaults (the API has no delete and refuses fewer than two columns), and a team
-// the test creates cannot hold columns until it has a backlog iteration
-// (betterado_team_settings) and a team field (betterado_team_field_values), so
-// the test runs only against a team the operator names and accepts to have
-// customized.
-const taskboardColumnsAccTeamEnv = "AZDO_TEST_TASKBOARD_COLUMNS_TEAM_ID"
+// taskboardColumnsAccRestore reads the taskboard columns of the fixture project's default team
+// before the test, returns them with the team's id, and puts them back when the test ends whatever
+// happened to Terraform. The resource adopts the columns on create and restores them on destroy
+// (the destroy check asserts it with taskboardColumnsAccCheckRestored); a team the test creates
+// cannot hold columns until it has a backlog iteration and a team field, so the default team is used.
+func taskboardColumnsAccRestore(t *testing.T) (teamID string, prior []azwork.TaskboardColumn) {
+	t.Helper()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	ctx := context.Background()
+	clients, err := taskboardColumnsAccClient()
+	if err != nil {
+		t.Fatalf("building the client: %v", err)
+	}
+	projectID := ResolveFixtureProjectID(t)
+	teamID = boardAdoptionAccDefaultTeamID(t, projectID)
+	got, err := clients.WorkClient.GetColumns(ctx, azwork.GetColumnsArgs{Project: &projectID, Team: &teamID})
+	if err != nil || got == nil || got.Columns == nil || len(*got.Columns) < 2 {
+		t.Fatalf("reading the taskboard columns of the default team before the test: %v", err)
+	}
+	prior = *got.Columns
+	t.Cleanup(func() {
+		// The service refuses the id of a column it no longer has, and the
+		// test's own writes replaced the columns: keep an id only while it is held.
+		held := map[string]bool{}
+		if now, err := clients.WorkClient.GetColumns(ctx, azwork.GetColumnsArgs{Project: &projectID, Team: &teamID}); err == nil && now != nil && now.Columns != nil {
+			for _, c := range *now.Columns {
+				if c.Id != nil {
+					held[c.Id.String()] = true
+				}
+			}
+		}
+		body := make([]azwork.UpdateTaskboardColumn, 0, len(prior))
+		for _, c := range prior {
+			col := azwork.UpdateTaskboardColumn{Id: c.Id, Name: c.Name, Order: c.Order}
+			if c.Id != nil && !held[c.Id.String()] {
+				col.Id = nil
+			}
+			mappings := []azwork.TaskboardColumnMapping{}
+			if c.Mappings != nil {
+				for _, m := range *c.Mappings {
+					mappings = append(mappings, azwork.TaskboardColumnMapping{WorkItemType: m.WorkItemType, State: m.State})
+				}
+			}
+			col.Mappings = &mappings
+			body = append(body, col)
+		}
+		if _, err := clients.WorkClient.UpdateColumns(ctx, azwork.UpdateColumnsArgs{Project: &projectID, Team: &teamID, UpdateColumns: &body}); err != nil {
+			t.Errorf("restoring the taskboard columns of team %s (they must be put back by hand): %v", teamID, err)
+		}
+	})
+	return teamID, prior
+}
 
 // taskboardColumnsAccDefaultTeam looks up the shared fixture project and its default team.
 func taskboardColumnsAccDefaultTeam() string {
@@ -154,52 +202,68 @@ func taskboardColumnsAccLiveMapping(node, column, workItemType, state string) re
 	}
 }
 
-func taskboardColumnsAccEvidence(node string) resource.TestCheckFunc {
+// taskboardColumnsAccCheckRestored asserts that destroying the resource put the columns the
+// team held before the test back: the prior value read back through the API (rule 6 of AGENTS.md).
+func taskboardColumnsAccCheckRestored(prior []azwork.TaskboardColumn) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
+		clients, err := taskboardColumnsAccClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
 		}
-		got, err := taskboardColumnsAccLive(s, node)
-		if err != nil || got == nil {
-			return nil //nolint:nilerr // best-effort demo evidence never fails a test
+		for _, res := range s.RootModule().Resources {
+			if res.Type != "betterado_taskboard_columns" {
+				continue
+			}
+			args := azwork.GetColumnsArgs{
+				Project: converter.String(res.Primary.Attributes["project_id"]),
+				Team:    converter.String(res.Primary.Attributes["team_id"]),
+			}
+			if err := testutils.EventuallyGone(func() error {
+				got, err := clients.WorkClient.GetColumns(context.Background(), args)
+				if err != nil {
+					return fmt.Errorf("reading the columns of team %s after the destroy: %w", *args.Team, err)
+				}
+				if got == nil || got.Columns == nil {
+					return fmt.Errorf("the service returned no columns for team %s after the destroy", *args.Team)
+				}
+				cols := *got.Columns
+				if len(cols) != len(prior) {
+					return fmt.Errorf("the team holds %d taskboard columns after the destroy, it held %d before", len(cols), len(prior))
+				}
+				for i, want := range prior {
+					have := cols[i]
+					if converter.ToString(have.Name, "") != converter.ToString(want.Name, "") {
+						return fmt.Errorf("column %d is %q after the destroy, it was %q before", i, converter.ToString(have.Name, ""), converter.ToString(want.Name, ""))
+					}
+					if !taskboardColumnsAccSameMappings(want.Mappings, have.Mappings) {
+						return fmt.Errorf("column %q maps %v after the destroy, it mapped %v before", converter.ToString(have.Name, ""), have.Mappings, want.Mappings)
+					}
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
 		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/taskboardcolumns?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-taskboard-columns", url, got)
 		return nil
 	}
 }
 
-// taskboardColumnsAccCheckDestroyed asserts destroying the resource left the
-// team's columns readable. The API has no delete: the columns of a team stay
-// as last written, so there is nothing to wait to disappear.
-func taskboardColumnsAccCheckDestroyed(s *terraform.State) error {
-	clients, err := taskboardColumnsAccClient()
-	if err != nil {
-		return fmt.Errorf("building the client: %w", err)
-	}
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_taskboard_columns" {
-			continue
-		}
-		args := azwork.GetColumnsArgs{
-			Project: converter.String(res.Primary.Attributes["project_id"]),
-			Team:    converter.String(res.Primary.Attributes["team_id"]),
-		}
-		if err := testutils.EventuallyGone(func() error {
-			got, err := clients.WorkClient.GetColumns(context.Background(), args)
-			if err != nil {
-				return fmt.Errorf("reading the columns of team %s after the destroy: %w", *args.Team, err)
-			}
-			if got == nil {
-				return fmt.Errorf("the service returned no columns for team %s after the destroy", *args.Team)
-			}
-			return nil
-		}); err != nil {
-			return err
+func taskboardColumnsAccSameMappings(want, got *[]azwork.ITaskboardColumnMapping) bool {
+	count := map[string]int{}
+	if want != nil {
+		for _, m := range *want {
+			count[converter.ToString(m.WorkItemType, "")+"\x00"+converter.ToString(m.State, "")]++
 		}
 	}
-	return nil
+	if got != nil {
+		for _, m := range *got {
+			count[converter.ToString(m.WorkItemType, "")+"\x00"+converter.ToString(m.State, "")]--
+		}
+	}
+	for _, n := range count {
+		if n != 0 {
+			return false
+		}
+	}
+	return true
 }

@@ -52,7 +52,6 @@ func TestAccServicehookBambooQueueBuild_basic(t *testing.T) {
 		consumer:     "bamboo",
 		action:       "queueBuild",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-bamboo-queue-build",
 		configA:      bambooQueueBuildConfig(projectID, "https://bamboo.example.com", "builder", "first-password", "PROJ-PLAN", "queues the nightly build", "", "refs/heads/main"),
 		configB:      bambooQueueBuildConfig(projectID, "http://bamboo.internal.example.com:8085/bamboo", "other-builder", "second-password", "PROJ-OTHER", "queues the release build", "disabledByUser", "refs/heads/release"),
 		checksA: []resource.TestCheckFunc{

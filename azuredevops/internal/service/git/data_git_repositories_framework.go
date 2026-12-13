@@ -65,13 +65,9 @@ func repositoryAttrTypes() map[string]attr.Type {
 	}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *gitRepositoriesDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_repositories"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *gitRepositoriesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -170,8 +166,6 @@ func (d *gitRepositoriesDataSource) Schema(_ context.Context, _ datasource.Schem
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *gitRepositoriesDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -186,8 +180,6 @@ func (d *gitRepositoriesDataSource) Configure(_ context.Context, req datasource.
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {
@@ -210,7 +202,7 @@ func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.Rea
 
 	includeAllURLs := config.IncludeAllURLs.ValueBool()
 
-	projectRepos, err := getGitRepositoriesByNameAndProject(d.client, name, projectID, includeHidden, includeAllURLs)
+	projectRepos, err := getGitRepositoriesByNameAndProject(ctx, d.client, name, projectID, includeHidden, includeAllURLs)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			// Return empty list on not-found; the data source is a list query.
@@ -305,7 +297,7 @@ func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.Rea
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// computeGitRepositoriesID mirrors the SDKv2 ID logic: sha1 over joined repo names.
+// computeGitRepositoriesID keeps the ID provider 2.0.2 computed: sha1 over joined repo names.
 func computeGitRepositoriesID(projectID string, repoNames []string) string {
 	names := make([]string, len(repoNames))
 	copy(names, repoNames)

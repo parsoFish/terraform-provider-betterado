@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // feedUpstreamSourceProtocols are the package types an upstream source can serve.
@@ -93,7 +94,7 @@ func feedUpstreamOptionalUUID(description string) schema.StringAttribute {
 		Optional:    true,
 		Computed:    true,
 		Description: description,
-		Validators:  []validator.String{stringIsUUID()},
+		Validators:  []validator.String{validate.UUIDStringCanonical()},
 	}
 }
 

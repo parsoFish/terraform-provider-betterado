@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -12,7 +13,6 @@ import (
 	"image/color"
 	"image/png"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -25,7 +25,7 @@ import (
 )
 
 func projectAvatarDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // projectAvatarPNG returns a square single-colour PNG, base64 encoded, and the
@@ -51,11 +51,12 @@ func projectAvatarPNG(t *testing.T, c color.RGBA) (string, string) {
 // removes it again on destroy. The service serves no GET for the avatar, so the
 // read-back is the hash in state and the project still resolving.
 func TestAccProjectAvatar_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	tf := "betterado_project_avatar.test"
 	first, firstHash := projectAvatarPNG(t, color.RGBA{R: 200, G: 30, B: 30, A: 255})
 	second, secondHash := projectAvatarPNG(t, color.RGBA{R: 30, G: 30, B: 200, A: 255})
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkProjectAvatarProjectIntact,
@@ -104,13 +105,9 @@ func checkProjectAvatarProjectResolves(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		project, err := clients.CoreClient.GetProject(clients.Ctx, adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)})
-		if err != nil {
+		if _, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)}); err != nil {
 			return fmt.Errorf("reading the project: %w", err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-project-avatar",
-			fmt.Sprintf("%s/_apis/projects/%s?api-version=7.1", orgURL, rs.Primary.ID), project)
 		return nil
 	}
 }
@@ -125,7 +122,7 @@ func checkProjectAvatarProjectIntact(s *terraform.State) error {
 		if rs.Type != "betterado_project_avatar" {
 			continue
 		}
-		if _, err := clients.CoreClient.GetProject(clients.Ctx, adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)}); err != nil {
+		if _, err := clients.CoreClient.GetProject(context.Background(), adocore.GetProjectArgs{ProjectId: converter.String(rs.Primary.ID)}); err != nil {
 			return fmt.Errorf("project %s is gone after the avatar was destroyed: %w", rs.Primary.ID, err)
 		}
 	}

@@ -28,6 +28,35 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+func init() {
+	// Keep the sync-loop unit tests fast.
+	aclPermissionsPollInterval = time.Millisecond
+}
+
+type releaseDefinitionPermissionsModel struct {
+	ID                  types.String   `tfsdk:"id"`
+	ProjectID           types.String   `tfsdk:"project_id"`
+	Principal           types.String   `tfsdk:"principal"`
+	ReleaseDefinitionID types.Int64    `tfsdk:"release_definition_id"`
+	Permissions         types.Map      `tfsdk:"permissions"`
+	Replace             types.Bool     `tfsdk:"replace"`
+	InheritPermissions  types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePerms      types.Map      `tfsdk:"effective_permissions"`
+	InheritedPerms      types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts            timeouts.Value `tfsdk:"timeouts"`
+}
+
+type releaseDefinitionPermissionsDataSourceModel struct {
+	ID                  types.String `tfsdk:"id"`
+	ProjectID           types.String `tfsdk:"project_id"`
+	Principal           types.String `tfsdk:"principal"`
+	ReleaseDefinitionID types.Int64  `tfsdk:"release_definition_id"`
+	Permissions         types.Map    `tfsdk:"permissions"`
+	InheritPermissions  types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePerms      types.Map    `tfsdk:"effective_permissions"`
+	InheritedPerms      types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	rdpTestPrincipal  = "vssgp.test-principal"
 	rdpTestIdentityID = "Microsoft.TeamFoundation.Identity;S-1-9-1"
@@ -102,8 +131,8 @@ func (f *rdpTestFake) acl() *[]security.AccessControlList {
 }
 
 type rdpTestHarness struct {
-	res    *releaseDefinitionPermissionsFrameworkResource
-	ds     *releaseDefinitionPermissionsDataSource
+	res    *aclPermissionsResource
+	ds     *aclPermissionsDataSource
 	fake   *rdpTestFake
 	schema resource.SchemaResponse
 	dsSch  datasource.SchemaResponse
@@ -141,10 +170,10 @@ func newRdpTestHarness(t *testing.T, fake *rdpTestFake) *rdpTestHarness {
 		SubjectDescriptor: converter.String(rdpTestPrincipal),
 	}}, nil).AnyTimes()
 
-	c := &client.AggregatedClient{SecurityClient: secMock, IdentityClient: idMock, Ctx: context.Background()}
+	c := &client.AggregatedClient{SecurityClient: secMock, IdentityClient: idMock}
 	h := &rdpTestHarness{
-		res:  &releaseDefinitionPermissionsFrameworkResource{client: c, pollInterval: time.Millisecond},
-		ds:   &releaseDefinitionPermissionsDataSource{client: c},
+		res:  &aclPermissionsResource{spec: releaseDefinitionPermissionsSpec(), client: c},
+		ds:   &aclPermissionsDataSource{spec: releaseDefinitionPermissionsSpec(), client: c},
 		fake: fake,
 	}
 	h.res.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
@@ -400,8 +429,8 @@ func TestReleaseDefinitionPermissionsCreate_ExposesInheritanceEffectiveAndInheri
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.True(t, out.InheritPermissions.ValueBool())
-	assert.Equal(t, map[string]string{"ViewReleases": "allow", "EditReleaseEnvironment": "allow", "CreateReleases": "deny"}, rdpTestMap(t, out.EffectivePerms))
-	assert.Equal(t, map[string]string{"ViewReleases": "notset", "EditReleaseEnvironment": "allow", "CreateReleases": "notset"}, rdpTestMap(t, out.InheritedPerms))
+	assert.Equal(t, map[string]string{"ViewReleases": "allow", "EditReleaseEnvironment": "allow", "CreateReleases": "deny", "DeleteReleases": "notset"}, rdpTestMap(t, out.EffectivePerms))
+	assert.Equal(t, map[string]string{"ViewReleases": "notset", "EditReleaseEnvironment": "allow", "CreateReleases": "notset", "DeleteReleases": "notset"}, rdpTestMap(t, out.InheritedPerms))
 }
 
 func TestReleaseDefinitionPermissionsCreate_ServiceWithoutExtendedInformationLeavesThoseMapsNull(t *testing.T) {
@@ -501,13 +530,13 @@ func TestReleaseDefinitionPermissionsImportState_RefusesWhatItCannotAdopt(t *tes
 		h := newRdpTestHarness(t, &rdpTestFake{})
 		_, resp := rdpTestImport(t, h, "nonsense")
 		require.True(t, resp.Diagnostics.HasError())
-		assert.Equal(t, "Invalid Import ID", resp.Diagnostics.Errors()[0].Summary())
+		assert.Equal(t, "Invalid import ID", resp.Diagnostics.Errors()[0].Summary())
 	})
 	t.Run("a principal with no entry", func(t *testing.T) {
 		h := newRdpTestHarness(t, &rdpTestFake{})
 		_, resp := rdpTestImport(t, h, rdpTestProjectID+"/7/"+rdpTestPrincipal)
 		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "nothing to import")
+		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "no access control list")
 	})
 	t.Run("an entry that sets nothing", func(t *testing.T) {
 		h := newRdpTestHarness(t, &rdpTestFake{hasACE: true})

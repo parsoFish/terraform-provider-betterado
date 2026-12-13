@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -55,7 +53,7 @@ func TestAccDataTestRunAttachments_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(ds, "attachments.0.comment", "run attachment comment"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.created_date"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.url"),
-					captureTestRunAttachmentsEvidence(ds),
+					checkTestRunAttachmentsReadBack(ds),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -73,27 +71,26 @@ data "betterado_test_run_attachments" "test" {
 `, strconv.Itoa(runID))
 }
 
-func captureTestRunAttachmentsEvidence(dsNode string) resource.TestCheckFunc {
+// checkTestRunAttachmentsReadBack lists the attachments of the run straight from the API and fails when the state, the run id or the API read is wrong.
+func checkTestRunAttachmentsReadBack(dsNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[dsNode]
 		if !ok {
-			return fmt.Errorf("captureTestRunAttachmentsEvidence: %s not found in state", dsNode)
+			return fmt.Errorf("checkTestRunAttachmentsReadBack: %s not found in state", dsNode)
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		runID, err := strconv.Atoi(res.Primary.Attributes["run_id"])
 		if err != nil {
-			return fmt.Errorf("captureTestRunAttachmentsEvidence: parse run_id: %w", err)
+			return fmt.Errorf("checkTestRunAttachmentsReadBack: parse run_id: %w", err)
 		}
 		clients, err := getDirectClient()
 		if err != nil {
-			return fmt.Errorf("captureTestRunAttachmentsEvidence: get direct client: %w", err)
+			return fmt.Errorf("checkTestRunAttachmentsReadBack: get direct client: %w", err)
 		}
-		list, err := clients.TestClient.GetTestRunAttachments(context.Background(), test.GetTestRunAttachmentsArgs{Project: &projectID, RunId: &runID})
+		_, err = clients.TestClient.GetTestRunAttachments(context.Background(), test.GetTestRunAttachmentsArgs{Project: &projectID, RunId: &runID})
 		if err != nil {
-			return fmt.Errorf("captureTestRunAttachmentsEvidence: GetTestRunAttachments: %w", err)
+			return fmt.Errorf("checkTestRunAttachmentsReadBack: GetTestRunAttachments: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/test/Runs/%d/attachments?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, runID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-run-attachments", url, list)
 		return nil
 	}
 }

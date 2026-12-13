@@ -2,7 +2,6 @@ package memberentitlementmanagement
 
 import (
 	"context"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -15,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensingrule"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Accepted spellings of the writable enumerations. The licence-type and
@@ -31,10 +31,6 @@ var (
 	}
 	groupEntitlementWritableGroupTypes = []string{"projectStakeholder", "projectReader", "projectContributor", "projectAdministrator"}
 )
-
-var groupEntitlementUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *GroupEntitlementResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	computedString := func(desc string, stable bool) schema.StringAttribute {
@@ -130,7 +126,7 @@ func (r *GroupEntitlementResource) Schema(_ context.Context, _ resource.SchemaRe
 					Attributes: map[string]schema.Attribute{
 						"project_id": schema.StringAttribute{
 							Required:    true,
-							Validators:  []validator.String{stringvalidator.RegexMatches(groupEntitlementUUIDPattern, "must be a UUID")},
+							Validators:  []validator.String{validate.UUIDStringCanonical()},
 							Description: "The ID of the project the group is placed in.",
 						},
 						"project_name": schema.StringAttribute{
@@ -150,7 +146,7 @@ func (r *GroupEntitlementResource) Schema(_ context.Context, _ resource.SchemaRe
 							Optional:    true,
 							Computed:    true,
 							ElementType: types.StringType,
-							Validators:  []validator.Set{setvalidator.ValueStringsAre(stringvalidator.RegexMatches(groupEntitlementUUIDPattern, "must be a UUID"))},
+							Validators:  []validator.Set{setvalidator.ValueStringsAre(validate.UUIDStringCanonical())},
 							Description: "The IDs of the teams in the project the members are added to.",
 						},
 						"team_names": schema.SetAttribute{
@@ -203,10 +199,8 @@ func (r *GroupEntitlementResource) Schema(_ context.Context, _ resource.SchemaRe
 	}
 }
 
-// ── ConfigValidators ──────────────────────────────────────────────────────────
-
-// ConfigValidators returns validators that enforce SDKv2-equivalent
-// mutual-exclusivity constraints on display_name / origin_id / origin.
+// ConfigValidators returns validators that enforce the
+// mutual-exclusivity provider 2.0.2 enforced constraints on display_name / origin_id / origin.
 //
 //   - display_name and origin_id are mutually exclusive (ExactlyOneOf).
 //   - origin_id and origin must be supplied together (required-together).
@@ -227,9 +221,9 @@ func (v *geIdentityValidator) MarkdownDescription(ctx context.Context) string {
 	return v.Description(ctx)
 }
 
-func (v *geIdentityValidator) ValidateResource(_ context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+func (v *geIdentityValidator) ValidateResource(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var model groupEntitlementModel
-	resp.Diagnostics.Append(req.Config.Get(context.Background(), &model)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

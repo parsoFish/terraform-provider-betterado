@@ -38,7 +38,7 @@ func branchControlResourceSchema(t *testing.T) resource.SchemaResponse {
 func branchControlTestResource(t *testing.T) (*BranchControlResource, *azdosdkmocks.MockPipelineschecksextrasClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockPipelineschecksextrasClient(gomock.NewController(t))
-	return &BranchControlResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: m, Ctx: context.Background()}}, m
+	return &BranchControlResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: m}}, m
 }
 
 func branchControlNullRaw(t *testing.T) tftypes.Value {

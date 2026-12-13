@@ -51,13 +51,6 @@ type CollectionReference struct {
 	Data interface{} `json:"data,omitempty"`
 }
 
-// CollectionSpec is the writable part of a collection.
-type CollectionSpec struct {
-	Name            *string `json:"name,omitempty"`
-	Owner           *string `json:"owner,omitempty"`
-	PreferredRegion *string `json:"preferredRegion,omitempty"`
-}
-
 // PropertyOperation is one change of a property bag: Op is "add", "replace" or
 // "remove", Name the property (without a leading slash), Value the new value
 // (ignored for "remove").

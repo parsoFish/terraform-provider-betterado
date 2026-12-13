@@ -3,11 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"sort"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -34,12 +33,10 @@ func dataLicensingExtensionStatusCheckAgainstAPI(dsNode string) resource.TestChe
 			return fmt.Errorf("creating client: %w", err)
 		}
 		extensionID := dataLicensingExtensionStatusExtension
-		users, err := clients.EntitlementReadsClient.GetExtensionStatusForUsers(clients.Ctx, entitlementreads.GetExtensionStatusForUsersArgs{ExtensionId: &extensionID})
+		users, err := clients.EntitlementReadsClient.GetExtensionStatusForUsers(context.Background(), entitlementreads.GetExtensionStatusForUsersArgs{ExtensionId: &extensionID})
 		if err != nil {
 			return fmt.Errorf("reading the extension status: %w", err)
 		}
-		url := fmt.Sprintf("%s/_apis/licensing/extensionentitlements/all/%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), extensionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-licensing-extension-status", url, users)
 		if len(users) == 0 {
 			return fmt.Errorf("the service reports the status of %s for no user", extensionID)
 		}

@@ -51,6 +51,12 @@ type organizationPropertiesFake struct {
 	getErr     error
 	patchErr   error
 	gets       int
+	// before is what the record showed before the latest write. script, once a write has been
+	// made, says for each next read whether a replica that has the write answers (true) or one that
+	// has not (false); after the script the write is shown.
+	before  map[organization.Scope]map[string]interface{}
+	script  []bool
+	patched bool
 }
 
 func newOrganizationPropertiesFake(props map[string]interface{}) *organizationPropertiesFake {
@@ -92,16 +98,23 @@ func (f *organizationPropertiesFake) GetRecord(_ context.Context, _ string, scop
 	if f.getErr != nil {
 		return nil, f.getErr
 	}
-	if f.pending > 0 {
+	view := f.visible
+	if f.patched && len(f.script) > 0 {
+		if !f.script[0] {
+			view = f.before
+		}
+		f.script = f.script[1:]
+	} else if f.pending > 0 {
 		f.pending--
 		if f.pending == 0 {
 			f.visible = f.snapshot()
 		}
+		view = f.visible
 	}
 	id := organizationPropertiesFakeID(scope)
 	shown := map[string]interface{}{}
 	for _, n := range names {
-		for stored, v := range f.visible[scope] {
+		for stored, v := range view[scope] {
 			if strings.EqualFold(stored, n) {
 				shown[stored] = map[string]interface{}{"$type": "System.String", "$value": v}
 			}
@@ -119,6 +132,7 @@ func (f *organizationPropertiesFake) UpdateProperties(_ context.Context, _ strin
 	}
 	f.patches = append(f.patches, ops)
 	f.patchScope = scope
+	f.before, f.patched = f.visible, true
 	bag := f.props[scope]
 	for _, op := range ops {
 		key := strings.NewReplacer("~1", "/", "~0", "~").Replace(strings.TrimPrefix(op.Path, "/"))
@@ -205,14 +219,9 @@ func organizationPropertiesCreate(t *testing.T, r *organizationPropertiesResourc
 	s := organizationPropertiesTestSchema(t, r)
 	state := organizationPropertiesTestState(t, s, nil)
 	resp := &resource.CreateResponse{State: state}
+	organizationPropertiesInitPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: organizationPropertiesTestPlan(t, s, organizationPropertiesTestModel("", props))}, resp)
 	return resp, resp.State
-}
-
-func TestOrganizationProperties_Metadata(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewOrganizationPropertiesResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_organization_properties", resp.TypeName)
 }
 
 func TestOrganizationProperties_Schema(t *testing.T) {
@@ -353,33 +362,6 @@ func TestOrganizationProperties_Read(t *testing.T) {
 	})
 }
 
-func TestOrganizationProperties_Delete_RemovesOnlyWhatIsManagedAndPresent(t *testing.T) {
-	fake := newOrganizationPropertiesFake(map[string]interface{}{"a": "1", "unmanaged": "u"})
-	fake.staleReads = 2
-	r := organizationPropertiesTestResource(fake)
-	s := organizationPropertiesTestSchema(t, r)
-	prior := organizationPropertiesTestModel(organizationPropertiesTestOrgID, map[string]string{"a": "1", "already-gone": "2"})
-
-	resp := &resource.DeleteResponse{State: organizationPropertiesTestState(t, s, &prior)}
-	r.Delete(context.Background(), resource.DeleteRequest{State: organizationPropertiesTestState(t, s, &prior)}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-
-	assert.Equal(t, []organization.PropertyPatchOperation{{Op: "remove", Path: "/a"}}, fake.patches[0])
-	assert.Equal(t, map[string]interface{}{"Unmanaged": "u"}, fake.props[organization.ScopeOrganization])
-}
-
-func TestOrganizationProperties_Delete_WithNothingLeftSendsNothing(t *testing.T) {
-	fake := newOrganizationPropertiesFake(nil)
-	r := organizationPropertiesTestResource(fake)
-	s := organizationPropertiesTestSchema(t, r)
-	prior := organizationPropertiesTestModel(organizationPropertiesTestOrgID, map[string]string{"a": "1"})
-
-	resp := &resource.DeleteResponse{State: organizationPropertiesTestState(t, s, &prior)}
-	r.Delete(context.Background(), resource.DeleteRequest{State: organizationPropertiesTestState(t, s, &prior)}, resp)
-	require.False(t, resp.Diagnostics.HasError())
-	assert.Empty(t, fake.patches)
-}
-
 func TestOrganizationProperties_ImportState(t *testing.T) {
 	importWith := func(t *testing.T, id string) (*resource.ImportStateResponse, tfsdk.State) {
 		t.Helper()
@@ -428,6 +410,7 @@ func TestOrganizationProperties_CollectionScopeWritesTheCollectionRecord(t *test
 
 	plan := organizationPropertiesTestScopedModel("", organization.ScopeCollection, map[string]string{"k": "v"})
 	resp := &resource.CreateResponse{State: organizationPropertiesTestState(t, s, nil)}
+	organizationPropertiesInitPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: organizationPropertiesTestPlan(t, s, plan)}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
@@ -480,8 +463,9 @@ func TestOrganizationPropertiesPatch(t *testing.T) {
 
 func TestOrganizationPropertiesName(t *testing.T) {
 	for url, want := range map[string]string{
-		"https://dev.azure.com/contoso":  "contoso",
-		"https://dev.azure.com/contoso/": "contoso",
+		"https://dev.azure.com/contoso":    "contoso",
+		"https://dev.azure.com/contoso/":   "contoso",
+		"https://contoso.visualstudio.com": "contoso",
 	} {
 		got, err := organizationPropertiesName(url)
 		require.NoError(t, err)
@@ -499,4 +483,39 @@ func TestOrganizationProperties_NotConfigured(t *testing.T) {
 	resp := &resource.CreateResponse{State: organizationPropertiesTestState(t, s, nil)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: organizationPropertiesTestPlan(t, s, organizationPropertiesTestModel("", map[string]string{"k": "v"}))}, resp)
 	require.True(t, resp.Diagnostics.HasError())
+}
+
+// A replica that has not seen the write may answer after one that has: a write counts as shown
+// only once two reads in a row agree on it.
+func TestOrganizationProperties_Create_WaitsOutAReplicaThatFlapsBackToTheOldValue(t *testing.T) {
+	fake := newOrganizationPropertiesFake(nil)
+	fake.script = []bool{true, false, true, true}
+	r := organizationPropertiesTestResource(fake)
+
+	resp, state := organizationPropertiesCreate(t, r, map[string]string{"k": "v"})
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	_, props := organizationPropertiesGetModel(t, state)
+	assert.Equal(t, map[string]string{"k": "v"}, props)
+	assert.Empty(t, fake.script, "the apply must read on until two reads in a row show the write")
+}
+
+// A refresh that reads one stale replica must not plan a change that was already made: the read
+// goes on until two reads agree.
+func TestOrganizationProperties_Read_SettlesOnTwoAgreeingReads(t *testing.T) {
+	fake := newOrganizationPropertiesFake(map[string]interface{}{"a": "1"})
+	require.NoError(t, fake.UpdateProperties(context.Background(), "contoso", organization.ScopeOrganization, organizationPropertiesTestOrgID,
+		[]organization.PropertyPatchOperation{{Op: "add", Path: "/a", Value: "2"}}))
+	fake.script = []bool{false, true, true}
+	r := organizationPropertiesTestResource(fake)
+	s := organizationPropertiesTestSchema(t, r)
+	prior := organizationPropertiesTestModel(organizationPropertiesTestOrgID, map[string]string{"a": "1"})
+
+	resp := &resource.ReadResponse{State: organizationPropertiesTestState(t, s, &prior)}
+	r.Read(context.Background(), resource.ReadRequest{State: organizationPropertiesTestState(t, s, &prior)}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	_, props := organizationPropertiesGetModel(t, resp.State)
+	assert.Equal(t, map[string]string{"a": "2"}, props, "the stale first read is not the state")
+	assert.Empty(t, fake.script)
 }

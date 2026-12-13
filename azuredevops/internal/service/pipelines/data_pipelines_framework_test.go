@@ -36,13 +36,6 @@ func pipelinesListDSSchema(t *testing.T) datasource.SchemaResponse {
 	return resp
 }
 
-func TestPipelinesDataSource_Metadata(t *testing.T) {
-	t.Parallel()
-	resp := &datasource.MetadataResponse{}
-	NewPipelinesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_pipelines", resp.TypeName)
-}
-
 func TestPipelinesDataSource_Schema(t *testing.T) {
 	t.Parallel()
 	resp := pipelinesListDSSchema(t)

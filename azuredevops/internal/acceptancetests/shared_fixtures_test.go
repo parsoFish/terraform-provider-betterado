@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -21,7 +22,7 @@ const zeroUUID = "00000000-0000-0000-0000-000000000000"
 func TestSharedReleaseFixture(t *testing.T) {
 	result := SharedReleaseFixture(t)
 
-	// AC1: all IDs must be non-zero / non-empty.
+	// all IDs must be non-zero / non-empty.
 	if result.ProjectID == "" || result.RepoID == "" || result.BuildDefinitionID == 0 ||
 		result.VariableGroupID == 0 || result.ReleaseDefinitionID == 0 {
 		t.Fatalf("SharedReleaseFixture: incomplete result: %+v", result)
@@ -32,11 +33,11 @@ func TestSharedReleaseFixture(t *testing.T) {
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Fatalf("TestSharedReleaseFixture: GetAzdoClient: %v", err)
 	}
-	def, apiErr := clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, releaseapi.GetReleaseDefinitionArgs{
+	def, apiErr := clients.ReleaseClient.GetReleaseDefinition(context.Background(), releaseapi.GetReleaseDefinitionArgs{
 		Project:      &result.ProjectID,
 		DefinitionId: &result.ReleaseDefinitionID,
 	})
@@ -69,7 +70,6 @@ func TestSharedReleaseFixture(t *testing.T) {
 	if !containsInt(def.VariableGroups, result.VariableGroupID) {
 		t.Errorf("definition variable_groups %v does not link the fixture group #%d", deref(def.VariableGroups), result.VariableGroupID)
 	}
-	// Artifact.
 	if def.Artifacts == nil || len(*def.Artifacts) == 0 {
 		t.Error("definition has no artifacts")
 	}

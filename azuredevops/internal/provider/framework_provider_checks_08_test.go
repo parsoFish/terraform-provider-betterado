@@ -15,7 +15,6 @@ import (
 // checks08Types are the resources, each with a data source of the same name, that the checks-08
 // package registers.
 var checks08Types = []string{
-	"betterado_check_task",
 	"betterado_check_azure_function",
 	"betterado_check_azure_monitor",
 	"betterado_check_evaluate_artifact",

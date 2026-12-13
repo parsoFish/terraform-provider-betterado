@@ -5,18 +5,16 @@ package workitemtrackingprocess
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // fieldMinPollInterval is the wait between reads while the service catches up
 // with a write. Set to 0 in tests.
-var fieldMinPollInterval = time.Second
-
-// fieldSettleTimeout bounds how long a write waits to become visible.
-const fieldSettleTimeout = 2 * time.Minute
+var fieldMinPollInterval time.Duration // zero: the retry package's default
 
 // fieldWrite is what Create or Update asked the service to store.
 type fieldWrite struct {
@@ -38,24 +36,27 @@ func fieldReflectsWrite(field *workitemtrackingprocess.ProcessWorkItemTypeField,
 
 // settleField returns the field as the service now holds it. The write
 // response is used when it already reflects the write; otherwise the field is
-// read until it does (the service is eventually consistent), bounded by
-// fieldSettleTimeout.
+// read until it does (the service is eventually consistent).
 func (r *fieldResource) settleField(ctx context.Context, written *workitemtrackingprocess.ProcessWorkItemTypeField, args workitemtrackingprocess.GetWorkItemTypeFieldArgs, want fieldWrite) (*workitemtrackingprocess.ProcessWorkItemTypeField, error) {
 	if fieldReflectsWrite(written, want) {
 		return written, nil
 	}
-	raw, err := pollUntilConsistent(ctx, fieldSettleTimeout, fieldMinPollInterval, 1, func() (interface{}, string, error) {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the written field to become readable",
+		Timeout:  fieldSettleTimeout,
+		Interval: fieldMinPollInterval,
+	}, func(ctx context.Context) (*workitemtrackingprocess.ProcessWorkItemTypeField, bool, error) {
 		got, err := r.client.WorkItemTrackingProcessClient.GetWorkItemTypeField(ctx, args)
 		if err != nil {
-			return nil, "", err
+			return nil, false, err
 		}
-		if fieldReflectsWrite(got, want) {
-			return got, "consistent", nil
-		}
-		return got, "inconsistent", nil
+		return got, fieldReflectsWrite(got, want), nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("waiting for the written field to become readable: %w", err)
+		return nil, retry.Wrapf(err, "waiting for the written field to become readable")
 	}
-	return raw.(*workitemtrackingprocess.ProcessWorkItemTypeField), nil
+	return got, nil
 }
+
+// fieldSettleTimeout bounds how long a write waits to become visible.
+const fieldSettleTimeout = 2 * time.Minute

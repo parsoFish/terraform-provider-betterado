@@ -18,11 +18,6 @@ func String(value string) *string {
 	return &value
 }
 
-// StringFromInterface get a string pointer from an interface
-func StringFromInterface(value interface{}) *string {
-	return String(value.(string))
-}
-
 // Bool Get a pointer to a boolean value
 func Bool(value bool) *bool {
 	return &value
@@ -44,11 +39,6 @@ func ASCIIToIntPtr(value string) (*int, error) {
 		return nil, err
 	}
 	return Int(i), nil
-}
-
-// UInt64 Get a pointer to an uint64 value
-func UInt64(value uint64) *uint64 {
-	return &value
 }
 
 // ToString Given a pointer return its value, or a default value of the pointer is nil
@@ -124,7 +114,9 @@ func AccountLicensingSource(licensingSourceValue string) (*licensing.LicensingSo
 	return &licensingSource, nil
 }
 
-// UUID converts a string to a pointer to a UUID, will panic if the string can't be parsed to a UUID
+// UUID converts a string to a pointer to a UUID and panics if it is not one. Pass it a constant or a
+// value a schema validator has already checked as a UUID; for a value from the plan, the state or an
+// import ID use validate.ParseUUIDAttribute, which returns a diagnostic instead.
 func UUID(szuuid string) *uuid.UUID {
 	uuid := uuid.MustParse(szuuid)
 	return &uuid

@@ -25,7 +25,7 @@ import (
 func environmentsDataSourceFixture(t *testing.T) (*EnvironmentsDataSource, *azdosdkmocks.MockTaskagentClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockTaskagentClient(gomock.NewController(t))
-	return &EnvironmentsDataSource{client: &client.AggregatedClient{TaskAgentClient: m, Ctx: context.Background()}}, m
+	return &EnvironmentsDataSource{client: &client.AggregatedClient{TaskAgentClient: m}}, m
 }
 
 func environmentsConfig(projectID string, name types.String) environmentsDataModel {
@@ -52,7 +52,7 @@ func TestUnitEnvironmentsDataSource_Read_FlattensTheEnvironmentsOrderedByID(t *t
 		},
 	)
 
-	resp := taskagent23ReadDataSource(t, d, environmentsConfig(project, types.StringNull()))
+	resp := dataSourceRead(t, d, environmentsConfig(project, types.StringNull()))
 	var got environmentsDataModel
 	taskagent23State(t, resp, &got)
 
@@ -91,7 +91,7 @@ func TestUnitEnvironmentsDataSource_Read_FollowsTheContinuationToken(t *testing.
 		),
 	)
 
-	resp := taskagent23ReadDataSource(t, d, environmentsConfig(project, types.StringNull()))
+	resp := dataSourceRead(t, d, environmentsConfig(project, types.StringNull()))
 	var got environmentsDataModel
 	taskagent23State(t, resp, &got)
 	require.Len(t, got.Environments, 2)
@@ -105,7 +105,7 @@ func TestUnitEnvironmentsDataSource_Read_StopsWhenTheTokenRepeats(t *testing.T) 
 		ContinuationToken: "same",
 	}, nil).Times(2)
 
-	resp := taskagent23ReadDataSource(t, d, environmentsConfig(uuid.New().String(), types.StringNull()))
+	resp := dataSourceRead(t, d, environmentsConfig(uuid.New().String(), types.StringNull()))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "twice")
 }
@@ -121,7 +121,7 @@ func TestUnitEnvironmentsDataSource_Read_PassesTheNameFilter(t *testing.T) {
 		},
 	)
 
-	resp := taskagent23ReadDataSource(t, d, environmentsConfig(project, types.StringValue("prod")))
+	resp := dataSourceRead(t, d, environmentsConfig(project, types.StringValue("prod")))
 	var got environmentsDataModel
 	taskagent23State(t, resp, &got)
 	assert.Equal(t, project+"/prod", got.ID.ValueString())
@@ -133,7 +133,7 @@ func TestUnitEnvironmentsDataSource_Read_ReturnsTheApiError(t *testing.T) {
 	d, m := environmentsDataSourceFixture(t)
 	m.EXPECT().GetEnvironments(gomock.Any(), gomock.Any()).Return(nil, errors.New("project not found"))
 
-	resp := taskagent23ReadDataSource(t, d, environmentsConfig(uuid.New().String(), types.StringNull()))
+	resp := dataSourceRead(t, d, environmentsConfig(uuid.New().String(), types.StringNull()))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "project not found")
 }

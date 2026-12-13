@@ -31,7 +31,6 @@ type SettingsEntryResource struct {
 	client *client.AggregatedClient
 }
 
-// NewSettingsEntryResource returns a new resource.Resource.
 func NewSettingsEntryResource() resource.Resource {
 	return &SettingsEntryResource{}
 }

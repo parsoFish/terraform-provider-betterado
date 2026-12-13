@@ -118,7 +118,7 @@ func wiqfTestResource(t *testing.T) (*WorkItemQueryFolderResource, *azdosdkmocks
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
-	return &WorkItemQueryFolderResource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}, mock
+	return &WorkItemQueryFolderResource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}, mock
 }
 
 func wiqfTestNotFound() error {
@@ -675,7 +675,7 @@ func wiqfTestDataSource(t *testing.T) (*WorkItemQueryFolderDataSource, *azdosdkm
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
-	return &WorkItemQueryFolderDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}, mock
+	return &WorkItemQueryFolderDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}, mock
 }
 
 func wiqfTestDataRead(t *testing.T, d *WorkItemQueryFolderDataSource, id, itemPath string) (datasource.ReadResponse, workItemQueryFolderDataModel) {

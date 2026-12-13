@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -12,10 +13,32 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
+
+// notifDiagPriorKey is the private-state key that holds the switches the subscription had when
+// the resource adopted its diagnostics.
+const notifDiagPriorKey = "prior_switches"
+
+// notifDiagPrior is the adoption record: the three tracing switches. The dates and entry counts
+// belong to the service's tracing run and are not recorded.
+type notifDiagPrior struct {
+	DeliveryResults   bool `json:"delivery_results"`
+	DeliveryTracing   bool `json:"delivery_tracing"`
+	EvaluationTracing bool `json:"evaluation_tracing"`
+}
+
+func notifDiagPriorOf(m *notifDiagModel) notifDiagPrior {
+	return notifDiagPrior{
+		DeliveryResults:   m.DeliveryResultsEnabled.ValueBool(),
+		DeliveryTracing:   m.DeliveryTracingEnabled.ValueBool(),
+		EvaluationTracing: m.EvaluationTracingEnabled.ValueBool(),
+	}
+}
 
 var (
 	_ resource.Resource                = &notificationSubscriptionDiagnosticsResource{}
@@ -95,8 +118,9 @@ func (r *notificationSubscriptionDiagnosticsResource) Schema(_ context.Context, 
 	}
 	resp.Schema = schema.Schema{
 		Description: "Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. " +
-			"The settings exist for as long as the subscription does: creating this resource adopts them, " +
-			"and destroying it switches off the tracing blocks that are on. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave `delivery_results_enabled` unset there.",
+			"The settings exist for as long as the subscription does, so creating this resource adopts them (the " +
+			"current switches are recorded) and destroying it puts the recorded switches back. An imported resource " +
+			"has no recorded switches: destroying it leaves them as they are. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave `delivery_results_enabled` unset there.",
 		Attributes: attrs,
 	}
 }
@@ -141,16 +165,36 @@ func (r *notificationSubscriptionDiagnosticsResource) apply(ctx context.Context,
 }
 
 func (r *notificationSubscriptionDiagnosticsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(ctx, req.Plan, resp.Private, &resp.State)...)
+}
+
+// create adopts the diagnostics: it records the switches the subscription has now, then writes the
+// plan. The write answers the new settings, so no step after it can fail before state is saved.
+func (r *notificationSubscriptionDiagnosticsResource) create(ctx context.Context, planned tfsdk.Plan, private adoption.Store, state *tfsdk.State) diag.Diagnostics {
+	var diags diag.Diagnostics
 	var m notifDiagModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
-	if resp.Diagnostics.HasError() {
-		return
+	diags.Append(planned.Get(ctx, &m)...)
+	if diags.HasError() {
+		return diags
+	}
+	id := m.SubscriptionID.ValueString()
+	current, err := r.client.NotificationClient.GetSubscriptionDiagnostics(ctx, notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id})
+	if err != nil {
+		diags.AddError("Error reading notification subscription diagnostics before adopting them", err.Error())
+		return diags
+	}
+	var existing notifDiagModel
+	notifDiagFlatten(id, current, &existing)
+	diags.Append(adoption.Record(ctx, private, notifDiagPriorKey, notifDiagPriorOf(&existing))...)
+	if diags.HasError() {
+		return diags
 	}
 	if err := r.apply(ctx, &m, nil); err != nil {
-		resp.Diagnostics.AddError("Error creating notification subscription diagnostics", err.Error())
-		return
+		diags.AddError("Error creating notification subscription diagnostics", err.Error())
+		return diags
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
+	diags.Append(state.Set(ctx, &m)...)
+	return diags
 }
 
 func (r *notificationSubscriptionDiagnosticsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -191,26 +235,56 @@ func (r *notificationSubscriptionDiagnosticsResource) Update(ctx context.Context
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-// Delete switches off the tracing blocks that are on. A subscription that is
-// already gone is not an error.
+// Delete puts the tracing switches back to what the subscription had when the resource adopted
+// its diagnostics. A resource without that record (an imported one) leaves them as they are.
 func (r *notificationSubscriptionDiagnosticsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var m notifDiagModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	params := notifDiagDisableEnabled(&m)
-	if params == nil {
-		return
-	}
+	resp.Diagnostics.Append(r.restore(ctx, m, req.Private)...)
+}
+
+func (r *notificationSubscriptionDiagnosticsResource) restore(ctx context.Context, m notifDiagModel, private adoption.Store) diag.Diagnostics {
 	id := m.SubscriptionID.ValueString()
-	_, err := r.client.NotificationClient.UpdateSubscriptionDiagnostics(ctx, notificationapi.UpdateSubscriptionDiagnosticsArgs{
-		SubscriptionId:   &id,
-		UpdateParameters: params,
-	})
-	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Error disabling notification subscription diagnostics", err.Error())
+	live := func(ctx context.Context) (notifDiagPrior, error) {
+		d, err := r.client.NotificationClient.GetSubscriptionDiagnostics(ctx, notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id})
+		if err != nil {
+			return notifDiagPrior{}, err
+		}
+		var got notifDiagModel
+		notifDiagFlatten(id, d, &got)
+		return notifDiagPriorOf(&got), nil
 	}
+	return adoption.Restore(ctx, private, adoption.Plan[notifDiagPrior]{
+		What: "diagnostics of notification subscription " + id,
+		Key:  notifDiagPriorKey,
+		Put: func(ctx context.Context, want notifDiagPrior) error {
+			// Only a switch that differs is sent: the service rejects a switch the subscription
+			// does not support (delivery results), even when it is false.
+			now, err := live(ctx)
+			if err != nil {
+				return err
+			}
+			params := &notificationapi.UpdateSubscripitonDiagnosticsParameters{
+				DeliveryResults:   notifDiagSwitch(want.DeliveryResults, now.DeliveryResults),
+				DeliveryTracing:   notifDiagSwitch(want.DeliveryTracing, now.DeliveryTracing),
+				EvaluationTracing: notifDiagSwitch(want.EvaluationTracing, now.EvaluationTracing),
+			}
+			if params.DeliveryResults == nil && params.DeliveryTracing == nil && params.EvaluationTracing == nil {
+				return nil
+			}
+			_, err = r.client.NotificationClient.UpdateSubscriptionDiagnostics(ctx, notificationapi.UpdateSubscriptionDiagnosticsArgs{
+				SubscriptionId:   &id,
+				UpdateParameters: params,
+			})
+			return err
+		},
+		Get:     live,
+		Matches: func(want, got notifDiagPrior) bool { return want == got },
+		Gone:    utils.ResponseWasNotFound,
+	})
 }
 
 // ImportState accepts the subscription id.

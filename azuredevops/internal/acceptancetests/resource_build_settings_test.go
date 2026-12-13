@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -26,7 +27,7 @@ func build04AccSettingsRecord(t *testing.T) *build.BuildSettings {
 		t.Fatalf("reading the build settings of %s: %v", SharedFixtureProjectName, err)
 	}
 	t.Cleanup(func() {
-		if _, err := clients.BuildClient.UpdateBuildSettings(clients.Ctx, build.UpdateBuildSettingsArgs{
+		if _, err := clients.BuildClient.UpdateBuildSettings(context.Background(), build.UpdateBuildSettingsArgs{
 			Project: converter.String(SharedFixtureProjectName), Settings: prior,
 		}); err != nil {
 			t.Errorf("restoring the build settings of %s: %v", SharedFixtureProjectName, err)
@@ -117,6 +118,7 @@ func build04AccSettingsChecks(tf, ds string, v build04AccSettingsValues) resourc
 // checks the data source against the resource. Destroy puts the previous values back; the test
 // checks that, and restores them itself should Terraform fail before.
 func TestAccBuildSettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set")
 	}
@@ -126,7 +128,7 @@ func TestAccBuildSettings_basic(t *testing.T) {
 	ds := "data.betterado_build_settings.test"
 	first, second := build04AccSettingsStep(prior, false), build04AccSettingsStep(prior, true)
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkBuildSettingsRestored(prior),
@@ -160,7 +162,7 @@ func TestAccBuildSettings_basic(t *testing.T) {
 
 // build04AccSettingsRead reads the fixture project's settings from the service.
 func build04AccSettingsRead(clients *client.AggregatedClient) (*build.BuildSettings, error) {
-	return clients.BuildClient.GetBuildSettings(clients.Ctx, build.GetBuildSettingsArgs{Project: converter.String(SharedFixtureProjectName)})
+	return clients.BuildClient.GetBuildSettings(context.Background(), build.GetBuildSettingsArgs{Project: converter.String(SharedFixtureProjectName)})
 }
 
 // checkBuildSettingsLive compares the service's settings with the values a step set.
@@ -174,8 +176,6 @@ func checkBuildSettingsLive(v build04AccSettingsValues) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("reading the build settings: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-settings",
-			fmt.Sprintf("%s/%s/_apis/build/settings?api-version=7.1-preview.1", build04AccOrgURL(), SharedFixtureProjectName), got)
 		if got.DaysToKeepDeletedBuildsBeforeDestroy == nil || *got.DaysToKeepDeletedBuildsBeforeDestroy != v.deletedDays {
 			return fmt.Errorf("days to keep deleted builds is %v on the service, want %d", got.DaysToKeepDeletedBuildsBeforeDestroy, v.deletedDays)
 		}

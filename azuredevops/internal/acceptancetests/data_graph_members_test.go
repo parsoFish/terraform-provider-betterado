@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -52,7 +53,7 @@ func graphMembersFirstDescriptor(s *terraform.State, node string) (string, error
 
 // graphMembersCheckReadBack compares the member read through the scoped list,
 // and the single read with what the API serves, field by
-// field, and captures the live response once.
+// field.
 func graphMembersCheckReadBack() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		descriptor, err := graphMembersFirstDescriptor(s, graphMembersScopedNode)
@@ -63,14 +64,10 @@ func graphMembersCheckReadBack() resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		live, err := clients.GraphMembersClient.GetMember(clients.Ctx, &graphmembers.GetMemberArgs{MemberDescriptor: &descriptor})
+		live, err := clients.GraphMembersClient.GetMember(context.Background(), &graphmembers.GetMemberArgs{MemberDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("reading member from the API: %w", err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vssps := strings.Replace(orgURL, "://dev.azure.com/", "://vssps.dev.azure.com/", 1)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-graph-members",
-			fmt.Sprintf("%s/_apis/graph/Members/%s?api-version=7.1-preview.2", vssps, descriptor), live)
 
 		want := map[string]string{}
 		put := func(k string, v *string) {
@@ -208,7 +205,7 @@ func graphMembersCheckAadFields(node, descriptor string) resource.TestCheckFunc 
 		if err != nil {
 			return err
 		}
-		live, err := clients.GraphMembersClient.GetMember(clients.Ctx, &graphmembers.GetMemberArgs{MemberDescriptor: &descriptor})
+		live, err := clients.GraphMembersClient.GetMember(context.Background(), &graphmembers.GetMemberArgs{MemberDescriptor: &descriptor})
 		if err != nil {
 			return fmt.Errorf("reading member from the API: %w", err)
 		}

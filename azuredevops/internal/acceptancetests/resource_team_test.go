@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -60,7 +61,7 @@ func checkTeamDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, listErr := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(teamTopForDestroyCheck),
 			})
@@ -96,7 +97,7 @@ func checkTeamLive(tfNode, wantName, wantDescription string) resource.TestCheckF
 			return fmt.Errorf("building the client: %w", err)
 		}
 		projectID := rs.Primary.Attributes["project_id"]
-		team, err := clients.CoreClient.GetTeam(clients.Ctx, adocore.GetTeamArgs{
+		team, err := clients.CoreClient.GetTeam(context.Background(), adocore.GetTeamArgs{
 			ProjectId:      converter.String(projectID),
 			TeamId:         converter.String(rs.Primary.ID),
 			ExpandIdentity: converter.Bool(true),
@@ -108,7 +109,7 @@ func checkTeamLive(tfNode, wantName, wantDescription string) resource.TestCheckF
 		// minutes after a rename (observed: still the old name 60 s later, flipping
 		// between old and new), so the project's team list is the authority here,
 		// as it is for the destroy check.
-		teams, err := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+		teams, err := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 			ProjectId: converter.String(projectID),
 			Top:       converter.Int(teamTopForDestroyCheck),
 		})
@@ -141,9 +142,6 @@ func checkTeamLive(tfNode, wantName, wantDescription string) resource.TestCheckF
 		if team.Identity == nil || team.Identity.Descriptor == nil || rs.Primary.Attributes["identity_descriptor"] != *team.Identity.Descriptor {
 			return fmt.Errorf("identity_descriptor = %q, live identity = %v", rs.Primary.Attributes["identity_descriptor"], team.Identity)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/teams/%s?$expandIdentity=true&api-version=7.1", orgURL, projectID, rs.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team", apiURL, team)
 		return nil
 	}
 }

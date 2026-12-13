@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -63,16 +62,13 @@ func TestAccGitRepositoryBranchDataSource_basic(t *testing.T) {
 						if err != nil {
 							return err
 						}
-						branch, err := clients.GitReposClient.GetBranch(clients.Ctx, git.GetBranchArgs{RepositoryId: &repoID, Name: &name})
+						branch, err := clients.GitReposClient.GetBranch(context.Background(), git.GetBranchArgs{RepositoryId: &repoID, Name: &name})
 						if err != nil {
 							return fmt.Errorf("reading branch %s: %w", name, err)
 						}
 						if got, want := res.Primary.Attributes["last_commit_id"], *branch.Commit.CommitId; got != want {
 							return fmt.Errorf("last_commit_id = %q, the service serves %q", got, want)
 						}
-						url := fmt.Sprintf("%s/_apis/git/repositories/%s/stats/branches?name=%s&api-version=7.1",
-							strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), repoID, name)
-						_ = testutils.CaptureLiveEvidence("acceptance-data-git-repository-branch", url, branch)
 						return nil
 					},
 				),

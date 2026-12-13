@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -44,7 +43,7 @@ func TestAccDataTestSuite_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(parent, "children.#", "1"),
 					resource.TestCheckResourceAttrPair(parent, "children.0.id", "betterado_test_suite.child", "id"),
 					resource.TestCheckResourceAttr(parent, "children.0.name", name+"-child"),
-					captureTestSuiteDataEvidence(byID),
+					checkTestSuiteDataReadsBack(byID),
 				),
 			},
 		},
@@ -84,40 +83,37 @@ data "betterado_test_suite" "parent" {
 `, name)
 }
 
-// captureTestSuiteDataEvidence GETs the suite behind the data source and
-// persists the response as forge demo evidence.
-func captureTestSuiteDataEvidence(tfNode string) resource.TestCheckFunc {
+// checkTestSuiteDataReadsBack reads the test suite behind the data source back from the Azure
+// DevOps API and fails when the suite or plan id is invalid or the suite cannot be read.
+func checkTestSuiteDataReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
-			return fmt.Errorf("captureTestSuiteDataEvidence: %s not in state", tfNode)
+			return fmt.Errorf("checkTestSuiteDataReadsBack: %s not in state", tfNode)
 		}
 		suiteIDStr := res.Primary.Attributes["suite_id"]
 		suiteID, err := strconv.Atoi(suiteIDStr)
 		if err != nil {
-			return fmt.Errorf("captureTestSuiteDataEvidence: suite_id %q: %w", suiteIDStr, err)
+			return fmt.Errorf("checkTestSuiteDataReadsBack: suite_id %q: %w", suiteIDStr, err)
 		}
 		planIDStr := res.Primary.Attributes["plan_id"]
 		planID, err := strconv.Atoi(planIDStr)
 		if err != nil {
-			return fmt.Errorf("captureTestSuiteDataEvidence: plan_id %q: %w", planIDStr, err)
+			return fmt.Errorf("checkTestSuiteDataReadsBack: plan_id %q: %w", planIDStr, err)
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		clients, err := getDirectClient()
 		if err != nil {
-			return fmt.Errorf("captureTestSuiteDataEvidence: build client: %w", err)
+			return fmt.Errorf("checkTestSuiteDataReadsBack: build client: %w", err)
 		}
-		suite, err := clients.TestPlanClient.GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+		_, err = clients.TestPlanClient.GetTestSuiteById(context.Background(), testplan.GetTestSuiteByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 			SuiteId: &suiteID,
 		})
 		if err != nil {
-			return fmt.Errorf("captureTestSuiteDataEvidence: GetTestSuiteById(%d): %w", suiteID, err)
+			return fmt.Errorf("checkTestSuiteDataReadsBack: GetTestSuiteById(%d): %w", suiteID, err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/testplan/plans/%s/suites/%s?api-version=7.1", orgURL, projectID, planIDStr, suiteIDStr)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test_suite", url, suite)
 		return nil
 	}
 }

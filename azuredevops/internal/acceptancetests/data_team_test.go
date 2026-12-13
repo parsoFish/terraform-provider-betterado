@@ -8,13 +8,11 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
 // TestAccTeam_DataSource_Basic reads the default team of the betterado-standing-demo
-// fixture project so that the captured evidence honestly references the standing-demo
-// project GUID in its URL.
+// fixture project, so that it references the standing-demo project GUID.
 func TestAccTeam_DataSource_Basic(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
@@ -39,7 +37,6 @@ func TestAccTeam_DataSource_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "project_name", SharedFixtureProjectName),
 					resource.TestCheckResourceAttrSet(tfNode, "identity_url"),
 					resource.TestMatchResourceAttr(tfNode, "identity_descriptor", identityDescriptorPattern),
-					captureTeamDataSourceEvidence(tfNode),
 				),
 			},
 		},
@@ -82,34 +79,6 @@ func TestAccTeam_DataSource_byTeamID(t *testing.T) {
 			},
 		},
 	})
-}
-
-// captureTeamDataSourceEvidence captures live evidence of the data_team data source
-// for the forge demo pipeline. Best-effort: never fails the test check.
-func captureTeamDataSourceEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if orgURL == "" {
-			return nil
-		}
-		projectID := rs.Primary.Attributes["project_id"]
-		teamID := rs.Primary.Attributes["id"]
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/teams/%s?api-version=7.1", orgURL, projectID, teamID)
-		attrs := map[string]string{
-			"id":                  teamID,
-			"name":                rs.Primary.Attributes["name"],
-			"project_id":          projectID,
-			"project_name":        rs.Primary.Attributes["project_name"],
-			"identity_url":        rs.Primary.Attributes["identity_url"],
-			"identity_descriptor": rs.Primary.Attributes["identity_descriptor"],
-		}
-		_ = testutils.CaptureLiveEvidence("data-team", apiURL, attrs)
-		return nil
-	}
 }
 
 // hclTeamDataSourceFixture reads the default team from the betterado-standing-demo

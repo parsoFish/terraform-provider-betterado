@@ -283,7 +283,7 @@ func taskGroupPublishDataSource(t *testing.T, groups []taskagent.TaskGroup, list
 			},
 		).AnyTimes()
 	}
-	d := &TaskGroupDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
+	d := &TaskGroupDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
 	sch := datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sch)
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)

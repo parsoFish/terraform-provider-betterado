@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -71,9 +71,6 @@ func TestAccWorkitemtrackingprocessInheritedWorkItemType_Basic(t *testing.T) {
 						if w.Color == nil || !strings.EqualFold(*w.Color, "123abc") {
 							return fmt.Errorf("the API shows color %v, want 123abc", w.Color)
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-inherited-workitemtype",
-							fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s?api-version=7.1",
-								strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), processID, inheritedWitStrDeref(w.ReferenceName)), w)
 						return nil
 					}),
 				),
@@ -152,7 +149,7 @@ func inheritedWitReadWithAPI(processNode, resourceNode string, inspect func(proc
 			return fmt.Errorf("building client: %w", err)
 		}
 		return testutils.EventuallyGone(func() error {
-			wit, err := c.WorkItemTrackingProcessClient.GetProcessWorkItemType(c.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+			wit, err := c.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 				ProcessId:  converter.UUID(res.Primary.ID),
 				WitRefName: converter.String(refName),
 			})

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -58,15 +59,13 @@ func checkFeedPackageVersionsDataLive(tfNode string, wantCount int) resource.Tes
 		if err != nil {
 			return fmt.Errorf("getting direct client: %v", err)
 		}
-		got, err := clients.FeedClient.GetPackageVersions(clients.Ctx, feedapi.GetPackageVersionsArgs{FeedId: &feedID, PackageId: &packageID})
+		got, err := clients.FeedClient.GetPackageVersions(context.Background(), feedapi.GetPackageVersionsArgs{FeedId: &feedID, PackageId: &packageID})
 		if err != nil {
 			return fmt.Errorf("listing versions of package %s: %v", packageID, err)
 		}
 		if got == nil || len(*got) != wantCount {
 			return fmt.Errorf("the API lists %v versions, want %d", got, wantCount)
 		}
-		url := fmt.Sprintf("%s/_apis/packaging/feeds/%s/packages/%s/versions?api-version=7.1-preview.1", feedPackageStateOrgURL(), feedID, packageID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-package-versions", url, got)
 		return nil
 	}
 }

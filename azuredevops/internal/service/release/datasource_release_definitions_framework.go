@@ -169,7 +169,7 @@ func (d *releaseDefinitionsDataSource) readPages(ctx context.Context, args relea
 		if err := ctx.Err(); err != nil {
 			return nil, "", err
 		}
-		page, err := d.client.ReleaseClient.GetReleaseDefinitions(d.client.Ctx, args)
+		page, err := d.client.ReleaseClient.GetReleaseDefinitions(ctx, args)
 		if err != nil {
 			return nil, "", err
 		}

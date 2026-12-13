@@ -37,8 +37,6 @@ func (r *gitRepositoryFileResource) Metadata(_ context.Context, req resource.Met
 	resp.TypeName = req.ProviderTypeName + "_git_repository_file"
 }
 
-// ---------- Configure --------------------------------------------------------
-
 func (r *gitRepositoryFileResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -53,8 +51,6 @@ func (r *gitRepositoryFileResource) Configure(_ context.Context, req resource.Co
 	}
 	r.clients = clients
 }
-
-// ---------- Create -----------------------------------------------------------
 
 func (r *gitRepositoryFileResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.clients == nil {
@@ -73,7 +69,7 @@ func (r *gitRepositoryFileResource) Create(ctx context.Context, req resource.Cre
 	branch := plan.Branch.ValueString()
 	overwriteOnCreate := plan.OverwriteOnCreate.ValueBool()
 
-	ref, err := checkRepositoryBranchExists(r.clients, repoID, branch)
+	ref, err := checkRepositoryBranchExists(ctx, r.clients, repoID, branch)
 	if err != nil {
 		resp.Diagnostics.AddError("Error checking branch", err.Error())
 		return
@@ -108,7 +104,7 @@ func (r *gitRepositoryFileResource) Create(ctx context.Context, req resource.Cre
 		changeType = git.VersionControlChangeTypeValues.Edit
 	}
 
-	push, _, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
+	push, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
 		args := r.buildPushArgs(plan, objectID, changeType)
 		commits := *args.Push.Commits
 		if commits[0].Comment == nil {
@@ -132,8 +128,6 @@ func (r *gitRepositoryFileResource) Create(ctx context.Context, req resource.Cre
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
-
-// ---------- Read -------------------------------------------------------------
 
 func (r *gitRepositoryFileResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.clients == nil {
@@ -161,8 +155,6 @@ func (r *gitRepositoryFileResource) Read(ctx context.Context, req resource.ReadR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ---------- Update -----------------------------------------------------------
-
 func (r *gitRepositoryFileResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.clients == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured with Azure DevOps credentials.")
@@ -187,7 +179,7 @@ func (r *gitRepositoryFileResource) Update(ctx context.Context, req resource.Upd
 	file := plan.File.ValueString()
 	branch := plan.Branch.ValueString()
 
-	_, err := checkRepositoryBranchExists(r.clients, repoID, branch)
+	_, err := checkRepositoryBranchExists(ctx, r.clients, repoID, branch)
 	if err != nil {
 		resp.Diagnostics.AddError("Error checking branch",
 			fmt.Sprintf("Updating Git file. Failed to get repository branch. Repository ID: %s. Branch Name: %s. Error: %+v", repoID, branch, err))
@@ -207,7 +199,7 @@ func (r *gitRepositoryFileResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	push, _, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
+	push, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
 		args := r.buildPushArgs(plan, objectID, git.VersionControlChangeTypeValues.Edit)
 		commits := *args.Push.Commits
 		if commits[0].Comment == nil {
@@ -231,8 +223,6 @@ func (r *gitRepositoryFileResource) Update(ctx context.Context, req resource.Upd
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ---------- Delete -----------------------------------------------------------
-
 func (r *gitRepositoryFileResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.clients == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured with Azure DevOps credentials.")
@@ -252,7 +242,7 @@ func (r *gitRepositoryFileResource) Delete(ctx context.Context, req resource.Del
 
 	// A repository, branch or file already removed outside Terraform is a
 	// deleted file: nothing to push.
-	_, _, err := r.pushWithRetry(ctx, repoID, branch,
+	_, err := r.pushWithRetry(ctx, repoID, branch,
 		func() (bool, error) {
 			return gitRepositoryFileGone(ctx, r.clients, repoID, file, branch)
 		},
@@ -291,8 +281,6 @@ func (r *gitRepositoryFileResource) Delete(ctx context.Context, req resource.Del
 	}
 }
 
-// ---------- ImportState ------------------------------------------------------
-
 func (r *gitRepositoryFileResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import ID format: "<repository_id>/<file_path>" or "<repository_id>/<file_path>:<branch>"
 	parts := strings.Split(req.ID, ":")
@@ -309,7 +297,7 @@ func (r *gitRepositoryFileResource) ImportState(ctx context.Context, req resourc
 
 	repoID, file := splitRepoFilePath(parts[0])
 
-	if err := checkRepositoryFileExists(r.clients, repoID, file, branch); err != nil {
+	if err := checkRepositoryFileExists(ctx, r.clients, repoID, file, branch); err != nil {
 		resp.Diagnostics.AddError("File not found",
 			fmt.Sprintf("Repository not found, repository ID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, err))
 		return
@@ -357,7 +345,7 @@ func (r *gitRepositoryFileResource) readIntoModelCheckGone(ctx context.Context, 
 		return
 	}
 
-	ref, err := checkRepositoryBranchExists(r.clients, repoID, branch)
+	ref, err := checkRepositoryBranchExists(ctx, r.clients, repoID, branch)
 	if err != nil {
 		diags.AddError("Error checking branch",
 			fmt.Sprintf("Get Git file. Failed to get repository branch. Repository ID: %s. Branch Name: %s. Error: %+v", repoID, branch, err))

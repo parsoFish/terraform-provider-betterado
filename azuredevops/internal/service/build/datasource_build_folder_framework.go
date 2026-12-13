@@ -121,7 +121,7 @@ func (d *BuildFolderDataSource) Read(ctx context.Context, req datasource.ReadReq
 	projectID := model.ProjectID.ValueString()
 	path := model.Path.ValueString()
 
-	folder, err := buildFolderGet(d.client, projectID, path)
+	folder, err := buildFolderGet(ctx, d.client, projectID, path)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading build folder (path: %s): %s", path, err))
 		return

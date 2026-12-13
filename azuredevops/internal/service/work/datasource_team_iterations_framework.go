@@ -14,6 +14,7 @@ import (
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // teamIterationsTimeframeCurrent is the only time frame the service accepts as a filter.
@@ -31,7 +32,6 @@ type TeamIterationsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamIterationsDataSource returns a new datasource.DataSource.
 func NewTeamIterationsDataSource() datasource.DataSource {
 	return &TeamIterationsDataSource{}
 }
@@ -58,7 +58,7 @@ func (d *TeamIterationsDataSource) Metadata(_ context.Context, _ datasource.Meta
 }
 
 func (d *TeamIterationsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(boardListsUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to list the iterations a team has subscribed to, with the dates and time frame the team sees. Use `betterado_team_iteration` to read one of them.",
 		Attributes: map[string]schema.Attribute{

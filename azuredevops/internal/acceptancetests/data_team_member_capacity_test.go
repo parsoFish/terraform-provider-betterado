@@ -12,6 +12,7 @@ import (
 const teamMemberCapacityAccDataNode = "data.betterado_team_member_capacity.test"
 
 func TestAccTeamMemberCapacity_dataSource(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	config := hclTeamMemberCapacityAcc("Iteration 2", `
   activities = [
     { name = "Development", capacity_per_day = 5.5 },
@@ -24,7 +25,7 @@ data "betterado_team_member_capacity" "test" {
   team_member_id = betterado_team_member_capacity.test.team_member_id
 }
 `
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamMemberCapacityAccCheckDestroyed,

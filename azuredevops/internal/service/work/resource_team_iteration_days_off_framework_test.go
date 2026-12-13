@@ -160,6 +160,7 @@ func TestTeamIterationDaysOffResource_Create_SendsTheWholeListSortedAndBuildsSta
 	).AnyTimes()
 	r := teamIterationDaysOffTestResource(mock)
 	resp := &resource.CreateResponse{State: teamIterationDaysOffTestEmpty(t)}
+	teamAdoptionTestPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
 		teamIterationDaysOffTestModel(t, types.StringUnknown(), teamIterationDaysOffTestNewYear, teamIterationDaysOffTestChristmas))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -186,6 +187,7 @@ func TestTeamIterationDaysOffResource_Create_WaitsForAStaleRead(t *testing.T) {
 	).AnyTimes()
 	r := teamIterationDaysOffTestResource(mock)
 	resp := &resource.CreateResponse{State: teamIterationDaysOffTestEmpty(t)}
+	teamAdoptionTestPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
 		teamIterationDaysOffTestModel(t, types.StringUnknown(), teamIterationDaysOffTestChristmas))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -210,6 +212,7 @@ func TestTeamIterationDaysOffResource_Create_WaitsForAReadEvenWhenTheResponseIsR
 	).AnyTimes()
 	r := teamIterationDaysOffTestResource(mock)
 	resp := &resource.CreateResponse{State: teamIterationDaysOffTestEmpty(t)}
+	teamAdoptionTestPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
 		teamIterationDaysOffTestModel(t, types.StringUnknown(), teamIterationDaysOffTestChristmas))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -224,6 +227,7 @@ func TestTeamIterationDaysOffResource_Create_TimesOutWhenReadsStayStale(t *testi
 	r := teamIterationDaysOffTestResource(mock)
 	r.settle = boardChartSettleConfig{timeout: 30 * time.Millisecond, interval: time.Millisecond}
 	resp := &resource.CreateResponse{State: teamIterationDaysOffTestEmpty(t)}
+	teamAdoptionTestPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
 		teamIterationDaysOffTestModel(t, types.StringUnknown(), teamIterationDaysOffTestChristmas))}, resp)
 	require.True(t, resp.Diagnostics.HasError())
@@ -233,9 +237,11 @@ func TestTeamIterationDaysOffResource_Create_TimesOutWhenReadsStayStale(t *testi
 func TestTeamIterationDaysOffResource_Create_ReturnsTheWriteError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	mock.EXPECT().GetTeamDaysOff(gomock.Any(), gomock.Any()).Return(teamIterationDaysOffTestAPI(t), nil)
 	mock.EXPECT().UpdateTeamDaysOff(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 	r := teamIterationDaysOffTestResource(mock)
 	resp := &resource.CreateResponse{State: teamIterationDaysOffTestEmpty(t)}
+	teamAdoptionTestPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
 		teamIterationDaysOffTestModel(t, types.StringUnknown(), teamIterationDaysOffTestChristmas))}, resp)
 	require.True(t, resp.Diagnostics.HasError())
@@ -286,36 +292,6 @@ func TestTeamIterationDaysOffResource_Read_NotFoundRemoves_OtherErrorsAreReturne
 		teamIterationDaysOffTestResource(mock).Read(context.Background(), resource.ReadRequest{State: teamIterationDaysOffTestState(t, prior)}, resp)
 		assert.Equal(t, gone, resp.State.Raw.IsNull(), "status %d", status)
 		assert.Equal(t, !gone, resp.Diagnostics.HasError(), "status %d", status)
-	}
-}
-
-func TestTeamIterationDaysOffResource_Delete_ClearsTheList(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	mock.EXPECT().UpdateTeamDaysOff(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, args work.UpdateTeamDaysOffArgs) (*work.TeamSettingsDaysOff, error) {
-			require.NotNil(t, args.DaysOffPatch.DaysOff)
-			assert.Empty(t, *args.DaysOffPatch.DaysOff)
-			return teamIterationDaysOffTestAPI(t), nil
-		},
-	)
-	resp := &resource.DeleteResponse{}
-	teamIterationDaysOffTestResource(mock).Delete(context.Background(), resource.DeleteRequest{
-		State: teamIterationDaysOffTestState(t, teamIterationDaysOffTestModel(t, teamIterationDaysOffTestStoredID(), teamIterationDaysOffTestChristmas)),
-	}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestTeamIterationDaysOffResource_Delete_NotFoundIsFine_OtherErrorsAreNot(t *testing.T) {
-	for status, wantErr := range map[int]bool{http.StatusNotFound: false, http.StatusInternalServerError: true} {
-		ctrl := gomock.NewController(t)
-		mock := azdosdkmocks.NewMockWorkClient(ctrl)
-		mock.EXPECT().UpdateTeamDaysOff(gomock.Any(), gomock.Any()).Return(nil, teamIterationDaysOffTestHTTPError(status))
-		resp := &resource.DeleteResponse{}
-		teamIterationDaysOffTestResource(mock).Delete(context.Background(), resource.DeleteRequest{
-			State: teamIterationDaysOffTestState(t, teamIterationDaysOffTestModel(t, teamIterationDaysOffTestStoredID(), teamIterationDaysOffTestChristmas)),
-		}, resp)
-		assert.Equal(t, wantErr, resp.Diagnostics.HasError(), "status %d", status)
 	}
 }
 

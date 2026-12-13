@@ -246,7 +246,6 @@ func TestAccServiceEndpointCheckMarxOne_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "authorization_url", "https://first.auth.example.com"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
-					captureSvcEpEvidence("acceptance-resource-checkmarx-one", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -134,7 +134,7 @@ func testVariablesAccCheckLive(node, name string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		res, err := clients.TestPlanClient.GetTestVariables(clients.Ctx, testplan.GetTestVariablesArgs{Project: &projectID})
+		res, err := clients.TestPlanClient.GetTestVariables(context.Background(), testplan.GetTestVariablesArgs{Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("GetTestVariables: %w", err)
 		}
@@ -147,9 +147,6 @@ func testVariablesAccCheckLive(node, name string) resource.TestCheckFunc {
 		if !found {
 			return fmt.Errorf("the API does not list variable %q", name)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Variables?api-version=7.1-preview.1", orgURL, projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-variables", url, res)
 		return nil
 	}
 }
@@ -169,7 +166,7 @@ func testVariablesAccCheckDestroyed(s *terraform.State) error {
 		}
 		projectID := rs.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			v, err := clients.TestPlanClient.GetTestVariableById(clients.Ctx, testplan.GetTestVariableByIdArgs{Project: &projectID, TestVariableId: &id})
+			v, err := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{Project: &projectID, TestVariableId: &id})
 			if err != nil {
 				if strings.Contains(err.Error(), "404") || strings.Contains(strings.ToLower(err.Error()), "not found") {
 					return nil

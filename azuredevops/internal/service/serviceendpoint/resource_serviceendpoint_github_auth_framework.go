@@ -7,10 +7,11 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -37,27 +38,17 @@ const (
 	seGitHubPATEnvVar = "AZDO_GITHUB_SERVICE_CONNECTION_PAT"
 )
 
-// seGitHubAuthPersonalModel is one auth_personal block.
-type seGitHubAuthPersonalModel struct {
-	PersonalAccessToken types.String `tfsdk:"personal_access_token"`
-}
-
-// seGitHubAuthOAuthModel is one auth_oauth block.
-type seGitHubAuthOAuthModel struct {
-	OAuthConfigurationID types.String `tfsdk:"oauth_configuration_id"`
-}
-
 // seGitHubAuthBlocks is the block half of the resource schema: the block
 // spelling of the two authentication choices the flat attributes also offer.
-func seGitHubAuthBlocks() map[string]schema.Block {
-	return map[string]schema.Block{
-		"auth_personal": schema.ListNestedBlock{
+func seGitHubAuthBlocks() map[string]rschema.Block {
+	return map[string]rschema.Block{
+		"auth_personal": rschema.ListNestedBlock{
 			Description: "Personal access token authentication, as a block. Equivalent to the personal_access_token attribute. " +
 				"When personal_access_token is left out, the AZDO_GITHUB_SERVICE_CONNECTION_PAT environment variable supplies the token.",
 			Validators: []validator.List{listvalidator.SizeAtMost(1)},
-			NestedObject: schema.NestedBlockObject{
-				Attributes: map[string]schema.Attribute{
-					"personal_access_token": schema.StringAttribute{
+			NestedObject: rschema.NestedBlockObject{
+				Attributes: map[string]rschema.Attribute{
+					"personal_access_token": rschema.StringAttribute{
 						Optional:    true,
 						Sensitive:   true,
 						Description: "The GitHub personal access token.",
@@ -66,12 +57,12 @@ func seGitHubAuthBlocks() map[string]schema.Block {
 				},
 			},
 		},
-		"auth_oauth": schema.ListNestedBlock{
+		"auth_oauth": rschema.ListNestedBlock{
 			Description: "OAuth authentication, as a block. Equivalent to the oauth_configuration_id attribute.",
 			Validators:  []validator.List{listvalidator.SizeAtMost(1)},
-			NestedObject: schema.NestedBlockObject{
-				Attributes: map[string]schema.Attribute{
-					"oauth_configuration_id": schema.StringAttribute{
+			NestedObject: rschema.NestedBlockObject{
+				Attributes: map[string]rschema.Attribute{
+					"oauth_configuration_id": rschema.StringAttribute{
 						Required:    true,
 						Description: "The OAuth configuration ID.",
 						Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
@@ -85,7 +76,7 @@ func seGitHubAuthBlocks() map[string]schema.Block {
 // ValidateConfig requires exactly one way of authenticating, so an empty
 // config no longer creates an endpoint no scheme can accept, and keeps
 // app_configuration_id with the installation scheme it belongs to.
-func (r *ServiceEndpointGitHubResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+func seGitHubValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var (
 		pat, oauthID, installation, appConfig types.String
 		authPersonal, authOAuth               types.List
@@ -134,18 +125,17 @@ func (r *ServiceEndpointGitHubResource) ValidateConfig(ctx context.Context, req 
 
 // seGitHubValidateEnvPAT reports an auth_personal block that has no token of
 // its own while the environment supplies none either.
-func seGitHubValidateEnvPAT(ctx context.Context, authPersonal types.List) diag.Diagnostics {
+func seGitHubValidateEnvPAT(_ context.Context, authPersonal types.List) diag.Diagnostics {
 	var diags diag.Diagnostics
 	if authPersonal.IsNull() || authPersonal.IsUnknown() || len(authPersonal.Elements()) == 0 {
 		return diags
 	}
-	var blocks []seGitHubAuthPersonalModel
-	diags.Append(authPersonal.ElementsAs(ctx, &blocks, false)...)
-	if diags.HasError() {
-		return diags
-	}
-	for _, b := range blocks {
-		if b.PersonalAccessToken.IsNull() && os.Getenv(seGitHubPATEnvVar) == "" {
+	for _, elem := range authPersonal.Elements() {
+		block, ok := elem.(types.Object)
+		if !ok {
+			continue
+		}
+		if endpointValues(block.Attributes()).str("personal_access_token").IsNull() && os.Getenv(seGitHubPATEnvVar) == "" {
 			diags.AddAttributeError(path.Root("auth_personal"), "Missing personal access token",
 				fmt.Sprintf("Set personal_access_token in the auth_personal block, or the %s environment variable.", seGitHubPATEnvVar))
 		}
@@ -157,7 +147,7 @@ func seGitHubValidateEnvPAT(ctx context.Context, authPersonal types.List) diag.D
 // the planned model. The configuration has already been validated to hold
 // exactly one choice; a model holding none is an error, not a silent
 // fallback to a scheme that cannot work.
-func seGitHubBuildAuth(m serviceEndpointGitHubModel) (scheme string, params map[string]string, err error) {
+func seGitHubBuildAuth(m endpointValues) (scheme string, params map[string]string, err error) {
 	if id := seGitHubOAuthID(m); id != "" {
 		return seGitHubSchemeOAuth, map[string]string{
 			seGitHubParamConfigurationID: id,
@@ -167,9 +157,9 @@ func seGitHubBuildAuth(m serviceEndpointGitHubModel) (scheme string, params map[
 	if token := seGitHubPAT(m); token != "" {
 		return seGitHubSchemeToken, map[string]string{seGitHubParamAccessToken: token}, nil
 	}
-	if name := seGitHubKnownString(m.InstallationName); name != "" {
+	if name := seGitHubKnownString(m.str("installation_name")); name != "" {
 		params = map[string]string{seGitHubParamInstallationName: name}
-		if id := seGitHubKnownString(m.AppConfigurationID); id != "" {
+		if id := seGitHubKnownString(m.str("app_configuration_id")); id != "" {
 			params[seGitHubParamConfigurationID] = id
 		}
 		return seGitHubSchemeInstallationToken, params, nil
@@ -177,14 +167,13 @@ func seGitHubBuildAuth(m serviceEndpointGitHubModel) (scheme string, params map[
 	return "", nil, fmt.Errorf("no authentication is configured: set personal_access_token, oauth_configuration_id, installation_name, an auth_personal block or an auth_oauth block")
 }
 
-// seGitHubPAT returns the token: the flat attribute, else the auth_personal
-// block, else (for an auth_personal block without a token) the environment.
-func seGitHubPAT(m serviceEndpointGitHubModel) string {
-	if t := seGitHubKnownString(m.PersonalAccessToken); t != "" {
+// seGitHubPAT is the token the configuration carries: the flat attribute, else the block's, else the environment.
+func seGitHubPAT(m endpointValues) string {
+	if t := seGitHubKnownString(m.str("personal_access_token")); t != "" {
 		return t
 	}
-	if len(m.AuthPersonal) > 0 {
-		if t := seGitHubKnownString(m.AuthPersonal[0].PersonalAccessToken); t != "" {
+	if block, ok := m.first("auth_personal"); ok {
+		if t := seGitHubKnownString(block.str("personal_access_token")); t != "" {
 			return t
 		}
 		return os.Getenv(seGitHubPATEnvVar)
@@ -192,14 +181,13 @@ func seGitHubPAT(m serviceEndpointGitHubModel) string {
 	return ""
 }
 
-// seGitHubOAuthID returns the OAuth configuration ID from the flat attribute
-// or the auth_oauth block.
-func seGitHubOAuthID(m serviceEndpointGitHubModel) string {
-	if id := seGitHubKnownString(m.OAuthConfigurationID); id != "" {
+// seGitHubOAuthID is the OAuth configuration the configuration carries: the flat attribute, else the block's.
+func seGitHubOAuthID(m endpointValues) string {
+	if id := seGitHubKnownString(m.str("oauth_configuration_id")); id != "" {
 		return id
 	}
-	if len(m.AuthOAuth) > 0 {
-		return seGitHubKnownString(m.AuthOAuth[0].OAuthConfigurationID)
+	if block, ok := m.first("auth_oauth"); ok {
+		return seGitHubKnownString(block.str("oauth_configuration_id"))
 	}
 	return ""
 }
@@ -211,30 +199,28 @@ func seGitHubKnownString(v types.String) string {
 	return v.ValueString()
 }
 
-// seGitHubApplyRead folds what the API returns into state. The token is
-// never returned and stays as it is; the OAuth configuration ID, the
-// installation name and the app configuration ID are, and land where the
-// state keeps them (the block when the state uses the auth_oauth block, the
-// flat attribute otherwise, which is also where an imported endpoint's value
-// goes).
-func seGitHubApplyRead(state *serviceEndpointGitHubModel, scheme string, params map[string]string) {
+// seGitHubApplyRead fills the attributes the scheme the service reports returns. The token is never returned.
+func seGitHubApplyRead(state endpointValues, scheme string, params map[string]string) endpointValues {
 	switch scheme {
 	case seGitHubSchemeOAuth, seGitHubSchemeOAuthV2:
 		id, ok := params[seGitHubParamConfigurationID]
 		if !ok {
-			return
+			return state
 		}
-		if len(state.AuthOAuth) > 0 {
-			state.AuthOAuth = []seGitHubAuthOAuthModel{{OAuthConfigurationID: types.StringValue(id)}}
-			return
+		if _, inBlock := state.first("auth_oauth"); inBlock {
+			elem := serviceEndpointGitHubSpec().resourceAttrTypes()["auth_oauth"].(types.ListType).ElemType.(types.ObjectType)
+			return state.with("auth_oauth", types.ListValueMust(elem, []attr.Value{
+				types.ObjectValueMust(elem.AttrTypes, map[string]attr.Value{"oauth_configuration_id": types.StringValue(id)}),
+			}))
 		}
-		state.OAuthConfigurationID = types.StringValue(id)
+		return state.with("oauth_configuration_id", types.StringValue(id))
 	case seGitHubSchemeInstallationToken:
 		if v, ok := params[seGitHubParamInstallationName]; ok {
-			state.InstallationName = types.StringValue(v)
+			state = state.with("installation_name", types.StringValue(v))
 		}
 		if v, ok := params[seGitHubParamConfigurationID]; ok {
-			state.AppConfigurationID = types.StringValue(v)
+			state = state.with("app_configuration_id", types.StringValue(v))
 		}
 	}
+	return state
 }

@@ -131,7 +131,7 @@ func (d *gitRepositoryBranchDataSource) Read(ctx context.Context, req datasource
 		return
 	}
 
-	obs, err := gitBranchObserve(d.client, repoID, name)
+	obs, err := gitBranchObserve(ctx, d.client, repoID, name)
 	if err != nil {
 		if gitBranchIsGone(err, repoID, name) {
 			resp.Diagnostics.AddError("Branch not found", fmt.Sprintf("Branch %q does not exist in repository %s.", name, repoID))

@@ -57,7 +57,7 @@ func testConfigurationWriteState(t *testing.T, m *testConfigurationModel) tfsdk.
 func testConfigurationWriteResource(t *testing.T) (*TestConfigurationResource, *azdosdkmocks.MockTestplanClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
-	return &TestConfigurationResource{client: &client.AggregatedClient{TestPlanClient: m, Ctx: context.Background()}}, m
+	return &TestConfigurationResource{client: &client.AggregatedClient{TestPlanClient: m}}, m
 }
 
 func testConfigurationWriteValues(t *testing.T, kv map[string]string) types.Map {

@@ -113,7 +113,7 @@ func (d *releaseFolderDataSource) Read(ctx context.Context, req datasource.ReadR
 	projectID := model.ProjectID.ValueString()
 	path := model.Path.ValueString()
 
-	folders, err := d.client.ReleaseClient.GetFolders(d.client.Ctx, releaseapi.GetFoldersArgs{
+	folders, err := d.client.ReleaseClient.GetFolders(ctx, releaseapi.GetFoldersArgs{
 		Project: &projectID,
 		Path:    &path,
 	})

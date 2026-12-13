@@ -1,0 +1,10 @@
+# Git hooks, installed by `make hooks` (lefthook install). pre-commit checks the formatting of
+# the staged Go files only, so it takes a few seconds. It runs the same target as the gate:
+#   make fmt-check FILES="a.go b_test.go"     (and `make fmt` fixes what it reports)
+# Skip it once with LEFTHOOK=0 git commit ...; CI runs the whole `make fmt-check` regardless.
+pre-commit:
+  commands:
+    fmt-check:
+      glob: "*.go"
+      exclude: '^(vendor|third_party)/'
+      run: make fmt-check FILES="{staged_files}"

@@ -43,12 +43,6 @@ func extmgmtTestStateAttrs(content string, etag int64) map[string]tftypes.Value 
 	return attrs
 }
 
-func TestExtensionDataDocumentResource_Metadata(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewExtensionDataDocumentResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_extension_data_document", resp.TypeName)
-}
-
 // The service is eventually consistent: Create and Update build state from the
 // write's own response and never issue a read (the strict mock has no GetDocument
 // expectation, so a read would fail the test).

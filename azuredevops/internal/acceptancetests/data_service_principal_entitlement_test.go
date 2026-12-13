@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -54,7 +54,7 @@ func TestAccServicePrincipalEntitlementDataSource_basic(t *testing.T) {
 }
 
 // checkServicePrincipalEntitlementDataMatchesAPI compares the data source's display name with the
-// service's own answer and records the response as live evidence.
+// service's own answer.
 func checkServicePrincipalEntitlementDataMatchesAPI(dataNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[dataNode]
@@ -69,7 +69,7 @@ func checkServicePrincipalEntitlementDataMatchesAPI(dataNode string) resource.Te
 		if err != nil {
 			return fmt.Errorf("failed to build ADO client: %v", err)
 		}
-		spe, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(clients.Ctx,
+		spe, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(context.Background(),
 			memberentitlementmanagement.GetServicePrincipalEntitlementArgs{ServicePrincipalId: &id})
 		if err != nil {
 			return fmt.Errorf("ServicePrincipalEntitlement with ID=%s cannot be read: %v", id, err)
@@ -78,9 +78,6 @@ func checkServicePrincipalEntitlementDataMatchesAPI(dataNode string) resource.Te
 			ds.Primary.Attributes["display_name"] != *spe.ServicePrincipal.DisplayName {
 			return fmt.Errorf("data source display_name %q does not match the service", ds.Primary.Attributes["display_name"])
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/memberentitlementmanagement/serviceprincipalentitlements/%s?api-version=7.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-sp-entitlement", url, spe)
 		return nil
 	}
 }

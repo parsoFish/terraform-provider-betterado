@@ -51,7 +51,7 @@ func feedRepoCases() []feedRepoCase {
 			endpointType: "externalPythonDownloadFeed",
 			newResource:  NewServiceEndpointPythonDownloadResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointPythonDownloadResource).client = c
+				r.(*endpointResource).client = c
 			},
 			config: map[string]string{
 				"service_endpoint_name": "ep-py-down", "description": "down desc",
@@ -73,7 +73,7 @@ func feedRepoCases() []feedRepoCase {
 			endpointType: "externalPythonUploadFeed",
 			newResource:  NewServiceEndpointPythonUploadResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointPythonUploadResource).client = c
+				r.(*endpointResource).client = c
 			},
 			config: map[string]string{
 				"service_endpoint_name": "ep-py-up", "description": "up desc", "repository_name": "myrepo",
@@ -97,7 +97,7 @@ func feedRepoCases() []feedRepoCase {
 			endpointType: "subversion",
 			newResource:  NewServiceEndpointSubversionResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointSubversionResource).client = c
+				r.(*endpointResource).client = c
 			},
 			config: map[string]string{
 				"service_endpoint_name": "ep-svn", "description": "svn desc", "realm_name": "My Realm",

@@ -189,7 +189,7 @@ func (d *identityUserDataSource) Read(ctx context.Context, req datasource.ReadRe
 	}
 
 	// Query ADO for list of identity users with filter.
-	filterUser, err := getIdentityUsersWithFilterValue(d.client, searchFilter, userName, identityUserLookupFromModel(model))
+	filterUser, err := getIdentityUsersWithFilterValue(ctx, d.client, searchFilter, userName, identityUserLookupFromModel(model))
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Finding user with filter %s. Error: %v", searchFilter, err))

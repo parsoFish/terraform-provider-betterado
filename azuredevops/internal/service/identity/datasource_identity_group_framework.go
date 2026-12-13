@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -80,7 +81,7 @@ func (d *identityGroupDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Required:    true,
 				Description: "The ID (UUID) of the project the group belongs to.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(identityGroupUUIDPattern, "must be a UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"descriptor": schema.StringAttribute{
@@ -220,7 +221,7 @@ func (d *identityGroupDataSource) Read(ctx context.Context, req datasource.ReadR
 		Recurse:    identityGroupBoolPtr(model.Recurse),
 		Properties: propertyFilter,
 	}
-	targetGroup, err := identityGroupFind(d.client, projectID, groupName, listArgs)
+	targetGroup, err := identityGroupFind(ctx, d.client, projectID, groupName, listArgs)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Failed to get groups for project with ID: %s. Error: %v", projectID, err))
@@ -229,7 +230,7 @@ func (d *identityGroupDataSource) Read(ctx context.Context, req datasource.ReadR
 	if targetGroup == nil && model.IncludeDeleted.ValueBool() {
 		deleted := true
 		listArgs.Deleted = &deleted
-		targetGroup, err = identityGroupFind(d.client, projectID, groupName, listArgs)
+		targetGroup, err = identityGroupFind(ctx, d.client, projectID, groupName, listArgs)
 		if err != nil {
 			resp.Diagnostics.AddError("Read error",
 				fmt.Sprintf("Failed to get deleted groups for project with ID: %s. Error: %v", projectID, err))
@@ -256,7 +257,7 @@ func (d *identityGroupDataSource) Read(ctx context.Context, req datasource.ReadR
 		membership := identity.QueryMembership(model.QueryMembership.ValueString())
 		readArgs.QueryMembership = &membership
 	}
-	identityGroup, err := d.client.IdentityClient.ReadIdentity(d.client.Ctx, readArgs)
+	identityGroup, err := d.client.IdentityClient.ReadIdentity(ctx, readArgs)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Failed to get Identity for group with ID: %s. Error: %v", groupID, err))

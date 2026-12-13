@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"fmt"
+	"log"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -18,6 +19,7 @@ import (
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -32,13 +34,13 @@ var (
 //
 // The service takes the rules with a PATCH and offers no way to read them back
 // (a GET answers 405), so the resource is write-only: its state is its
-// configuration, it cannot detect drift, it cannot be imported, and destroying
-// it only removes it from state.
+// configuration, it cannot detect drift, it cannot be imported, it cannot
+// record what the taskboard had (so it adopts nothing and restores nothing), and
+// destroying it leaves the last written rules in place.
 type TaskboardCardRulesResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTaskboardCardRulesResource returns a new resource.Resource.
 func NewTaskboardCardRulesResource() resource.Resource {
 	return &TaskboardCardRulesResource{}
 }
@@ -55,12 +57,13 @@ func (r *TaskboardCardRulesResource) Metadata(_ context.Context, _ resource.Meta
 }
 
 func (r *TaskboardCardRulesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(taskboardCardRulesUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	resp.Schema = schema.Schema{
 		Description: "Manages the card styling and tag colour rules of a team's taskboard. " +
-			"The service accepts these rules but cannot return them, so this resource is write-only: " +
-			"it sends its configuration on every create and update, does not detect changes made outside Terraform, " +
-			"cannot be imported, and destroying it leaves the rules on the service as they are.",
+			"The service cannot return these rules, so this resource cannot adopt them on create or restore them on destroy: " +
+			"nothing is recorded, and destroying the resource leaves the last written rules in place. " +
+			"It is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, " +
+			"and cannot be imported.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -182,9 +185,10 @@ func (r *TaskboardCardRulesResource) Update(ctx context.Context, req resource.Up
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete only removes the resource from state: the service has no call that
-// clears the rules.
+// Delete leaves the rules as they were last written: the service cannot return
+// them, so create recorded nothing to put back, and it has no call that clears them.
 func (r *TaskboardCardRulesResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+	log.Printf("[DEBUG] betterado_taskboard_card_rules: the rules cannot be read back, so none were recorded; leaving the last written rules in place")
 }
 
 // write sends the planned rules. The call answers with no body, so there is
@@ -195,7 +199,7 @@ func (r *TaskboardCardRulesResource) write(ctx context.Context, plan taskboardCa
 	if diags.HasError() {
 		return diags
 	}
-	err := r.client.WorkClient.UpdateTaskboardCardRuleSettings(r.client.Ctx, adowork.UpdateTaskboardCardRuleSettingsArgs{
+	err := r.client.WorkClient.UpdateTaskboardCardRuleSettings(ctx, adowork.UpdateTaskboardCardRuleSettingsArgs{
 		BoardCardRuleSettings: &adowork.BoardCardRuleSettings{Rules: &rules},
 		Project:               converter.String(plan.ProjectID.ValueString()),
 		Team:                  converter.String(plan.TeamID.ValueString()),

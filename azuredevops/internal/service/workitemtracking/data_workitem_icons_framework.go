@@ -27,7 +27,6 @@ type WorkItemIconsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemIconsDataSource returns the work item icons data source.
 func NewWorkItemIconsDataSource() datasource.DataSource {
 	return &WorkItemIconsDataSource{}
 }
@@ -98,7 +97,7 @@ func (d *WorkItemIconsDataSource) Read(ctx context.Context, req datasource.ReadR
 
 	var icons []workitemtracking.WorkItemIcon
 	if name := model.Name.ValueString(); !model.Name.IsNull() {
-		icon, err := d.client.WorkItemTrackingClient.GetWorkItemIconJson(d.client.Ctx, workitemtracking.GetWorkItemIconJsonArgs{Icon: &name})
+		icon, err := d.client.WorkItemTrackingClient.GetWorkItemIconJson(ctx, workitemtracking.GetWorkItemIconJsonArgs{Icon: &name})
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading work item icon %q: %+v", name, err))
 			return
@@ -110,7 +109,7 @@ func (d *WorkItemIconsDataSource) Read(ctx context.Context, req datasource.ReadR
 		icons = []workitemtracking.WorkItemIcon{*icon}
 		model.ID = types.StringValue(name)
 	} else {
-		list, err := d.client.WorkItemTrackingClient.GetWorkItemIcons(d.client.Ctx, workitemtracking.GetWorkItemIconsArgs{})
+		list, err := d.client.WorkItemTrackingClient.GetWorkItemIcons(ctx, workitemtracking.GetWorkItemIconsArgs{})
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing work item icons: %+v", err))
 			return

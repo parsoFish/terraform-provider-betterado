@@ -3,39 +3,12 @@
 package acceptancetests
 
 import (
-	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-// captureWikiPageDataSourceEvidence records a live GET of the page the data
-// source resolved. Best-effort: failure never fails the test.
-func captureWikiPageDataSourceEvidence(tfNode, pagePath string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		page, err := getWikiPageFromAPI(s, "betterado_wiki_page.parent", pagePath, "master")
-		if err == nil && page != nil {
-			captureWikiPageDataSourceResponse(res, pagePath, page)
-		}
-		return nil
-	}
-}
-
-func captureWikiPageDataSourceResponse(res *terraform.ResourceState, pagePath string, page any) {
-	url := fmt.Sprintf("%s/%s/_apis/wiki/wikis/%s/pages?path=%s&includeContent=true&api-version=7.1",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-		res.Primary.Attributes["project_id"], res.Primary.Attributes["wiki_id"], pagePath)
-	_ = testutils.CaptureLiveEvidence("acceptance-data-wiki-page", url, page)
-}
 
 // TestAccWikiPageDataSource_basic reads a page by path (with its sub-page tree)
 // and by id, and checks every attribute against the resource that created it.
@@ -101,7 +74,6 @@ data "betterado_wiki_page" "by_id" {
 					resource.TestCheckResourceAttrPair(byID, "path", "betterado_wiki_page.child", "path"),
 					resource.TestCheckResourceAttr(byID, "content", "child body"),
 					resource.TestCheckResourceAttr(byID, "sub_pages.#", "0"),
-					captureWikiPageDataSourceEvidence(byPath, "/ds-parent"),
 				),
 			},
 		},

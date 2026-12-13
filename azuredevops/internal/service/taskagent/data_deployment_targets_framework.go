@@ -207,7 +207,7 @@ func (d *DeploymentTargetsDataSource) listDeploymentTargets(ctx context.Context,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		result, err := d.client.TaskAgentClient.GetDeploymentTargets(d.client.Ctx, args)
+		result, err := d.client.TaskAgentClient.GetDeploymentTargets(ctx, args)
 		if err != nil {
 			return nil, err
 		}

@@ -13,11 +13,10 @@ import (
 )
 
 const (
-	svcEpBitBucketType          = "betterado_serviceendpoint_bitbucket"
-	svcEpBitBucketEvidenceLabel = "acceptance-resource-serviceendpoint-bitbucket"
-	svcEpBitBucketOAuthEnv      = "AZDO_TEST_BITBUCKET_OAUTH_CONFIGURATION_ID"
-	svcEpBitBucketEmailEnv      = "AZDO_TEST_BITBUCKET_EMAIL"
-	svcEpBitBucketAPITokenEnv   = "AZDO_TEST_BITBUCKET_API_TOKEN"
+	svcEpBitBucketType        = "betterado_serviceendpoint_bitbucket"
+	svcEpBitBucketOAuthEnv    = "AZDO_TEST_BITBUCKET_OAUTH_CONFIGURATION_ID"
+	svcEpBitBucketEmailEnv    = "AZDO_TEST_BITBUCKET_EMAIL"
+	svcEpBitBucketAPITokenEnv = "AZDO_TEST_BITBUCKET_API_TOKEN"
 )
 
 // TestAccServiceEndpointBitBucket_tokenImportAndDataSource covers the Token
@@ -58,7 +57,6 @@ func TestAccServiceEndpointBitBucket_tokenImportAndDataSource(t *testing.T) {
 					// Bitbucket; fake credentials leave both empty (see _tokenOwnerMetadata).
 					resource.TestCheckResourceAttr(node, "display_name", ""),
 					resource.TestCheckResourceAttr(node, "avatar_url", ""),
-					captureSvcEpEvidence(svcEpBitBucketEvidenceLabel, node),
 				),
 			},
 			{

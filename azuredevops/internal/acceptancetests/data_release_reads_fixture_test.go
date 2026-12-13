@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -47,7 +48,7 @@ func releaseReadsAccStartRelease(t *testing.T) releaseReadsAccRelease {
 
 	phases := []interface{}{agentlessPhase()}
 	conditions := []releaseapi.Condition{stageCondition("ReleaseStarted", "event", "")}
-	def, err := clients.ReleaseClient.CreateReleaseDefinition(clients.Ctx, releaseapi.CreateReleaseDefinitionArgs{
+	def, err := clients.ReleaseClient.CreateReleaseDefinition(context.Background(), releaseapi.CreateReleaseDefinitionArgs{
 		Project: &projectID,
 		ReleaseDefinition: &releaseapi.ReleaseDefinition{
 			Name: converter.String(defName),
@@ -70,7 +71,7 @@ func releaseReadsAccStartRelease(t *testing.T) releaseReadsAccRelease {
 	defID := *def.Id
 	t.Cleanup(func() {
 		force := true
-		if err := clients.ReleaseClient.DeleteReleaseDefinition(clients.Ctx, releaseapi.DeleteReleaseDefinitionArgs{
+		if err := clients.ReleaseClient.DeleteReleaseDefinition(context.Background(), releaseapi.DeleteReleaseDefinitionArgs{
 			Project:      &projectID,
 			DefinitionId: &defID,
 			ForceDelete:  &force,
@@ -81,7 +82,7 @@ func releaseReadsAccStartRelease(t *testing.T) releaseReadsAccRelease {
 
 	description := "release reads acceptance fixture"
 	reason := releaseapi.ReleaseReasonValues.Manual
-	rel, err := clients.ReleaseClient.CreateRelease(clients.Ctx, releaseapi.CreateReleaseArgs{
+	rel, err := clients.ReleaseClient.CreateRelease(context.Background(), releaseapi.CreateReleaseArgs{
 		Project: &projectID,
 		ReleaseStartMetadata: &releaseapi.ReleaseStartMetadata{
 			DefinitionId: &defID,
@@ -96,7 +97,7 @@ func releaseReadsAccStartRelease(t *testing.T) releaseReadsAccRelease {
 	relID := *rel.Id
 	deadline := time.Now().Add(releaseReadsAccTimeout)
 	for {
-		approvals, err := clients.ReleaseClient.GetApprovals(clients.Ctx, releaseapi.GetApprovalsArgs{
+		approvals, err := clients.ReleaseClient.GetApprovals(context.Background(), releaseapi.GetApprovalsArgs{
 			Project:          &projectID,
 			ReleaseIdsFilter: &[]int{relID},
 		})

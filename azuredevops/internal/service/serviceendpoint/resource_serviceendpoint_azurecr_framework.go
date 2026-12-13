@@ -2,49 +2,433 @@ package serviceendpoint
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-// Compile-time interface checks.
-var (
-	_ resource.Resource                   = (*ServiceEndpointAzureCRResource)(nil)
-	_ resource.ResourceWithConfigure      = (*ServiceEndpointAzureCRResource)(nil)
-	_ resource.ResourceWithModifyPlan     = (*ServiceEndpointAzureCRResource)(nil)
-	_ resource.ResourceWithImportState    = (*ServiceEndpointAzureCRResource)(nil)
-	_ resource.ResourceWithValidateConfig = (*ServiceEndpointAzureCRResource)(nil)
-)
-
-// ── plan modifier helpers ─────────────────────────────────────────────────────
-
-type seAzureCRRequiresReplaceModifier struct{}
-
-func seAzureCRRequiresReplace() planmodifier.String { return seAzureCRRequiresReplaceModifier{} }
-func (m seAzureCRRequiresReplaceModifier) Description(_ context.Context) string {
-	return "forces replacement when value changes"
+// NewServiceEndpointAzureCRResource returns the betterado_serviceendpoint_azurecr resource.
+func NewServiceEndpointAzureCRResource() resource.Resource {
+	return newEndpointResource(serviceEndpointAzureCRSpec())
 }
 
-func (m seAzureCRRequiresReplaceModifier) MarkdownDescription(_ context.Context) string {
-	return "forces replacement when value changes"
+// NewServiceEndpointAzureCRDataSource returns the betterado_serviceendpoint_azurecr data source.
+func NewServiceEndpointAzureCRDataSource() datasource.DataSource {
+	return newEndpointDataSource(serviceEndpointAzureCRSpec())
 }
 
-func (m seAzureCRRequiresReplaceModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if req.StateValue.IsNull() {
-		return
+func serviceEndpointAzureCRSpec() endpointSpec {
+	return endpointSpec{
+		TypeName:        "azurecr",
+		EndpointType:    azureCRServiceEndpointType,
+		Description:     "Manages an Azure Container Registry Service Connection within Azure DevOps.",
+		DataDescription: "Use this data source to access information about an existing Azure Container Registry service endpoint.",
+		Style:           endpointStyle{UpdateNeedsResponse: true},
+		Attributes: map[string]rschema.Attribute{
+			"azurecr_spn_tenantid": rschema.StringAttribute{
+				Required:    true,
+				Description: "The service principal tenant id which should be used. Changing it replaces the connection: the service does not update it.",
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+			},
+			"azurecr_subscription_id": rschema.StringAttribute{
+				Required:    true,
+				Description: "The Azure subscription Id which should be used. Changing it replaces the connection: the service does not update it.",
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+			},
+			"azurecr_subscription_name": rschema.StringAttribute{
+				Required:    true,
+				Description: "The Azure subscription name which should be used. Changing it replaces the connection: the service does not update it.",
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+			},
+			"azurecr_name": rschema.StringAttribute{
+				Required:    true,
+				Description: "The AzureContainerRegistry registry which should be used.",
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+			},
+			"resource_group": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Description: "Scope Resource Group. When empty, the scope of the connection is the registry under the subscription, without a resource group segment.",
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+			},
+			"service_endpoint_authentication_scheme": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(string(ServicePrincipal)),
+				Description: "The AzureCR Service Endpoint Authentication Scheme: 'WorkloadIdentityFederation', 'ManagedServiceIdentity' or 'ServicePrincipal'.",
+				Validators: []validator.String{
+					stringvalidator.OneOf(
+						string(ServicePrincipal),
+						string(WorkloadIdentityFederation),
+						string(ManagedServiceIdentity),
+					),
+				},
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+			},
+			"role": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The RBAC role assigned to the service principal that Azure DevOps creates automatically (a `ServicePrincipal` or `WorkloadIdentityFederation` connection without a `credentials` block). Changing it replaces the connection: the service does not update it.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+					endpointRequiresReplace{},
+				},
+			},
+			"access_token": rschema.StringAttribute{
+				Optional:    true,
+				Sensitive:   true,
+				Description: "The on-behalf-of access token used to create the service principal automatically. The service never returns it.",
+			},
+			"access_token_fetching_method": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "How the access token is fetched. Sent together with `access_token`.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"workload_identity_federation_issuer": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The issuer of the workload identity federation service principal.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"workload_identity_federation_subject": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The subject of the workload identity federation service principal. It names the service connection, so renaming the connection changes it.",
+				// No UseStateForUnknown: ModifyPlan keeps the prior value unless the connection is renamed.
+			},
+			"workload_identity_federation_issuer_type": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The type of the workload identity federation issuer.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"app_object_id": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The object ID of the service principal's associated application.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"spn_object_id": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The object ID of the service principal.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"az_spn_role_assignment_id": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal role assignment ID.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"az_spn_role_permissions": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal role permissions.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"service_principal_id": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal id.",
+				// No UseStateForUnknown here: ModifyPlan sets it from credentials or
+				// from the prior state, so an update of credentials plans the new value.
+			},
+			"registry_id": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The ARM resource ID of the container registry the connection points at (`data.registryId`).",
+			},
+			"login_server": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The login server of the container registry (`<azurecr_name>.azurecr.io`).",
+			},
+			"creation_mode": rschema.StringAttribute{
+				Computed:    true,
+				Description: "How the connection was created: `Manual` (with `credentials`) or `Automatic`.",
+			},
+		},
+		Blocks: map[string]rschema.Block{
+			"credentials": rschema.ListNestedBlock{
+				Description: "Service principal credentials for a manually created `ServicePrincipal` or `WorkloadIdentityFederation` connection. Omit the block to let Azure DevOps create the service principal automatically.",
+				Validators: []validator.List{
+					listvalidator.SizeAtMost(1),
+				},
+				PlanModifiers: []planmodifier.List{
+					seAzureCRCredentialsReplace(),
+				},
+				NestedObject: rschema.NestedBlockObject{
+					Attributes: map[string]rschema.Attribute{
+						"serviceprincipalid": rschema.StringAttribute{
+							Required:    true,
+							Description: "The service principal id which should be used.",
+							Validators: []validator.String{
+								stringvalidator.LengthAtLeast(1),
+							},
+						},
+						"serviceprincipalkey": rschema.StringAttribute{
+							Optional:    true,
+							Computed:    true,
+							Sensitive:   true,
+							Default:     stringdefault.StaticString(""),
+							Description: "The service principal key. The service never returns it.",
+						},
+						"serviceprincipalcertificate": rschema.StringAttribute{
+							Optional:    true,
+							Computed:    true,
+							Sensitive:   true,
+							Default:     stringdefault.StaticString(""),
+							Description: "The service principal certificate. The service never returns it.",
+						},
+					},
+				},
+			},
+		},
+		DataAttributes: map[string]dschema.Attribute{
+			"workload_identity_federation_issuer": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The issuer of the workload identity federation service principal.",
+			},
+			"workload_identity_federation_subject": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The subject of the workload identity federation service principal.",
+			},
+			"azurecr_spn_tenantid": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal tenant id.",
+			},
+			"azurecr_subscription_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The Azure subscription Id.",
+			},
+			"azurecr_subscription_name": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The Azure subscription name.",
+			},
+			"resource_group": dschema.StringAttribute{
+				Computed:    true,
+				Description: "Scope Resource Group.",
+			},
+			"azurecr_name": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The AzureContainerRegistry name.",
+			},
+			"app_object_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The object ID of the service principal's application.",
+			},
+			"spn_object_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The object ID of the service principal.",
+			},
+			"az_spn_role_assignment_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal role assignment ID.",
+			},
+			"az_spn_role_permissions": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal role permissions.",
+			},
+			"service_principal_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal ID.",
+			},
+			"service_endpoint_authentication_scheme": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The authentication scheme.",
+			},
+		},
+		ValidateConfig: serviceEndpointAzureCRValidateConfig,
+		ModifyPlan:     serviceEndpointAzureCRModifyPlan,
+		// A connection whose credentials the service could not validate is flagged failed and left out
+		// of a lookup by name unless asked for: it is still the connection the configuration names.
+		DataIncludeFailed: true,
+		ExpandWithPrior: func(ctx context.Context, plan, prior endpointValues) (endpointWire, diag.Diagnostics) {
+			attrTypes := serviceEndpointAzureCRSpec().resourceAttrTypes()
+			model, diags := modelOf[serviceEndpointAzureCRModel](ctx, attrTypes, plan)
+			if diags.HasError() {
+				return endpointWire{}, diags
+			}
+			projectID, ok := parseAsAttribute(attrEndpointProj, &diags, model.ProjectID.ValueString())
+			if !ok {
+				return endpointWire{}, diags
+			}
+			if prior != nil {
+				priorModel, d := modelOf[serviceEndpointAzureCRModel](ctx, attrTypes, prior)
+				diags.Append(d...)
+				if diags.HasError() {
+					return endpointWire{}, diags
+				}
+				// Carry forward computed fields from state during update.
+				serviceEndpointAzureCRCarryForward(&model, priorModel)
+			}
+			ep, d := seAzureCRBuildEndpoint(ctx, &model, &projectID, model.ServiceEndpointName.ValueString(), model.Description.ValueString(), prior != nil)
+			diags.Append(d...)
+			if diags.HasError() {
+				return endpointWire{}, diags
+			}
+			return wireOfEndpoint(ep), diags
+		},
+		WriteStateDiags: func(ctx context.Context, plan, prior endpointValues, written *serviceendpoint.ServiceEndpoint, _ endpointWire) (endpointValues, diag.Diagnostics) {
+			attrTypes := serviceEndpointAzureCRSpec().resourceAttrTypes()
+			model, diags := modelOf[serviceEndpointAzureCRModel](ctx, attrTypes, plan)
+			if diags.HasError() {
+				return plan, diags
+			}
+			if prior != nil {
+				priorModel, d := modelOf[serviceEndpointAzureCRModel](ctx, attrTypes, prior)
+				diags.Append(d...)
+				if diags.HasError() {
+					return plan, diags
+				}
+				serviceEndpointAzureCRCarryForward(&model, priorModel)
+			}
+			diags.Append(seAzureCRFlattenResponse(ctx, written, &model)...)
+			if diags.HasError() {
+				return plan, diags
+			}
+			values, d := valuesOf(ctx, attrTypes, model)
+			diags.Append(d...)
+			return values, diags
+		},
+		Refresh: func(ctx context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			attrTypes := serviceEndpointAzureCRSpec().resourceAttrTypes()
+			model, diags := modelOf[serviceEndpointAzureCRModel](ctx, attrTypes, state)
+			if diags.HasError() {
+				return state, diags
+			}
+			diags.Append(seAzureCRFlattenResponse(ctx, ep, &model)...)
+			if diags.HasError() {
+				return state, diags
+			}
+			values, d := valuesOf(ctx, attrTypes, model)
+			diags.Append(d...)
+			return values, diags
+		},
+		DataFill: func(ctx context.Context, base endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			attrTypes := serviceEndpointAzureCRSpec().dataAttrTypes()
+			config, diags := modelOf[serviceEndpointAzureCRDataModel](ctx, attrTypes, base)
+			if diags.HasError() {
+				return base, diags
+			}
+
+			if ep.Authorization != nil && ep.Authorization.Scheme != nil {
+				config.ServiceEndpointAuthenticationScheme = types.StringValue(*ep.Authorization.Scheme)
+			}
+
+			if ep.Authorization != nil && ep.Authorization.Parameters != nil {
+				params := *ep.Authorization.Parameters
+				if v, ok := seAzureCRLookup(params, "tenantId"); ok {
+					config.AzureCRSpnTenantID = types.StringValue(v)
+				}
+				if v, ok := seAzureCRLookup(params, "serviceprincipalid"); ok {
+					config.ServicePrincipalID = types.StringValue(v)
+				}
+				if v, ok := seAzureCRLookup(params, "workloadIdentityFederationIssuer"); ok {
+					config.WorkloadIdentityFederationIssuer = types.StringValue(v)
+				}
+				if v, ok := seAzureCRLookup(params, "workloadIdentityFederationSubject"); ok {
+					config.WorkloadIdentityFederationSubject = types.StringValue(v)
+				}
+				if scopeVal, ok := seAzureCRLookup(params, "scope"); ok {
+					resourceGroup, registryName := seAzureCRParseScope(scopeVal)
+					config.ResourceGroup = types.StringValue(resourceGroup)
+					if registryName != "" {
+						config.AzureCRName = types.StringValue(registryName)
+					}
+				}
+			}
+
+			if ep.Data != nil {
+				data := *ep.Data
+				if v, ok := data["subscriptionId"]; ok {
+					config.AzureCRSubscriptionID = types.StringValue(v)
+				}
+				if v, ok := data["subscriptionName"]; ok {
+					config.AzureCRSubscriptionName = types.StringValue(v)
+				}
+				if v, ok := data["appObjectId"]; ok {
+					config.AppObjectID = types.StringValue(v)
+				}
+				if v, ok := data["spnObjectId"]; ok {
+					config.SpnObjectID = types.StringValue(v)
+				}
+				if v, ok := data["azureSpnPermissions"]; ok {
+					config.AzSpnRolePermissions = types.StringValue(v)
+				}
+				if v, ok := data["azureSpnRoleAssignmentId"]; ok {
+					config.AzSpnRoleAssignmentID = types.StringValue(v)
+				}
+			}
+			values, d := valuesOf(ctx, attrTypes, config)
+			diags.Append(d...)
+			return values, diags
+		},
 	}
-	if req.PlanValue.Equal(req.StateValue) {
-		return
-	}
-	resp.RequiresReplace = true
+}
+
+// serviceEndpointAzureCRCredentialsModel maps the credentials block.
+type serviceEndpointAzureCRCredentialsModel struct {
+	ServicePrincipalID          types.String `tfsdk:"serviceprincipalid"`
+	ServicePrincipalKey         types.String `tfsdk:"serviceprincipalkey"`
+	ServicePrincipalCertificate types.String `tfsdk:"serviceprincipalcertificate"`
+}
+
+type serviceEndpointAzureCRModel struct {
+	ID                                   types.String                             `tfsdk:"id"`
+	ProjectID                            types.String                             `tfsdk:"project_id"`
+	ServiceEndpointName                  types.String                             `tfsdk:"service_endpoint_name"`
+	Description                          types.String                             `tfsdk:"description"`
+	AzureCRSpnTenantID                   types.String                             `tfsdk:"azurecr_spn_tenantid"`
+	AzureCRSubscriptionID                types.String                             `tfsdk:"azurecr_subscription_id"`
+	AzureCRSubscriptionName              types.String                             `tfsdk:"azurecr_subscription_name"`
+	AzureCRName                          types.String                             `tfsdk:"azurecr_name"`
+	ResourceGroup                        types.String                             `tfsdk:"resource_group"`
+	ServiceEndpointAuthenticationScheme  types.String                             `tfsdk:"service_endpoint_authentication_scheme"`
+	Role                                 types.String                             `tfsdk:"role"`
+	AccessToken                          types.String                             `tfsdk:"access_token"`
+	AccessTokenFetchingMethod            types.String                             `tfsdk:"access_token_fetching_method"`
+	WorkloadIdentityFederationIssuer     types.String                             `tfsdk:"workload_identity_federation_issuer"`
+	WorkloadIdentityFederationSubject    types.String                             `tfsdk:"workload_identity_federation_subject"`
+	WorkloadIdentityFederationIssuerType types.String                             `tfsdk:"workload_identity_federation_issuer_type"`
+	AppObjectID                          types.String                             `tfsdk:"app_object_id"`
+	SpnObjectID                          types.String                             `tfsdk:"spn_object_id"`
+	AzSpnRoleAssignmentID                types.String                             `tfsdk:"az_spn_role_assignment_id"`
+	AzSpnRolePermissions                 types.String                             `tfsdk:"az_spn_role_permissions"`
+	ServicePrincipalID                   types.String                             `tfsdk:"service_principal_id"`
+	RegistryID                           types.String                             `tfsdk:"registry_id"`
+	LoginServer                          types.String                             `tfsdk:"login_server"`
+	CreationMode                         types.String                             `tfsdk:"creation_mode"`
+	Authorization                        types.Map                                `tfsdk:"authorization"`
+	Credentials                          []serviceEndpointAzureCRCredentialsModel `tfsdk:"credentials"`
 }
 
 // seAzureCRCredentialsReplaceModifier replaces the connection when a credentials
@@ -52,8 +436,6 @@ func (m seAzureCRRequiresReplaceModifier) PlanModifyString(_ context.Context, re
 // the authorization data of an Azure Container Registry connection. A block
 // added to a connection that has none (after an import) is applied in place.
 type seAzureCRCredentialsReplaceModifier struct{}
-
-func seAzureCRCredentialsReplace() planmodifier.List { return seAzureCRCredentialsReplaceModifier{} }
 
 func (m seAzureCRCredentialsReplaceModifier) Description(_ context.Context) string {
 	return "forces replacement when the credentials change"
@@ -73,88 +455,13 @@ func (m seAzureCRCredentialsReplaceModifier) PlanModifyList(_ context.Context, r
 	resp.RequiresReplace = true
 }
 
-type seAzureCRUseStateForUnknownModifier struct{}
-
-func seAzureCRUseStateForUnknown() planmodifier.String { return seAzureCRUseStateForUnknownModifier{} }
-
-func (m seAzureCRUseStateForUnknownModifier) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m seAzureCRUseStateForUnknownModifier) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m seAzureCRUseStateForUnknownModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-// ── default helpers ───────────────────────────────────────────────────────────
-
-type seAzureCRStringDefault struct{ value string }
-
-func seAzureCRDefaultString(v string) defaults.String { return seAzureCRStringDefault{v} }
-func (d seAzureCRStringDefault) Description(_ context.Context) string {
-	return fmt.Sprintf("defaults to %q", d.value)
-}
-
-func (d seAzureCRStringDefault) MarkdownDescription(_ context.Context) string {
-	return fmt.Sprintf("defaults to %q", d.value)
-}
-
-func (d seAzureCRStringDefault) DefaultString(_ context.Context, _ defaults.StringRequest, resp *defaults.StringResponse) {
-	resp.PlanValue = types.StringValue(d.value)
-}
-
-// ── Resource struct ───────────────────────────────────────────────────────────
-
-// ServiceEndpointAzureCRResource is the terraform-plugin-framework implementation
-// of betterado_serviceendpoint_azurecr.
-type ServiceEndpointAzureCRResource struct {
-	client *client.AggregatedClient
-}
-
-// NewServiceEndpointAzureCRResource returns a new resource.Resource.
-func NewServiceEndpointAzureCRResource() resource.Resource {
-	return &ServiceEndpointAzureCRResource{}
-}
-
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureCRResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_serviceendpoint_azurecr"
-}
-
-// ── Configure ─────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureCRResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-	agg, ok := req.ProviderData.(*client.AggregatedClient)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Provider Data",
-			fmt.Sprintf("Expected *client.AggregatedClient, got: %T", req.ProviderData),
-		)
-		return
-	}
-	r.client = agg
-}
-
-// ── ModifyPlan ────────────────────────────────────────────────────────────────
+func seAzureCRCredentialsReplace() planmodifier.List { return seAzureCRCredentialsReplaceModifier{} }
 
 // ModifyPlan resolves computed-only fields to known values when the plan would
 // otherwise show them as unknown (causing non-empty re-plans): the service
 // principal id follows the credentials block when there is one, every other
 // computed value keeps the prior state.
-func (r *ServiceEndpointAzureCRResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+func serviceEndpointAzureCRModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
 		return
 	}
@@ -206,210 +513,43 @@ func (r *ServiceEndpointAzureCRResource) ModifyPlan(ctx context.Context, req res
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
 }
 
-// ── ImportState ───────────────────────────────────────────────────────────────
-
-// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
-// given by name). The service never returns the secrets, so they stay out of the imported state
-// (the credentials block, access_token); Read fills in everything else.
-func (r *ServiceEndpointAzureCRResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	importServiceEndpointState(ctx, r.client, req, resp, nil)
-}
-
-// ── Create ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureCRResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var plan serviceEndpointAzureCRModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Invalid project ID", err.Error())
-		return
-	}
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-
-	endpoint, diags := seAzureCRBuildEndpoint(ctx, &plan, &projectID, name, description, false)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{
-		Endpoint: endpoint,
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Error creating AzureCR service endpoint", err.Error())
-		return
-	}
-
-	if created == nil || created.Id == nil {
-		resp.Diagnostics.AddError("Error creating AzureCR service endpoint", "The service returned no endpoint.")
-		return
-	}
-	plan.ID = types.StringValue(created.Id.String())
-	resp.Diagnostics.Append(seAzureCRFlattenResponse(ctx, created, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-}
-
-// ── Read ──────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureCRResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointAzureCRModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID in state", err.Error())
-		return
-	}
-	projectID := state.ProjectID.ValueString()
-
-	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
-		EndpointId: &endpointID,
-		Project:    &projectID,
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("Error reading AzureCR service endpoint", err.Error())
-		return
-	}
-	if ep == nil || ep.Id == nil {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	resp.Diagnostics.Append(seAzureCRFlattenResponse(ctx, ep, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-}
-
-// ── Update ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureCRResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var plan serviceEndpointAzureCRModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	var state serviceEndpointAzureCRModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID in state", err.Error())
-		return
-	}
-	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Invalid project ID", err.Error())
-		return
-	}
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-
-	// Carry forward computed fields from state during update
+// serviceEndpointAzureCRCarryForward keeps the computed values an update does not set from the prior state.
+func serviceEndpointAzureCRCarryForward(plan *serviceEndpointAzureCRModel, prior serviceEndpointAzureCRModel) {
 	if plan.ServicePrincipalID.IsUnknown() || plan.ServicePrincipalID.IsNull() {
-		plan.ServicePrincipalID = state.ServicePrincipalID
+		plan.ServicePrincipalID = prior.ServicePrincipalID
 	}
 	if plan.AppObjectID.IsUnknown() || plan.AppObjectID.IsNull() {
-		plan.AppObjectID = state.AppObjectID
+		plan.AppObjectID = prior.AppObjectID
 	}
 	if plan.SpnObjectID.IsUnknown() || plan.SpnObjectID.IsNull() {
-		plan.SpnObjectID = state.SpnObjectID
+		plan.SpnObjectID = prior.SpnObjectID
 	}
 	if plan.AzSpnRoleAssignmentID.IsUnknown() || plan.AzSpnRoleAssignmentID.IsNull() {
-		plan.AzSpnRoleAssignmentID = state.AzSpnRoleAssignmentID
+		plan.AzSpnRoleAssignmentID = prior.AzSpnRoleAssignmentID
 	}
 	if plan.AzSpnRolePermissions.IsUnknown() || plan.AzSpnRolePermissions.IsNull() {
-		plan.AzSpnRolePermissions = state.AzSpnRolePermissions
+		plan.AzSpnRolePermissions = prior.AzSpnRolePermissions
 	}
-
-	endpoint, diags := seAzureCRBuildEndpoint(ctx, &plan, &projectID, name, description, true)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	endpoint.Id = &endpointID
-
-	updated, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
-		Endpoint:   endpoint,
-		EndpointId: &endpointID,
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating AzureCR service endpoint", err.Error())
-		return
-	}
-
-	if updated == nil {
-		resp.Diagnostics.AddError("Error updating AzureCR service endpoint", "The service returned no endpoint.")
-		return
-	}
-	plan.ID = state.ID
-	resp.Diagnostics.Append(seAzureCRFlattenResponse(ctx, updated, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureCRResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointAzureCRModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID in state", err.Error())
-		return
-	}
-	projectID := state.ProjectID.ValueString()
-	projectIDs := []string{projectID}
-
-	if err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
-		EndpointId: &endpointID,
-		ProjectIds: &projectIDs,
-	}); err != nil {
-		resp.Diagnostics.AddError("Error deleting AzureCR service endpoint", err.Error())
-	}
+// serviceEndpointAzureCRDataModel is the data source state model.
+type serviceEndpointAzureCRDataModel struct {
+	Authorization                       types.Map    `tfsdk:"authorization"`
+	ProjectID                           types.String `tfsdk:"project_id"`
+	ServiceEndpointID                   types.String `tfsdk:"service_endpoint_id"`
+	ServiceEndpointName                 types.String `tfsdk:"service_endpoint_name"`
+	AzureCRSpnTenantID                  types.String `tfsdk:"azurecr_spn_tenantid"`
+	AzureCRSubscriptionID               types.String `tfsdk:"azurecr_subscription_id"`
+	AzureCRSubscriptionName             types.String `tfsdk:"azurecr_subscription_name"`
+	ResourceGroup                       types.String `tfsdk:"resource_group"`
+	AzureCRName                         types.String `tfsdk:"azurecr_name"`
+	AppObjectID                         types.String `tfsdk:"app_object_id"`
+	SpnObjectID                         types.String `tfsdk:"spn_object_id"`
+	AzSpnRoleAssignmentID               types.String `tfsdk:"az_spn_role_assignment_id"`
+	AzSpnRolePermissions                types.String `tfsdk:"az_spn_role_permissions"`
+	ServicePrincipalID                  types.String `tfsdk:"service_principal_id"`
+	ServiceEndpointAuthenticationScheme types.String `tfsdk:"service_endpoint_authentication_scheme"`
+	Description                         types.String `tfsdk:"description"`
+	WorkloadIdentityFederationIssuer    types.String `tfsdk:"workload_identity_federation_issuer"`
+	WorkloadIdentityFederationSubject   types.String `tfsdk:"workload_identity_federation_subject"`
 }

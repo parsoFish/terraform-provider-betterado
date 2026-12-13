@@ -58,7 +58,7 @@ func releaseEnvTemplateNotFound() error {
 }
 
 func releaseEnvTemplateTestResource(fake *releaseEnvTemplateFake) *releaseEnvTemplateResource {
-	return &releaseEnvTemplateResource{client: &client.AggregatedClient{Ctx: context.Background(), ReleaseEnvTemplateClient: fake}}
+	return &releaseEnvTemplateResource{client: &client.AggregatedClient{ReleaseEnvTemplateClient: fake}}
 }
 
 func releaseEnvTemplateServerReply(id uuid.UUID, in *releaseapi.ReleaseDefinitionEnvironmentTemplate) *releaseapi.ReleaseDefinitionEnvironmentTemplate {

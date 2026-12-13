@@ -78,7 +78,7 @@ func (r *gitPullRequestStatusResource) Schema(_ context.Context, _ resource.Sche
 			},
 			"iteration_id": schema.Int64Attribute{
 				Optional:      true,
-				Description:   "The ID of the iteration of the pull request the status is for; 1 is the first. Without it the status is for the pull request as a whole.",
+				Description:   "The ID of the iteration of the pull request the status is for; 1 is the first. Without it the status is for the pull request as a whole. A status of an iteration is one of the pull request's statuses (the service lists it under the pull request and under the iteration), so this resource manages both kinds.",
 				Validators:    []validator.Int64{int64validator.AtLeast(1)},
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()},
 			},

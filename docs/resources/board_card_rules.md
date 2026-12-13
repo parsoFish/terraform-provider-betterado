@@ -3,12 +3,12 @@
 page_title: "betterado_board_card_rules Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the card styling rules and tag colour rules of one Kanban board of an Azure DevOps team. The rules of a board are a singleton the platform creates empty: creating this resource adopts it and sets the rules, destroying it removes every rule from the board.
+  Manages the card styling rules and tag colour rules of one Kanban board of an Azure DevOps team. Every board has these rules from the day it is created, so creating the resource adopts them: it records the rules the board has and sets the rules the configuration names. Destroying the resource puts the recorded rules back (a resource that was imported has no record and leaves the rules as they are).
 ---
 
 # betterado_board_card_rules (Resource)
 
-Manages the card styling rules and tag colour rules of one Kanban board of an Azure DevOps team. The rules of a board are a singleton the platform creates empty: creating this resource adopts it and sets the rules, destroying it removes every rule from the board.
+Manages the card styling rules and tag colour rules of one Kanban board of an Azure DevOps team. Every board has these rules from the day it is created, so creating the resource adopts them: it records the rules the board has and sets the rules the configuration names. Destroying the resource puts the recorded rules back (a resource that was imported has no record and leaves the rules as they are).
 
 ## Example Usage
 

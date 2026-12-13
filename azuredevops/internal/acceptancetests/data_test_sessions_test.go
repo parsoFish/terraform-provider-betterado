@@ -5,8 +5,6 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -34,7 +32,6 @@ func TestAccDataTestSessions_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(ds, "id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrPair(ds, "project_id", "data.betterado_project.project", "id"),
 					testSessionsCountMatchesAPI(ds),
-					captureTestSessionsEvidence(ds),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -90,26 +87,5 @@ func testSessionsCountMatchesAPI(dsNode string) resource.TestCheckFunc {
 			want = len(*sessions)
 		}
 		return resource.TestCheckResourceAttr(dsNode, "sessions.#", fmt.Sprintf("%d", want))(s)
-	}
-}
-
-func captureTestSessionsEvidence(dsNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[dsNode]
-		if !ok {
-			return fmt.Errorf("captureTestSessionsEvidence: %s not found in state", dsNode)
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("captureTestSessionsEvidence: get direct client: %w", err)
-		}
-		sessions, err := clients.TestClient.GetTestSessions(context.Background(), test.GetTestSessionsArgs{Project: &projectID})
-		if err != nil {
-			return fmt.Errorf("captureTestSessionsEvidence: GetTestSessions: %w", err)
-		}
-		url := fmt.Sprintf("%s/%s/_apis/test/session?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-sessions", url, sessions)
-		return nil
 	}
 }

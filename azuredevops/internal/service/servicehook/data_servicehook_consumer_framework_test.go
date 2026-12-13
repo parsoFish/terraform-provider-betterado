@@ -60,7 +60,7 @@ func consumerDSRead(t *testing.T, ds datasource.DataSource, c *client.Aggregated
 func consumerDSClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockServicehooksClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockServicehooksClient(gomock.NewController(t))
-	return &client.AggregatedClient{ServiceHooksClient: mock, Ctx: context.Background()}, mock
+	return &client.AggregatedClient{ServiceHooksClient: mock}, mock
 }
 
 // consumerDSDescriptors is an input descriptor that carries every field the

@@ -3,7 +3,6 @@ package organizationpolicy
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -113,46 +112,6 @@ func TestGetPolicyInformation(t *testing.T) {
 	}
 	if _, err := client.GetPolicyInformation(context.Background(), GetPolicyInformationArgs{}); err == nil {
 		t.Error("a missing name must be rejected")
-	}
-}
-
-func TestUpdatePolicy_PatchesTheNamedPolicy(t *testing.T) {
-	var gotMethod, gotPath string
-	var gotBody map[string]map[string]interface{}
-	client := organizationPolicyTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotMethod, gotPath = r.Method, r.URL.Path
-		raw, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(raw, &gotBody)
-		w.WriteHeader(http.StatusNoContent)
-	})
-	no := false
-	if err := client.UpdatePolicy(context.Background(), UpdatePolicyArgs{PolicyName: organizationPolicyString("Policy.X"), Value: &no}); err != nil {
-		t.Fatal(err)
-	}
-	if gotMethod != http.MethodPatch || gotPath != "/_apis/OrganizationPolicy/Policies/Policy.X" {
-		t.Errorf("request %s %s", gotMethod, gotPath)
-	}
-	if gotBody["policy"]["name"] != "Policy.X" || gotBody["policy"]["value"] != false {
-		t.Errorf("body %v", gotBody)
-	}
-	if err := client.UpdatePolicy(context.Background(), UpdatePolicyArgs{PolicyName: organizationPolicyString("Policy.X")}); err == nil {
-		t.Error("a missing value must be rejected")
-	}
-	if err := client.UpdatePolicy(context.Background(), UpdatePolicyArgs{Value: &no}); err == nil {
-		t.Error("a missing name must be rejected")
-	}
-}
-
-func TestUpdatePolicy_ServiceErrorIsReturned(t *testing.T) {
-	client := organizationPolicyTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"message":"bad"}`))
-	})
-	yes := true
-	err := client.UpdatePolicy(context.Background(), UpdatePolicyArgs{PolicyName: organizationPolicyString("Policy.X"), Value: &yes})
-	if azuredevops.StatusCodeOf(err) != http.StatusBadRequest {
-		t.Errorf("error %v", err)
 	}
 }
 

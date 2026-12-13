@@ -5,7 +5,10 @@ package testplan
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
@@ -16,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -79,7 +81,6 @@ func TestUnitTestPlan_Read404(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	notFoundErr := azuredevops.WrappedError{
@@ -92,7 +93,7 @@ func TestUnitTestPlan_Read404(t *testing.T) {
 
 	testplanClient.
 		EXPECT().
-		GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
+		GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 		}).
@@ -102,37 +103,15 @@ func TestUnitTestPlan_Read404(t *testing.T) {
 	// Validate that the mock was set up and isNotFound correctly identifies 404.
 	// The mock call record ensures compile-time correctness of the mock interface.
 	err := notFoundErr
-	assert.True(t, isNotFound(err), "isNotFound must return true for 404 WrappedError")
+	assert.True(t, utils.ResponseWasStatusCode(err, http.StatusNotFound), "isNotFound must return true for 404 WrappedError")
 
 	// Validate the mock is callable (and confirms the interface is satisfied).
-	gotPlan, gotErr := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
+	gotPlan, gotErr := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 	})
 	assert.Nil(t, gotPlan)
-	assert.True(t, isNotFound(gotErr), "GetTestPlanById 404 → isNotFound must be true")
-}
-
-// TestUnitTestPlan_Schema verifies that the resource schema contains the
-// required attributes.
-func TestUnitTestPlan_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestPlanResource()
-	require.NotNil(t, r)
-
-	metaResp := &resource.MetadataResponse{}
-	r.Metadata(ctx, resource.MetadataRequest{}, metaResp)
-	assert.Equal(t, "betterado_test_plan", metaResp.TypeName)
-
-	schemaResp := &resource.SchemaResponse{}
-	r.Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(),
-		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
-
-	for _, attr := range []string{"id", "project_id", "name", "area_path", "iteration_path", "start_date", "end_date", "root_suite_id"} {
-		_, ok := schemaResp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist in schema", attr)
-	}
+	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound), "GetTestPlanById 404 → isNotFound must be true")
 }
 
 // TestUnitTestPlan_Create_Error verifies that a client error during Create
@@ -144,13 +123,12 @@ func TestUnitTestPlan_Create_Error(t *testing.T) {
 	testplanClient := azdosdkmocks.NewMockTestplanClient(ctrl)
 	clients := &client.AggregatedClient{
 		TestPlanClient: testplanClient,
-		Ctx:            context.Background(),
 	}
 
 	projectID := "some-project"
 	testplanClient.
 		EXPECT().
-		CreateTestPlan(clients.Ctx, gomock.Any()).
+		CreateTestPlan(context.Background(), gomock.Any()).
 		Return(nil, errors.New("API error")).
 		Times(1)
 
@@ -163,7 +141,7 @@ func TestUnitTestPlan_Create_Error(t *testing.T) {
 
 	createParams, expandErr := expandTestPlan(&model)
 	require.NoError(t, expandErr)
-	_, err := clients.TestPlanClient.CreateTestPlan(clients.Ctx, testplan.CreateTestPlanArgs{
+	_, err := clients.TestPlanClient.CreateTestPlan(context.Background(), testplan.CreateTestPlanArgs{
 		Project:              &projectID,
 		TestPlanCreateParams: createParams,
 	})

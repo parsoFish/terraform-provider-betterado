@@ -258,7 +258,6 @@ func TestAccServiceEndpointAws_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "role_session_name", "first-session"),
 					resource.TestCheckResourceAttr(node, "external_id", "first-external"),
 					resource.TestCheckResourceAttr(node, "use_oidc", "false"),
-					captureSvcEpEvidence("acceptance-resource-aws", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

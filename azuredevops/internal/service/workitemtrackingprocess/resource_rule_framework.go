@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -21,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -169,8 +171,6 @@ func (v ruleActionTypeValidator) ValidateString(_ context.Context, req validator
 		fmt.Sprintf("Got %q. Valid values: %s", val, strings.Join(validActionTypes, ", ")))
 }
 
-// ── Resource struct ────────────────────────────────────────────────────────────
-
 type ruleResource struct {
 	client *client.AggregatedClient
 }
@@ -179,8 +179,6 @@ type ruleResource struct {
 func NewRuleResource() resource.Resource {
 	return &ruleResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type ruleResourceModel struct {
 	ID                types.String `tfsdk:"id"`
@@ -218,13 +216,9 @@ var actionAttrTypes = map[string]attr.Type{
 	"value":        types.StringType,
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_rule"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *ruleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -239,6 +233,7 @@ func (r *ruleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					ruleRequiresReplaceString{},
@@ -328,8 +323,6 @@ func (r *ruleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -343,8 +336,6 @@ func (r *ruleResource) Configure(_ context.Context, req resource.ConfigureReques
 	r.client = c
 }
 
-// ── Create ─────────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured",
@@ -357,8 +348,11 @@ func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	conditions, diags := expandRuleConditions(ctx, model.Conditions)
@@ -381,7 +375,7 @@ func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 
 	args := workitemtrackingprocess.AddProcessWorkItemTypeRuleArgs{
-		ProcessId:         converter.UUID(processID),
+		ProcessId:         processUUID,
 		WitRefName:        &witRefName,
 		ProcessRuleCreate: ruleRequest,
 	}
@@ -410,8 +404,6 @@ func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured",
@@ -424,8 +416,11 @@ func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	ruleID := model.ID.ValueString()
 
@@ -436,7 +431,7 @@ func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 
 	args := workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		RuleId:     &ruleUUID,
 	}
@@ -464,8 +459,6 @@ func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ─────────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured",
@@ -479,8 +472,11 @@ func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := plan.ProcessID.ValueString()
 	witRefName := plan.WorkItemTypeID.ValueString()
 	ruleID := state.ID.ValueString()
 
@@ -511,7 +507,7 @@ func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 
 	args := workitemtrackingprocess.UpdateProcessWorkItemTypeRuleArgs{
-		ProcessId:   converter.UUID(processID),
+		ProcessId:   processUUID,
 		WitRefName:  &witRefName,
 		RuleId:      &ruleUUID,
 		ProcessRule: ruleUpdate,
@@ -535,8 +531,6 @@ func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
 func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured",
@@ -549,8 +543,11 @@ func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	ruleID := model.ID.ValueString()
 
@@ -561,7 +558,7 @@ func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	}
 
 	args := workitemtrackingprocess.DeleteProcessWorkItemTypeRuleArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		RuleId:     &ruleUUID,
 	}
@@ -576,14 +573,15 @@ func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	}
 }
 
-// ── ImportState ────────────────────────────────────────────────────────────────
-
 // ImportState imports an existing rule by "process_id/work_item_type_id/rule_id".
 func (r *ruleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, "/", 3)
 	if len(parts) != 3 {
 		resp.Diagnostics.AddError("Invalid import ID",
 			fmt.Sprintf("Expected process_id/work_item_type_id/rule_id, got %q", req.ID))
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), parts[0]); !parsed {
 		return
 	}
 

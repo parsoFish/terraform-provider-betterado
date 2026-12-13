@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -51,8 +52,7 @@ func TestAccDataReleaseAgentArtifacts_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseAgentArtifactsMatchAPI compares the listing with the API's, and captures the API
-// response as live evidence.
+// checkDataReleaseAgentArtifactsMatchAPI compares the listing with the API's.
 func checkDataReleaseAgentArtifactsMatchAPI(tfDataNode string, fixture releaseInstanceAccFixture) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[tfDataNode]
@@ -63,7 +63,7 @@ func checkDataReleaseAgentArtifactsMatchAPI(tfDataNode string, fixture releaseIn
 		if err != nil {
 			return err
 		}
-		artifacts, err := clients.ReleaseInstanceReadsClient.GetAgentArtifactDefinitions(clients.Ctx, releaseinstancereads.GetAgentArtifactDefinitionsArgs{
+		artifacts, err := clients.ReleaseInstanceReadsClient.GetAgentArtifactDefinitions(context.Background(), releaseinstancereads.GetAgentArtifactDefinitionsArgs{
 			Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID,
 		})
 		if err != nil {
@@ -82,8 +82,6 @@ func checkDataReleaseAgentArtifactsMatchAPI(tfDataNode string, fixture releaseIn
 				}
 			}
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d/agentartifacts?api-version=7.1", releaseInstanceAccVsrmURL(), fixture.ProjectID, fixture.ReleaseID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-agent-artifacts", url, artifacts)
 		return nil
 	}
 }

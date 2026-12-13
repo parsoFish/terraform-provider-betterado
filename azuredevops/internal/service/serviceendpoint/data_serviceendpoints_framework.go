@@ -3,7 +3,6 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"sort"
 
 	"github.com/google/uuid"
@@ -18,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -27,8 +27,6 @@ var (
 
 	_ datasource.DataSourceWithConfigValidators = (*ServiceEndpointsDataSource)(nil)
 )
-
-var serviceEndpointsUUIDRegexp = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // NewServiceEndpointsDataSource is the constructor for the framework provider.
 func NewServiceEndpointsDataSource() datasource.DataSource {
@@ -117,7 +115,7 @@ func (d *ServiceEndpointsDataSource) Schema(_ context.Context, _ datasource.Sche
 				ElementType: types.StringType,
 				Description: "Only list the service endpoints with these IDs.",
 				Validators: []validator.Set{setvalidator.ValueStringsAre(
-					stringvalidator.RegexMatches(serviceEndpointsUUIDRegexp, "value must be a valid UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)"),
+					validate.UUIDStringCanonical(),
 				)},
 			},
 			"include_failed": schema.BoolAttribute{

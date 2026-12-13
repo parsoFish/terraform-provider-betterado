@@ -65,7 +65,7 @@ func (f *dashboardGroupFake) ReplaceDashboardGroup(_ context.Context, args dashb
 
 func dashboardGroupTestResource(fake *dashboardGroupFake) *DashboardGroupResource {
 	return &DashboardGroupResource{
-		client:        &client.AggregatedClient{DashboardGroupClient: fake, Ctx: context.Background()},
+		client:        &client.AggregatedClient{DashboardGroupClient: fake},
 		awaitInterval: time.Millisecond,
 		awaitTimeout:  time.Second,
 	}
@@ -128,6 +128,12 @@ func dashboardGroupTestModel(t *testing.T, state tfsdk.State) dashboardGroupReso
 	return model
 }
 
+// dashboardGroupTestCreate runs Create's logic with an in-memory private state (the framework's own
+// type cannot be built outside the framework).
+func dashboardGroupTestCreate(r *DashboardGroupResource, ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(ctx, req.Plan, dashboardGroupTestStore{}, &resp.State)...)
+}
+
 func dashboardGroupTestFake() *dashboardGroupFake {
 	return &dashboardGroupFake{group: dashboardGroupTestGroup(
 		dashboardGroupTestEntry(dashboardGroupTestIDA, "alpha", 1),
@@ -152,7 +158,7 @@ func TestDashboardGroupResource_CreateWritesNameAndPositionAndKeepsUnlistedDashb
 	r := dashboardGroupTestResource(fake)
 
 	resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, dashboardGroupTestList(
+	dashboardGroupTestCreate(r, context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, dashboardGroupTestList(
 		t,
 		dashboardGroupTestDesired(dashboardGroupTestIDA, "alpha-renamed", 2),
 		dashboardGroupTestDesired(dashboardGroupTestIDB, "bravo", 1),
@@ -178,7 +184,7 @@ func TestDashboardGroupResource_CreateWaitsOutAStaleReadAfterTheWrite(t *testing
 	r := dashboardGroupTestResource(fake)
 
 	resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, dashboardGroupTestList(
+	dashboardGroupTestCreate(r, context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, dashboardGroupTestList(
 		t,
 		dashboardGroupTestDesired(dashboardGroupTestIDA, "alpha-renamed", 2),
 	))}, resp)
@@ -199,7 +205,7 @@ func TestDashboardGroupResource_CreateTimesOutWhenTheServiceNeverShowsTheWrite(t
 	r.awaitTimeout = 30 * time.Millisecond
 
 	resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, dashboardGroupTestList(
+	dashboardGroupTestCreate(r, context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, dashboardGroupTestList(
 		t,
 		dashboardGroupTestDesired(dashboardGroupTestIDA, "alpha-renamed", 2),
 	))}, resp)
@@ -213,7 +219,7 @@ func TestDashboardGroupResource_CreateWithoutEntriesWritesNothingAndReportsEvery
 	r := dashboardGroupTestResource(fake)
 
 	resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, types.ListUnknown(types.ObjectType{AttrTypes: dashboardGroupEntryAttrTypes}))}, resp)
+	dashboardGroupTestCreate(r, context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, types.ListUnknown(types.ObjectType{AttrTypes: dashboardGroupEntryAttrTypes}))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	assert.Empty(t, fake.replaced, "nothing is managed, so nothing is written")
@@ -228,7 +234,7 @@ func TestDashboardGroupResource_CreateErrors(t *testing.T) {
 	t.Run("a dashboard that is not in the group", func(t *testing.T) {
 		fake := dashboardGroupTestFake()
 		resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
-		dashboardGroupTestResource(fake).Create(context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, dashboardGroupTestList(t,
+		dashboardGroupTestCreate(dashboardGroupTestResource(fake), context.Background(), resource.CreateRequest{Plan: dashboardGroupTestPlan(t, dashboardGroupTestList(t,
 			dashboardGroupTestDesired(dashboardGroupTestIDC, "x", 1)))}, resp)
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Empty(t, fake.replaced)
@@ -237,7 +243,7 @@ func TestDashboardGroupResource_CreateErrors(t *testing.T) {
 		fake := dashboardGroupTestFake()
 		fake.getErr = errors.New("boom")
 		resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
-		dashboardGroupTestResource(fake).Create(context.Background(), resource.CreateRequest{Plan: plan(t)}, resp)
+		dashboardGroupTestCreate(dashboardGroupTestResource(fake), context.Background(), resource.CreateRequest{Plan: plan(t)}, resp)
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 	})
@@ -245,7 +251,7 @@ func TestDashboardGroupResource_CreateErrors(t *testing.T) {
 		fake := dashboardGroupTestFake()
 		fake.replaceErr = errors.New("refused")
 		resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
-		dashboardGroupTestResource(fake).Create(context.Background(), resource.CreateRequest{Plan: plan(t)}, resp)
+		dashboardGroupTestCreate(dashboardGroupTestResource(fake), context.Background(), resource.CreateRequest{Plan: plan(t)}, resp)
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "refused")
 	})
@@ -345,7 +351,7 @@ func TestDashboardGroupResource_ImportState(t *testing.T) {
 
 func TestDashboardGroupDataSource_ReadsTheGroup(t *testing.T) {
 	fake := dashboardGroupTestFake()
-	d := &DashboardGroupDataSource{client: &client.AggregatedClient{DashboardGroupClient: fake, Ctx: context.Background()}}
+	d := &DashboardGroupDataSource{client: &client.AggregatedClient{DashboardGroupClient: fake}}
 
 	var schemaResp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)

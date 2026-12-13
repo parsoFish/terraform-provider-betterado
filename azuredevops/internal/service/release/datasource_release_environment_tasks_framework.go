@@ -143,7 +143,7 @@ func (d *releaseEnvironmentTasksDataSource) Read(ctx context.Context, req dataso
 		v := int(model.AttemptID.ValueInt64())
 		args.AttemptID = &v
 	}
-	tasks, err := d.client.ReleaseTrackingClient.GetEnvironmentTasks(d.client.Ctx, args)
+	tasks, err := d.client.ReleaseTrackingClient.GetEnvironmentTasks(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading the tasks of environment %d of release %d (project: %s): %+v", environmentID, releaseID, projectID, err))
 		return

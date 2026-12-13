@@ -164,7 +164,7 @@ func (d *PolicyConfigurationsDataSource) listAll(ctx context.Context, args polic
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		got, err := d.client.PolicyClient.GetPolicyConfigurations(d.client.Ctx, args)
+		got, err := d.client.PolicyClient.GetPolicyConfigurations(ctx, args)
 		if err != nil {
 			return nil, err
 		}

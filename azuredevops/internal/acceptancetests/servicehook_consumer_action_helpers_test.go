@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -51,7 +51,7 @@ func servicehookConsumerActionSubscription(id, publisher string) (*servicehooks.
 	case "rm", "azurecontainerregistry", "dockerhub":
 		hooks = clients.ServiceHooksReleaseClient
 	}
-	return hooks.GetSubscription(clients.Ctx, servicehooks.GetSubscriptionArgs{SubscriptionId: &subID})
+	return hooks.GetSubscription(context.Background(), servicehooks.GetSubscriptionArgs{SubscriptionId: &subID})
 }
 
 // checkServicehookConsumerActionDestroyed asserts, against the service, that every
@@ -107,24 +107,6 @@ func checkServicehookConsumerActionOnService(tfNode, consumer, action, eventType
 	}
 }
 
-// captureServicehookConsumerActionEvidence stores the service's own view of the
-// subscription as live evidence. Best effort: a capture failure never fails the test.
-func captureServicehookConsumerActionEvidence(label, tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		sub, err := servicehookConsumerActionSubscription(res.Primary.ID, res.Primary.Attributes["publisher_id"])
-		if err == nil && sub != nil {
-			orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-			apiURL := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s?api-version=7.1", orgURL, res.Primary.ID)
-			_ = testutils.CaptureLiveEvidence(label, apiURL, sub)
-		}
-		return nil
-	}
-}
-
 // servicehookConsumerActionImportStep imports the resource and checks that the service's
 // inputs come back. The secrets are never returned, and publisher_inputs holds
 // every input the service returns, defaults included, so neither is compared
@@ -162,7 +144,6 @@ type servicehookConsumerActionTest struct {
 	consumer     string
 	action       string
 	eventType    string
-	evidence     string
 	configA      string
 	configB      string
 	checksA      []resource.TestCheckFunc
@@ -201,7 +182,6 @@ func (c servicehookConsumerActionTest) run(t *testing.T) {
 					resource.TestCheckResourceAttrSet(c.node, "event_description"),
 					c.actionDescriptionCheck(),
 					checkServicehookConsumerActionOnService(c.node, c.consumer, c.action, c.eventType, servicehooks.SubscriptionStatusValues.Enabled, c.serviceA),
-					captureServicehookConsumerActionEvidence(c.evidence, c.node),
 				)...),
 			},
 			{Config: c.configA, PlanOnly: true, ExpectNonEmptyPlan: false},

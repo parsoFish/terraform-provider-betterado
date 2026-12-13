@@ -18,12 +18,6 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestCommercePackageDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewCommercePackageDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_commerce_package", resp.TypeName)
-}
-
 func TestCommercePackageDataSource_Configure(t *testing.T) {
 	commerceOfferTestConfigure(t, NewCommercePackageDataSource().(datasource.DataSourceWithConfigure))
 }
@@ -32,10 +26,10 @@ func TestCommercePackageDataSource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockCommercereadsClient(ctrl)
-	clients := &client.AggregatedClient{CommerceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{CommerceReadsClient: reads}
 	meter := commerceOfferTestMeter("Package Management")
 	subscription := commerceOfferTestSubscription("Package Management")
-	reads.EXPECT().GetCommercePackage(clients.Ctx).Return(&commerce.ICommercePackage{
+	reads.EXPECT().GetCommercePackage(context.Background()).Return(&commerce.ICommercePackage{
 		OfferMeters:        &[]commerce.OfferMeter{meter},
 		OfferSubscriptions: &[]commerce.OfferSubscription{subscription},
 		Configuration:      &map[string]string{"key": "value"},
@@ -57,8 +51,8 @@ func TestCommercePackageDataSource_Read_EmptyPackage(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockCommercereadsClient(ctrl)
-	clients := &client.AggregatedClient{CommerceReadsClient: reads, Ctx: context.Background()}
-	reads.EXPECT().GetCommercePackage(clients.Ctx).Return(&commerce.ICommercePackage{}, nil).Times(1)
+	clients := &client.AggregatedClient{CommerceReadsClient: reads}
+	reads.EXPECT().GetCommercePackage(context.Background()).Return(&commerce.ICommercePackage{}, nil).Times(1)
 
 	var out commercePackageDataModel
 	resp := commerceOfferTestRead(t, NewCommercePackageDataSource(), clients, &commercePackageDataModel{Configuration: types.MapNull(types.StringType)}, &out)
@@ -75,9 +69,9 @@ func TestCommercePackageDataSource_Read_APIError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockCommercereadsClient(ctrl)
-	clients := &client.AggregatedClient{CommerceReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{CommerceReadsClient: reads}
 	status := http.StatusUnauthorized
-	reads.EXPECT().GetCommercePackage(clients.Ctx).
+	reads.EXPECT().GetCommercePackage(context.Background()).
 		Return(nil, azuredevops.WrappedError{StatusCode: &status, Message: commerceOfferTestStr("denied")}).Times(1)
 
 	resp := commerceOfferTestRead(t, NewCommercePackageDataSource(), clients, &commercePackageDataModel{Configuration: types.MapNull(types.StringType)}, nil)

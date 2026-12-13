@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -100,7 +101,7 @@ func TestAccDataPipelineApprovals(t *testing.T) {
 					pipelineApprovalsAccCheckDecided(runs),
 					pipelineApprovalsAccCheckDeferred(runs),
 					pipelineApprovalsAccCheckReassigned(runs),
-					pipelineApprovalsAccCaptureEvidence(runs),
+					pipelineApprovalsAccCheckReadsBack(runs),
 				),
 			},
 			// Idempotency: the same configuration plans to nothing.
@@ -290,7 +291,7 @@ func pipelineApprovalsAccQueueRuns(s *terraform.State, r *pipelineApprovalsAccRu
 	}
 
 	queue := func() (int, string, error) {
-		run, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		run, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project: &r.projectID, PipelineId: &pipelineID, RunParameters: &adoPipelines.RunPipelineParameters{},
 		})
 		if err != nil {
@@ -342,7 +343,7 @@ func pipelineApprovalsAccWaitForApproval(clients *client.AggregatedClient, proje
 	expand := adoApproval.ApprovalDetailsExpandParameterValues.Steps
 	deadline := time.Now().Add(pipelineApprovalsAccWaitLimit)
 	for {
-		found, err := clients.PipelinesApprovalClient.QueryApprovals(clients.Ctx, adoApproval.QueryApprovalsArgs{Project: &project, Expand: &expand})
+		found, err := clients.PipelinesApprovalClient.QueryApprovals(context.Background(), adoApproval.QueryApprovalsArgs{Project: &project, Expand: &expand})
 		if err != nil {
 			return "", fmt.Errorf("listing approvals while waiting for run %d: %w", runID, err)
 		}
@@ -366,7 +367,7 @@ func pipelineApprovalsAccDecide(clients *client.AggregatedClient, project, appro
 		return fmt.Errorf("approval id %q: %w", approvalID, err)
 	}
 	update.ApprovalId = &id
-	_, err = clients.PipelinesApprovalClient.UpdateApprovals(clients.Ctx, adoApproval.UpdateApprovalsArgs{
+	_, err = clients.PipelinesApprovalClient.UpdateApprovals(context.Background(), adoApproval.UpdateApprovalsArgs{
 		Project: &project, UpdateParameters: &[]adoApproval.ApprovalUpdateParameters{update},
 	})
 	if err != nil {
@@ -392,7 +393,7 @@ func pipelineApprovalsAccCancelRuns(r *pipelineApprovalsAccRuns) error {
 		}
 		buildID := id
 		status := build.BuildStatusValues.Cancelling
-		if _, err := clients.BuildClient.UpdateBuild(clients.Ctx, build.UpdateBuildArgs{
+		if _, err := clients.BuildClient.UpdateBuild(context.Background(), build.UpdateBuildArgs{
 			Project: &r.projectID, BuildId: &buildID, Build: &build.Build{Status: &status},
 		}); err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("cancelling run %d: %w", id, err)
@@ -405,7 +406,7 @@ func pipelineApprovalsAccCancelRuns(r *pipelineApprovalsAccRuns) error {
 		}
 		buildID := id
 		for {
-			b, err := clients.BuildClient.GetBuild(clients.Ctx, build.GetBuildArgs{Project: &r.projectID, BuildId: &buildID})
+			b, err := clients.BuildClient.GetBuild(context.Background(), build.GetBuildArgs{Project: &r.projectID, BuildId: &buildID})
 			if err == nil && b != nil && b.Status != nil && *b.Status == build.BuildStatusValues.Completed {
 				break
 			}
@@ -436,7 +437,7 @@ func pipelineApprovalsAccCheckDestroyed(s *terraform.State) error {
 		}
 		project := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			p, err := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{Project: &project, PipelineId: &pipelineID})
+			p, err := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{Project: &project, PipelineId: &pipelineID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil
@@ -584,20 +585,18 @@ func pipelineApprovalsAccCheckDeferred(r *pipelineApprovalsAccRuns) resource.Tes
 	}
 }
 
-func pipelineApprovalsAccCaptureEvidence(r *pipelineApprovalsAccRuns) resource.TestCheckFunc {
+// pipelineApprovalsAccCheckReadsBack lists the approvals of the project straight from the API and fails when the read fails.
+func pipelineApprovalsAccCheckReadsBack(r *pipelineApprovalsAccRuns) resource.TestCheckFunc {
 	return func(*terraform.State) error {
 		clients, err := getDirectClient()
 		if err != nil {
 			return err
 		}
 		expand := adoApproval.ApprovalDetailsExpandParameterValues.Steps
-		found, err := clients.PipelinesApprovalClient.QueryApprovals(clients.Ctx, adoApproval.QueryApprovalsArgs{Project: &r.projectID, Expand: &expand})
+		_, err = clients.PipelinesApprovalClient.QueryApprovals(context.Background(), adoApproval.QueryApprovalsArgs{Project: &r.projectID, Expand: &expand})
 		if err != nil {
-			return fmt.Errorf("reading approvals for the evidence: %w", err)
+			return fmt.Errorf("reading the approvals back from the API: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/approvals?$expand=steps&api-version=7.2-preview.2",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), r.projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline-approvals", url, found)
 		return nil
 	}
 }

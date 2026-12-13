@@ -140,7 +140,7 @@ func (d *graphSubjectsDataSource) Read(ctx context.Context, req datasource.ReadR
 		query.SubjectKind = &kinds
 	}
 
-	found, err := d.client.GraphClient.QuerySubjects(d.client.Ctx, graphapi.QuerySubjectsArgs{SubjectQuery: query})
+	found, err := d.client.GraphClient.QuerySubjects(ctx, graphapi.QuerySubjectsArgs{SubjectQuery: query})
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("searching graph subjects for %q: %s", model.Query.ValueString(), err))
 		return

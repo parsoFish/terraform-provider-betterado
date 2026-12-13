@@ -5,13 +5,13 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -65,7 +65,7 @@ func (d *TagDefinitionsDataSource) Schema(_ context.Context, _ datasource.Schema
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The id of the project whose tag definitions are listed.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(tagDefinitionUUIDPattern, "must be a valid UUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"include_inactive": schema.BoolAttribute{
 				Optional:    true,

@@ -20,6 +20,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
 
@@ -45,10 +47,7 @@ type organizationPropertiesResource struct {
 // NewOrganizationPropertiesResource returns the betterado_organization_properties resource.
 func NewOrganizationPropertiesResource() resource.Resource {
 	return &organizationPropertiesResource{
-		waiter: organizationPropertiesWaiter{
-			timeout:  organizationPropertiesWaitTimeout,
-			interval: organizationPropertiesWaitInterval,
-		},
+		waiter: organizationPropertiesWaiter{}, // the retry package's defaults
 	}
 }
 
@@ -65,7 +64,10 @@ func (r *organizationPropertiesResource) Metadata(_ context.Context, req resourc
 func (r *organizationPropertiesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages properties of the Azure DevOps organization the provider is configured for. " +
-			"Only the properties listed here are managed: other properties are left alone, and destroying the resource removes exactly the listed ones. " +
+			"Creating the resource adopts the listed names: what the organization holds for each name is recorded, and destroying the resource puts the recorded values back and removes only the names the organization did not hold before. " +
+			"An imported resource has no record, so destroying it leaves the properties as they are. " +
+			"The recorded prior values are kept in the resource's state (as private data) until it is destroyed. " +
+			"Only the properties listed here are managed: other properties are left alone. " +
 			"The service has no route to read a property bag, so each listed property is read back from the organization record by name.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -176,7 +178,24 @@ func (r *organizationPropertiesResource) Create(ctx context.Context, req resourc
 		return
 	}
 
-	state, err := r.apply(ctx, organization.Scope(plan.Scope.ValueString()), nil, planned)
+	// The organization always has a property bag, and a managed name may
+	// already be in it: record what it holds for those names before the write.
+	scope := organization.Scope(plan.Scope.ValueString())
+	resp.Diagnostics.Append(r.recordAdopted(ctx, resp.Private, scope, organizationPropertiesSortedKeys(planned))...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// Once the write is accepted the resource is tracked, even when waiting for
+	// the record to show it fails.
+	keep := func(id string) {
+		kept, err := organizationPropertiesState(id, scope, planned)
+		if err != nil {
+			resp.Diagnostics.AddError("Error keeping organization properties in state", err.Error())
+			return
+		}
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, kept)...)
+	}
+	state, err := r.apply(ctx, scope, nil, planned, keep)
 	if err != nil {
 		resp.Diagnostics.AddError("Error setting organization properties", err.Error())
 		return
@@ -199,7 +218,12 @@ func (r *organizationPropertiesResource) Update(ctx context.Context, req resourc
 		return
 	}
 
-	state, err := r.apply(ctx, organization.Scope(plan.Scope.ValueString()), previous, planned)
+	// Names the configuration adds now are adopted like the first ones.
+	resp.Diagnostics.Append(r.recordAdded(ctx, resp.Private, organization.Scope(plan.Scope.ValueString()), organizationPropertiesSortedKeys(planned))...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	state, err := r.apply(ctx, organization.Scope(plan.Scope.ValueString()), previous, planned, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating organization properties", err.Error())
 		return
@@ -207,10 +231,11 @@ func (r *organizationPropertiesResource) Update(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
-// apply patches the property bag from prior to planned, waits until the record
+// apply patches the property bag from prior to planned (calling written, when
+// given, as soon as the service accepted the patch), waits until the record
 // shows the outcome and returns the state built from that record: the service is
 // eventually consistent, so a read straight after the write is not trusted.
-func (r *organizationPropertiesResource) apply(ctx context.Context, scope organization.Scope, prior, planned map[string]string) (*organizationPropertiesModel, error) {
+func (r *organizationPropertiesResource) apply(ctx context.Context, scope organization.Scope, prior, planned map[string]string, written func(id string)) (*organizationPropertiesModel, error) {
 	oc, name, err := r.organization()
 	if err != nil {
 		return nil, err
@@ -231,6 +256,9 @@ func (r *organizationPropertiesResource) apply(ctx context.Context, scope organi
 	if ops := organizationPropertiesPatch(prior, planned); len(ops) > 0 {
 		if err := oc.UpdateProperties(ctx, name, scope, *current.Id, ops); err != nil {
 			return nil, err
+		}
+		if written != nil {
+			written(*current.Id)
 		}
 	}
 	rec, err := r.waiter.until(ctx, r.recordReader(scope, append(append([]string{}, names...), gone...)), func(o *organization.Record) bool {
@@ -260,9 +288,11 @@ func (r *organizationPropertiesResource) Read(ctx context.Context, req resource.
 
 	scope := organization.Scope(state.Scope.ValueString())
 	names := organizationPropertiesSortedKeys(managed)
-	rec, err := r.record(ctx, scope, names)
+	// A refresh trusts nothing a single read says: the service answers from replicas that catch up
+	// one at a time, and a stale read would plan a change that was already made.
+	rec, err := r.waiter.until(ctx, r.recordReader(scope, names), nil, "the same properties")
 	if err != nil {
-		if organizationPropertiesNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -303,41 +333,7 @@ func (r *organizationPropertiesResource) Delete(ctx context.Context, req resourc
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	oc, name, err := r.organization()
-	if err != nil {
-		resp.Diagnostics.AddError("Error deleting organization properties", err.Error())
-		return
-	}
-	scope := organization.Scope(state.Scope.ValueString())
-	names := organizationPropertiesSortedKeys(managed)
-	rec, err := r.record(ctx, scope, names)
-	if err != nil {
-		resp.Diagnostics.AddError("Error deleting organization properties", err.Error())
-		return
-	}
-
-	// Remove only what is still there: removing a missing name is an error on
-	// some routes.
-	present := map[string]string{}
-	for k, v := range managed {
-		if _, ok := organizationPropertiesLookup(rec, k); ok {
-			present[k] = v
-		}
-	}
-	ops := organizationPropertiesPatch(present, nil)
-	if len(ops) == 0 {
-		return
-	}
-	if err := oc.UpdateProperties(ctx, name, scope, *rec.Id, ops); err != nil {
-		resp.Diagnostics.AddError("Error deleting organization properties", err.Error())
-		return
-	}
-	gone := organizationPropertiesSortedKeys(present)
-	if _, err := r.waiter.until(ctx, r.recordReader(scope, gone), func(o *organization.Record) bool {
-		return organizationPropertiesMatches(o, nil, gone)
-	}, "the properties removed"); err != nil {
-		resp.Diagnostics.AddError("Error deleting organization properties", err.Error())
-	}
+	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, organization.Scope(state.Scope.ValueString()), organizationPropertiesSortedKeys(managed))...)
 }
 
 // ImportState imports by "<record id>/<name>[,<name>...]": the service cannot list

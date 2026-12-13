@@ -172,12 +172,12 @@ func (d *AgentQueueDataSource) Read(ctx context.Context, req datasource.ReadRequ
 }
 
 // lookupQueue finds the queue by id when queue_id is set, otherwise by name.
-func (d *AgentQueueDataSource) lookupQueue(_ context.Context, projectID string, model agentQueueDataModel) (*taskagent.TaskAgentQueue, diag.Diagnostics) {
+func (d *AgentQueueDataSource) lookupQueue(ctx context.Context, projectID string, model agentQueueDataModel) (*taskagent.TaskAgentQueue, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	if !model.QueueID.IsNull() && !model.QueueID.IsUnknown() {
 		queueID := int(model.QueueID.ValueInt64())
-		queue, err := d.client.TaskAgentClient.GetAgentQueue(d.client.Ctx, taskagent.GetAgentQueueArgs{
+		queue, err := d.client.TaskAgentClient.GetAgentQueue(ctx, taskagent.GetAgentQueueArgs{
 			QueueId: &queueID,
 			Project: &projectID,
 		})
@@ -199,7 +199,7 @@ func (d *AgentQueueDataSource) lookupQueue(_ context.Context, projectID string, 
 	}
 
 	name := model.Name.ValueString()
-	agentQueues, err := d.client.TaskAgentClient.GetAgentQueues(d.client.Ctx, taskagent.GetAgentQueuesArgs{
+	agentQueues, err := d.client.TaskAgentClient.GetAgentQueues(ctx, taskagent.GetAgentQueuesArgs{
 		Project:   &projectID,
 		QueueName: &name,
 	})

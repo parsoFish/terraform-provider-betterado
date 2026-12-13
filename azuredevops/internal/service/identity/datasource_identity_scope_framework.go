@@ -15,6 +15,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -64,7 +65,7 @@ func (d *identityScopeDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Optional:    true,
 				Computed:    true,
 				Description: "The scope ID (a UUID). Set it to look the scope up by ID; the service also resolves a scope's local ID (a team project's scope by the project ID). As configured, it is returned unchanged.",
-				Validators:  []validator.String{identityScopeUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Optional:    true,

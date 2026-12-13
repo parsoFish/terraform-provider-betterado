@@ -203,6 +203,5 @@ func speTestMockedResource(t *testing.T) (*ServicePrincipalEntitlementResource, 
 	mock := azdosdkmocks.NewMockMemberentitlementmanagementClient(ctrl)
 	return &ServicePrincipalEntitlementResource{client: &client.AggregatedClient{
 		MemberEntitleManagementClient: mock,
-		Ctx:                           context.Background(),
 	}}, mock
 }

@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Permission values accepted by betterado_security_permissions.
@@ -189,30 +191,19 @@ func securityPermissionsManagedCleared(snap securityPermissionsSnapshot, managed
 // consecutive reads, then returns it. A read error, a cancelled context and the
 // timeout each stop the wait with an error.
 func waitForSecurityPermissions(ctx context.Context, cfg securityPermissionsConverge, what string, read func(context.Context) (securityPermissionsSnapshot, error), settled func(securityPermissionsSnapshot) bool) (securityPermissionsSnapshot, error) {
-	deadline := time.Now().Add(cfg.timeout)
-	stable := 0
-	for {
+	snap, err := retry.UntilValue(ctx, retry.Options{
+		What:     what,
+		Timeout:  cfg.timeout,
+		Interval: cfg.interval,
+		Stable:   cfg.stableReads,
+	}, func(ctx context.Context) (securityPermissionsSnapshot, bool, error) {
 		snap, err := read(ctx)
 		if err != nil {
-			return snap, err
+			return snap, false, err
 		}
-		if settled(snap) {
-			stable++
-			if stable >= cfg.stableReads {
-				return snap, nil
-			}
-		} else {
-			stable = 0
-		}
-		if !time.Now().Before(deadline) {
-			return snap, fmt.Errorf("timed out after %s waiting for %s", cfg.timeout, what)
-		}
-		select {
-		case <-ctx.Done():
-			return snap, ctx.Err()
-		case <-time.After(cfg.interval):
-		}
-	}
+		return snap, settled(snap), nil
+	})
+	return snap, err
 }
 
 // parseSecurityPermissionsImportID splits "<namespace_id>/<token>/<principal>".

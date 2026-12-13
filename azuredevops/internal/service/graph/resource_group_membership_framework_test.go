@@ -46,7 +46,7 @@ func groupMembershipTestRaw(t *testing.T, m groupMembershipResourceModel) tftype
 func groupMembershipTestResource(t *testing.T) (*GroupMembershipResource, *azdosdkmocks.MockGraphClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockGraphClient(gomock.NewController(t))
-	return &GroupMembershipResource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}, mock
+	return &GroupMembershipResource{client: &client.AggregatedClient{GraphClient: mock}}, mock
 }
 
 func groupMembershipTestState(mode string, members types.Set) groupMembershipResourceModel {

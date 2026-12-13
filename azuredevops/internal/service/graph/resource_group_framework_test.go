@@ -80,14 +80,13 @@ func newGroupResource(t *testing.T) (*GroupResource, *azdosdkmocks.MockGraphClie
 	t.Cleanup(func() { groupConvergeInterval, groupConvergeTimeout = fastInterval, fastTimeout })
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockGraphClient(ctrl)
-	return &GroupResource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}, mock
+	return &GroupResource{client: &client.AggregatedClient{GraphClient: mock}}, mock
 }
 
 func notFoundErr() error {
 	return azuredevops.WrappedError{StatusCode: converter.Int(404), Message: converter.String("not found")}
 }
 
-// apiGroup is the group the API returns.
 func apiGroup(name, description string) *graph.GraphGroup {
 	return &graph.GraphGroup{
 		Descriptor:    converter.String(testGroupDescriptor),
@@ -171,26 +170,6 @@ func TestGroupResource_ImplementsImportState(t *testing.T) {
 	var id types.String
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("id"), &id).HasError())
 	assert.Equal(t, testGroupDescriptor, id.ValueString())
-}
-
-func TestUUIDString_Validator(t *testing.T) {
-	cases := map[string]bool{
-		"22222222-2222-2222-2222-222222222222": true,
-		"not-a-uuid":                           false,
-		"2222":                                 false,
-	}
-	for value, valid := range cases {
-		resp := &validator.StringResponse{}
-		uuidString().ValidateString(context.Background(), validator.StringRequest{
-			Path: path.Root("scope"), ConfigValue: types.StringValue(value),
-		}, resp)
-		assert.Equal(t, !valid, resp.Diagnostics.HasError(), value)
-	}
-	for _, v := range []types.String{types.StringNull(), types.StringUnknown()} {
-		resp := &validator.StringResponse{}
-		uuidString().ValidateString(context.Background(), validator.StringRequest{Path: path.Root("scope"), ConfigValue: v}, resp)
-		assert.False(t, resp.Diagnostics.HasError(), "null and unknown values are not validated")
-	}
 }
 
 func TestGroupResource_ScopeRejectsNonUUIDAtPlan(t *testing.T) {

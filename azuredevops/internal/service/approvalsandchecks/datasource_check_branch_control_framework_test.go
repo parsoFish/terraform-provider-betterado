@@ -56,7 +56,7 @@ func branchControlDataSourceConfig(t *testing.T, id, targetID, targetType string
 
 func branchControlDataSourceRead(t *testing.T, m *azdosdkmocks.MockPipelineschecksextrasClient, cfg tfsdk.Config) *datasource.ReadResponse {
 	t.Helper()
-	d := &BranchControlDataSource{client: &client.AggregatedClient{PipelinesChecksClientExtras: m, Ctx: context.Background()}}
+	d := &BranchControlDataSource{client: &client.AggregatedClient{PipelinesChecksClientExtras: m}}
 	s := branchControlDataSourceSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)

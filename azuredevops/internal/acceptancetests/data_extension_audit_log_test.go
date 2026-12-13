@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -37,7 +38,7 @@ data "betterado_extension_audit_log" "test" {
 						if err != nil {
 							return err
 						}
-						log, err := clients.ExtensionMgmtDataClient.GetAuditLog(clients.Ctx, &extensionmgmtdata.ExtensionArgs{PublisherName: &host.Publisher, ExtensionName: &host.Extension})
+						log, err := clients.ExtensionMgmtDataClient.GetAuditLog(context.Background(), &extensionmgmtdata.ExtensionArgs{PublisherName: &host.Publisher, ExtensionName: &host.Extension})
 						if err != nil {
 							return err
 						}
@@ -45,7 +46,6 @@ data "betterado_extension_audit_log" "test" {
 						if log.Entries != nil {
 							want = len(*log.Entries)
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-data-extension-audit-log", extensionMgmtURL("AuditLog/"+host.Publisher+"/"+host.Extension), log)
 						if want == 0 {
 							return fmt.Errorf("extension %s/%s has no audit entries to compare with", host.Publisher, host.Extension)
 						}

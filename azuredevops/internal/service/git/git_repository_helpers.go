@@ -1,9 +1,6 @@
 package git
 
-// git_repository_helpers.go — shared helpers used by both framework and (formerly) SDKv2
-// implementations of the git resource/data-source types. The SDKv2 constructors and CRUD
-// handlers have been removed (AC3); these helpers are kept because the framework
-// implementations still reference them.
+// git_repository_helpers.go — helpers shared by the git resources and data sources.
 
 import (
 	"context"
@@ -12,11 +9,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ---------------------------------------------------------------------------
@@ -81,60 +78,42 @@ func withPrefix(prefix, name string) string {
 // ---------------------------------------------------------------------------
 
 // waitForBranch polls until the repository's default branch is set.
-func waitForBranch(clients *client.AggregatedClient, repoName *string, projectID fmt.Stringer, timeout time.Duration) error {
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Synched"},
-		Refresh: func() (interface{}, string, error) {
-			state := "Waiting"
-			gitRepo, err := gitRepositoryRead(clients, "", *repoName, projectID.String())
-			if err != nil {
-				return nil, "", fmt.Errorf("Retrieving repository: %+v", err)
-			}
-			if converter.ToString(gitRepo.DefaultBranch, "") != "" {
-				state = "Synched"
-			}
-			return state, state, nil
-		},
-		Timeout:                   timeout,
-		MinTimeout:                2 * time.Second,
-		Delay:                     1 * time.Second,
-		ContinuousTargetOccurence: 1,
-	}
-	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
-		return fmt.Errorf("Retrieving expected branch for repository [%s]: %+v", *repoName, err)
+func waitForBranch(ctx context.Context, clients *client.AggregatedClient, repoName *string, projectID fmt.Stringer, timeout time.Duration) error {
+	err := retry.Until(ctx, retry.Options{
+		What:    fmt.Sprintf("repository %s to have a default branch", *repoName),
+		Timeout: timeout,
+		Delay:   time.Second,
+	}, func(context.Context) (bool, error) {
+		gitRepo, err := gitRepositoryRead(ctx, clients, "", *repoName, projectID.String())
+		if err != nil {
+			return false, fmt.Errorf("Retrieving repository: %+v", err)
+		}
+		return converter.ToString(gitRepo.DefaultBranch, "") != "", nil
+	})
+	if err != nil {
+		return retry.Wrapf(err, "Retrieving expected branch for repository [%s]", *repoName)
 	}
 	return nil
 }
 
 // waitForRef polls until the repository holds the given ref.
-func waitForRef(clients *client.AggregatedClient, repoID string, ref string, timeout time.Duration) error {
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Present"},
-		Refresh: func() (interface{}, string, error) {
-			found, err := checkRepositoryBranchExists(clients, repoID, ref)
-			if err != nil {
-				return nil, "", err
-			}
-			if found != nil {
-				return "Present", "Present", nil
-			}
-			return "Waiting", "Waiting", nil
-		},
-		Timeout:                   timeout,
-		MinTimeout:                2 * time.Second,
-		Delay:                     1 * time.Second,
-		ContinuousTargetOccurence: 1,
-	}
-	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
-		return fmt.Errorf("Waiting for ref %s in repository %s: %+v", ref, repoID, err)
+func waitForRef(ctx context.Context, clients *client.AggregatedClient, repoID string, ref string, timeout time.Duration) error {
+	err := retry.Until(ctx, retry.Options{
+		What:    fmt.Sprintf("ref %s in repository %s", ref, repoID),
+		Timeout: timeout,
+		Delay:   time.Second,
+	}, func(context.Context) (bool, error) {
+		found, err := checkRepositoryBranchExists(ctx, clients, repoID, ref)
+		return found != nil, err
+	})
+	if err != nil {
+		return retry.Wrapf(err, "Waiting for ref %s in repository %s", ref, repoID)
 	}
 	return nil
 }
 
 // initializeGitRepository pushes an initial README commit to a newly created repo.
-func initializeGitRepository(clients *client.AggregatedClient, repo *git.GitRepository, defaultBranch *string) error {
+func initializeGitRepository(ctx context.Context, clients *client.AggregatedClient, repo *git.GitRepository, defaultBranch *string) error {
 	branchName := converter.ToString(defaultBranch, "")
 	if strings.EqualFold(branchName, "") {
 		branchName = "refs/heads/master"
@@ -168,18 +147,18 @@ func initializeGitRepository(clients *client.AggregatedClient, repo *git.GitRepo
 			},
 		},
 	}
-	_, err := clients.GitReposClient.CreatePush(clients.Ctx, args)
+	_, err := clients.GitReposClient.CreatePush(ctx, args)
 	return err
 }
 
 // updateIsDisabledGitRepository sets the isDisabled flag on a repository.
-func updateIsDisabledGitRepository(clients *client.AggregatedClient, repoID string, projectID string, isDisabled bool) (*git.GitRepository, error) {
+func updateIsDisabledGitRepository(ctx context.Context, clients *client.AggregatedClient, repoID string, projectID string, isDisabled bool) (*git.GitRepository, error) {
 	id, err := uuid.Parse(repoID)
 	if err != nil {
 		return nil, fmt.Errorf("invalid repositoryId UUID: %s", repoID)
 	}
 	repo, err := clients.GitReposClient.UpdateRepository(
-		clients.Ctx,
+		ctx,
 		git.UpdateRepositoryArgs{
 			NewRepositoryInfo: &git.GitRepository{IsDisabled: converter.Bool(isDisabled)},
 			RepositoryId:      &id,
@@ -195,13 +174,13 @@ func updateIsDisabledGitRepository(clients *client.AggregatedClient, repoID stri
 // gitRepositoryRead looks up a repository by ID or name, including its fork parent.
 // If the repository is disabled (returns 404 from the GET endpoint) it falls
 // back to listing all repos (including hidden) and searching by ID/name.
-func gitRepositoryRead(clients *client.AggregatedClient, repoID string, repoName string, projectID string) (*git.GitRepository, error) {
+func gitRepositoryRead(ctx context.Context, clients *client.AggregatedClient, repoID string, repoName string, projectID string) (*git.GitRepository, error) {
 	identifier := repoID
 	if strings.EqualFold(identifier, "") {
 		identifier = repoName
 	}
 
-	repo, err := clients.GitReposClient.GetRepositoryWithParent(clients.Ctx, git.GetRepositoryWithParentArgs{
+	repo, err := clients.GitReposClient.GetRepositoryWithParent(ctx, git.GetRepositoryWithParentArgs{
 		RepositoryId:  converter.String(identifier),
 		IncludeParent: converter.Bool(true),
 		Project:       converter.String(projectID),
@@ -210,7 +189,7 @@ func gitRepositoryRead(clients *client.AggregatedClient, repoID string, repoName
 	// Disabled repositories cannot be obtained through the normal GET endpoint.
 	if utils.ResponseWasNotFound(err) {
 		var allRepo *[]git.GitRepository
-		allRepo, err = clients.GitReposClient.GetRepositories(clients.Ctx, git.GetRepositoriesArgs{
+		allRepo, err = clients.GitReposClient.GetRepositories(ctx, git.GetRepositoriesArgs{
 			Project:       converter.String(projectID),
 			IncludeHidden: converter.Bool(true),
 		})
@@ -241,9 +220,9 @@ func gitRepositoryRead(clients *client.AggregatedClient, repoID string, repoName
 // and filters by name case-insensitively. The single-repository route has no includeAllUrls input, so
 // asking for all URLs takes the list route; a lookup by name and project still finds a disabled
 // repository there because hidden ones are then included, as the exact lookup's fallback does.
-func getGitRepositoriesByNameAndProject(clients *client.AggregatedClient, name string, projectID string, includeHidden bool, includeAllURLs bool) (*[]git.GitRepository, error) {
+func getGitRepositoriesByNameAndProject(ctx context.Context, clients *client.AggregatedClient, name string, projectID string, includeHidden bool, includeAllURLs bool) (*[]git.GitRepository, error) {
 	if name != "" && projectID != "" && !includeAllURLs {
-		repo, err := gitRepositoryRead(clients, "", name, projectID)
+		repo, err := gitRepositoryRead(ctx, clients, "", name, projectID)
 		if err != nil {
 			return nil, err
 		}
@@ -256,7 +235,7 @@ func getGitRepositoriesByNameAndProject(clients *client.AggregatedClient, name s
 	if name != "" && projectID != "" {
 		includeHidden = true
 	}
-	repos, err := clients.GitReposClient.GetRepositories(clients.Ctx, git.GetRepositoriesArgs{
+	repos, err := clients.GitReposClient.GetRepositories(ctx, git.GetRepositoriesArgs{
 		Project:        converter.String(projectID),
 		IncludeHidden:  converter.Bool(includeHidden),
 		IncludeAllUrls: converter.Bool(includeAllURLs),
@@ -292,8 +271,7 @@ func splitRepoFilePath(path string) (string, string) {
 }
 
 // checkRepositoryBranchExists returns the GitRef for the given branch, or nil if it does not exist.
-func checkRepositoryBranchExists(c *client.AggregatedClient, repoId, branch string) (*git.GitRef, error) {
-	ctx := context.Background()
+func checkRepositoryBranchExists(ctx context.Context, c *client.AggregatedClient, repoId, branch string) (*git.GitRef, error) {
 	branchName := shortBranchName(branch)
 	resp, err := c.GitReposClient.GetRefs(ctx, git.GetRefsArgs{
 		RepositoryId: &repoId,
@@ -313,8 +291,7 @@ func checkRepositoryBranchExists(c *client.AggregatedClient, repoId, branch stri
 }
 
 // checkRepositoryFileExists returns an error if the file does not exist in the repository.
-func checkRepositoryFileExists(c *client.AggregatedClient, repoId, file, branch string) error {
-	ctx := context.Background()
+func checkRepositoryFileExists(ctx context.Context, c *client.AggregatedClient, repoId, file, branch string) error {
 	_, err := c.GitReposClient.GetItem(ctx, git.GetItemArgs{
 		RepositoryId: &repoId,
 		Path:         &file,
@@ -331,9 +308,9 @@ func shortTagName(tag string) string {
 }
 
 // updateGitRepository updates repository metadata (name, default branch, etc.).
-func updateGitRepository(clients *client.AggregatedClient, repository *git.GitRepository, project fmt.Stringer) (*git.GitRepository, error) {
+func updateGitRepository(ctx context.Context, clients *client.AggregatedClient, repository *git.GitRepository, project fmt.Stringer) (*git.GitRepository, error) {
 	return clients.GitReposClient.UpdateRepository(
-		clients.Ctx,
+		ctx,
 		git.UpdateRepositoryArgs{
 			NewRepositoryInfo: repository,
 			RepositoryId:      repository.Id,

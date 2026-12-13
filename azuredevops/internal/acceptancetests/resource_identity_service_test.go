@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -24,6 +24,7 @@ const identityServiceOptInEnv = "AZDO_TEST_IDENTITY_SERVICE_CREATE"
 
 func identityServiceDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -90,15 +91,13 @@ func checkIdentityServiceLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		got, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{IdentityId: converter.String(res.Primary.ID)})
+		got, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{IdentityId: converter.String(res.Primary.ID)})
 		if err != nil {
 			return fmt.Errorf("reading identity %s: %w", res.Primary.ID, err)
 		}
 		if got == nil || got.Id == nil || got.Id.String() != res.Primary.ID {
 			return fmt.Errorf("the service does not serve identity %s", res.Primary.ID)
 		}
-		url := fmt.Sprintf("%s/_apis/identities/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-identity-service", url, got)
 		return nil
 	}
 }

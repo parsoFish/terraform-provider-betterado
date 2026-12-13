@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"sort"
@@ -41,7 +42,7 @@ func TestAccTestVariable_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "allowed_values.1", "alpha"),
 					resource.TestCheckResourceAttr(tfNode, "allowed_values.2", "Mid"),
 					testVariableAccCheckAPI(tfNode, name, "first description", []string{"zeta", "alpha", "Mid"}),
-					captureTestVariableEvidence(tfNode),
+					checkTestVariableReadsBack(tfNode),
 				),
 			},
 			{
@@ -144,7 +145,7 @@ func testVariableAccCheckAPI(tfNode, wantName, wantDescription string, wantValue
 		if err != nil {
 			return fmt.Errorf("get direct client: %w", err)
 		}
-		v, err := clients.TestPlanClient.GetTestVariableById(clients.Ctx, testplan.GetTestVariableByIdArgs{
+		v, err := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
 			Project:        &projectID,
 			TestVariableId: &varID,
 		})
@@ -196,7 +197,7 @@ func testVariableAccCheckDestroyed(s *terraform.State) error {
 				return fmt.Errorf("test variable ID %q cannot be parsed: %v", res.Primary.ID, err)
 			}
 			projectID := res.Primary.Attributes["project_id"]
-			v, err := clients.TestPlanClient.GetTestVariableById(clients.Ctx, testplan.GetTestVariableByIdArgs{
+			v, err := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
 				Project:        &projectID,
 				TestVariableId: &varID,
 			})

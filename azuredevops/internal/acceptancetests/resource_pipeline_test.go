@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -42,7 +42,6 @@ func TestAccPipeline_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "url"),
 					resource.TestMatchResourceAttr(tfNode, "web_url", regexp.MustCompile(`_build/definition\?definitionId=\d+$`)),
 					pipelineAccCheckAgainstAPI(tfNode, name, `\tf-acc`),
-					capturePipelineEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency, no perpetual diff.
@@ -130,16 +129,7 @@ resource "betterado_pipeline" "test" {
 	})
 }
 
-// hclPipelineBasic returns a minimal Terraform config that creates a
-// betterado_pipeline in the standing shared fixture project (no new project
-// is created — the org sits at the 1000-project cap).
-// The pipeline references the default git repo of betterado-standing-demo
-// which always contains an azure-pipelines.yml file.
-func hclPipelineBasic(name string) string {
-	return hclPipelineWithName(name, `\tf-acc`)
-}
-
-// hclPipelineWithName is hclPipelineBasic with the pipeline's folder chosen by the caller and
+// hclPipelineWithName returns a betterado_pipeline config with the pipeline's folder chosen by the caller and
 // the repository type and path stated.
 func hclPipelineWithName(name, folder string) string {
 	return fmt.Sprintf(`
@@ -201,7 +191,7 @@ func pipelineAccFetch(s *terraform.State, tfNode string) (*adoPipelines.Pipeline
 	if err != nil {
 		return nil, fmt.Errorf("failed to build ADO client: %v", err)
 	}
-	return clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
+	return clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
 		Project:    &projectID,
 		PipelineId: &pipelineID,
 	})
@@ -270,7 +260,7 @@ func checkPipelineDestroyed(s *terraform.State) error {
 		projectID := res.Primary.Attributes["project_id"]
 
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
+			_, getErr := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{
 				Project:    &projectID,
 				PipelineId: &pipelineID,
 			})
@@ -288,41 +278,4 @@ func checkPipelineDestroyed(s *terraform.State) error {
 	}
 
 	return nil
-}
-
-// capturePipelineEvidence performs a real live API GET of the created pipeline
-// and persists the response as forge demo live-evidence (before the resource is
-// destroyed). Best-effort: a capture failure never fails the test.
-//
-// Satisfies AC2: CaptureLiveEvidence("acceptance-resource-pipeline", <GET URL>, <API response>)
-func capturePipelineEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		pipelineID, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-
-		pipeline, err := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{
-			Project:    &projectID,
-			PipelineId: &pipelineID,
-		})
-		if err != nil || pipeline == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/%d?api-version=7.1-preview.1", orgURL, projectID, pipelineID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-pipeline", url, pipeline)
-		return nil
-	}
 }

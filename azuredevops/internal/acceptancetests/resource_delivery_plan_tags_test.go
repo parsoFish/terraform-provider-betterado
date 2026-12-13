@@ -50,7 +50,7 @@ const deliveryPlanTagsEmptied = `
 // holds and, for the first one, its name and whether it is on.
 func deliveryPlanLiveTagStyles(node string, count int, firstName, firstColor string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		plan, _, err := deliveryPlanLive(s, node)
+		plan, err := deliveryPlanLive(s, node)
 		if err != nil {
 			return err
 		}

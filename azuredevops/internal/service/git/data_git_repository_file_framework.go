@@ -61,13 +61,9 @@ type gitRepositoryFileDataModel struct {
 	LastChangeCommitID types.String `tfsdk:"last_change_commit_id"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *gitRepositoryFileDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_repository_file"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *gitRepositoryFileDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -188,8 +184,6 @@ func gitRepositoryFileDataMetadataAttributes() map[string]schema.Attribute {
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *gitRepositoryFileDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -204,8 +198,6 @@ func (d *gitRepositoryFileDataSource) Configure(_ context.Context, req datasourc
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *gitRepositoryFileDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

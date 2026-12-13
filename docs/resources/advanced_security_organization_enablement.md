@@ -3,12 +3,12 @@
 page_title: "betterado_advanced_security_organization_enablement Resource - betterado"
 subcategory: ""
 description: |-
-  Manages whether Advanced Security (GitHub Secret Protection and GitHub Code Security) is enabled on repositories created in the organisation from now on. Turning either on bills the organisation per active committer of each repository created afterwards, and needs an Azure subscription linked to it. There is one set of settings per organisation. Destroying the resource switches both defaults off. Enabling the repositories that exist is done per repository with betterado_advanced_security_repository_enablement.
+  Adopts the Advanced Security settings the organisation already has when it is created (recording the two on-create defaults) and puts the recorded defaults back when it is destroyed; an imported resource has no recorded defaults, so destroy leaves them as they are. The settings control whether Advanced Security (GitHub Secret Protection and GitHub Code Security) is enabled on repositories created in the organisation from now on. Turning either on bills the organisation per active committer of each repository created afterwards, and needs an Azure subscription linked to it. There is one set of settings per organisation. Enabling the repositories that exist is done per repository with betterado_advanced_security_repository_enablement.
 ---
 
 # betterado_advanced_security_organization_enablement (Resource)
 
-Manages whether Advanced Security (GitHub Secret Protection and GitHub Code Security) is enabled on repositories created in the organisation from now on. Turning either on bills the organisation per active committer of each repository created afterwards, and needs an Azure subscription linked to it. There is one set of settings per organisation. Destroying the resource switches both defaults off. Enabling the repositories that exist is done per repository with `betterado_advanced_security_repository_enablement`.
+Adopts the Advanced Security settings the organisation already has when it is created (recording the two on-create defaults) and puts the recorded defaults back when it is destroyed; an imported resource has no recorded defaults, so destroy leaves them as they are. The settings control whether Advanced Security (GitHub Secret Protection and GitHub Code Security) is enabled on repositories created in the organisation from now on. Turning either on bills the organisation per active committer of each repository created afterwards, and needs an Azure subscription linked to it. There is one set of settings per organisation. Enabling the repositories that exist is done per repository with `betterado_advanced_security_repository_enablement`.
 
 ## Example Usage
 

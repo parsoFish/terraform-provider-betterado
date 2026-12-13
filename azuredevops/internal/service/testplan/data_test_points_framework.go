@@ -131,7 +131,7 @@ func (d *TestPointsDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		return
 	}
 
-	points, err := d.testPointsListAll(args)
+	points, err := d.testPointsListAll(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading test points", err.Error())
 		return
@@ -184,10 +184,10 @@ func testPointsFilters(ctx context.Context, model *testPointsDataModel, args *te
 }
 
 // testPointsListAll pages through the points of the suite.
-func (d *TestPointsDataSource) testPointsListAll(args testplan.GetPointsListArgs) ([]testplan.TestPoint, error) {
+func (d *TestPointsDataSource) testPointsListAll(ctx context.Context, args testplan.GetPointsListArgs) ([]testplan.TestPoint, error) {
 	all := []testplan.TestPoint{}
 	for page := 0; page < testPlansMaxPages; page++ {
-		got, err := d.client.TestPlanClient.GetPointsList(d.client.Ctx, args)
+		got, err := d.client.TestPlanClient.GetPointsList(ctx, args)
 		if err != nil {
 			return nil, err
 		}

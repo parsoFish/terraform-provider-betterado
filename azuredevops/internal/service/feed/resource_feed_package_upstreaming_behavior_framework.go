@@ -13,7 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 )
 
@@ -25,8 +27,8 @@ var (
 // feedPackageUpstreamingPollInterval and feedPackageUpstreamingPollTimeout bound
 // the wait for the service to serve a behaviour it has just accepted.
 var (
-	feedPackageUpstreamingPollInterval = 2 * time.Second
-	feedPackageUpstreamingPollTimeout  = 60 * time.Second
+	feedPackageUpstreamingPollInterval time.Duration // zero: the retry package's default
+	feedPackageUpstreamingPollTimeout  = time.Minute
 )
 
 func feedPackageUpstreamingProtocols() []string {
@@ -64,11 +66,12 @@ func (r *feedPackageUpstreamingBehaviorResource) Metadata(_ context.Context, req
 
 func (r *feedPackageUpstreamingBehaviorResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages whether versions of one package that come from the external upstream sources of a feed " +
+		Description: "Adopts the upstreaming behaviour the package already has when it is created (recording it) and puts the " +
+			"recorded behaviour back when it is destroyed; an imported resource has no recorded behaviour, so destroy leaves it as it is. " +
+			"Manages whether versions of one package that come from the external upstream sources of a feed " +
 			"are offered next to the versions held locally. It is the dependency-confusion control of Azure Artifacts: " +
 			"with auto, an externally published version of a package the feed already holds is not offered. " +
-			"The service keeps the setting per package, whether or not the package is in the feed yet. " +
-			"Destroying the resource sets the package back to auto, the service default.",
+			"The service keeps the setting per package, whether or not the package is in the feed yet.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -79,13 +82,13 @@ func (r *feedPackageUpstreamingBehaviorResource) Schema(_ context.Context, _ res
 				Required:      true,
 				Description:   "The ID (UUID) of the feed. Changing it recreates the resource.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Optional:      true,
 				Description:   "The ID (UUID) of the project the feed belongs to. Omit for an organisation-scoped feed. Changing it recreates the resource.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"protocol": schema.StringAttribute{
 				Required:      true,
@@ -145,24 +148,22 @@ func feedPackageUpstreamingID(a packageupstreaming.PackageArgs) string {
 // service acknowledges a write before every replica serves it. On timeout it
 // returns an error naming the value it kept seeing.
 func feedPackageUpstreamingAwait(ctx context.Context, c packageupstreaming.Client, args packageupstreaming.PackageArgs, want string) error {
-	deadline := time.Now().Add(feedPackageUpstreamingPollTimeout)
-	for {
-		got, err := c.Get(ctx, args)
-		if err != nil {
-			return err
-		}
-		if got == want {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("the service still serves %q after %s, want %q", got, feedPackageUpstreamingPollTimeout, want)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(feedPackageUpstreamingPollInterval):
-		}
-	}
+	var got string
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the upstreaming behaviour to be %q", want),
+		Timeout:  feedPackageUpstreamingPollTimeout,
+		Interval: feedPackageUpstreamingPollInterval,
+		// Replicas answer one at a time: a read that shows the write was followed by a stale one
+		// (the refresh after the apply planned the old value back), so three in a row must agree.
+		Stable: 3,
+	}, func(ctx context.Context) (bool, error) {
+		var err error
+		got, err = c.Get(ctx, args)
+		return got == want, err
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the service still serves %q after %s, want %q", got, t.Timeout, want)
+	})
 }
 
 // apply writes the behaviour and waits until it is served.
@@ -189,11 +190,30 @@ func (r *feedPackageUpstreamingBehaviorResource) Create(ctx context.Context, req
 		resp.Diagnostics.AddError("Invalid package", err.Error())
 		return
 	}
-	if err := r.apply(ctx, plan, plan.VersionsFromExternalUpstreams.ValueString()); err != nil {
+	// The package has a behaviour before Terraform manages it: record it so that
+	// destroying the resource puts it back.
+	prior, err := r.client.PackageUpstreamingClient.Get(ctx, args)
+	if err != nil {
+		resp.Diagnostics.AddError("Create error", fmt.Sprintf("reading the upstreaming behaviour of %s package %s before adopting it: %s", args.Protocol, args.PackageName, err))
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, feedAdoptionPriorKey, prior)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	want := plan.VersionsFromExternalUpstreams.ValueString()
+	if err := r.client.PackageUpstreamingClient.Set(ctx, args, want); err != nil {
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("setting the upstreaming behaviour of %s package %s: %s", args.Protocol, args.PackageName, err))
 		return
 	}
+	// The write is accepted: keep the state (and with it the record) before the
+	// wait for the service to serve it, which can still fail.
 	plan.ID = types.StringValue(feedPackageUpstreamingID(args))
+	resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &plan)...)
+	if err := feedPackageUpstreamingAwait(ctx, r.client.PackageUpstreamingClient, args, want); err != nil {
+		resp.Diagnostics.AddError("Create error", fmt.Sprintf("setting the upstreaming behaviour of %s package %s: %s", args.Protocol, args.PackageName, err))
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -210,7 +230,7 @@ func (r *feedPackageUpstreamingBehaviorResource) Read(ctx context.Context, req r
 	args := feedPackageUpstreamingArgs(state)
 	got, err := r.client.PackageUpstreamingClient.Get(ctx, args)
 	if err != nil {
-		if utils.ResponseWasNotFound(err) || cargo.IsNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -242,7 +262,8 @@ func (r *feedPackageUpstreamingBehaviorResource) Update(ctx context.Context, req
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete sets the package back to the service default; the service has no removal.
+// Delete puts back the behaviour the package had when the resource adopted it.
+// A resource that was imported has no record and leaves the behaviour as it is.
 func (r *feedPackageUpstreamingBehaviorResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil || r.client.PackageUpstreamingClient == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_feed_package_upstreaming_behavior Delete: provider client not configured")
@@ -254,12 +275,16 @@ func (r *feedPackageUpstreamingBehaviorResource) Delete(ctx context.Context, req
 		return
 	}
 	args := feedPackageUpstreamingArgs(state)
-	if err := r.apply(ctx, state, packageupstreaming.BehaviorAuto); err != nil {
-		if utils.ResponseWasNotFound(err) || cargo.IsNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("resetting the upstreaming behaviour of %s package %s: %s", args.Protocol, args.PackageName, err))
-	}
+	c := r.client.PackageUpstreamingClient
+	resp.Diagnostics.Append(adoption.Restore(ctx, req.Private, adoption.Plan[string]{
+		What:    fmt.Sprintf("upstreaming behaviour of %s package %s", args.Protocol, args.PackageName),
+		Key:     feedAdoptionPriorKey,
+		Put:     func(ctx context.Context, want string) error { return c.Set(ctx, args, want) },
+		Get:     func(ctx context.Context) (string, error) { return c.Get(ctx, args) },
+		Matches: func(want, got string) bool { return want == got },
+		Gone:    utils.ResponseWasNotFound,
+		Timeout: feedPackageUpstreamingPollTimeout, Interval: feedPackageUpstreamingPollInterval,
+	})...)
 }
 
 // ImportState takes "[<projectId>/]<feedId>/<protocol>/<packageName>". The

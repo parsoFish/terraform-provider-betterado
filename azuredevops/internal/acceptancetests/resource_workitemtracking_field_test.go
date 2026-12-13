@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -16,41 +17,12 @@ import (
 )
 
 // getFieldDirectClient builds an AggregatedClient directly from AZDO env vars.
-// ProtoV6ProviderFactories does not expose Meta(), so CheckDestroy functions must
-// build their own client.
+// The provider the test harness starts runs in another process, so CheckDestroy
+// functions build their own client.
 func getFieldDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
-
-// captureFieldEvidence performs a live API GET of the created field and persists
-// the response as forge demo live-evidence. Best-effort: failure never fails the test.
-func captureFieldEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		referenceName := res.Primary.ID
-		clients, clientErr := getFieldDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort: evidence capture never fails the test
-		}
-		field, fieldErr := clients.WorkItemTrackingClient.GetWorkItemField(clients.Ctx, workitemtracking.GetWorkItemFieldArgs{
-			FieldNameOrRefName: &referenceName,
-		})
-		if fieldErr != nil || field == nil {
-			return nil //nolint:nilerr // best-effort: evidence capture never fails the test
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		url := fmt.Sprintf("%s/_apis/wit/fields/%s?api-version=7.1", orgURL, referenceName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtracking-field", url, field)
-		return nil
-	}
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 func TestAccWorkItemTrackingField_Basic(t *testing.T) {
@@ -82,8 +54,6 @@ func TestAccWorkItemTrackingField_Basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "is_queryable"),
 					resource.TestCheckResourceAttrSet(tfNode, "is_identity"),
 					resource.TestCheckResourceAttrSet(tfNode, "is_picklist"),
-					// Live evidence capture
-					captureFieldEvidence(tfNode),
 				),
 			},
 			{
@@ -639,7 +609,7 @@ func checkFieldAndListDestroyed(s *terraform.State) error {
 // *after* terraform destroys the resource but *before* the state is wiped clean. The service can still
 // serve a deleted field for a few seconds, so the lookup is retried until it reports not found.
 func checkFieldDestroyed(s *terraform.State) error {
-	// ProtoV6ProviderFactories does not expose Meta(), so we build a direct client.
+	// Build a direct client.
 	clients, err := getFieldDirectClient()
 	if err != nil {
 		return fmt.Errorf("checkFieldDestroyed: failed to build ADO client: %v", err)
@@ -653,7 +623,7 @@ func checkFieldDestroyed(s *terraform.State) error {
 		referenceName := res.Primary.ID
 
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.WorkItemTrackingClient.GetWorkItemField(clients.Ctx, workitemtracking.GetWorkItemFieldArgs{
+			_, getErr := clients.WorkItemTrackingClient.GetWorkItemField(context.Background(), workitemtracking.GetWorkItemFieldArgs{
 				FieldNameOrRefName: &referenceName,
 			})
 			if utils.ResponseWasNotFound(getErr) {

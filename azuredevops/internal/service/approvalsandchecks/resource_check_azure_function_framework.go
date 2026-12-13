@@ -108,7 +108,7 @@ func (r *AzureFunctionCheckResource) Schema(_ context.Context, _ resource.Schema
 	}
 	attrs["headers"] = schema.StringAttribute{
 		Optional:    true,
-		Description: "The request headers, as a JSON object.",
+		Description: "The request headers, as a JSON object. The service stores and returns them in clear text and they are shown in plans and state, so they are not a place for a credential: send the function key in `function_key` (sensitive) and reference any other secret as a `$(variable)` of the linked variable group (`variable_group_name`).",
 	}
 	attrs["query_parameters"] = schema.StringAttribute{
 		Optional:    true,

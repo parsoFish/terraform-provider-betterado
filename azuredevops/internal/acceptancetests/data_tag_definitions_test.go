@@ -4,7 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -88,9 +87,6 @@ func TestAccTagDefinitions_DataSource_basic(t *testing.T) {
 						if all[name] != "true" || all[name+"-retired"] != "false" {
 							return fmt.Errorf("full listing = %v, want %q active and %q inactive", all, name, name+"-retired")
 						}
-						rs := s.RootModule().Resources["data.betterado_tag_definitions.all"]
-						url := fmt.Sprintf("%s/_apis/Tagging/scopes/%s/tags?includeInactive=true", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-						_ = testutils.CaptureLiveEvidence("acceptance-data-tag-definitions", url, rs.Primary.Attributes)
 						return nil
 					},
 				),

@@ -197,7 +197,7 @@ func dashboardGroupPermission(group *azdodashboard.DashboardGroup) types.String 
 // dashboardGroupFlattenEntries lists the dashboards of group as the resource manages them: every dashboard
 // in the service's order when all is set, otherwise only those whose id is in keep, in keep's order.
 // A kept dashboard the group no longer holds is left out.
-func dashboardGroupFlattenEntries(group *azdodashboard.DashboardGroup, keep []string, all bool) (types.List, diag.Diagnostics) {
+func dashboardGroupFlattenEntries(ctx context.Context, group *azdodashboard.DashboardGroup, keep []string, all bool) (types.List, diag.Diagnostics) {
 	byKey := map[string]azdodashboard.DashboardGroupEntry{}
 	var order []string // the ids to list, as spelled in keep when they come from it
 	if group != nil && group.DashboardEntries != nil {
@@ -226,11 +226,11 @@ func dashboardGroupFlattenEntries(group *azdodashboard.DashboardGroup, keep []st
 			Position:    dashboardGroupInt(entry.Position),
 		})
 	}
-	return types.ListValueFrom(context.Background(), types.ObjectType{AttrTypes: dashboardGroupEntryAttrTypes}, models)
+	return types.ListValueFrom(ctx, types.ObjectType{AttrTypes: dashboardGroupEntryAttrTypes}, models)
 }
 
 // dashboardGroupFlattenDataEntries lists every dashboard of group with what the service reports of it.
-func dashboardGroupFlattenDataEntries(group *azdodashboard.DashboardGroup) (types.List, diag.Diagnostics) {
+func dashboardGroupFlattenDataEntries(ctx context.Context, group *azdodashboard.DashboardGroup) (types.List, diag.Diagnostics) {
 	models := []dashboardGroupDataEntryModel{}
 	if group != nil && group.DashboardEntries != nil {
 		for _, entry := range *group.DashboardEntries {
@@ -243,7 +243,7 @@ func dashboardGroupFlattenDataEntries(group *azdodashboard.DashboardGroup) (type
 			})
 		}
 	}
-	return types.ListValueFrom(context.Background(), types.ObjectType{AttrTypes: dashboardGroupDataEntryAttrTypes}, models)
+	return types.ListValueFrom(ctx, types.ObjectType{AttrTypes: dashboardGroupDataEntryAttrTypes}, models)
 }
 
 // dashboardGroupDesiredIDs is the ids of the managed entries, in order.

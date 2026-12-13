@@ -36,7 +36,7 @@ func groupLicensingRulesTestClients(t *testing.T) (*azdosdkmocks.MockLicensingru
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	rules := azdosdkmocks.NewMockLicensingruleClient(ctrl)
-	return rules, &client.AggregatedClient{LicensingRuleClient: rules, Ctx: context.Background()}
+	return rules, &client.AggregatedClient{LicensingRuleClient: rules}
 }
 
 // The request carries every descriptor, sorted, and the answer keeps only the
@@ -44,7 +44,7 @@ func groupLicensingRulesTestClients(t *testing.T) (*azdosdkmocks.MockLicensingru
 func TestGroupLicensingRulesDataSource_Read_SendsSortedDescriptorsAndSkipsEmptyEntries(t *testing.T) {
 	rules, clients := groupLicensingRulesTestClients(t)
 	rules.EXPECT().
-		LookupGroupLicensingRules(clients.Ctx, licensingrule.LookupGroupLicensingRulesArgs{
+		LookupGroupLicensingRules(context.Background(), licensingrule.LookupGroupLicensingRulesArgs{
 			Lookup: &licensingrule.GraphSubjectLookup{LookupKeys: &[]licensingrule.GraphSubjectLookupKey{
 				{Descriptor: converter.String("vssgp.a")},
 				{Descriptor: converter.String("vssgp.b")},
@@ -76,7 +76,7 @@ func TestGroupLicensingRulesDataSource_Read_SendsSortedDescriptorsAndSkipsEmptyE
 
 func TestGroupLicensingRulesDataSource_Read_NoRulesFoundIsEmptyNotNull(t *testing.T) {
 	rules, clients := groupLicensingRulesTestClients(t)
-	rules.EXPECT().LookupGroupLicensingRules(clients.Ctx, gomock.Any()).Return(&[]licensingrule.GroupLicensingRule{}, nil)
+	rules.EXPECT().LookupGroupLicensingRules(context.Background(), gomock.Any()).Return(&[]licensingrule.GroupLicensingRule{}, nil)
 
 	var out groupLicensingRulesDataModel
 	resp := licensingTestRead(t, NewGroupLicensingRulesDataSource(), clients, &groupLicensingRulesDataModel{
@@ -89,7 +89,7 @@ func TestGroupLicensingRulesDataSource_Read_NoRulesFoundIsEmptyNotNull(t *testin
 
 func TestGroupLicensingRulesDataSource_Read_ServiceErrorIsReturned(t *testing.T) {
 	rules, clients := groupLicensingRulesTestClients(t)
-	rules.EXPECT().LookupGroupLicensingRules(clients.Ctx, gomock.Any()).Return(nil, errors.New("lookup refused"))
+	rules.EXPECT().LookupGroupLicensingRules(context.Background(), gomock.Any()).Return(nil, errors.New("lookup refused"))
 
 	resp := licensingTestRead(t, NewGroupLicensingRulesDataSource(), clients, &groupLicensingRulesDataModel{
 		SubjectDescriptors: groupLicensingRulesTestDescriptors("vssgp.a"),

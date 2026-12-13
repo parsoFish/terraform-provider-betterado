@@ -39,7 +39,6 @@ func TestAccServiceEndpointDockerhost_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Certificate"),
 					resource.TestCheckResourceAttrSet(node, "id"),
-					se28CaptureEndpointEvidence("acceptance-resource-serviceendpoint-dockerhost", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

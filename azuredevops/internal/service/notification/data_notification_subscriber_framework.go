@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -42,7 +42,7 @@ func (d *notificationSubscriberDataSource) Schema(_ context.Context, _ datasourc
 				Required:    true,
 				Description: "The id (GUID) of the user or group (team).",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(notificationSubscriberUUIDRegexp, "must be a GUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"delivery_preference": schema.StringAttribute{

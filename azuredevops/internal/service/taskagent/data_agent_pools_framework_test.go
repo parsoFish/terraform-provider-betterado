@@ -37,23 +37,7 @@ func agentPoolsDSConfig() agentPoolsDataModel {
 
 func agentPoolsDSRead(t *testing.T, mock *azdosdkmocks.MockTaskagentClient, cfg agentPoolsDataModel) (*datasource.ReadResponse, agentPoolsDataModel) {
 	t.Helper()
-	d := &AgentPoolsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
-	schemaResp := datasource.SchemaResponse{}
-	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)
-
-	// The list attribute is computed: a configuration carries it as null.
-	st := tfsdk.State{Schema: schemaResp.Schema}
-	require.False(t, st.Set(context.Background(), cfg).HasError())
-	config := tfsdk.Config{Schema: schemaResp.Schema, Raw: st.Raw}
-
-	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
-	d.Read(context.Background(), datasource.ReadRequest{Config: config}, resp)
-	var got agentPoolsDataModel
-	if !resp.Diagnostics.HasError() {
-		require.False(t, resp.State.Get(context.Background(), &got).HasError())
-	}
-	return resp, got
+	return dataSourceReadModel(t, &AgentPoolsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}, cfg)
 }
 
 func agentPoolsDSStrings(t *testing.T, values ...string) types.Set {

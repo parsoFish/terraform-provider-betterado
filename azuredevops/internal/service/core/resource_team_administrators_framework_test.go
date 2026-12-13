@@ -128,7 +128,7 @@ func TestTeamAdministratorsResource_DeleteToleratesAGoneTeam(t *testing.T) {
 	t.Parallel()
 	mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
 	mock.EXPECT().GetTeam(gomock.Any(), gomock.Any()).Return(nil, notFoundErr())
-	r := &TeamAdministratorsResource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+	r := &TeamAdministratorsResource{client: &client.AggregatedClient{CoreClient: mock}}
 
 	schemaResp := &resource.SchemaResponse{}
 	r.Schema(context.Background(), resource.SchemaRequest{}, schemaResp)
@@ -143,7 +143,7 @@ func TestTeamAdministratorsResource_DeleteReturnsOtherErrors(t *testing.T) {
 	t.Parallel()
 	mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
 	mock.EXPECT().GetTeam(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-	r := &TeamAdministratorsResource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+	r := &TeamAdministratorsResource{client: &client.AggregatedClient{CoreClient: mock}}
 
 	schemaResp := &resource.SchemaResponse{}
 	r.Schema(context.Background(), resource.SchemaRequest{}, schemaResp)
@@ -158,7 +158,7 @@ func TestTeamAdministratorsResource_ReadRemovesAGoneTeam(t *testing.T) {
 	t.Parallel()
 	mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
 	mock.EXPECT().GetTeam(gomock.Any(), gomock.Any()).Return(nil, notFoundErr())
-	r := &TeamAdministratorsResource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+	r := &TeamAdministratorsResource{client: &client.AggregatedClient{CoreClient: mock}}
 
 	schemaResp := &resource.SchemaResponse{}
 	r.Schema(context.Background(), resource.SchemaRequest{}, schemaResp)

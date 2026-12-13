@@ -21,7 +21,7 @@ import (
 
 func wiqDataRead(t *testing.T, mock *azdosdkmocks.MockWorkitemtrackingClient, id, queryPath string) (*datasource.ReadResponse, workItemQueryDataModel) {
 	t.Helper()
-	d := &WorkItemQueryDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}
+	d := &WorkItemQueryDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}
 	var schemaResp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)

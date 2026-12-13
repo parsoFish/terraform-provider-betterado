@@ -87,7 +87,7 @@ func (d *RestAPIDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"connected_service_name":          restAPIDataComputedString("The name of the service connection the check calls."),
 			"method":                          restAPIDataComputedString("The HTTP method of the call."),
 			"body":                            restAPIDataComputedString("The request body."),
-			"headers":                         restAPIDataComputedString("The request headers, as JSON."),
+			"headers":                         restAPIDataComputedString("The request headers, as JSON. The service stores and returns them in clear text, so they are shown in state: a credential does not belong here (see `connected_service_name` and `variable_group_name` of the resource)."),
 			"retry_interval":                  schema.Int64Attribute{Computed: true, Description: "Minutes between retries (ApiResponse completion only)."},
 			"success_criteria":                restAPIDataComputedString("The expression that decides success (ApiResponse completion only)."),
 			"url_suffix":                      restAPIDataComputedString("The string appended to the service connection URL."),
@@ -156,12 +156,12 @@ func (d *RestAPIDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	var check *pipelineschecksextras.CheckConfiguration
 	var err error
 	if !model.ID.IsNull() {
-		check, err = d.readByID(projectID, model.ID.ValueString())
+		check, err = d.readByID(ctx, projectID, model.ID.ValueString())
 		if err == nil && !model.DisplayName.IsNull() && restAPICheckDisplayName(check) != model.DisplayName.ValueString() {
 			err = fmt.Errorf("check configuration %s has display_name %q, not %q", model.ID.ValueString(), restAPICheckDisplayName(check), model.DisplayName.ValueString())
 		}
 	} else {
-		check, err = d.readByTarget(projectID, model.TargetResourceID.ValueString(), model.TargetResourceType.ValueString(), model.DisplayName)
+		check, err = d.readByTarget(ctx, projectID, model.TargetResourceID.ValueString(), model.TargetResourceType.ValueString(), model.DisplayName)
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading REST API check", err.Error())
@@ -175,12 +175,12 @@ func (d *RestAPIDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-func (d *RestAPIDataSource) readByID(projectID, rawID string) (*pipelineschecksextras.CheckConfiguration, error) {
+func (d *RestAPIDataSource) readByID(ctx context.Context, projectID, rawID string) (*pipelineschecksextras.CheckConfiguration, error) {
 	id, err := strconv.Atoi(rawID)
 	if err != nil {
 		return nil, fmt.Errorf("check id must be an integer, got %q", rawID)
 	}
-	check, notFound, err := readCheckFromAPI(d.client, projectID, id)
+	check, notFound, err := readCheckFromAPI(ctx, d.client, projectID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -193,9 +193,9 @@ func (d *RestAPIDataSource) readByID(projectID, rawID string) (*pipelinescheckse
 	return check, nil
 }
 
-func (d *RestAPIDataSource) readByTarget(projectID, targetID, targetType string, displayName types.String) (*pipelineschecksextras.CheckConfiguration, error) {
+func (d *RestAPIDataSource) readByTarget(ctx context.Context, projectID, targetID, targetType string, displayName types.String) (*pipelineschecksextras.CheckConfiguration, error) {
 	expand := pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings
-	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(d.client.Ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
+	checks, err := d.client.PipelinesChecksClientExtras.GetCheckConfigurationsOnResource(ctx, pipelineschecksextras.GetCheckConfigurationsOnResourceArgs{
 		Project: &projectID, ResourceType: &targetType, ResourceId: &targetID, Expand: &expand,
 	})
 	if err != nil {

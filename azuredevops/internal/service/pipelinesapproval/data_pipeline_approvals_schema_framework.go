@@ -12,11 +12,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adoApproval "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinesapproval"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 const (
 	// pipelineApprovalsUUIDPattern matches the canonical textual form of a UUID.
-	pipelineApprovalsUUIDPattern = `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`
 	// pipelineApprovalsRunIDPattern matches a pipeline run id: a positive integer without sign or padding.
 	pipelineApprovalsRunIDPattern = `^[1-9][0-9]*$`
 	// pipelineApprovalsExpandPattern matches the values of the service's $expand parameter.
@@ -156,7 +156,7 @@ func (d *PipelineApprovalsDataSource) Schema(_ context.Context, _ datasource.Sch
 				MarkdownDescription: "UUIDs of the approvals to return.",
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
-					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(regexp.MustCompile(pipelineApprovalsUUIDPattern), "must be a UUID")),
+					setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"assigned_to": schema.SetAttribute{

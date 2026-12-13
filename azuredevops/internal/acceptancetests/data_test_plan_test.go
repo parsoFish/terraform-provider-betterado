@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -47,7 +46,7 @@ func TestAccTestPlanDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(ds, "root_suite_id", res, "root_suite_id"),
 					resource.TestCheckResourceAttrPair(ds, "root_suite_name", res, "root_suite_name"),
 					resource.TestCheckResourceAttrSet(ds, "root_suite_name"),
-					captureTestPlanDataEvidence(ds),
+					checkTestPlanDataReadsBack(ds),
 				),
 			},
 			{Config: hclTestPlanDataSource(name), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -77,33 +76,30 @@ data "betterado_test_plan" "test" {
 `, name, SharedFixtureProjectName)
 }
 
-// captureTestPlanDataEvidence stores the service's own view of the plan the
-// data source resolved.
-func captureTestPlanDataEvidence(tfNode string) resource.TestCheckFunc {
+// checkTestPlanDataReadsBack reads the plan the data source describes straight from the API and fails when the
+// state, the plan id or the API read is wrong.
+func checkTestPlanDataReadsBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
-			return fmt.Errorf("captureTestPlanDataEvidence: %s not in state", tfNode)
+			return fmt.Errorf("checkTestPlanDataReadsBack: %s not in state", tfNode)
 		}
 		planID, err := strconv.Atoi(res.Primary.Attributes["plan_id"])
 		if err != nil {
-			return fmt.Errorf("captureTestPlanDataEvidence: plan_id: %w", err)
+			return fmt.Errorf("checkTestPlanDataReadsBack: plan_id: %w", err)
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		clients, err := getDirectClient()
 		if err != nil {
-			return fmt.Errorf("captureTestPlanDataEvidence: build client: %w", err)
+			return fmt.Errorf("checkTestPlanDataReadsBack: build client: %w", err)
 		}
-		plan, err := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
+		_, err = clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
 			Project: &projectID,
 			PlanId:  &planID,
 		})
 		if err != nil {
-			return fmt.Errorf("captureTestPlanDataEvidence: GetTestPlanById(%d): %w", planID, err)
+			return fmt.Errorf("checkTestPlanDataReadsBack: GetTestPlanById(%d): %w", planID, err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/testplan/plans/%d?api-version=7.1", orgURL, projectID, planID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test_plan", url, plan)
 		return nil
 	}
 }

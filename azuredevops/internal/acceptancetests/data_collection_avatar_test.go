@@ -56,7 +56,7 @@ data "betterado_collection_avatar" "test" {
 }
 
 // collectionAvatarDataMatchesLive compares the data source with a direct read of
-// the avatar route and captures the evidence (size and digest only).
+// the avatar route (size and digest only).
 func collectionAvatarDataMatchesLive(t *testing.T, addr string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[addr]
@@ -73,8 +73,6 @@ func collectionAvatarDataMatchesLive(t *testing.T, addr string) resource.TestChe
 		if got := rs.Primary.Attributes["size_bytes"]; got != strconv.Itoa(len(live.Data)) {
 			return fmt.Errorf("size_bytes = %s, live avatar has %d bytes", got, len(live.Data))
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-collection-avatar", "GET _apis/Organization/Collections/{collectionId}/Avatar",
-			map[string]interface{}{"content_type": live.ContentType, "size_bytes": len(live.Data)})
 		return nil
 	}
 }

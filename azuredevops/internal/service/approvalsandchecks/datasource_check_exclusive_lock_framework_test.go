@@ -32,7 +32,7 @@ func newExclusiveLockDataTestHarness(t *testing.T) exclusiveLockDataTestHarness 
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)
 	mock := azdosdkmocks.NewMockPipelineschecksextrasClient(gomock.NewController(t))
 	return exclusiveLockDataTestHarness{
-		d:      &ExclusiveLockDataSource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock, Ctx: context.Background()}},
+		d:      &ExclusiveLockDataSource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock}},
 		mock:   mock,
 		schema: sch.Schema,
 	}

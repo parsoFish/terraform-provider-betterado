@@ -15,11 +15,13 @@ import (
 // resource set on the fixture project. Every project tags test owns the fixture's
 // whole tag set, so this one runs serially with them (resource.Test).
 func TestAccProjectTagsDataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
 	dataNode := "data.betterado_project_tags.test"
 
 	resource.Test(t, resource.TestCase{

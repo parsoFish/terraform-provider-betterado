@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -52,7 +52,6 @@ func TestAccAzureDevOpsSecurityroles_DataSource_Securityrole_Assignments(t *test
 						"access_display_name":    "Assigned",
 					}),
 					checkSecRoleAssignmentIdentity(tfNode, groupNode),
-					captureSecurityRoleAssignmentsEvidence(tfNode),
 				),
 			},
 			{
@@ -118,7 +117,7 @@ func checkSecRoleAssignmentIdentity(tfNode, groupNode string) resource.TestCheck
 			return fmt.Errorf("building direct client: %w", err)
 		}
 		scope, resourceID := ds.Primary.Attributes["scope"], ds.Primary.Attributes["resource_id"]
-		live, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(clients.Ctx, &sdkroles.ListSecurityRoleAssignmentsArgs{
+		live, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(context.Background(), &sdkroles.ListSecurityRoleAssignmentsArgs{
 			Scope: &scope, ResourceId: &resourceID,
 		})
 		if err != nil {
@@ -168,7 +167,7 @@ func checkSecRoleEnvironmentDestroyed(s *terraform.State) error {
 		project := res.Primary.Attributes["project_id"]
 		// The service can keep serving a deleted environment for a few seconds.
 		if err := testutils.EventuallyGone(func() error {
-			if _, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+			if _, err := clients.TaskAgentClient.GetEnvironmentById(context.Background(), taskagent.GetEnvironmentByIdArgs{
 				Project:       converter.String(project),
 				EnvironmentId: &id,
 			}); err == nil {
@@ -180,30 +179,4 @@ func checkSecRoleEnvironmentDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureSecurityRoleAssignmentsEvidence records the live assignments list as
-// demo evidence. Best-effort: a failure never fails the test.
-func captureSecurityRoleAssignmentsEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		ds, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		clients, err := secRoleDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		scope, resourceID := ds.Primary.Attributes["scope"], ds.Primary.Attributes["resource_id"]
-		live, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(clients.Ctx, &sdkroles.ListSecurityRoleAssignmentsArgs{
-			Scope: &scope, ResourceId: &resourceID,
-		})
-		if err != nil || live == nil {
-			return nil //nolint:nilerr
-		}
-		url := fmt.Sprintf("%s/_apis/securityroles/scopes/%s/roleassignments/resources/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), scope, resourceID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-securityrole-assignments", url, *live)
-		return nil
-	}
 }

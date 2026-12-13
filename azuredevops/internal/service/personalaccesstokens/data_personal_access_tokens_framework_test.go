@@ -112,7 +112,7 @@ func personalAccessTokensToken(n byte, display string) delegatedauthorization.Se
 }
 
 func personalAccessTokensAgg(fake tokenadmin.Client) *client.AggregatedClient {
-	return &client.AggregatedClient{TokenAdminClient: fake, Ctx: context.Background()}
+	return &client.AggregatedClient{TokenAdminClient: fake}
 }
 
 func personalAccessTokensEntries(t *testing.T, resp *datasource.ReadResponse) []personalAccessTokenEntry {

@@ -69,13 +69,13 @@ func flattenUserEntitlementAccount(ae *licensing.AccountEntitlement) (types.Obje
 // userEntitlementAccountFetch reads the licensing view of one user. The service
 // answering that the user has no account entitlement gives a null object; any
 // other failure is an error.
-func userEntitlementAccountFetch(c *client.AggregatedClient, id uuid.UUID) (types.Object, diag.Diagnostics) {
+func userEntitlementAccountFetch(ctx context.Context, c *client.AggregatedClient, id uuid.UUID) (types.Object, diag.Diagnostics) {
 	if c.LicensingClient == nil {
 		return types.ObjectNull(userEntitlementAccountAttrTypes), diag.Diagnostics{
 			diag.NewErrorDiagnostic("Licensing client not configured", "The provider has no licensing client."),
 		}
 	}
-	ae, err := c.LicensingClient.GetAccountEntitlement(c.Ctx, licensing.GetAccountEntitlementArgs{UserId: &id})
+	ae, err := c.LicensingClient.GetAccountEntitlement(ctx, licensing.GetAccountEntitlementArgs{UserId: &id})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return types.ObjectNull(userEntitlementAccountAttrTypes), nil
@@ -98,7 +98,7 @@ func flattenUserEntitlementWithAccount(ctx context.Context, c *client.Aggregated
 		model.AccountEntitlement = types.ObjectNull(userEntitlementAccountAttrTypes)
 		return diags
 	}
-	account, accountDiags := userEntitlementAccountFetch(c, *ue.Id)
+	account, accountDiags := userEntitlementAccountFetch(ctx, c, *ue.Id)
 	diags.Append(accountDiags...)
 	model.AccountEntitlement = account
 	return diags

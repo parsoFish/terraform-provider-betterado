@@ -43,9 +43,9 @@ func fileContainerRead(t *testing.T, ds datasource.DataSource, fake *fileContain
 	ctx := context.Background()
 	switch d := ds.(type) {
 	case *FileContainersDataSource:
-		d.client = &client.AggregatedClient{FileContainersClient: fake, Ctx: ctx}
+		d.client = &client.AggregatedClient{FileContainersClient: fake}
 	case *FileContainerItemsDataSource:
-		d.client = &client.AggregatedClient{FileContainersClient: fake, Ctx: ctx}
+		d.client = &client.AggregatedClient{FileContainersClient: fake}
 	}
 	var sResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &sResp)

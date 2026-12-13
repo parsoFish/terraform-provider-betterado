@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -15,43 +15,17 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
-// witp13Client builds an aggregated client from the environment, for read-back and evidence.
+// witp13Client builds an aggregated client from the environment, for the read-back helpers.
 func witp13Client() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // witp13CheckDestroyed is the CheckDestroy of the tests that create a process: the process (and
 // with it everything customized in it) must be gone.
 func witp13CheckDestroyed(s *terraform.State) error {
 	return testutils.EventuallyGone(func() error { return testutils.CheckProcessDestroyed(s) })
-}
-
-// witp13Evidence records the live API response behind a read-back, best effort by contract: fetch
-// returns the REST URL it read and the response, and any error just skips the capture.
-func witp13Evidence(label string, fetch func(c *client.AggregatedClient, s *terraform.State) (string, interface{}, error)) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		c, err := witp13Client()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort: evidence never fails the test
-		}
-		path, response, err := fetch(c, s)
-		if err != nil || response == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-		_ = testutils.CaptureLiveEvidence(label, strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")+"/"+path, response)
-		return nil
-	}
-}
-
-// witp13ProcessID is the id of the process resource "betterado_workitemtrackingprocess_process.test".
-func witp13ProcessID(s *terraform.State) (string, error) {
-	res, ok := s.RootModule().Resources["betterado_workitemtrackingprocess_process.test"]
-	if !ok {
-		return "", fmt.Errorf("betterado_workitemtrackingprocess_process.test not found in state")
-	}
-	return res.Primary.ID, nil
 }
 
 // witp13NestedListHas asserts that some entry of a nested list attribute of tfNode has

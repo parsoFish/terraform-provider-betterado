@@ -48,7 +48,6 @@ func pipelineAnalysisRead(t *testing.T, ds datasource.DataSource, cfg map[string
 	return resp
 }
 
-// pipelineAnalysisSchema returns the schema of the data source.
 func pipelineAnalysisSchema(t *testing.T, ds datasource.DataSource) datasource.SchemaResponse {
 	t.Helper()
 	var resp datasource.SchemaResponse

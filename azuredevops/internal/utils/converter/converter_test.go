@@ -97,25 +97,6 @@ func TestASCIIToIntPtrErrorCase(t *testing.T) {
 	}
 }
 
-func TestStringFromInterface_StringValue(t *testing.T) {
-	value := "Hello World"
-	valuePtr := StringFromInterface(value)
-	if value != *valuePtr {
-		t.Errorf("The pointer returned references a different value")
-	}
-}
-
-func TestStringFromInterface_InterfaceValue(t *testing.T) {
-	value := "Hello World"
-	var interfaceValue interface{}
-
-	interfaceValue = value
-	valuePtr := StringFromInterface(interfaceValue)
-	if value != *valuePtr {
-		t.Errorf("The pointer returned references a different value")
-	}
-}
-
 type encodeTestType struct {
 	plainString   string
 	encodedString string
@@ -218,11 +199,9 @@ func TestEncodeDecodeUtf16HexString_RoundTrip(t *testing.T) {
 
 	for _, original := range testStrings {
 		t.Run(fmt.Sprintf("RoundTrip_%s", original), func(t *testing.T) {
-			// Encode
 			encoded, err := EncodeUtf16HexString(original)
 			assert.Nil(t, err, "Encoding should not error")
 
-			// Decode
 			decoded, err := DecodeUtf16HexString(encoded)
 			assert.Nil(t, err, "Decoding should not error")
 

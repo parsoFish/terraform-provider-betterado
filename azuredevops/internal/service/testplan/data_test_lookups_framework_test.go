@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/stretchr/testify/assert"
@@ -36,7 +35,7 @@ func (f *test09LookupsFake) GetResolutionStates(_ context.Context, project strin
 }
 
 func test09LookupsClient(f *test09LookupsFake) *client.AggregatedClient {
-	return &client.AggregatedClient{TestLookupsClient: f, Ctx: context.Background()}
+	return &client.AggregatedClient{TestLookupsClient: f}
 }
 
 func test09LookupElems(t *testing.T, list types.List) (ids []int64, names []string) {
@@ -49,20 +48,6 @@ func test09LookupElems(t *testing.T, list types.List) (ids []int64, names []stri
 		names = append(names, attrs["name"].(types.String).ValueString())
 	}
 	return ids, names
-}
-
-func TestUnitTestFailureTypesDataSource_Schema(t *testing.T) {
-	ds := NewTestFailureTypesDataSource()
-	meta := datasource.MetadataResponse{}
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_test_failure_types", meta.TypeName)
-
-	s := datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &s)
-	require.False(t, s.Diagnostics.HasError())
-	assert.True(t, s.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, s.Schema.Attributes["failure_types"].IsComputed())
-	assert.True(t, s.Schema.Attributes["id"].IsComputed())
 }
 
 func TestUnitTestFailureTypesDataSource_ReadListsTheTypes(t *testing.T) {
@@ -109,19 +94,6 @@ func TestUnitTestFailureTypesDataSource_ReadReturnsTheAPIError(t *testing.T) {
 	}, &out)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
-}
-
-func TestUnitTestResolutionStatesDataSource_Schema(t *testing.T) {
-	ds := NewTestResolutionStatesDataSource()
-	meta := datasource.MetadataResponse{}
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_test_resolution_states", meta.TypeName)
-
-	s := datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &s)
-	require.False(t, s.Diagnostics.HasError())
-	assert.True(t, s.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, s.Schema.Attributes["resolution_states"].IsComputed())
 }
 
 func TestUnitTestResolutionStatesDataSource_ReadListsTheStates(t *testing.T) {

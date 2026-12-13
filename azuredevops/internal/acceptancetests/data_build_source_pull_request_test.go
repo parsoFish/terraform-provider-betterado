@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -31,7 +32,7 @@ func checkBuildSourcePullRequestLive(pr *build06AccPullRequest) resource.TestChe
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
-		got, err := clients.BuildClient.GetPullRequest(clients.Ctx, build.GetPullRequestArgs{
+		got, err := clients.BuildClient.GetPullRequest(context.Background(), build.GetPullRequestArgs{
 			Project:       converter.String(SharedFixtureProjectName),
 			ProviderName:  converter.String("TfsGit"),
 			PullRequestId: &pr.ID,
@@ -40,8 +41,6 @@ func checkBuildSourcePullRequestLive(pr *build06AccPullRequest) resource.TestChe
 		if err != nil {
 			return fmt.Errorf("reading pull request %s: %w", pr.ID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-source-pull-request",
-			fmt.Sprintf("sourceProviders/TfsGit/pullRequests/%s?repositoryId=%s", pr.ID, pr.RepositoryID), got)
 		node := "data.betterado_build_source_pull_request.test"
 		return resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(node, "title", converter.ToString(got.Title, "")),

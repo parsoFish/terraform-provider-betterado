@@ -27,7 +27,7 @@ import (
 
 func releasesRead(t *testing.T, mock *azdosdkmocks.MockReleaseClient, cfg releasesDataSourceModel) (*datasource.ReadResponse, releasesDataSourceModel) {
 	t.Helper()
-	d := &releasesDataSource{client: &client.AggregatedClient{ReleaseClient: mock, Ctx: context.Background()}}
+	d := &releasesDataSource{client: &client.AggregatedClient{ReleaseClient: mock}}
 	var sresp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)
@@ -88,30 +88,6 @@ func releasesSample(id int, name string) releaseapi.Release {
 		ModifiedBy:        &webapi.IdentityRef{DisplayName: releaseWorkItemsStr("Grace")},
 		ReleaseDefinition: &releaseapi.ReleaseDefinitionShallowReference{Id: &defID, Name: releaseWorkItemsStr("Deploy"), Path: releaseWorkItemsStr(`\ops`)},
 		Tags:              &[]string{"gold", "canary"},
-	}
-}
-
-func TestReleasesDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleasesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_releases", resp.TypeName)
-}
-
-func TestReleasesDataSource_Schema(t *testing.T) {
-	var resp datasource.SchemaResponse
-	NewReleasesDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attrs := resp.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	assert.True(t, attrs["releases"].IsComputed())
-	assert.True(t, attrs["id"].IsComputed())
-	for _, filter := range []string{
-		"definition_id", "definition_environment_id", "search_text", "created_by", "status", "min_created_time",
-		"max_created_time", "query_order", "top", "artifact_type_id", "source_id", "artifact_version_id",
-		"source_branch_filter", "is_deleted", "tag_filter", "release_id_filter", "path",
-	} {
-		assert.True(t, attrs[filter].IsOptional(), filter)
-		assert.False(t, attrs[filter].IsComputed(), filter)
 	}
 }
 

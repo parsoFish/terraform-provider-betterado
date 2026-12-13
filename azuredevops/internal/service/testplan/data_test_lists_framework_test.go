@@ -49,20 +49,6 @@ func testListsConfigure(t *testing.T, ds datasource.DataSource, agg *client.Aggr
 	require.False(t, resp.Diagnostics.HasError())
 }
 
-func testListsSchemaHas(t *testing.T, ds datasource.DataSource, typeName string, attrs ...string) {
-	t.Helper()
-	meta := &datasource.MetadataResponse{}
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, meta)
-	assert.Equal(t, typeName, meta.TypeName)
-	schemaResp := &datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError(), "%v", schemaResp.Diagnostics)
-	for _, a := range attrs {
-		_, ok := schemaResp.Schema.Attributes[a]
-		assert.True(t, ok, "attribute %q must exist", a)
-	}
-}
-
 // ── betterado_test_settings_list ──────────────────────────────────────────────
 
 type testListsSettingsFake struct {
@@ -74,10 +60,6 @@ type testListsSettingsFake struct {
 func (f *testListsSettingsFake) ListTestSettings(_ context.Context, project string) ([]test.TestSettings2, error) {
 	f.project = project
 	return f.settings, f.err
-}
-
-func TestUnitTestSettingsList_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestSettingsListDataSource(), "betterado_test_settings_list", "id", "project_id", "test_settings")
 }
 
 func TestUnitTestSettingsList_ReadFlattensEverySetting(t *testing.T) {
@@ -92,7 +74,7 @@ func TestUnitTestSettingsList_ReadFlattensEverySetting(t *testing.T) {
 		{TestSettingsId: converter.Int(214), TestSettingsName: converter.String("Fabrikam run"), AreaPath: converter.String("Fabrikam")},
 	}}
 	ds := NewTestSettingsListDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestSettingsListClient: fake, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestSettingsListClient: fake})
 
 	resp, state := testListsReadDataSource(t, ds, &testSettingsListModel{ProjectID: types.StringValue("Fabrikam")})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -117,16 +99,10 @@ func TestUnitTestSettingsList_ReadFlattensEverySetting(t *testing.T) {
 
 func TestUnitTestSettingsList_ReadSurfacesAnError(t *testing.T) {
 	ds := NewTestSettingsListDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestSettingsListClient: &testListsSettingsFake{err: errors.New("denied")}, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestSettingsListClient: &testListsSettingsFake{err: errors.New("denied")}})
 	resp, _ := testListsReadDataSource(t, ds, &testSettingsListModel{ProjectID: types.StringValue("Fabrikam")})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "denied")
-}
-
-// ── betterado_test_variables ──────────────────────────────────────────────────
-
-func TestUnitTestVariables_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestVariablesDataSource(), "betterado_test_variables", "id", "project_id", "variables")
 }
 
 func TestUnitTestVariables_ReadFollowsTheContinuationToken(t *testing.T) {
@@ -142,7 +118,7 @@ func TestUnitTestVariables_ReadFollowsTheContinuationToken(t *testing.T) {
 		Value: []testplan.TestVariable{{Id: converter.Int(2), Name: converter.String("Empty")}},
 	}, nil)
 	ds := NewTestVariablesDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp})
 
 	resp, state := testListsReadDataSource(t, ds, &testVariablesModel{ProjectID: types.StringValue(project)})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -165,7 +141,7 @@ func TestUnitTestVariables_ReadSurfacesAnError(t *testing.T) {
 	tp := azdosdkmocks.NewMockTestplanClient(ctrl)
 	tp.EXPECT().GetTestVariables(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 	ds := NewTestVariablesDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp})
 	resp, _ := testListsReadDataSource(t, ds, &testVariablesModel{ProjectID: types.StringValue("Fabrikam")})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
@@ -178,12 +154,6 @@ func TestUnitTestVariables_PaginationIsBounded(t *testing.T) {
 		Return(&testplan.GetTestVariablesResponseValue{ContinuationToken: "again"}, nil).Times(testVariablesMaxPages)
 	_, err := listTestVariablesAllPages(context.Background(), tp, "Fabrikam")
 	require.Error(t, err)
-}
-
-// ── betterado_test_suites ─────────────────────────────────────────────────────
-
-func TestUnitTestSuites_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestSuitesDataSource(), "betterado_test_suites", "id", "project_id", "plan_id", "suites")
 }
 
 func TestUnitTestSuites_ReadFlattensEverySuiteAcrossPages(t *testing.T) {
@@ -204,7 +174,7 @@ func TestUnitTestSuites_ReadFlattensEverySuiteAcrossPages(t *testing.T) {
 			}},
 		}, nil)
 	ds := NewTestSuitesDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp})
 
 	resp, state := testListsReadDataSource(t, ds, &testSuitesModel{ProjectID: types.StringValue(project), PlanID: types.StringValue("7")})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -225,7 +195,7 @@ func TestUnitTestSuites_ReadFlattensEverySuiteAcrossPages(t *testing.T) {
 
 func TestUnitTestSuites_ReadRejectsANonNumericPlan(t *testing.T) {
 	ds := NewTestSuitesDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{})
 	resp, _ := testListsReadDataSource(t, ds, &testSuitesModel{ProjectID: types.StringValue("Fabrikam"), PlanID: types.StringValue("abc")})
 	require.True(t, resp.Diagnostics.HasError())
 }
@@ -235,16 +205,10 @@ func TestUnitTestSuites_ReadSurfacesAnError(t *testing.T) {
 	tp := azdosdkmocks.NewMockTestplanClient(ctrl)
 	tp.EXPECT().GetTestSuitesForPlan(gomock.Any(), gomock.Any()).Return(nil, errors.New("no plan"))
 	ds := NewTestSuitesDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp})
 	resp, _ := testListsReadDataSource(t, ds, &testSuitesModel{ProjectID: types.StringValue("Fabrikam"), PlanID: types.StringValue("7")})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "no plan")
-}
-
-// ── betterado_test_suite_entries ──────────────────────────────────────────────
-
-func TestUnitTestSuiteEntries_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestSuiteEntriesDataSource(), "betterado_test_suite_entries", "id", "project_id", "suite_id", "entry_type", "entries")
 }
 
 func TestUnitTestSuiteEntries_ReadOrdersBySequenceNumber(t *testing.T) {
@@ -257,7 +221,7 @@ func TestUnitTestSuiteEntries_ReadOrdersBySequenceNumber(t *testing.T) {
 		{Id: converter.Int(8), SequenceNumber: converter.Int(1), SuiteEntryType: &tc, SuiteId: converter.Int(10)},
 	}, nil)
 	ds := NewTestSuiteEntriesDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp})
 
 	resp, state := testListsReadDataSource(t, ds, &testSuiteEntriesModel{ProjectID: types.StringValue(project), SuiteID: types.StringValue("10")})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -281,7 +245,7 @@ func TestUnitTestSuiteEntries_ReadPassesTheTypeFilter(t *testing.T) {
 	tp.EXPECT().GetSuiteEntries(gomock.Any(), testplan.GetSuiteEntriesArgs{Project: &project, SuiteId: &suiteID, SuiteEntryType: &suite}).
 		Return(&[]testplan.SuiteEntry{}, nil)
 	ds := NewTestSuiteEntriesDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestPlanClient: tp})
 
 	resp, state := testListsReadDataSource(t, ds, &testSuiteEntriesModel{ProjectID: types.StringValue(project), SuiteID: types.StringValue("10"), EntryType: types.StringValue("suite")})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -293,16 +257,9 @@ func TestUnitTestSuiteEntries_ReadPassesTheTypeFilter(t *testing.T) {
 
 func TestUnitTestSuiteEntries_ReadRejectsANonNumericSuite(t *testing.T) {
 	ds := NewTestSuiteEntriesDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{})
 	resp, _ := testListsReadDataSource(t, ds, &testSuiteEntriesModel{ProjectID: types.StringValue("Fabrikam"), SuiteID: types.StringValue("x")})
 	require.True(t, resp.Diagnostics.HasError())
-}
-
-// ── betterado_test_sub_result_attachments ─────────────────────────────────────
-
-func TestUnitTestSubResultAttachments_Schema(t *testing.T) {
-	testListsSchemaHas(t, NewTestSubResultAttachmentsDataSource(), "betterado_test_sub_result_attachments",
-		"id", "project_id", "run_id", "result_id", "sub_result_id", "attachments")
 }
 
 func TestUnitTestSubResultAttachments_ReadFlattensTheMetadata(t *testing.T) {
@@ -319,7 +276,7 @@ func TestUnitTestSubResultAttachments_ReadFlattensTheMetadata(t *testing.T) {
 		Comment: converter.String("first"), AttachmentType: &general, Url: converter.String("https://example.invalid/a/5"),
 	}}, nil)
 	ds := NewTestSubResultAttachmentsDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestClient: tc, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestClient: tc})
 
 	resp, state := testListsReadDataSource(t, ds, &testSubResultAttachmentsModel{
 		ProjectID: types.StringValue(project), RunID: types.StringValue("4"), ResultID: types.StringValue("100001"), SubResultID: types.StringValue("2"),
@@ -344,7 +301,7 @@ func TestUnitTestSubResultAttachments_ReadAcceptsNoAttachments(t *testing.T) {
 	tc := azdosdkmocks.NewMockTestClient(ctrl)
 	tc.EXPECT().GetTestSubResultAttachments(gomock.Any(), gomock.Any()).Return(&[]test.TestAttachment{}, nil)
 	ds := NewTestSubResultAttachmentsDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestClient: tc, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestClient: tc})
 	resp, state := testListsReadDataSource(t, ds, &testSubResultAttachmentsModel{
 		ProjectID: types.StringValue("Fabrikam"), RunID: types.StringValue("4"), ResultID: types.StringValue("1"), SubResultID: types.StringValue("1"),
 	})
@@ -362,7 +319,7 @@ func TestUnitTestSubResultAttachments_ReadRejectsNonNumericIds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ds := NewTestSubResultAttachmentsDataSource()
-			testListsConfigure(t, ds, &client.AggregatedClient{Ctx: context.Background()})
+			testListsConfigure(t, ds, &client.AggregatedClient{})
 			resp, _ := testListsReadDataSource(t, ds, &m)
 			require.True(t, resp.Diagnostics.HasError())
 		})
@@ -374,7 +331,7 @@ func TestUnitTestSubResultAttachments_ReadSurfacesAnError(t *testing.T) {
 	tc := azdosdkmocks.NewMockTestClient(ctrl)
 	tc.EXPECT().GetTestSubResultAttachments(gomock.Any(), gomock.Any()).Return(nil, errors.New("run is gone"))
 	ds := NewTestSubResultAttachmentsDataSource()
-	testListsConfigure(t, ds, &client.AggregatedClient{TestClient: tc, Ctx: context.Background()})
+	testListsConfigure(t, ds, &client.AggregatedClient{TestClient: tc})
 	resp, _ := testListsReadDataSource(t, ds, &testSubResultAttachmentsModel{
 		ProjectID: types.StringValue("Fabrikam"), RunID: types.StringValue("4"), ResultID: types.StringValue("1"), SubResultID: types.StringValue("1"),
 	})

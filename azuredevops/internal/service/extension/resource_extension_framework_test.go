@@ -77,7 +77,6 @@ func newExtensionFixture(t *testing.T) *extensionFixture {
 		extras: &extensionFakeExtras{},
 	}
 	f.resource = &ExtensionResource{client: &client.AggregatedClient{
-		Ctx:                       f.ctx,
 		ExtensionManagementClient: f.sdk,
 		ExtensionManagementExtras: f.extras,
 	}}
@@ -520,7 +519,7 @@ func TestExtensionResource_ImportState(t *testing.T) {
 func TestExtensionDataSource_Read(t *testing.T) {
 	setup := func(t *testing.T, get func(int) (*extensionmanagementextras.InstalledExtension, error)) (*ExtensionDataSource, *datasource.SchemaResponse) {
 		fake := &extensionFakeExtras{get: get}
-		source := &ExtensionDataSource{client: &client.AggregatedClient{Ctx: context.Background(), ExtensionManagementExtras: fake}}
+		source := &ExtensionDataSource{client: &client.AggregatedClient{ExtensionManagementExtras: fake}}
 		schemaResp := &datasource.SchemaResponse{}
 		source.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)
 		require.False(t, schemaResp.Diagnostics.HasError())

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -103,14 +104,12 @@ func checkBuildDefinitionRevisionsMatchAPI(tfNode string, minRevisions int, curr
 		if err != nil {
 			return err
 		}
-		list, err := clients.BuildClient.GetDefinitionRevisions(clients.Ctx, build.GetDefinitionRevisionsArgs{
+		list, err := clients.BuildClient.GetDefinitionRevisions(context.Background(), build.GetDefinitionRevisionsArgs{
 			Project: converter.String(SharedFixtureProjectName), DefinitionId: &defID,
 		})
 		if err != nil {
 			return fmt.Errorf("reading the revisions of definition %d: %w", defID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-definition-revisions",
-			fmt.Sprintf("%s/%s/_apis/build/definitions/%d/revisions?api-version=7.1", build04AccOrgURL(), SharedFixtureProjectName, defID), list)
 		if len(*list) < minRevisions {
 			return fmt.Errorf("the service lists %d revisions of definition %d, want at least %d", len(*list), defID, minRevisions)
 		}
@@ -144,7 +143,7 @@ func checkBuild04AccDefinitionsDestroyed(s *terraform.State) error {
 		}
 		project := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{Project: &project, DefinitionId: &defID})
+			_, getErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{Project: &project, DefinitionId: &defID})
 			return build04AccGone(getErr, fmt.Sprintf("build definition %d", defID))
 		}); err != nil {
 			return err

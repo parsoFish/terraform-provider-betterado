@@ -13,6 +13,15 @@ Use this data source to list the versions of one package in an Azure DevOps Arti
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
+resource "betterado_feed" "example" {
+  name       = "fabrikam-packages"
+  project_id = betterado_project.example.id
+}
+
 data "betterado_feed_packages" "example" {
   feed_id            = betterado_feed.example.id
   project_id         = betterado_project.example.id

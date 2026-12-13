@@ -11,6 +11,7 @@ import (
 
 // The data source reads what the resource wrote (security-permissions-095).
 func TestAccTaggingPermissionsDataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	groupName := testutils.GenerateResourceName()
 	config := taggingPermissionsHCL(groupName, map[string]string{
 		"Enumerate": "allow",

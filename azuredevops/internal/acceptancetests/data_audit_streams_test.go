@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -14,8 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const auditStreamsListEvidenceLabel = "acceptance-data-audit-streams"
 
 // TestAccDataAuditStreams_list reads the audit streams of the organisation
 // through the data source and compares them with what the API returns. The
@@ -51,12 +50,10 @@ func checkAuditStreamsListMatchesTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.OrgSettingsReadsClient.ListAuditStreams(clients.Ctx)
+		found, err := clients.OrgSettingsReadsClient.ListAuditStreams(context.Background())
 		if err != nil {
 			return fmt.Errorf("listing audit streams: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(auditStreamsListEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://auditservice.dev.azure.com/", 1)+"/_apis/audit/streams?api-version=7.1-preview.1", found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

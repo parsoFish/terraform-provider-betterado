@@ -1,10 +1,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -34,7 +33,6 @@ func TestAccVariableGroupVariable_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "variable_group_id"),
 					resource.TestCheckResourceAttr(node, "is_read_only", "false"),
 					checkVariableGroupVariableReadOnlyInAPI(node, false),
-					captureVariableGroupVariableEvidence(node),
 				),
 				ExpectNonEmptyPlan: false,
 			},
@@ -173,7 +171,7 @@ func checkVariableGroupVariableFromState(res *terraform.ResourceState) (bool, er
 	}
 
 	resp, err := clients.TaskAgentClient.GetVariableGroup(
-		clients.Ctx,
+		context.Background(),
 		taskagent.GetVariableGroupArgs{
 			GroupId: &groupId,
 			Project: &projectId,
@@ -209,7 +207,7 @@ func checkVariableGroupVariableReadOnlyInAPI(node string, want bool) resource.Te
 		if err != nil {
 			return fmt.Errorf("GetDirectClient: %v", err)
 		}
-		vg, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
+		vg, err := clients.TaskAgentClient.GetVariableGroup(context.Background(), taskagent.GetVariableGroupArgs{
 			GroupId: &groupID,
 			Project: &projectID,
 		})
@@ -304,7 +302,7 @@ resource "betterado_variable_group_variable" "test" {
 		config string
 		expect string
 	}{
-		{"invalid project_id", cfg("not-a-uuid", "1", "v", `value = "x"`), `must be a valid UUID`},
+		{"invalid project_id", cfg("not-a-uuid", "1", "v", `value = "x"`), `"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 		{"empty variable_group_id", cfg(zeroUUID, "", "v", `value = "x"`), `numeric id of a variable group`},
 		{"non numeric variable_group_id", cfg(zeroUUID, "abc", "v", `value = "x"`), `numeric id of a variable group`},
 		{"empty name", cfg(zeroUUID, "1", "", `value = "x"`), `string length must be at least 1`},
@@ -327,42 +325,6 @@ resource "betterado_variable_group_variable" "test" {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps:                    steps,
 	})
-}
-
-// captureVariableGroupVariableEvidence fetches the variable group via the ADO REST API
-// and persists the response as forge demo live-evidence (before the resource is destroyed).
-// Best-effort: a capture failure never fails the test.
-func captureVariableGroupVariableEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		vgIDStr := res.Primary.Attributes["variable_group_id"]
-		vgID, parseErr := strconv.Atoi(vgIDStr)
-		if parseErr != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, clientErr := testutils.GetDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		vg, getErr := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
-			GroupId: &vgID,
-			Project: &projectID,
-		})
-		if getErr != nil || vg == nil {
-			return nil //nolint:nilerr // best-effort evidence capture
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/variablegroups/%s?api-version=7.1", orgURL, projectID, vgIDStr)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-variable-group-variable", url, vg)
-		return nil
-	}
 }
 
 func TestAccVariableGroupVariable_ForEach_ConcurrentCreate(t *testing.T) {

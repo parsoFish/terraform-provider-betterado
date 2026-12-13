@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -150,7 +151,7 @@ func build06AccCheckRepoGone(s *terraform.State) error {
 		repoID := res.Primary.ID
 		project := res.Primary.Attributes["project_id"]
 		err := testutils.EventuallyGone(func() error {
-			repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{
+			repo, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{
 				RepositoryId: converter.String(repoID), Project: converter.String(project),
 			})
 			if err != nil {
@@ -187,7 +188,7 @@ func build06AccCheckPipelineGone(s *terraform.State) error {
 		}
 		project := res.Primary.Attributes["project_id"]
 		err := testutils.EventuallyGone(func() error {
-			def, err := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+			def, err := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{
 				Project: converter.String(project), DefinitionId: converter.Int(id),
 			})
 			if err != nil {
@@ -239,7 +240,7 @@ func build06AccQueueRun(run *build06AccRun) resource.TestCheckFunc {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
 
-		started, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		started, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project: &project, PipelineId: &pipelineID, RunParameters: &adoPipelines.RunPipelineParameters{},
 		})
 		if err != nil {
@@ -250,13 +251,13 @@ func build06AccQueueRun(run *build06AccRun) resource.TestCheckFunc {
 		}
 		buildID := *started.Id
 
-		if _, err := clients.BuildClient.AddBuildTag(clients.Ctx, build.AddBuildTagArgs{
+		if _, err := clients.BuildClient.AddBuildTag(context.Background(), build.AddBuildTagArgs{
 			Project: &project, BuildId: &buildID, Tag: &run.Tag,
 		}); err != nil {
 			return fmt.Errorf("tagging run %d: %w", buildID, err)
 		}
 		add := webapi.OperationValues.Add
-		if _, err := clients.BuildClient.UpdateBuildProperties(clients.Ctx, build.UpdateBuildPropertiesArgs{
+		if _, err := clients.BuildClient.UpdateBuildProperties(context.Background(), build.UpdateBuildPropertiesArgs{
 			Project: &project, BuildId: &buildID,
 			Document: &[]webapi.JsonPatchOperation{{Op: &add, Path: converter.String("/" + run.PropName), Value: run.PropValue}},
 		}); err != nil {
@@ -265,7 +266,7 @@ func build06AccQueueRun(run *build06AccRun) resource.TestCheckFunc {
 
 		deadline := time.Now().Add(build06AccRunWait)
 		for time.Now().Before(deadline) {
-			b, err := clients.BuildClient.GetBuild(clients.Ctx, build.GetBuildArgs{Project: &project, BuildId: &buildID})
+			b, err := clients.BuildClient.GetBuild(context.Background(), build.GetBuildArgs{Project: &project, BuildId: &buildID})
 			if err == nil && b != nil && b.Status != nil && *b.Status == build.BuildStatusValues.Completed {
 				break
 			}
@@ -316,7 +317,7 @@ func build06AccOpenPullRequest(pr *build06AccPullRequest) resource.TestCheckFunc
 		}
 
 		branchRef := "refs/heads/" + branch
-		push, err := clients.GitReposClient.CreatePush(clients.Ctx, git.CreatePushArgs{
+		push, err := clients.GitReposClient.CreatePush(context.Background(), git.CreatePushArgs{
 			RepositoryId: &repoID, Project: &project,
 			Push: &git.GitPush{
 				RefUpdates: &[]git.GitRefUpdate{{Name: &branchRef, OldObjectId: &tip}},
@@ -338,7 +339,7 @@ func build06AccOpenPullRequest(pr *build06AccPullRequest) resource.TestCheckFunc
 		}
 
 		pr.Title = "build06 " + branch
-		created, err := clients.GitReposClient.CreatePullRequest(clients.Ctx, git.CreatePullRequestArgs{
+		created, err := clients.GitReposClient.CreatePullRequest(context.Background(), git.CreatePullRequestArgs{
 			RepositoryId: &repoID, Project: &project,
 			GitPullRequestToCreate: &git.GitPullRequest{
 				Title: &pr.Title, SourceRefName: &branchRef, TargetRefName: &defaultBranch,
@@ -352,20 +353,6 @@ func build06AccOpenPullRequest(pr *build06AccPullRequest) resource.TestCheckFunc
 		}
 		pr.RepositoryID = repoID
 		pr.ID = fmt.Sprintf("%d", *created.PullRequestId)
-		return nil
-	}
-}
-
-// build06AccEvidence returns a TestCheckFunc that captures one live GET of the build area's route
-// under the shared project, for the data source evidence.
-func build06AccEvidence(label, route string, fetch func() (interface{}, error)) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		got, err := fetch()
-		if err != nil {
-			return fmt.Errorf("reading %s back from the API: %w", route, err)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence(label, fmt.Sprintf("%s/%s/%s", orgURL, SharedFixtureProjectName, route), got)
 		return nil
 	}
 }

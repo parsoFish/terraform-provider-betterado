@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -18,6 +19,7 @@ import (
 // compares every value and bound with the API. It runs serially (resource.Test): the resource test
 // changes the same project's settings, and a serial test finishes before any parallel test starts.
 func TestAccBuildRetentionSettingsDataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	build03AccFixtureEnabled(t)
 	tf := "data.betterado_build_retention_settings.test"
 
@@ -46,14 +48,12 @@ func checkBuildRetentionSettingsDataSourceMatchesAPI(tfNode string) resource.Tes
 		if err != nil {
 			return err
 		}
-		got, err := clients.BuildClient.GetRetentionSettings(clients.Ctx, build.GetRetentionSettingsArgs{
+		got, err := clients.BuildClient.GetRetentionSettings(context.Background(), build.GetRetentionSettingsArgs{
 			Project: converter.String(SharedFixtureProjectName),
 		})
 		if err != nil {
 			return fmt.Errorf("reading the retention settings: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-retention-settings",
-			fmt.Sprintf("%s/%s/_apis/build/retention?api-version=7.1-preview.1", build03AccOrgURL(), SharedFixtureProjectName), got)
 		for name, rule := range map[string]*build.RetentionSetting{
 			"purge_runs":                       got.PurgeRuns,
 			"purge_artifacts":                  got.PurgeArtifacts,

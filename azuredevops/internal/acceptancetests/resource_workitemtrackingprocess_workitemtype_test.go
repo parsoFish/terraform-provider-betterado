@@ -1,14 +1,13 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -18,15 +17,16 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // getWorkItemTypeDirectClient builds an AggregatedClient directly from env vars.
-// Used by CheckDestroy and evidence helpers because ProtoV6ProviderFactories
-// does not wire the SDKv2 provider singleton's Meta.
+// Used by CheckDestroy and read-back helpers: the provider the test harness
+// starts runs in another process.
 func getWorkItemTypeDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // checkWorkItemTypeDestroyed verifies that all processes and work item types
@@ -46,8 +46,8 @@ func checkWorkItemTypeDestroyed(s *terraform.State) error {
 			if err2 != nil {
 				return err2
 			}
-			err3 := retry.RetryContext(clients.Ctx, timeout, func() *retry.RetryError {
-				_, err4 := clients.CoreClient.GetProcessById(clients.Ctx, core.GetProcessByIdArgs{
+			err3 := retry.RetryContext(context.Background(), timeout, func() *retry.RetryError {
+				_, err4 := clients.CoreClient.GetProcessById(context.Background(), core.GetProcessByIdArgs{
 					ProcessId: &processID,
 				})
 				if err4 == nil {
@@ -67,7 +67,7 @@ func checkWorkItemTypeDestroyed(s *terraform.State) error {
 			processID := res.Primary.Attributes["process_id"]
 
 			err2 := testutils.EventuallyGone(func() error {
-				_, getErr := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+				_, getErr := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 					ProcessId:  converter.UUID(processID),
 					WitRefName: &referenceName,
 					Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.None,
@@ -91,39 +91,6 @@ func checkWorkItemTypeDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// captureWorkItemTypeEvidence performs a live API GET of the created work item type
-// and persists the response as forge demo live-evidence (before destroy).
-// Best-effort: a capture failure never fails the test.
-func captureWorkItemTypeEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		referenceName := res.Primary.ID
-		processID := res.Primary.Attributes["process_id"]
-
-		clients, err := getWorkItemTypeDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-			ProcessId:  converter.UUID(processID),
-			WitRefName: &referenceName,
-			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
-		})
-		if err != nil || wit == nil {
-			return nil //nolint:nilerr // best-effort
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workitemtypes/%s?api-version=7.1", orgURL, processID, referenceName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-workitemtype", url, wit)
-		return nil
-	}
-}
-
 func TestAccWorkitemtrackingprocessWorkItemType_Basic(t *testing.T) {
 	workItemTypeName := testutils.GenerateWorkItemTypeName()
 	processName := testutils.GenerateResourceName()
@@ -144,7 +111,6 @@ func TestAccWorkitemtrackingprocessWorkItemType_Basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "color"),
 					resource.TestCheckResourceAttrSet(tfNode, "icon"),
 					resource.TestCheckResourceAttrSet(tfNode, "reference_name"),
-					captureWorkItemTypeEvidence(tfNode),
 				),
 			},
 			{
@@ -179,7 +145,6 @@ func TestAccWorkitemtrackingprocessWorkItemType_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "icon"),
 					resource.TestCheckResourceAttrSet(tfNode, "reference_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "pages.#"),
-					captureWorkItemTypeEvidence(tfNode),
 				),
 			},
 			{
@@ -255,7 +220,6 @@ func TestAccWorkitemtrackingprocessWorkItemType_Computed(t *testing.T) {
 		resource.TestCheckResourceAttrSet(tfNode, "states.0.order"),
 		resource.TestCheckResourceAttrSet(tfNode, "states.0.customization_type"),
 		resource.TestCheckResourceAttrSet(tfNode, "behaviors.#"),
-		captureWorkItemTypeEvidence(tfNode),
 	)
 
 	resource.ParallelTest(t, resource.TestCase{

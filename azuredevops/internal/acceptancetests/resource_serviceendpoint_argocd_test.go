@@ -346,7 +346,6 @@ func TestAccServiceEndpointArgoCD_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "service_endpoint_name", name),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "url", "https://first.argocd.example.com"),
-					captureSvcEpEvidence("acceptance-resource-argocd", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

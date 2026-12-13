@@ -3,12 +3,12 @@
 page_title: "betterado_project_pipeline_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages pipeline general settings for an Azure DevOps project.
+  Manages pipeline general settings for an Azure DevOps project. A project always has these settings, so creating the resource adopts them (it records their current values) and destroying it restores the recorded values; a resource that was imported has no recorded values and leaves the settings as they are.
 ---
 
 # betterado_project_pipeline_settings (Resource)
 
-Manages pipeline general settings for an Azure DevOps project.
+Manages pipeline general settings for an Azure DevOps project. A project always has these settings, so creating the resource adopts them (it records their current values) and destroying it restores the recorded values; a resource that was imported has no recorded values and leaves the settings as they are.
 
 ## Example Usage
 

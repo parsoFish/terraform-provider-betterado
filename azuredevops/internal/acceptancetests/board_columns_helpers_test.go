@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -28,6 +27,7 @@ const (
 // (ProtoV6ProviderFactories does not expose the provider's own client).
 func boardColumnsAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -61,11 +61,12 @@ resource "betterado_board_columns" "test" {
 `, SharedFixtureProjectName, boardColumnsAccBoard, columns)
 }
 
-// boardColumnsAccRestore records the columns the board holds now and puts them
-// back when the test ends: destroying the resource leaves the columns as the
-// test set them. It fails the test when it cannot read them, before anything
-// is changed.
-func boardColumnsAccRestore(t *testing.T, board string) {
+// boardColumnsAccRestore records the columns the board holds now, returns them,
+// and puts them back when the test ends whatever happened to Terraform (the
+// resource adopts the columns on create and restores them on destroy; the
+// destroy check asserts it with boardColumnsAccCheckRestored). It fails the
+// test when it cannot read them, before anything is changed.
+func boardColumnsAccRestore(t *testing.T, board string) []azwork.BoardColumn {
 	t.Helper()
 	ctx := context.Background()
 	clients, err := boardColumnsAccClient()
@@ -93,6 +94,7 @@ func boardColumnsAccRestore(t *testing.T, board string) {
 			t.Errorf("restoring the columns of board %s (they must be put back by hand): %v", board, err)
 		}
 	})
+	return *prior
 }
 
 // boardColumnsAccLive reads the columns the service holds for the board behind a node.
@@ -183,24 +185,6 @@ func derefAccString(s *string) string {
 	return *s
 }
 
-func boardColumnsAccEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		cols, err := boardColumnsAccLive(s, node)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort demo evidence never fails a test
-		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/boards/%s/columns?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"], res.Primary.Attributes["board"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-board-columns", url, cols)
-		return nil
-	}
-}
-
 // boardColumnsAccImportID builds "<project_id>/<team_id>/<board>".
 func boardColumnsAccImportID(s *terraform.State) (string, error) {
 	res, ok := s.RootModule().Resources[boardColumnsAccNode]
@@ -211,22 +195,57 @@ func boardColumnsAccImportID(s *terraform.State) (string, error) {
 	return a["project_id"] + "/" + a["team_id"] + "/" + a["board"], nil
 }
 
-// boardColumnsAccCheckDestroyed asserts that destroying the resource left the
-// board as it was: the API has no delete for columns, and a board always has
-// an incoming first and an outgoing last column.
-func boardColumnsAccCheckDestroyed(s *terraform.State) error {
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_board_columns" {
-			continue
-		}
-		cols, err := boardColumnsAccLiveOf(res.Primary.Attributes)
-		if err != nil {
-			return fmt.Errorf("reading the board after the destroy: %w", err)
-		}
-		if len(cols) < 2 || cols[0].ColumnType == nil || *cols[0].ColumnType != azwork.BoardColumnTypeValues.Incoming ||
-			cols[len(cols)-1].ColumnType == nil || *cols[len(cols)-1].ColumnType != azwork.BoardColumnTypeValues.Outgoing {
-			return fmt.Errorf("the board holds %d columns after the destroy, want its incoming and outgoing columns", len(cols))
-		}
+// boardColumnsAccTypeOf is the text of a column type, empty when it is not set.
+func boardColumnsAccTypeOf(t *azwork.BoardColumnType) string {
+	if t == nil {
+		return ""
 	}
-	return nil
+	return string(*t)
+}
+
+// boardColumnsAccCheckRestored asserts that destroying the resource put the columns
+// the board held before the test back: the prior value read back through the API
+// (rule 6 of AGENTS.md).
+func boardColumnsAccCheckRestored(prior []azwork.BoardColumn) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		for _, res := range s.RootModule().Resources {
+			if res.Type != "betterado_board_columns" {
+				continue
+			}
+			attrs := res.Primary.Attributes
+			return testutils.EventuallyGone(func() error {
+				cols, err := boardColumnsAccLiveOf(attrs)
+				if err != nil {
+					return fmt.Errorf("reading the board after the destroy: %w", err)
+				}
+				if len(cols) != len(prior) {
+					return fmt.Errorf("the board holds %d columns after the destroy, it held %d before", len(cols), len(prior))
+				}
+				for i, want := range prior {
+					have := cols[i]
+					if derefAccString(have.Name) != derefAccString(want.Name) ||
+						boardColumnsAccTypeOf(have.ColumnType) != boardColumnsAccTypeOf(want.ColumnType) ||
+						boardColumnsAccLimitOf(have.ItemLimit) != boardColumnsAccLimitOf(want.ItemLimit) ||
+						derefAccString(have.Description) != derefAccString(want.Description) ||
+						(have.IsSplit != nil && *have.IsSplit) != (want.IsSplit != nil && *want.IsSplit) {
+						return fmt.Errorf("column %d is %+v after the destroy, it was %+v before", i, have, want)
+					}
+					for k, v := range derefAccStringMap(want.StateMappings) {
+						if derefAccStringMap(have.StateMappings)[k] != v {
+							return fmt.Errorf("column %q maps %q to %q after the destroy, it mapped it to %q before", derefAccString(have.Name), k, derefAccStringMap(have.StateMappings)[k], v)
+						}
+					}
+				}
+				return nil
+			})
+		}
+		return nil
+	}
+}
+
+func derefAccStringMap(m *map[string]string) map[string]string {
+	if m == nil {
+		return map[string]string{}
+	}
+	return *m
 }

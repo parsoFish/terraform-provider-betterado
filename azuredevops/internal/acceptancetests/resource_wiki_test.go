@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -21,12 +22,11 @@ import (
 )
 
 // getWikiDirectClient builds an AggregatedClient from AZDO env vars.
-// Used by CheckDestroy because ProtoV6ProviderFactories does not wire the
-// SDKv2 provider singleton's Meta.
+// Used by CheckDestroy: the provider the test harness starts runs in another process.
 func getWikiDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // TestAccWikiResource_projectWiki verifies creating a project wiki resource
@@ -52,7 +52,6 @@ func TestAccWikiResource_projectWiki(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "is_disabled", "false"),
 					resource.TestCheckResourceAttrSet(tf, "properties.%"),
 					resource.TestCheckResourceAttrSet(tf, "remote_url"),
-					captureWikiEvidence(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -111,7 +110,6 @@ func TestAccWikiResource_codeWiki(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "mapped_path", "/"),
 					resource.TestCheckResourceAttr(tf, "is_disabled", "false"),
 					resource.TestCheckResourceAttrSet(tf, "properties.%"),
-					captureWikiEvidence(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -341,25 +339,6 @@ func TestAccWikiResource_validation(t *testing.T) {
 	})
 }
 
-// checkWikiDestroyed is the SDKv2-compatible CheckDestroy used by resource_wiki_page_test.go,
-// which still runs with Providers: testutils.GetProviders(). It uses the provider singleton's
-// Meta() rather than building a direct client, so it works in the non-muxed test cases.
-func checkWikiDestroyed(resourceType string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		for _, res := range s.RootModule().Resources {
-			if res.Type != resourceType {
-				continue
-			}
-			clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
-			_, err := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(res.Primary.ID)})
-			if err == nil {
-				return fmt.Errorf("found wiki that should have been deleted")
-			}
-		}
-		return nil
-	}
-}
-
 func checkWikiDestroyedFramework(s *terraform.State) error {
 	clients, err := getWikiDirectClient()
 	if err != nil {
@@ -383,7 +362,7 @@ func checkWikiDestroyedFramework(s *terraform.State) error {
 			if attempt > 0 {
 				time.Sleep(5 * time.Second)
 			}
-			w, getErr := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
+			w, getErr := clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
 			if getErr != nil {
 				// Any error (expected: 404 Not Found) means the wiki is no longer accessible.
 				gone = true
@@ -402,33 +381,6 @@ func checkWikiDestroyedFramework(s *terraform.State) error {
 	return nil
 }
 
-// captureWikiEvidence performs a real live API GET of the created wiki and
-// persists the response as forge demo live-evidence. Best-effort: a failure
-// never fails the test.
-func captureWikiEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		wikiID := res.Primary.ID
-		clients, err := getWikiDirectClient()
-		if err != nil {
-			return nil
-		}
-		wikiResp, err := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
-		if err != nil || wikiResp == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		projectID := res.Primary.Attributes["project_id"]
-		url := fmt.Sprintf("%s/%s/_apis/wiki/wikis/%s?api-version=7.1", orgURL, projectID, wikiID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-wiki", url, wikiResp)
-		return nil
-	}
-}
-
 // wikiLive reads the wiki behind a resource node straight from the API.
 func wikiLive(s *terraform.State, tfNode string) (*azwiki.WikiV2, error) {
 	res, ok := s.RootModule().Resources[tfNode]
@@ -439,7 +391,7 @@ func wikiLive(s *terraform.State, tfNode string) (*azwiki.WikiV2, error) {
 	if err != nil {
 		return nil, err
 	}
-	return clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{
+	return clients.WikiClient.GetWiki(context.Background(), azwiki.GetWikiArgs{
 		Project:        converter.String(res.Primary.Attributes["project_id"]),
 		WikiIdentifier: converter.String(res.Primary.ID),
 	})

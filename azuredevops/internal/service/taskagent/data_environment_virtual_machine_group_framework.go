@@ -117,7 +117,7 @@ func (d *EnvironmentVirtualMachineGroupDataSource) Read(ctx context.Context, req
 	if !model.GroupID.IsNull() && !model.GroupID.IsUnknown() {
 		groupID = int(model.GroupID.ValueInt64())
 	} else {
-		found, err := d.groupIDByName(project, environmentID, model.Name.ValueString())
+		found, err := d.groupIDByName(ctx, project, environmentID, model.Name.ValueString())
 		if err != nil {
 			resp.Diagnostics.AddError("Virtual machine group not found", err.Error())
 			return
@@ -125,7 +125,7 @@ func (d *EnvironmentVirtualMachineGroupDataSource) Read(ctx context.Context, req
 		groupID = found
 	}
 
-	group, err := d.client.EnvironmentVMClient.GetVirtualMachineGroup(d.client.Ctx, project, environmentID, groupID)
+	group, err := d.client.EnvironmentVMClient.GetVirtualMachineGroup(ctx, project, environmentID, groupID)
 	if err != nil {
 		if environmentVMIsNotFound(err) {
 			resp.Diagnostics.AddError("Virtual machine group not found",
@@ -136,7 +136,7 @@ func (d *EnvironmentVirtualMachineGroupDataSource) Read(ctx context.Context, req
 			fmt.Sprintf("looking up group %d in environment %d: %+v", groupID, environmentID, err))
 		return
 	}
-	machines, err := d.client.EnvironmentVMClient.ListGroupVirtualMachines(d.client.Ctx, project, environmentID, groupID)
+	machines, err := d.client.EnvironmentVMClient.ListGroupVirtualMachines(ctx, project, environmentID, groupID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading the virtual machines of a group",
 			fmt.Sprintf("listing machines of group %d: %+v", groupID, err))
@@ -162,8 +162,8 @@ func (d *EnvironmentVirtualMachineGroupDataSource) Read(ctx context.Context, req
 // groupIDByName finds the id of the virtual machine group with the given name
 // among the resource references of the environment. A group is a resource of
 // type virtualMachine; the service cannot list groups directly.
-func (d *EnvironmentVirtualMachineGroupDataSource) groupIDByName(project string, environmentID int, name string) (int, error) {
-	env, err := d.client.TaskAgentClient.GetEnvironmentById(d.client.Ctx, taskagent.GetEnvironmentByIdArgs{
+func (d *EnvironmentVirtualMachineGroupDataSource) groupIDByName(ctx context.Context, project string, environmentID int, name string) (int, error) {
+	env, err := d.client.TaskAgentClient.GetEnvironmentById(ctx, taskagent.GetEnvironmentByIdArgs{
 		EnvironmentId: &environmentID,
 		Project:       &project,
 		Expands:       &environmentExpandResources,

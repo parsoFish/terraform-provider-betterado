@@ -48,7 +48,7 @@ output "cluster_endpoint" {
 
 ### Read-Only
 
-- `authorization` (Map of String) Specifies the authorization scheme (Certificate, UsernamePassword or None).
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `cluster_endpoint` (String) Client connection endpoint for the cluster.
 - `cluster_spn` (String) Fully qualified domain SPN for the gMSA account of the None scheme.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))

@@ -3,12 +3,12 @@
 page_title: "betterado_release_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the release retention settings of an Azure DevOps project. The service lets a project change one value, retain_build of the default environment retention policy; every other retention and compliance value is reported and read-only (a write that changes one is answered with VS402980). The settings exist for every project, so creating the resource changes the value and destroying it stores the service default (build retained) again. Only one betterado_release_settings should manage a project.
+  Manages the release retention settings of an Azure DevOps project. The settings exist for every project, so creating the resource adopts them (it records the current retain_build value) and destroying it restores the recorded value; a resource that was imported has no recorded value and leaves the settings as they are. The service lets a project change one value, retain_build of the default environment retention policy; every other retention and compliance value is reported and read-only (a write that changes one is answered with VS402980). Only one betterado_release_settings should manage a project.
 ---
 
 # betterado_release_settings (Resource)
 
-Manages the release retention settings of an Azure DevOps project. The service lets a project change one value, retain_build of the default environment retention policy; every other retention and compliance value is reported and read-only (a write that changes one is answered with VS402980). The settings exist for every project, so creating the resource changes the value and destroying it stores the service default (build retained) again. Only one betterado_release_settings should manage a project.
+Manages the release retention settings of an Azure DevOps project. The settings exist for every project, so creating the resource adopts them (it records the current retain_build value) and destroying it restores the recorded value; a resource that was imported has no recorded value and leaves the settings as they are. The service lets a project change one value, retain_build of the default environment retention policy; every other retention and compliance value is reported and read-only (a write that changes one is answered with VS402980). Only one betterado_release_settings should manage a project.
 
 ## Example Usage
 

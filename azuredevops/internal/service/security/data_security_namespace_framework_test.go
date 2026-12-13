@@ -47,7 +47,7 @@ func securityNamespaceRead(t *testing.T, name, id string, namespaces []security.
 	t.Helper()
 	m := azdosdkmocks.NewMockSecurityClient(gomock.NewController(t))
 	m.EXPECT().QuerySecurityNamespaces(gomock.Any(), gomock.Any()).Return(&namespaces, nil).AnyTimes()
-	d := &securityNamespaceDataSource{client: &client.AggregatedClient{SecurityClient: m, Ctx: context.Background()}}
+	d := &securityNamespaceDataSource{client: &client.AggregatedClient{SecurityClient: m}}
 
 	schemaResp := &datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)

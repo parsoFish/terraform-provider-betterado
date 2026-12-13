@@ -20,12 +20,17 @@ type advsecScopeOps struct {
 
 // advsecScopeWrite writes the on-create defaults that are set, waits until a
 // read shows them and returns that read. Nothing is written when none is set.
-func advsecScopeWrite(ctx context.Context, what string, ops advsecScopeOps, secretProtection, codeSecurity types.Bool) (*advancedsecurity.ScopeEnablement, error) {
+// afterWrite (which may be nil) is called once the write is accepted, before the
+// wait: Create saves the state there, so a wait that fails loses nothing.
+func advsecScopeWrite(ctx context.Context, what string, ops advsecScopeOps, secretProtection, codeSecurity types.Bool, afterWrite func()) (*advancedsecurity.ScopeEnablement, error) {
 	want := advsecOnCreateUpdate(secretProtection, codeSecurity)
 	if want != nil {
 		if err := ops.update(ctx, advancedsecurity.ScopeEnablementUpdate{EnablementOnCreateSettings: want}); err != nil {
 			return nil, fmt.Errorf("updating the Advanced Security settings of %s: %w", what, err)
 		}
+	}
+	if afterWrite != nil {
+		afterWrite()
 	}
 	var settled *advancedsecurity.ScopeEnablement
 	err := advsecSettleAfterWrite(ctx, "the Advanced Security settings of "+what, func(ctx context.Context) (string, error) {
@@ -44,15 +49,6 @@ func advsecScopeWrite(ctx context.Context, what string, ops advsecScopeOps, secr
 		return nil, err
 	}
 	return settled, nil
-}
-
-// advsecScopeDisable resets the on-create defaults of the scope to off.
-func advsecScopeDisable(ctx context.Context, ops advsecScopeOps) error {
-	off := false
-	return ops.update(ctx, advancedsecurity.ScopeEnablementUpdate{EnablementOnCreateSettings: &advancedsecurity.EnablementOnCreateSettings{
-		EnableSecretProtectionOnCreate: &off,
-		EnableCodeSecurityOnCreate:     &off,
-	}})
 }
 
 func advsecScopeOnCreateFlag(description string) schema.BoolAttribute {

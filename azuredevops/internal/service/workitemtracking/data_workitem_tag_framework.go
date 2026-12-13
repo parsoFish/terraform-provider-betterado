@@ -13,6 +13,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -52,7 +54,7 @@ func (d *WorkItemTagDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 				Computed:    true,
 				Description: "The ID of the tag definition. Exactly one of `id` or `name` must be set.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+					validate.UUIDStringCanonical(),
 					stringvalidator.ExactlyOneOf(path.MatchRoot("name")),
 				},
 			},
@@ -60,7 +62,7 @@ func (d *WorkItemTagDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 				Required:    true,
 				Description: "The ID of the project the tag belongs to.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -99,29 +101,45 @@ func (d *WorkItemTagDataSource) Read(ctx context.Context, req datasource.ReadReq
 	}
 	project := model.ProjectID.ValueString()
 
-	tags, err := witTagList(ctx, d.client.WorkItemTrackingClient, project)
-	if err != nil {
-		resp.Diagnostics.AddError("Error reading work item tag", fmt.Sprintf("listing tags of project %s: %v", project, err))
-		return
-	}
-
-	var tag *workitemtracking.WorkItemTagDefinition
+	// One tag is read directly: the route takes an id or a name, and unlike the
+	// project listing (served by replicas that lag a write and answer
+	// inconsistently) a direct read finds a tag that was just created.
+	var ref, notFound string
+	byName := false
 	if !model.ID.IsNull() && !model.ID.IsUnknown() {
 		id, parseErr := uuid.Parse(model.ID.ValueString())
 		if parseErr != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("id"), "Invalid tag ID", parseErr.Error())
 			return
 		}
-		if tag = witTagFindByID(tags, id); tag == nil {
-			resp.Diagnostics.AddError("Work item tag not found", fmt.Sprintf("project %s has no tag with id %s", project, id))
-			return
-		}
+		ref, notFound = id.String(), fmt.Sprintf("project %s has no tag with id %s", project, id)
 	} else {
 		name := model.Name.ValueString()
-		if tag = witTagFind(tags, name); tag == nil {
-			resp.Diagnostics.AddError("Work item tag not found", fmt.Sprintf("project %s has no tag named %q", project, name))
+		ref, notFound = name, fmt.Sprintf("project %s has no tag named %q", project, name)
+		byName = true
+	}
+
+	tag, err := d.client.WorkItemTrackingClient.GetTag(ctx, workitemtracking.GetTagArgs{
+		Project:     &project,
+		TagIdOrName: &ref,
+	})
+	if err != nil && byName {
+		// A name travels in the path of the direct read, and the service may not
+		// resolve every name there. The listing matches any name, so a tag it
+		// shows is still found.
+		if tags, listErr := witTagList(ctx, d.client.WorkItemTrackingClient, project); listErr == nil {
+			if found := witTagFind(tags, ref); found != nil {
+				tag, err = found, nil
+			}
+		}
+	}
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.Diagnostics.AddError("Work item tag not found", notFound)
 			return
 		}
+		resp.Diagnostics.AddError("Error reading work item tag", fmt.Sprintf("GetTag(%s) in project %s: %v", ref, project, err))
+		return
 	}
 
 	f, err := witTagFlatten(tag)

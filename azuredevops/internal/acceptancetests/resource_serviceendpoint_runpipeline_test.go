@@ -131,7 +131,6 @@ func TestAccServiceEndpointRunPipeline_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "service_endpoint_name", name),
 					resource.TestCheckResourceAttr(node, "organization_name", "example"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-runpipeline", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

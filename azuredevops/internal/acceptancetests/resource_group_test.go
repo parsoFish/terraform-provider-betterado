@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -42,7 +42,6 @@ func TestAccGroupResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(groupNode, "descriptor"),
 					resource.TestCheckResourceAttr(groupNode, "is_deleted", "false"),
 					resource.TestCheckNoResourceAttr(groupNode, "member_of.#"),
-					captureGroupEvidence(groupNode),
 				),
 			},
 			{
@@ -386,7 +385,7 @@ func getLiveGroup(s *terraform.State, tfNode string) (*graph.GraphGroup, error) 
 	if err != nil {
 		return nil, fmt.Errorf("building the API client: %w", err)
 	}
-	return clients.GraphClient.GetGroup(clients.Ctx, graph.GetGroupArgs{
+	return clients.GraphClient.GetGroup(context.Background(), graph.GetGroupArgs{
 		GroupDescriptor: converter.String(res.Primary.Attributes["descriptor"]),
 	})
 }
@@ -422,7 +421,7 @@ func checkGroupParents(tfNode string, present, absent []string) resource.TestChe
 			return err
 		}
 		descriptor := res.Primary.Attributes["descriptor"]
-		memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+		memberships, err := clients.GraphClient.ListMemberships(context.Background(), graph.ListMembershipsArgs{
 			SubjectDescriptor: &descriptor,
 			Direction:         &graph.GraphTraversalDirectionValues.Up,
 			Depth:             converter.Int(1),
@@ -477,7 +476,7 @@ func checkGroupStorageKey(tfNode, want string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		key, err := clients.GraphClient.GetStorageKey(clients.Ctx, graph.GetStorageKeyArgs{
+		key, err := clients.GraphClient.GetStorageKey(context.Background(), graph.GetStorageKeyArgs{
 			SubjectDescriptor: converter.String(res.Primary.Attributes["descriptor"]),
 		})
 		if err != nil {
@@ -510,21 +509,6 @@ func attrEquals(tfNode, attr string, want *string) resource.TestCheckFunc {
 		if got := res.Primary.Attributes[attr]; got != *want || got == "" {
 			return fmt.Errorf("%s changed from %q to %q: the group was replaced instead of updated", attr, *want, got)
 		}
-		return nil
-	}
-}
-
-// captureGroupEvidence records the live API response for the group.
-func captureGroupEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		g, err := getLiveGroup(s, tfNode)
-		if err != nil {
-			return err
-		}
-		descriptor := s.RootModule().Resources[tfNode].Primary.Attributes["descriptor"]
-		url := fmt.Sprintf("%s/_apis/graph/groups/%s?api-version=7.1-preview.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), descriptor)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-group", url, g)
 		return nil
 	}
 }

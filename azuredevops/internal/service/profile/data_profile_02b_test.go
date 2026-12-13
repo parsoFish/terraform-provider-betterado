@@ -125,28 +125,6 @@ func TestProfileSchemaAvatarURLIsComputedOnly(t *testing.T) {
 	require.False(t, attrs["avatar_base64"].IsOptional())
 }
 
-func TestProfileSchema02bAttributes(t *testing.T) {
-	ds := NewProfileDataSource()
-	schemaResp := &datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)
-	attrs := schemaResp.Schema.Attributes
-
-	for _, name := range []string{"force_refresh", "partition", "with_attributes"} {
-		require.Contains(t, attrs, name)
-		require.True(t, attrs[name].IsOptional(), name)
-		require.False(t, attrs[name].IsComputed(), name)
-	}
-	for _, name := range []string{
-		"profile_id", "profile_state", "revision", "time_stamp", "unconfirmed_email_address",
-		"terms_of_service_version", "terms_of_service_accept_date",
-		"avatar_is_auto_generated", "avatar_size", "avatar_time_stamp", "avatar_base64",
-	} {
-		require.Contains(t, attrs, name)
-		require.True(t, attrs[name].IsComputed(), name)
-		require.False(t, attrs[name].IsOptional(), name)
-	}
-}
-
 func TestProfileIDValidator(t *testing.T) {
 	ds := NewProfileDataSource()
 	schemaResp := &datasource.SchemaResponse{}

@@ -3,7 +3,6 @@ package build
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -11,12 +10,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
-
-// buildTimelineUUIDPattern matches the textual form of a UUID.
-var buildTimelineUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // Compile-time interface checks.
 var (
@@ -100,7 +97,7 @@ func (d *BuildTimelineDataSource) Metadata(_ context.Context, req datasource.Met
 }
 
 func (d *BuildTimelineDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(buildTimelineUUIDPattern, "must be a UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	computedString := func(description string) schema.StringAttribute {
 		return schema.StringAttribute{Computed: true, Description: description}
 	}

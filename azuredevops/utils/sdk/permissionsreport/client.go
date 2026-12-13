@@ -47,7 +47,6 @@ func NewClient(_ context.Context, connection *azuredevops.Connection) Client {
 	return &ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 }
 
-// ListPermissionsReports implements Client.
 func (c *ClientImpl) ListPermissionsReports(ctx context.Context) ([]Report, error) {
 	resp, err := c.Client.Send(ctx, http.MethodGet, uuid.MustParse(locationID), apiVersion, nil, nil, nil, "", "application/json", nil)
 	if err != nil {
@@ -60,7 +59,6 @@ func (c *ClientImpl) ListPermissionsReports(ctx context.Context) ([]Report, erro
 	return reports, nil
 }
 
-// GetPermissionsReport implements Client.
 func (c *ClientImpl) GetPermissionsReport(ctx context.Context, id uuid.UUID) (*Report, error) {
 	routeValues := map[string]string{"id": id.String()}
 	resp, err := c.Client.Send(ctx, http.MethodGet, uuid.MustParse(locationID), apiVersion, routeValues, nil, nil, "", "application/json", nil)

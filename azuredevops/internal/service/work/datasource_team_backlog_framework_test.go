@@ -46,7 +46,7 @@ func teamBacklogTestRead(t *testing.T, mock *azdosdkmocks.MockWorkClient, projec
 	require.False(t, st.SetAttribute(context.Background(), path.Root("team_id"), teamID).HasError())
 	require.False(t, st.SetAttribute(context.Background(), path.Root("backlog_id"), backlogID).HasError())
 
-	d := &TeamBacklogDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	d := &TeamBacklogDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: raw}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: st.Raw}}, resp)
 	return resp

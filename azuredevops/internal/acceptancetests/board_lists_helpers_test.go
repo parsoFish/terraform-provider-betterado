@@ -4,8 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -44,9 +42,4 @@ func boardListsAccAttrs(s *terraform.State, tfNode string) (map[string]string, e
 		return nil, fmt.Errorf("%s not found in state", tfNode)
 	}
 	return rs.Primary.Attributes, nil
-}
-
-// boardListsAccURL builds the URL of a read the checks make, for the live evidence.
-func boardListsAccURL(path string) string {
-	return strings.TrimSuffix(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/" + path
 }

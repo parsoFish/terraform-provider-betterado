@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -15,8 +16,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
-
-const svcEpShareEvidenceLabel = "acceptance-resource-serviceendpoint-share"
 
 var regexpSvcEpShareOwnProject = regexp.MustCompile(`(?s)Invalid shared project`)
 
@@ -72,7 +71,6 @@ func TestAccServiceEndpointShare_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "description", "Managed by Terraform"),
 					resource.TestCheckResourceAttrSet(node, "id"),
 					checkSvcEpSharedInto(endpointNode, targetNode, endpointName, true),
-					captureSvcEpEvidence(svcEpShareEvidenceLabel, endpointNode),
 				),
 			},
 			{
@@ -244,7 +242,7 @@ func getSvcEpForShareCheck(endpointID, projectID string) (*serviceendpoint.Servi
 	if err != nil {
 		return nil, fmt.Errorf("build client: %w", err)
 	}
-	ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+	ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(context.Background(),
 		serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {

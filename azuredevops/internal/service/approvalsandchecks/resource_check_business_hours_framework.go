@@ -17,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -26,7 +27,7 @@ var (
 	_ resource.ResourceWithImportState = (*BusinessHoursResource)(nil)
 )
 
-// validTimezoneIds mirrors the SDKv2 validation.StringInSlice list for SDKv2 parity.
+// validTimezoneIds is the list of time zones provider 2.0.2 accepted.
 var validTimezoneIds = []string{
 	"AUS Central Standard Time", "AUS Eastern Standard Time", "Afghanistan Standard Time",
 	"Alaskan Standard Time", "Aleutian Standard Time", "Altai Standard Time",
@@ -101,7 +102,7 @@ func (r *BusinessHoursResource) Configure(_ context.Context, req resource.Config
 	r.client = agg
 }
 
-// businessHoursTimeRegexp validates 24-hour HH:MM with range checks (SDKv2 parity: ^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$).
+// businessHoursTimeRegexp validates 24-hour HH:MM with range checks (the pattern of provider 2.0.2: ^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$).
 var businessHoursTimeRegexp = regexp.MustCompile(`^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$`)
 
 func (r *BusinessHoursResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -113,7 +114,7 @@ func (r *BusinessHoursResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
-				Validators:    []validator.String{stringvalidator.RegexMatches(businessHoursUUIDPattern, "must be a project id (a UUID)")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
 			"target_resource_id": schema.StringAttribute{
@@ -229,7 +230,7 @@ func (r *BusinessHoursResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 	check := expandBusinessHoursFW(&model)
-	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(r.client.Ctx, pipelineschecksextras.AddCheckConfigurationArgs{
+	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(ctx, pipelineschecksextras.AddCheckConfigurationArgs{
 		Project: converter.String(model.ProjectID.ValueString()), Configuration: check,
 	})
 	if err != nil {
@@ -274,7 +275,7 @@ func (r *BusinessHoursResource) Update(ctx context.Context, req resource.UpdateR
 	plan.ID = state.ID
 	plan.Version = state.Version
 	check := expandBusinessHoursFW(&plan)
-	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
+	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
 		Project: converter.String(plan.ProjectID.ValueString()), Configuration: check, Id: check.Id,
 	})
 	if err != nil {
@@ -300,7 +301,7 @@ func (r *BusinessHoursResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 	projectID := model.ProjectID.ValueString()
-	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(r.client.Ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
+	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 	}); err != nil {
 		// Already gone (removed outside Terraform): the destroy has nothing left to do.
@@ -330,14 +331,14 @@ func (r *BusinessHoursResource) stateAfterWrite(ctx context.Context, model *busi
 	return diags
 }
 
-func (r *BusinessHoursResource) readIntoModel(_ context.Context, model *businessHoursModel) diag.Diagnostics {
+func (r *BusinessHoursResource) readIntoModel(ctx context.Context, model *businessHoursModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	id, err := strconv.Atoi(model.ID.ValueString())
 	if err != nil {
 		diags.AddError("Invalid check ID", err.Error())
 		return diags
 	}
-	check, notFound, err := readCheckFromAPI(r.client, model.ProjectID.ValueString(), id)
+	check, notFound, err := readCheckFromAPI(ctx, r.client, model.ProjectID.ValueString(), id)
 	if err != nil {
 		diags.AddError("Error reading business hours check", err.Error())
 		return diags

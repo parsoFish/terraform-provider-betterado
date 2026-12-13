@@ -53,7 +53,7 @@ func gitTagTestResource(t *testing.T) (*gitRepositoryTagResource, *azdosdkmocks.
 	gitMock := azdosdkmocks.NewMockGitClient(gomock.NewController(t))
 	r, ok := NewGitRepositoryTagResource().(*gitRepositoryTagResource)
 	require.True(t, ok)
-	r.clients = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	r.clients = &client.AggregatedClient{GitReposClient: gitMock}
 	return r, gitMock
 }
 
@@ -463,7 +463,7 @@ func gitTagTestDataSource(t *testing.T) (*gitRepositoryTagDataSource, *azdosdkmo
 	gitMock := azdosdkmocks.NewMockGitClient(gomock.NewController(t))
 	d, ok := NewGitRepositoryTagDataSource().(*gitRepositoryTagDataSource)
 	require.True(t, ok)
-	d.client = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	d.client = &client.AggregatedClient{GitReposClient: gitMock}
 	var sr datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sr)
 	require.False(t, sr.Diagnostics.HasError(), "%v", sr.Diagnostics)

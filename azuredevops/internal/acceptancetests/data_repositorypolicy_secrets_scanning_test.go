@@ -15,26 +15,22 @@ func TestAccRepositoryPolicySecretsScanningDataSource_basic(t *testing.T) {
 	secretsScanningAccDataBasic(t, "betterado_repository_policy_secrets_scanning", secretsScanningTypeID)
 }
 
-func TestAccRepositoryPolicySecretsScanningAltDataSource_basic(t *testing.T) {
-	secretsScanningAccDataBasic(t, "betterado_repository_policy_secrets_scanning_alt", secretsScanningAltTypeID)
-}
-
 func TestAccRepositoryPolicySecretsScanningDataSource_wrongType(t *testing.T) {
 	projectID := SharedFixtureProjectID(t)
 	repoName := testutils.GenerateResourceName()
 
-	// The configuration is of the alt policy type; reading it as the primary type is refused.
-	config := secretsScanningAccConfig("betterado_repository_policy_secrets_scanning_alt", projectID, repoName, "enabled = true") + fmt.Sprintf(`
+	// The configuration is of another policy type; reading it as a secrets scanning policy is refused.
+	config := secretsScanningAccConfig("betterado_repository_policy_reserved_names", projectID, repoName, "enabled = true") + fmt.Sprintf(`
 data "betterado_repository_policy_secrets_scanning" "test" {
   project_id = %q
-  id         = betterado_repository_policy_secrets_scanning_alt.test.id
+  id         = betterado_repository_policy_reserved_names.test.id
 }
 `, projectID)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             secretsScanningAccCheckDestroyed("betterado_repository_policy_secrets_scanning_alt"),
+		CheckDestroy:             secretsScanningAccCheckDestroyed("betterado_repository_policy_reserved_names"),
 		Steps: []resource.TestStep{
 			{
 				Config:      config,

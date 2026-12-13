@@ -30,7 +30,6 @@ type WorkItemTypeFieldsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTypeFieldsDataSource returns the work item type fields data source.
 func NewWorkItemTypeFieldsDataSource() datasource.DataSource {
 	return &WorkItemTypeFieldsDataSource{}
 }

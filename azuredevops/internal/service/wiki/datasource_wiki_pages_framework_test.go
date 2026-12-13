@@ -21,28 +21,12 @@ import (
 
 func newPagesDS(wc *azdosdkmocks.MockWikiClient) datasource.DataSource {
 	ds := NewWikiPagesDataSource().(*wikiPagesDataSource)
-	ds.client = &client.AggregatedClient{WikiClient: wc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{WikiClient: wc}
 	return ds
 }
 
 func pageDetail(id int, path string) azwiki.WikiPageDetail {
 	return azwiki.WikiPageDetail{Id: converter.Int(id), Path: converter.String(path)}
-}
-
-func TestWikiPagesDataSource_Metadata(t *testing.T) {
-	resp := &datasource.MetadataResponse{}
-	NewWikiPagesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_wiki_pages", resp.TypeName)
-}
-
-func TestWikiPagesDataSource_Schema(t *testing.T) {
-	resp := &datasource.SchemaResponse{}
-	NewWikiPagesDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError())
-	assert.True(t, resp.Schema.Attributes["project_id"].IsRequired())
-	assert.True(t, resp.Schema.Attributes["wiki_id"].IsRequired())
-	assert.True(t, resp.Schema.Attributes["version"].IsOptional())
-	assert.True(t, resp.Schema.Attributes["pages"].IsComputed())
 }
 
 // The provider pages through the continuation token internally and returns

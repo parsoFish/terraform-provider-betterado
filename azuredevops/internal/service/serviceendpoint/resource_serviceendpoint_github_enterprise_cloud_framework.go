@@ -4,20 +4,18 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-)
-
-// Compile-time interface checks.
-var (
-	_ resource.Resource                = (*ServiceEndpointGitHubEnterpriseCloudResource)(nil)
-	_ resource.ResourceWithConfigure   = (*ServiceEndpointGitHubEnterpriseCloudResource)(nil)
-	_ resource.ResourceWithImportState = (*ServiceEndpointGitHubEnterpriseCloudResource)(nil)
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 const (
@@ -31,195 +29,90 @@ const (
 	serviceEndpointGitHubEnterpriseCloudSchemeOAuth2 = "OAuth2"
 )
 
-// ServiceEndpointGitHubEnterpriseCloudResource is the terraform-plugin-framework implementation
-// of betterado_serviceendpoint_github_enterprise_cloud.
-type ServiceEndpointGitHubEnterpriseCloudResource struct {
-	client *client.AggregatedClient
-}
-
-// NewServiceEndpointGitHubEnterpriseCloudResource returns a new resource.Resource.
+// NewServiceEndpointGitHubEnterpriseCloudResource returns the betterado_serviceendpoint_github_enterprise_cloud resource.
 func NewServiceEndpointGitHubEnterpriseCloudResource() resource.Resource {
-	return &ServiceEndpointGitHubEnterpriseCloudResource{}
+	return newEndpointResource(serviceEndpointGitHubEnterpriseCloudSpec())
 }
 
-type serviceEndpointGitHubEnterpriseCloudModel struct {
-	ID                   types.String `tfsdk:"id"`
-	ProjectID            types.String `tfsdk:"project_id"`
-	ServiceEndpointName  types.String `tfsdk:"service_endpoint_name"`
-	Description          types.String `tfsdk:"description"`
-	URL                  types.String `tfsdk:"url"`
-	InstallationName     types.String `tfsdk:"installation_name"`
-	OAuthConfigurationID types.String `tfsdk:"oauth_configuration_id"`
-	Authorization        types.Map    `tfsdk:"authorization"`
+// NewServiceEndpointGitHubEnterpriseCloudDataSource returns the betterado_serviceendpoint_github_enterprise_cloud data source.
+func NewServiceEndpointGitHubEnterpriseCloudDataSource() datasource.DataSource {
+	return newEndpointDataSource(serviceEndpointGitHubEnterpriseCloudSpec())
 }
 
-func (r *ServiceEndpointGitHubEnterpriseCloudResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_serviceendpoint_github_enterprise_cloud"
-}
-
-func (r *ServiceEndpointGitHubEnterpriseCloudResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages a GitHub Enterprise Cloud with data residency Service Connection within Azure DevOps, authorized through an OAuth configuration. The OAuth grant itself is completed interactively in Azure DevOps.",
-		Attributes: se28Merge(se28ResourceBase(), map[string]schema.Attribute{
-			"url": schema.StringAttribute{
+func serviceEndpointGitHubEnterpriseCloudSpec() endpointSpec {
+	return endpointSpec{
+		TypeName:        "github_enterprise_cloud",
+		EndpointType:    serviceEndpointGitHubEnterpriseCloudType,
+		DataType:        serviceEndpointGitHubEnterpriseCloudType,
+		Description:     "Manages a GitHub Enterprise Cloud with data residency Service Connection within Azure DevOps, authorized through an OAuth configuration. The OAuth grant itself is completed interactively in Azure DevOps.",
+		DataDescription: "Use this data source to access information about an existing GitHub Enterprise Cloud with data residency Service Connection within Azure DevOps.",
+		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}},
+		Attributes: map[string]rschema.Attribute{
+			"url": rschema.StringAttribute{
 				Required:    true,
 				Description: "The URL of the GitHub Enterprise Cloud tenant, in the form `https://SUBDOMAIN.ghe.com`.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
-			"installation_name": schema.StringAttribute{
+			"installation_name": rschema.StringAttribute{
 				Computed:      true,
 				Description:   "The name of the GitHub organisation whose Azure Pipelines GitHub App installation authorizes the endpoint. Set only on an endpoint that was authorized through the app in Azure DevOps (for example one that was imported); empty otherwise.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"oauth_configuration_id": schema.StringAttribute{
+			"oauth_configuration_id": rschema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the OAuth configuration (see `betterado_serviceendpoint_oauth_configuration`) the endpoint authorizes through (scheme OAuth2).",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
-		}),
-	}
-}
-
-func (r *ServiceEndpointGitHubEnterpriseCloudResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if c := se28ConfigureResource(req, resp); c != nil {
-		r.client = c
-	}
-}
-
-// expand builds the wire shape from a plan.
-func (m serviceEndpointGitHubEnterpriseCloudModel) expand() (se28Endpoint, error) {
-	projectID, err := se28ParseProjectID(m.ProjectID)
-	if err != nil {
-		return se28Endpoint{}, err
-	}
-	return se28Endpoint{
-		ProjectID:   projectID,
-		Type:        serviceEndpointGitHubEnterpriseCloudType,
-		Scheme:      serviceEndpointGitHubEnterpriseCloudSchemeOAuth2,
-		Name:        m.ServiceEndpointName.ValueString(),
-		Description: m.Description.ValueString(),
-		URL:         m.URL.ValueString(),
-		AuthParams: map[string]string{
-			"ConfigurationId": m.OAuthConfigurationID.ValueString(),
-			"AccessToken":     "",
 		},
-	}, nil
-}
-
-func (r *ServiceEndpointGitHubEnterpriseCloudResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
+		DataAttributes: map[string]dschema.Attribute{
+			"url": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The URL of the GitHub Enterprise Cloud tenant.",
+			},
+			"installation_name": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the GitHub organisation that has the Azure Pipelines GitHub App installed; empty for an OAuth endpoint.",
+			},
+			"oauth_configuration_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The ID of the OAuth configuration; empty when the endpoint authorizes only through the app.",
+			},
+		},
+		Expand: func(_ context.Context, plan endpointValues) (endpointWire, diag.Diagnostics) {
+			return endpointWire{
+				URL:    converter.String(plan.str("url").ValueString()),
+				Scheme: serviceEndpointGitHubEnterpriseCloudSchemeOAuth2,
+				Params: map[string]string{
+					"ConfigurationId": plan.str("oauth_configuration_id").ValueString(),
+					"AccessToken":     "",
+				},
+			}, nil
+		},
+		BeforeUpdate: func(_, prior endpointValues) diag.Diagnostics {
+			var diags diag.Diagnostics
+			if name := prior.str("installation_name").ValueString(); name != "" {
+				diags.AddError("Cannot update a GitHub App endpoint",
+					fmt.Sprintf("The endpoint is authorized through the GitHub App installation of %q; Terraform can only update an endpoint that authorizes through an OAuth configuration. Change it in Azure DevOps.", name))
+			}
+			return diags
+		},
+		WriteState: func(ctx context.Context, plan, prior endpointValues, _ *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error) {
+			installation := types.StringValue("")
+			if prior != nil {
+				installation = prior.str("installation_name")
+			}
+			return plan.with("installation_name", installation).with(attrEndpointAuth, authorizationMap(ctx, wire.Scheme)), nil
+		},
+		Refresh: func(_ context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			installationName, _ := responseParam(ep, "installationName")
+			state = state.with("installation_name", types.StringValue(installationName))
+			if id, returned := responseParam(ep, "ConfigurationId"); returned && id != "" {
+				state = state.with("oauth_configuration_id", types.StringValue(id))
+			}
+			return state, nil
+		},
+		DataFill: func(_ context.Context, config endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			return config.with("installation_name", endpointAuthParam(ep, "installationName")).with("oauth_configuration_id", endpointAuthParam(ep, "ConfigurationId")), nil
+		},
 	}
-	var plan serviceEndpointGitHubEnterpriseCloudModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	e, err := plan.expand()
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint", err.Error())
-		return
-	}
-	id, err := se28Create(ctx, r.client, e)
-	if err != nil {
-		resp.Diagnostics.AddError("Error creating service endpoint", err.Error())
-		return
-	}
-	// State is built from the plan and the write's own response, not from a read.
-	plan.ID = id
-	plan.InstallationName = types.StringValue("")
-	plan.Authorization = se28AuthMap(ctx, e.Scheme)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-}
-
-func (r *ServiceEndpointGitHubEnterpriseCloudResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointGitHubEnterpriseCloudModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	ep, err := se28Read(ctx, r.client, state.ID, state.ProjectID)
-	if err != nil {
-		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
-		return
-	}
-	if ep == nil {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	state.ServiceEndpointName = se28KeepOrString(state.ServiceEndpointName, ep.Name)
-	state.Description = se28KeepOrString(state.Description, ep.Description)
-	state.URL = se28KeepOrString(state.URL, ep.Url)
-	// installation_name is returned for the app scheme; oauth_configuration_id for both.
-	installationName, _ := se28ReadParam(ep, "installationName")
-	state.InstallationName = types.StringValue(installationName)
-	if id, returned := se28ReadParam(ep, "ConfigurationId"); returned && id != "" {
-		state.OAuthConfigurationID = types.StringValue(id)
-	}
-	state.Authorization = se28AuthMap(ctx, se28SchemeOf(ep))
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-}
-
-func (r *ServiceEndpointGitHubEnterpriseCloudResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var plan, state serviceEndpointGitHubEnterpriseCloudModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if state.InstallationName.ValueString() != "" {
-		resp.Diagnostics.AddError("Cannot update a GitHub App endpoint",
-			fmt.Sprintf("The endpoint is authorized through the GitHub App installation of %q; Terraform can only update an endpoint that authorizes through an OAuth configuration. Change it in Azure DevOps.",
-				state.InstallationName.ValueString()))
-		return
-	}
-	id, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
-		return
-	}
-	e, err := plan.expand()
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint", err.Error())
-		return
-	}
-	if err := se28Update(ctx, r.client, id, e); err != nil {
-		resp.Diagnostics.AddError("Error updating service endpoint", err.Error())
-		return
-	}
-	plan.ID = state.ID
-	plan.InstallationName = state.InstallationName
-	plan.Authorization = se28AuthMap(ctx, e.Scheme)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-}
-
-func (r *ServiceEndpointGitHubEnterpriseCloudResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointGitHubEnterpriseCloudModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if err := se28Delete(ctx, r.client, state.ID, state.ProjectID); err != nil {
-		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())
-	}
-}
-
-// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>"
-// (the project may be given by name).
-func (r *ServiceEndpointGitHubEnterpriseCloudResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }

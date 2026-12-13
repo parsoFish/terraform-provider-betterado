@@ -3,19 +3,17 @@
 package acceptancetests
 
 import (
-	"sync"
 	"testing"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// projectWikiMu serialises the tests that create a project wiki in the shared
-// fixture project, which allows only one. It is taken from PreCheck, which runs
-// after the test has called t.Parallel: locking before that would deadlock the
-// parallel pause (the waiting test never reaches t.Parallel).
-var projectWikiMu sync.Mutex
-
-// lockProjectWiki takes projectWikiMu until the test (including its destroy) ends.
+// lockProjectWiki serialises the tests that create a project wiki in the shared fixture
+// project, which allows only one, across test processes, until the test (including its
+// destroy) ends. It is taken from PreCheck, which runs after the test has called
+// t.Parallel: locking before that would deadlock the parallel pause (the waiting test
+// never reaches t.Parallel).
 func lockProjectWiki(t *testing.T) {
 	t.Helper()
-	projectWikiMu.Lock()
-	t.Cleanup(projectWikiMu.Unlock)
+	testutils.LockOrgResource(t, "fixture-project-wiki")
 }

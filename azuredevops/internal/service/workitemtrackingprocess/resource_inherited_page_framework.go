@@ -18,16 +18,20 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -38,7 +42,6 @@ var (
 )
 
 // ── Inline plan modifiers ─────────────────────────────────────────────────────
-// (stringplanmodifier sub-package is not vendored in this project.)
 
 type inheritedPageUseStateForUnknownString struct{}
 
@@ -80,8 +83,6 @@ func (inheritedPageRequiresReplaceString) PlanModifyString(_ context.Context, re
 	resp.RequiresReplace = true
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type inheritedPageResource struct {
 	client *client.AggregatedClient
 }
@@ -90,8 +91,6 @@ type inheritedPageResource struct {
 func NewInheritedPageResource() resource.Resource {
 	return &inheritedPageResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type inheritedPageResourceModel struct {
 	ID             types.String `tfsdk:"id"`
@@ -108,13 +107,9 @@ type inheritedPageResourceModel struct {
 	Sections       types.List   `tfsdk:"sections"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *inheritedPageResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_inherited_page"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *inheritedPageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -129,6 +124,7 @@ func (r *inheritedPageResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					inheritedPageRequiresReplaceString{},
@@ -193,8 +189,6 @@ func (r *inheritedPageResource) Schema(_ context.Context, _ resource.SchemaReque
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *inheritedPageResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -207,8 +201,6 @@ func (r *inheritedPageResource) Configure(_ context.Context, req resource.Config
 	r.client = c
 }
 
-// ── Create ─────────────────────────────────────────────────────────────────────
-
 // Create sets the label on an existing inherited page and records it in state.
 func (r *inheritedPageResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -219,6 +211,9 @@ func (r *inheritedPageResource) Create(ctx context.Context, req resource.CreateR
 	var model inheritedPageResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
 		return
 	}
 
@@ -253,8 +248,6 @@ func (r *inheritedPageResource) Create(ctx context.Context, req resource.CreateR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *inheritedPageResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_page Read: provider client not configured")
@@ -264,6 +257,9 @@ func (r *inheritedPageResource) Read(ctx context.Context, req resource.ReadReque
 	var model inheritedPageResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
 		return
 	}
 
@@ -280,8 +276,6 @@ func (r *inheritedPageResource) Read(ctx context.Context, req resource.ReadReque
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ─────────────────────────────────────────────────────────────────────
-
 func (r *inheritedPageResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_inherited_page Update: provider client not configured")
@@ -294,6 +288,9 @@ func (r *inheritedPageResource) Update(ctx context.Context, req resource.UpdateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	plan.ID = currentState.ID
 
@@ -304,8 +301,6 @@ func (r *inheritedPageResource) Update(ctx context.Context, req resource.UpdateR
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
-
-// ── Delete ─────────────────────────────────────────────────────────────────────
 
 // Delete reverts the inherited page customisation back to default by calling
 // RemovePage. The page still exists in ADO; only the custom label is removed.
@@ -320,9 +315,12 @@ func (r *inheritedPageResource) Delete(ctx context.Context, req resource.DeleteR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	pageID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	err := r.client.WorkItemTrackingProcessClient.RemovePage(ctx, workitemtrackingprocess.RemovePageArgs{
@@ -334,8 +332,6 @@ func (r *inheritedPageResource) Delete(ctx context.Context, req resource.DeleteR
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("reverting inherited page: %s", err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 // ImportState imports by "process_id/work_item_type_id/page_id".
 func (r *inheritedPageResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -368,8 +364,12 @@ func (r *inheritedPageResource) ImportState(ctx context.Context, req resource.Im
 
 // getPage fetches the work item type layout and returns the page with the given ID (or nil).
 func (r *inheritedPageResource) getPage(ctx context.Context, processID, witRefName, pageID string) (*workitemtrackingprocess.Page, error) {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", processID)
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	workItemType, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
 	})
@@ -385,9 +385,6 @@ var errInheritedPageGone = errors.New("inherited page not found")
 // inheritedPageMinPollInterval is the wait between reads while the service catches up with a
 // write. Set to 0 in tests.
 var inheritedPageMinPollInterval = 2 * time.Second
-
-// inheritedPageSettleTimeout bounds the wait for a write to become visible.
-const inheritedPageSettleTimeout = 2 * time.Minute
 
 // readIntoModel fetches the page and writes its fields into model. A page that no longer exists
 // is reported as errInheritedPageGone; every other failure is returned as is.
@@ -446,8 +443,11 @@ func inheritedPageReflects(page *workitemtrackingprocess.Page, want inheritedPag
 // them to the layout it serves (verified live: a page patched with visible=false and order=3
 // still reads visible=true and its original order), so neither is exposed as a setting.
 func (r *inheritedPageResource) applyCustomisation(ctx context.Context, model *inheritedPageResourceModel) error {
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return uuidErr
+	}
 	pageID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	if _, err := r.client.WorkItemTrackingProcessClient.UpdatePage(ctx, workitemtrackingprocess.UpdatePageArgs{
@@ -459,28 +459,28 @@ func (r *inheritedPageResource) applyCustomisation(ctx context.Context, model *i
 	}
 
 	want := *model
-	raw, err := pollUntilConsistent(ctx, inheritedPageSettleTimeout, inheritedPageMinPollInterval, 1, func() (interface{}, string, error) {
+	settled, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("page %q to reflect the update", pageID),
+		Timeout:  inheritedPageSettleTimeout,
+		Interval: inheritedPageMinPollInterval,
+	}, func(ctx context.Context) (*workitemtrackingprocess.Page, bool, error) {
 		page, err := r.getPage(ctx, model.ProcessID.ValueString(), witRefName, pageID)
 		if err != nil {
-			return nil, "", fmt.Errorf("getting page %q: %w", pageID, err)
+			return nil, false, fmt.Errorf("getting page %q: %w", pageID, err)
 		}
 		if page == nil {
-			return nil, "", fmt.Errorf("page %q is not in the layout after the update", pageID)
+			return nil, false, fmt.Errorf("page %q is not in the layout after the update", pageID)
 		}
-		if !inheritedPageReflects(page, want) {
-			return page, "pending", nil
-		}
-		return page, "consistent", nil
+		return page, inheritedPageReflects(page, want), nil
 	})
 	if err != nil {
-		return fmt.Errorf("waiting for page %q to reflect the update: %w", pageID, err)
-	}
-	settled, ok := raw.(*workitemtrackingprocess.Page)
-	if !ok || settled == nil {
-		return fmt.Errorf("waiting for page %q: unexpected result %T", pageID, raw)
+		return retry.Wrapf(err, "waiting for page %q to reflect the update", pageID)
 	}
 	if diags := inheritedPageFlatten(model, settled); diags.HasError() {
 		return fmt.Errorf("flattening page %q: %s", pageID, diags)
 	}
 	return nil
 }
+
+// inheritedPageSettleTimeout bounds the wait for a write to become visible.
+const inheritedPageSettleTimeout = 2 * time.Minute

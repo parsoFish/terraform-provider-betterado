@@ -3,7 +3,6 @@ package security
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -17,6 +16,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -33,8 +33,6 @@ type securityNamespaceTokenDataSource struct {
 func NewSecurityNamespaceTokenDataSource() datasource.DataSource {
 	return &securityNamespaceTokenDataSource{}
 }
-
-// ── Model ─────────────────────────────────────────────────────────────────────
 
 type securityNamespaceTokenModel struct {
 	ID                   types.String `tfsdk:"id"`
@@ -66,10 +64,7 @@ func (d *securityNamespaceTokenDataSource) Schema(_ context.Context, _ datasourc
 				Description: "The ID of the security namespace.",
 				Validators: []validator.String{
 					stringvalidator.ExactlyOneOf(path.MatchRoot("namespace_name")),
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"namespace_name": schema.StringAttribute{
@@ -108,8 +103,6 @@ func (d *securityNamespaceTokenDataSource) Schema(_ context.Context, _ datasourc
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *securityNamespaceTokenDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -124,8 +117,6 @@ func (d *securityNamespaceTokenDataSource) Configure(_ context.Context, req data
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *securityNamespaceTokenDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {
@@ -155,7 +146,7 @@ func (d *securityNamespaceTokenDataSource) Read(ctx context.Context, req datasou
 		}
 	case hasNsName:
 		nsName := model.NamespaceName.ValueString()
-		namespaces, err := d.client.SecurityClient.QuerySecurityNamespaces(d.client.Ctx, security.QuerySecurityNamespacesArgs{})
+		namespaces, err := d.client.SecurityClient.QuerySecurityNamespaces(ctx, security.QuerySecurityNamespacesArgs{})
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("querying security namespaces: %v", err))
 			return
@@ -227,7 +218,7 @@ func (d *securityNamespaceTokenDataSource) Read(ctx context.Context, req datasou
 		}
 	}
 
-	token, err := template.BuildFunc(identifiers, d.client)
+	token, err := template.BuildFunc(ctx, identifiers, d.client)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("generating token: %v", err))
 		return

@@ -14,6 +14,7 @@ import (
 // TestAccTeamIterationDataSource_basic reads an iteration the fixture project's default team has added and compares
 // each attribute with the service.
 func TestAccTeamIterationDataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	futureName := testutils.GenerateResourceName()
 	pastName := testutils.GenerateResourceName()
 	future, past := teamIterationAccDates()
@@ -52,11 +53,10 @@ data "betterado_team_iteration" "test" {
 						if !ok {
 							return fmt.Errorf("data source %s not found in state", tf)
 						}
-						got, url, err := teamIterationAccLive(s, "betterado_team_iteration.test")
+						got, err := teamIterationAccLive(s, "betterado_team_iteration.test")
 						if err != nil {
 							return err
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-data-team-iteration", url, got)
 						if got.Name == nil || *got.Name != ds.Primary.Attributes["name"] {
 							return fmt.Errorf("live name = %v, data source name = %q", got.Name, ds.Primary.Attributes["name"])
 						}

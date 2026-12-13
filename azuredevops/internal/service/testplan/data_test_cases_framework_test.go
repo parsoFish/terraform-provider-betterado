@@ -22,7 +22,7 @@ import (
 )
 
 func newTestCasesDataSourceFor(c testplan.Client) *TestCasesDataSource {
-	return &TestCasesDataSource{client: &client.AggregatedClient{TestPlanClient: c, Ctx: context.Background()}}
+	return &TestCasesDataSource{client: &client.AggregatedClient{TestPlanClient: c}}
 }
 
 func testCasesConfig(projectID string, planID, suiteID int64) map[string]tftypes.Value {

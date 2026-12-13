@@ -19,6 +19,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -70,7 +71,7 @@ func (r *WorkItemTagResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Description:   "The ID of the project the tag belongs to.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{

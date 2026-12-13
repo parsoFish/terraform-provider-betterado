@@ -72,7 +72,6 @@ type vsoSimulateExternalLifecycle struct {
 	action       string
 	publisher    string
 	eventType    string
-	evidence     string
 	configA      string
 	configB      string
 	checksA      []resource.TestCheckFunc
@@ -98,7 +97,6 @@ func (c vsoSimulateExternalLifecycle) run(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "status", "enabled"),
 					resource.TestCheckResourceAttrSet(node, "event_description"),
 					checkServicehookConsumerActionOnService(node, "vso", c.action, c.eventType, servicehooks.SubscriptionStatusValues.Enabled, c.serviceA),
-					captureServicehookConsumerActionEvidence(c.evidence, node),
 				)...),
 			},
 			{Config: c.configA, PlanOnly: true, ExpectNonEmptyPlan: false},

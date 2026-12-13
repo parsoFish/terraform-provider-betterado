@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -12,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -62,7 +62,7 @@ func (d *BoardsGithubConnectionsDataSource) Schema(_ context.Context, _ datasour
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage)},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"connections": schema.ListNestedAttribute{
 				Computed:    true,

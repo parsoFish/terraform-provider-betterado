@@ -176,7 +176,7 @@ func (d *groupMembershipDataSource) Read(ctx context.Context, req datasource.Rea
 
 	edges := []groupMembershipEdge{}
 	for _, subject := range subjects {
-		memberships, err := groupMembershipList(d.client, subject, direction)
+		memberships, err := groupMembershipList(ctx, d.client, subject, direction)
 		if err != nil {
 			resp.Diagnostics.AddError("Read error",
 				fmt.Sprintf("reading group memberships (direction %s) for descriptor %q: %s", direction, subject, err))
@@ -224,12 +224,12 @@ func groupMembershipSubjects(ctx context.Context, model groupMembershipDataSourc
 // groupMembershipList reads the direct memberships of one subject in the given
 // direction. The service supports a traversal depth of 1 only (any other depth
 // is a 400, VS860019).
-func groupMembershipList(clients *client.AggregatedClient, subject, direction string) ([]groupMembershipEdge, error) {
+func groupMembershipList(ctx context.Context, clients *client.AggregatedClient, subject, direction string) ([]groupMembershipEdge, error) {
 	dir := graph.GraphTraversalDirectionValues.Down
 	if direction == groupMembershipDirectionUp {
 		dir = graph.GraphTraversalDirectionValues.Up
 	}
-	memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+	memberships, err := clients.GraphClient.ListMemberships(ctx, graph.ListMembershipsArgs{
 		SubjectDescriptor: &subject,
 		Direction:         &dir,
 		Depth:             converter.Int(1),

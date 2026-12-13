@@ -12,8 +12,7 @@ import (
 )
 
 const (
-	svcEpGcpTerraformType          = "betterado_serviceendpoint_gcp_terraform"
-	svcEpGcpTerraformEvidenceLabel = "acceptance-resource-gcp-terraform"
+	svcEpGcpTerraformType = "betterado_serviceendpoint_gcp_terraform"
 )
 
 // svcEpGcpTerraformRequiresImportError matches the service's duplicate-name
@@ -43,7 +42,6 @@ func TestAccServiceEndpointGcpTerraform_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "token_uri", "tokenUri"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "gcp_project_id", "project_id"),
-					captureSvcEpEvidence(svcEpGcpTerraformEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{
@@ -172,7 +170,6 @@ func TestAccServiceEndpointGcpTerraform_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "token_uri", "https://first.example.com/token"),
 					resource.TestCheckResourceAttr(node, "gcp_project_id", "first-gcp"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "JWT"),
-					captureSvcEpEvidence(svcEpGcpTerraformEvidenceLabel, node),
 				),
 			},
 			{

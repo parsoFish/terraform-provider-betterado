@@ -49,7 +49,7 @@ output "authorization_type" {
 ### Read-Only
 
 - `apiserver_url` (String) URL to Kubernetes API-Server.
-- `authorization` (Map of String) Specifies the authorization scheme.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `authorization_type` (String) Type of credentials in use (AzureSubscription, Kubeconfig, ServiceAccount).
 - `azure_subscription` (Attributes List) AzureSubscription-type of configuration; empty for the other authorization types. (see [below for nested schema](#nestedatt--azure_subscription))
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))

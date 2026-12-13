@@ -41,7 +41,6 @@ func TestAccWorkitemtrackingprocessWorkItemType_DataSource_Get(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfDataNode, "layout.pages.0.id", tfResourceNode, "pages.0.id"),
 					resource.TestCheckResourceAttrPair(tfDataNode, "layout.system_controls.#", tfResourceNode, "layout.system_controls.#"),
 					resource.TestCheckResourceAttrPair(tfDataNode, "layout.extensions.#", tfResourceNode, "layout.extensions.#"),
-					captureWorkItemTypeEvidence(tfResourceNode),
 				),
 			},
 			{

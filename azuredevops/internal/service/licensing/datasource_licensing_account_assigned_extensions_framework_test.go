@@ -26,7 +26,7 @@ func accountAssignedExtensionsTestClients(t *testing.T) (*azdosdkmocks.MockLicen
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	lic := azdosdkmocks.NewMockLicensingClient(ctrl)
-	return lic, &client.AggregatedClient{LicensingClient: lic, Ctx: context.Background()}
+	return lic, &client.AggregatedClient{LicensingClient: lic}
 }
 
 func TestAccountAssignedExtensionsDataSource_Read_MapsEveryField(t *testing.T) {
@@ -34,7 +34,7 @@ func TestAccountAssignedExtensionsDataSource_Read_MapsEveryField(t *testing.T) {
 	groupRule := licensing.AssignmentSourceValues.GroupRule
 	account := licensing.LicensingSourceValues.Account
 	lic.EXPECT().
-		GetAccountAssignedExtensions(clients.Ctx, licensing.GetAccountAssignedExtensionsArgs{}).
+		GetAccountAssignedExtensions(context.Background(), licensing.GetAccountAssignedExtensionsArgs{}).
 		Return(&[]licensing.ExtensionSource{
 			{ExtensionGalleryId: converter.String("ms.feed"), AssignmentSource: &groupRule, LicensingSource: &account},
 			{ExtensionGalleryId: converter.String("fabrikam.tool")},
@@ -58,7 +58,7 @@ func TestAccountAssignedExtensionsDataSource_Read_MapsEveryField(t *testing.T) {
 // The test organisation has no assigned extension: the service answers an empty list.
 func TestAccountAssignedExtensionsDataSource_Read_EmptyIsEmptyNotNull(t *testing.T) {
 	lic, clients := accountAssignedExtensionsTestClients(t)
-	lic.EXPECT().GetAccountAssignedExtensions(clients.Ctx, gomock.Any()).Return(&[]licensing.ExtensionSource{}, nil)
+	lic.EXPECT().GetAccountAssignedExtensions(context.Background(), gomock.Any()).Return(&[]licensing.ExtensionSource{}, nil)
 
 	var out accountAssignedExtensionsDataModel
 	resp := licensingTestRead(t, NewAccountAssignedExtensionsDataSource(), clients, &accountAssignedExtensionsDataModel{}, &out)
@@ -69,7 +69,7 @@ func TestAccountAssignedExtensionsDataSource_Read_EmptyIsEmptyNotNull(t *testing
 
 func TestAccountAssignedExtensionsDataSource_Read_ServiceErrorIsReturned(t *testing.T) {
 	lic, clients := accountAssignedExtensionsTestClients(t)
-	lic.EXPECT().GetAccountAssignedExtensions(clients.Ctx, gomock.Any()).Return(nil, errors.New("extensions unavailable"))
+	lic.EXPECT().GetAccountAssignedExtensions(context.Background(), gomock.Any()).Return(nil, errors.New("extensions unavailable"))
 
 	resp := licensingTestRead(t, NewAccountAssignedExtensionsDataSource(), clients, &accountAssignedExtensionsDataModel{}, nil)
 	require.True(t, resp.Diagnostics.HasError())

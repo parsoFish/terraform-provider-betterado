@@ -1,8 +1,8 @@
 package taskagent
 
 // resource_variable_group_validators.go — plan-time validation for
-// betterado_variable_group and its data source: the checks the SDKv2 resource
-// carried and the framework migration dropped.
+// betterado_variable_group and its data source: the checks provider 2.0.2
+// enforced.
 
 import (
 	"context"
@@ -24,11 +24,6 @@ var (
 	variableGroupUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	variableGroupBlankRegexp = regexp.MustCompile(`\S`)
 )
-
-// variableGroupUUIDValidator rejects a value that is not a canonical UUID at plan time.
-func variableGroupUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(variableGroupUUIDPattern, "must be a valid UUID")
-}
 
 // variableGroupNonBlankValidator rejects an empty or whitespace-only value.
 func variableGroupNonBlankValidator() validator.String {

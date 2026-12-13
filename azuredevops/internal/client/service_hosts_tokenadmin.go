@@ -51,11 +51,3 @@ func (u tokenAdminUnavailableClient) GetPersonalAccessToken(context.Context, tok
 func (u tokenAdminUnavailableClient) ListRevocationRules(context.Context) (*[]tokenadmin.TokenRevocationRule, error) {
 	return nil, u.fail()
 }
-
-func (u tokenAdminUnavailableClient) DeleteRevocationRule(context.Context, tokenadmin.DeleteRevocationRuleArgs) error {
-	return u.fail()
-}
-
-func (u tokenAdminUnavailableClient) RevokePersonalAccessToken(context.Context, tokenadmin.RevokePersonalAccessTokenArgs) error {
-	return u.fail()
-}

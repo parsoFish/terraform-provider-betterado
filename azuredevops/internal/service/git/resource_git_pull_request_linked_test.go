@@ -48,7 +48,7 @@ func gitPullRequestTestIntSet(ids ...int64) types.Set {
 func gitPullRequestTestStored() gitPullRequestModel {
 	api := gitPullRequestTestAPI()
 	api.ArtifactId = converter.String(gitPullRequestTestArtifact)
-	state, _ := flattenGitPullRequest(gitPullRequestModel{}, api, false)
+	state, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, api, false)
 	state.Labels = types.SetValueMust(types.StringType, []attr.Value{})
 	return state
 }

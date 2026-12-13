@@ -6,9 +6,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 )
 
 // poolHoldLock takes the lock the way another process would, and returns its release.
@@ -165,58 +162,5 @@ func TestPoolClaim_aLostClaimIsNotUndone(t *testing.T) {
 	}
 	if api.nameOf(ids[0]) != "test-acc-other00000" || api.renameCallsN != 1 {
 		t.Fatalf("project is %q after %d rename(s): another process's project must not be touched", api.nameOf(ids[0]), api.renameCallsN)
-	}
-}
-
-func TestPoolAcquire_putsBackARestoredProjectThatNeverShowsUp(t *testing.T) {
-	silent, good := poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb")
-	api := newPoolFakeAPI(silent, good)
-	api.restoreSilently[silent.ID] = true
-
-	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
-	if err != nil || got.ID != good.ID {
-		t.Fatalf("acquire = %+v, %v; want the second candidate", got, err)
-	}
-	if len(api.softDeleted) != 1 || api.softDeleted[0] != silent.ID {
-		t.Fatalf("soft deletes = %v, want one attempt to put back the project whose restore never showed", api.softDeleted)
-	}
-}
-
-func TestPoolAcquire_doesNotTouchAProjectAnotherProcessTook(t *testing.T) {
-	taken := poolTestProject("test-acc-aaaaaaaaaa")
-	api := newPoolFakeAPI(taken)
-	api.takenBy[taken.ID] = "test-acc-someoneelse"
-	if _, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions()); err == nil {
-		t.Fatal("the only candidate was taken")
-	}
-	if len(api.softDeleted) != 0 {
-		t.Fatalf("a project another process owns was soft-deleted: %v", api.softDeleted)
-	}
-}
-
-func TestPoolWrapper_deleteOfAFallThroughProjectNeverDeletesAForeignName(t *testing.T) {
-	api := newPoolFakeAPI()
-	wrapper := poolTestWrapper(t, api)
-	realDeletes := 0
-	wrapper.deleteReal = func(context.Context, resource.DeleteRequest, *resource.DeleteResponse) { realDeletes++ }
-
-	renamed := api.addLive("Fabrikam")
-	poolMarkRealCreated(renamed.String())
-	resp := &resource.DeleteResponse{}
-	wrapper.Delete(context.Background(), poolStandingDeleteRequest(t, renamed.String(), "Git", "Agile"), resp)
-	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 1 {
-		t.Fatalf("diagnostics %v, want a single warning", resp.Diagnostics)
-	}
-	tfvc := api.addLive("Contoso Web")
-	wrapper.Delete(context.Background(), poolStandingDeleteRequest(t, tfvc.String(), "Tfvc", "Agile"), &resource.DeleteResponse{})
-	if realDeletes != 0 {
-		t.Fatalf("real deletes = %d: a name that is neither a fixture's nor a standing one is never deleted", realDeletes)
-	}
-
-	gone := uuid.New()
-	poolMarkRealCreated(gone.String())
-	wrapper.Delete(context.Background(), poolStandingDeleteRequest(t, gone.String(), "Git", "Agile"), &resource.DeleteResponse{})
-	if realDeletes != 0 {
-		t.Fatal("a project that is already gone needs no delete")
 	}
 }

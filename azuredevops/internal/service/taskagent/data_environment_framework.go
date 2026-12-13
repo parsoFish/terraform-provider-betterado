@@ -16,6 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -65,7 +66,7 @@ func (d *EnvironmentDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{environmentProjectIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"environment_id": schema.Int64Attribute{
 				Optional:    true,
@@ -161,7 +162,7 @@ func (d *EnvironmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 
 	if !model.EnvironmentID.IsNull() && !model.EnvironmentID.IsUnknown() {
 		envID := int(model.EnvironmentID.ValueInt64())
-		result, err := d.client.TaskAgentClient.GetEnvironmentById(d.client.Ctx, taskagent.GetEnvironmentByIdArgs{
+		result, err := d.client.TaskAgentClient.GetEnvironmentById(ctx, taskagent.GetEnvironmentByIdArgs{
 			EnvironmentId: &envID,
 			Project:       &projectID,
 			Expands:       &environmentExpandResources,
@@ -179,7 +180,7 @@ func (d *EnvironmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 		env = result
 	} else {
 		name := model.Name.ValueString()
-		response, err := d.client.TaskAgentClient.GetEnvironments(d.client.Ctx, taskagent.GetEnvironmentsArgs{
+		response, err := d.client.TaskAgentClient.GetEnvironments(ctx, taskagent.GetEnvironmentsArgs{
 			Name:    converter.String(name),
 			Project: &projectID,
 			Top:     converter.Int(1),
@@ -201,7 +202,7 @@ func (d *EnvironmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 		}
 		// The list endpoint cannot expand resource references: fetch the environment itself.
 		envID := *response.Value[0].Id
-		result, err := d.client.TaskAgentClient.GetEnvironmentById(d.client.Ctx, taskagent.GetEnvironmentByIdArgs{
+		result, err := d.client.TaskAgentClient.GetEnvironmentById(ctx, taskagent.GetEnvironmentByIdArgs{
 			EnvironmentId: &envID,
 			Project:       &projectID,
 			Expands:       &environmentExpandResources,

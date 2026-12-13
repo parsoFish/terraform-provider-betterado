@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -65,7 +66,7 @@ func (d *AreaDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Required:    true,
 				Description: "The ID of the project the area belongs to.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"path": schema.StringAttribute{
@@ -213,7 +214,7 @@ func (d *AreaDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 		}
 	}
 
-	node, err := d.client.WorkItemTrackingClient.GetClassificationNode(d.client.Ctx, params)
+	node, err := d.client.WorkItemTrackingClient.GetClassificationNode(ctx, params)
 	if err != nil {
 		js, parseErr := json.Marshal(params)
 		if parseErr != nil {

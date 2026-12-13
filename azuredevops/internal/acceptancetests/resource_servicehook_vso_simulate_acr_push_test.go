@@ -31,7 +31,6 @@ func TestAccServicehookVsoSimulateAcrPush_basic(t *testing.T) {
 		action:       "simulateACRPush",
 		publisher:    "azurecontainerregistry",
 		eventType:    "acr.push",
-		evidence:     "acceptance-resource-servicehook-vso-simulate-acr-push",
 		configA:      vsoSimulateConfig(vsoSimulateAcrPushType, "azurecontainerregistry", "acr.push", inputs, "first "+name, ""),
 		configB:      vsoSimulateConfig(vsoSimulateAcrPushType, "azurecontainerregistry", "acr.push", inputs, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

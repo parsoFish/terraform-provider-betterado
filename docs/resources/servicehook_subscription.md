@@ -79,7 +79,7 @@ variable "slack_webhook_url" {
 
 ### Optional
 
-- `consumer_inputs` (Map of String) Inputs of the consumer action, for example `url` for `webHooks`. Only the keys set here are tracked.
+- `consumer_inputs` (Map of String) Inputs of the consumer action, for example `url` for `webHooks`. Only the keys set here are tracked. The service stores and returns an input it does not class as secret in clear text, shown in plans and state, even when its value is a credential (the `url` of a Slack, Teams or Zapier subscription, `httpHeaders` of a webhook): set such a value in `sensitive_consumer_inputs`.
 - `publisher_inputs` (Map of String) Inputs of the publisher event type, for example `projectId` or `repository`. Only the keys set here are tracked: inputs the service defaults on its own are not read back into this map.
 - `resource_version` (String) The version of the event payload resource the consumer receives. The service picks the event type's version when unset.
 - `sensitive_consumer_inputs` (Map of String, Sensitive) Consumer action inputs that are secret, for example `accountKey` of `azureStorageQueue` or `basicAuthPassword` of `webHooks`. The service never returns them, so they are kept from the configuration and drift in them is not detected. A key must not also appear in `consumer_inputs`.

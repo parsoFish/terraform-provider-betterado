@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -163,7 +163,7 @@ func connectionDataMatchesLive(options webapi.ConnectOptions) resource.TestCheck
 		if options != "" {
 			args.ConnectOptions = &options
 		}
-		live, err := clients.LocationClient.GetConnectionData(clients.Ctx, args)
+		live, err := clients.LocationClient.GetConnectionData(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("reading connection data directly: %w", err)
 		}
@@ -202,24 +202,6 @@ func connectionDataMatchesLive(options webapi.ConnectOptions) resource.TestCheck
 		if err := connectionDataCheckServiceDefinitions(got, live); err != nil {
 			return err
 		}
-
-		// Redacted capture: no identity, tenant or organization value.
-		monikers := []string{}
-		if live.LocationServiceData != nil && live.LocationServiceData.AccessMappings != nil {
-			for _, m := range *live.LocationServiceData.AccessMappings {
-				if m.Moniker != nil {
-					monikers = append(monikers, *m.Moniker)
-				}
-			}
-		}
-		deployment := ""
-		if live.DeploymentType != nil {
-			deployment = string(*live.DeploymentType)
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-connection-data",
-			orgURL+"/_apis/connectionData?api-version=7.1-preview.1",
-			map[string]interface{}{"deploymentType": deployment, "accessMappingMonikers": monikers})
 		return nil
 	}
 }

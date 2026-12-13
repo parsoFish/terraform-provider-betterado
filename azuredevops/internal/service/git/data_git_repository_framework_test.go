@@ -53,7 +53,7 @@ func readRepoDS(t *testing.T, gitMock *azdosdkmocks.MockGitClient, cfg gitReposi
 	t.Helper()
 	d, ok := NewGitRepositoryDataSource().(*gitRepositoryDataSource)
 	require.True(t, ok)
-	d.client = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	d.client = &client.AggregatedClient{GitReposClient: gitMock}
 	s := repoDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: dsConfigOf(t, cfg)}, resp)

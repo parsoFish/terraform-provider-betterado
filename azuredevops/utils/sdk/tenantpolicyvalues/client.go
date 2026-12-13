@@ -20,7 +20,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -29,6 +28,8 @@ import (
 	"strings"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
 const (
@@ -37,13 +38,8 @@ const (
 
 	policiesPath = "/_apis/TenantPolicy/Policies/"
 
-	servicesHost      = "https://dev.azure.com/"
-	servicesVsspsHost = "https://vssps.dev.azure.com/"
-	legacyHostSuffix  = ".visualstudio.com"
-	legacyVsspsSuffix = ".vssps.visualstudio.com"
-	httpsScheme       = "https://"
-	jsonMediaType     = "application/json"
-	byteOrderMark     = "\xef\xbb\xbf"
+	jsonMediaType = "application/json"
+	byteOrderMark = "\xef\xbb\xbf"
 )
 
 // Policy is a tenant policy that has a value.
@@ -52,13 +48,11 @@ type Policy struct {
 	Value bool
 }
 
-// Client reads and writes the tenant policies.
+// Client reads the tenant policies.
 type Client interface {
 	// GetPolicy reads a tenant policy. It answers nil, with no error, for a
 	// policy the tenant has set no value for.
 	GetPolicy(ctx context.Context, name string) (*Policy, error)
-	// SetPolicy sets the tenant's value of a policy.
-	SetPolicy(ctx context.Context, name string, value bool) error
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -74,40 +68,21 @@ func NewClient(connection *azuredevops.Connection) Client {
 	return &ClientImpl{Client: *connection.GetClientByUrl(baseURL), BaseURL: baseURL}
 }
 
-// UnavailableClient answers every call with Err.
-type UnavailableClient struct{ Err error }
-
-func (u UnavailableClient) err() error {
-	if u.Err != nil {
-		return u.Err
-	}
-	return errors.New("tenant policies are not available")
-}
-
-// GetPolicy implements Client.
-func (u UnavailableClient) GetPolicy(context.Context, string) (*Policy, error) { return nil, u.err() }
-
-// SetPolicy implements Client.
-func (u UnavailableClient) SetPolicy(context.Context, string, bool) error { return u.err() }
-
-// vsspsBaseURL returns the vssps base URL of the organisation an organisation
-// URL names (https://dev.azure.com/org gives https://vssps.dev.azure.com/org).
-// A URL that is not an Azure DevOps Services address is returned unchanged,
-// without a trailing slash.
+// vsspsBaseURL returns the vssps base URL of the organisation an organisation URL names, in the
+// form the URL has (https://dev.azure.com/org gives https://vssps.dev.azure.com/org,
+// https://org.visualstudio.com gives https://org.vssps.visualstudio.com). A URL that is not an
+// Azure DevOps Services address is returned unchanged, without a trailing slash.
 func vsspsBaseURL(organizationURL string) string {
 	trimmed := strings.TrimRight(organizationURL, "/")
-	lowered := strings.ToLower(trimmed)
-	if strings.HasPrefix(lowered, servicesHost) {
-		organization, _, _ := strings.Cut(trimmed[len(servicesHost):], "/")
-		return servicesVsspsHost + organization
+	org, err := orgurl.Parse(organizationURL)
+	if err != nil {
+		return trimmed
 	}
-	if strings.HasPrefix(lowered, httpsScheme) {
-		host, _, _ := strings.Cut(trimmed[len(httpsScheme):], "/")
-		if organization, found := strings.CutSuffix(strings.ToLower(host), legacyHostSuffix); found && !strings.Contains(organization, ".") {
-			return httpsScheme + organization + legacyVsspsSuffix
-		}
+	vssps, err := org.ServiceURL("vssps")
+	if err != nil {
+		return trimmed
 	}
-	return trimmed
+	return vssps
 }
 
 func (c *ClientImpl) policyURL(name string) (string, error) {
@@ -117,9 +92,9 @@ func (c *ClientImpl) policyURL(name string) (string, error) {
 	return c.BaseURL + policiesPath + url.PathEscape(name), nil
 }
 
-// send sends one request and returns the response body without a byte order mark.
-func (c *ClientImpl) send(ctx context.Context, method, fullURL string, body io.Reader, mediaType string) ([]byte, error) {
-	request, err := c.Client.CreateRequestMessage(ctx, method, fullURL, apiVersion, body, mediaType, jsonMediaType, nil)
+// get sends one GET and returns the response body without a byte order mark.
+func (c *ClientImpl) get(ctx context.Context, fullURL string) ([]byte, error) {
+	request, err := c.Client.CreateRequestMessage(ctx, http.MethodGet, fullURL, apiVersion, nil, "", jsonMediaType, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +105,7 @@ func (c *ClientImpl) send(ctx context.Context, method, fullURL string, body io.R
 	defer response.Body.Close() //nolint:errcheck
 	raw, err := io.ReadAll(response.Body)
 	if err != nil {
-		return nil, fmt.Errorf("reading the response of %s %s: %w", method, request.URL.Path, err)
+		return nil, fmt.Errorf("reading the response of GET %s: %w", request.URL.Path, err)
 	}
 	return bytes.TrimSpace(bytes.TrimPrefix(raw, []byte(byteOrderMark))), nil
 }
@@ -144,13 +119,12 @@ type wirePolicy struct {
 	Policy           *wirePolicy     `json:"policy"`
 }
 
-// GetPolicy implements Client.
 func (c *ClientImpl) GetPolicy(ctx context.Context, name string) (*Policy, error) {
 	fullURL, err := c.policyURL(name)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := c.send(ctx, http.MethodGet, fullURL, nil, "")
+	raw, err := c.get(ctx, fullURL)
 	if err != nil {
 		return nil, fmt.Errorf("reading tenant policy %q: %w", name, err)
 	}
@@ -177,20 +151,4 @@ func decodePolicy(name string, raw []byte) (*Policy, error) {
 		return nil, fmt.Errorf("tenant policy %q has a value that is not a boolean: %s", name, string(wire.Value))
 	}
 	return &Policy{Name: name, Value: value}, nil
-}
-
-// SetPolicy implements Client.
-func (c *ClientImpl) SetPolicy(ctx context.Context, name string, value bool) error {
-	fullURL, err := c.policyURL(name)
-	if err != nil {
-		return err
-	}
-	payload, err := json.Marshal(map[string]any{"policy": map[string]any{"name": name, "value": value}})
-	if err != nil {
-		return fmt.Errorf("encoding the request body: %w", err)
-	}
-	if _, err := c.send(ctx, http.MethodPatch, fullURL, bytes.NewReader(payload), jsonMediaType); err != nil {
-		return fmt.Errorf("setting tenant policy %q: %w", name, err)
-	}
-	return nil
 }

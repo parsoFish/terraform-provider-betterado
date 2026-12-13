@@ -223,7 +223,7 @@ func (d *ResourceUsageDataSource) Read(ctx context.Context, req datasource.ReadR
 		args.IncludeRunningRequests = &value
 	}
 
-	usage, err := d.client.TaskAgentUsageClient.GetResourceUsage(d.client.Ctx, args)
+	usage, err := d.client.TaskAgentUsageClient.GetResourceUsage(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading resource usage", fmt.Sprintf("reading the parallelism usage: %+v", err))
 		return

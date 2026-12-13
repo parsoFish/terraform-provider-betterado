@@ -31,7 +31,7 @@ func bddsDsReadDefinition(t *testing.T, def *build.BuildDefinition) (*datasource
 	}, nil)
 	m.EXPECT().GetDefinition(gomock.Any(), gomock.Any()).Return(def, nil)
 
-	ds := &BuildDefinitionDataSource{client: &client.AggregatedClient{BuildClient: m, Ctx: ctx}}
+	ds := &BuildDefinitionDataSource{client: &client.AggregatedClient{BuildClient: m}}
 	schemaResp := &datasource.SchemaResponse{}
 	ds.Schema(ctx, datasource.SchemaRequest{}, schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError(), "%s", schemaResp.Diagnostics)

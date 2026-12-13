@@ -2,6 +2,7 @@ package testplan
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -24,6 +25,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -40,7 +42,6 @@ type TestSuiteTestCaseResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTestSuiteTestCaseResource returns a new resource.Resource.
 func NewTestSuiteTestCaseResource() resource.Resource {
 	return &TestSuiteTestCaseResource{}
 }
@@ -124,8 +125,8 @@ func (r *TestSuiteTestCaseResource) Configure(_ context.Context, req resource.Co
 // membership from the write's own response and, when that does not show what was
 // written, poll the read until it does.
 var (
-	testSuiteTestCaseSettleTimeout  = 45 * time.Second
-	testSuiteTestCaseSettleInterval = time.Second
+	testSuiteTestCaseSettleTimeout  time.Duration // zero: the retry package's default
+	testSuiteTestCaseSettleInterval time.Duration // zero: the retry package's default
 )
 
 // testSuiteTestCaseKey is a membership's ids, parsed.
@@ -354,31 +355,37 @@ func (r *TestSuiteTestCaseResource) settle(ctx context.Context, key testSuiteTes
 	if entry := testSuiteTestCaseFind(written, key.testCaseID); entry != nil && testSuiteTestCaseMatches(sent, entry) {
 		return entry, nil
 	}
-	deadline := time.Now().Add(testSuiteTestCaseSettleTimeout)
 	var last *testplan.TestCase
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("the suite to report test case %d with the written configurations", key.testCaseID),
+		Timeout:   testSuiteTestCaseSettleTimeout,
+		Interval:  testSuiteTestCaseSettleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*testplan.TestCase, bool, error) {
 		got, err := r.read(ctx, key)
-		if err != nil && !utils.ResponseWasNotFound(err) {
-			return last, fmt.Errorf("reading the suite test case after writing it: %w", err)
-		}
-		if err == nil && got != nil {
-			last = got
-			if testSuiteTestCaseMatches(sent, got) {
-				return got, nil
+		if err != nil {
+			if utils.ResponseWasNotFound(err) {
+				return nil, false, err
 			}
+			return nil, false, fmt.Errorf("reading the suite test case after writing it: %w", err)
 		}
-		if !time.Now().Before(deadline) {
+		if got == nil {
+			return nil, false, nil
+		}
+		last = got
+		return got, testSuiteTestCaseMatches(sent, got), nil
+	})
+	if err != nil {
+		var timeout *retry.TimeoutError
+		if errors.As(err, &timeout) && !retry.ContextEnded(err) {
 			if last == nil {
-				return nil, fmt.Errorf("the suite did not report test case %d within %s", key.testCaseID, testSuiteTestCaseSettleTimeout)
+				return nil, fmt.Errorf("the suite did not report test case %d within %s", key.testCaseID, timeout.Timeout)
 			}
-			return last, fmt.Errorf("the service did not apply the configurations of test case %d within %s", key.testCaseID, testSuiteTestCaseSettleTimeout)
+			return last, fmt.Errorf("the service did not apply the configurations of test case %d within %s", key.testCaseID, timeout.Timeout)
 		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(testSuiteTestCaseSettleInterval):
-		}
+		return last, err
 	}
+	return got, nil
 }
 
 // testSuiteTestCaseFind picks the entry of the test case out of a response.

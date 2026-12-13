@@ -3,12 +3,14 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
@@ -89,13 +91,9 @@ func NewTestPlanResource() resource.Resource {
 	return &TestPlanResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *TestPlanResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_test_plan"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *TestPlanResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -247,8 +245,6 @@ var testPlanNonBlankPattern = regexp.MustCompile(`\S`)
 // testPlanProjectUUIDPattern matches the project UUID of an import ID.
 var testPlanProjectUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// ── ValidateConfig ────────────────────────────────────────────────────────────
-
 // ValidateConfig rejects an end_date earlier than start_date when both are
 // literal timestamps in configuration.
 func (r *TestPlanResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
@@ -268,8 +264,6 @@ func (r *TestPlanResource) ValidateConfig(ctx context.Context, req resource.Vali
 			fmt.Sprintf("end_date %s is before start_date %s.", end.ValueString(), start.ValueString()))
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *TestPlanResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -330,7 +324,7 @@ func (r *TestPlanResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	created, err := r.client.TestPlanClient.CreateTestPlan(r.client.Ctx, testplan.CreateTestPlanArgs{
+	created, err := r.client.TestPlanClient.CreateTestPlan(ctx, testplan.CreateTestPlanArgs{
 		TestPlanCreateParams: createParams,
 		Project:              &projectID,
 	})
@@ -363,12 +357,12 @@ func (r *TestPlanResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	plan, err := r.client.TestPlanClient.GetTestPlanById(r.client.Ctx, testplan.GetTestPlanByIdArgs{
+	plan, err := r.client.TestPlanClient.GetTestPlanById(ctx, testplan.GetTestPlanByIdArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 	})
 	if err != nil {
-		if testPlanIsNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -410,7 +404,7 @@ func (r *TestPlanResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	updated, err := r.client.TestPlanClient.UpdateTestPlan(r.client.Ctx, testplan.UpdateTestPlanArgs{
+	updated, err := r.client.TestPlanClient.UpdateTestPlan(ctx, testplan.UpdateTestPlanArgs{
 		TestPlanUpdateParams: updateParams,
 		Project:              &projectID,
 		PlanId:               &planID,
@@ -445,16 +439,14 @@ func (r *TestPlanResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	err = r.client.TestPlanClient.DeleteTestPlan(r.client.Ctx, testplan.DeleteTestPlanArgs{
+	err = r.client.TestPlanClient.DeleteTestPlan(ctx, testplan.DeleteTestPlanArgs{
 		Project: &projectID,
 		PlanId:  &planID,
 	})
-	if err != nil && !testPlanIsNotFound(err) {
+	if err != nil && !utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 		resp.Diagnostics.AddError("Error deleting test plan", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState adopts an existing plan by "<project_id>/<plan_id>".
 func (r *TestPlanResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -481,17 +473,4 @@ func parseTestPlanImportID(id string) (projectID string, planID int, err error) 
 		return "", 0, fmt.Errorf("plan_id must be a positive integer, got %q", parts[1])
 	}
 	return parts[0], planID, nil
-}
-
-// isNotFound returns true for 404 HTTP errors from the ADO API.
-func isNotFound(err error) bool {
-	if err == nil {
-		return false
-	}
-	if wrappedErr, ok := err.(azuredevops.WrappedError); ok {
-		if wrappedErr.StatusCode != nil && *wrappedErr.StatusCode == 404 {
-			return true
-		}
-	}
-	return false
 }

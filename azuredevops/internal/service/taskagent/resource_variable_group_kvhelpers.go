@@ -3,10 +3,9 @@ package taskagent
 // resource_variable_group_kvhelpers.go — KV-search helpers and shared update helper
 // for use by resource_variable_group_framework.go, data_variable_group_framework.go,
 // and resource_variable_group_variable_framework.go.
-// The superseded SDKv2 resource (ResourceVariableGroup + CRUD + expand/flatten)
-// has been fully deleted; resource_variable_group.go is removed from the tree.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -22,9 +21,9 @@ import (
 
 // updateVariableGroup is a shared helper used by resource_variable_group_framework.go and
 // resource_variable_group_variable_framework.go to patch a variable group via the ADO API.
-func updateVariableGroup(clients *client.AggregatedClient, parameters *taskagent.VariableGroupParameters, variableGroupID *int) (*taskagent.VariableGroup, error) {
+func updateVariableGroup(ctx context.Context, clients *client.AggregatedClient, parameters *taskagent.VariableGroupParameters, variableGroupID *int) (*taskagent.VariableGroup, error) {
 	return clients.TaskAgentClient.UpdateVariableGroup(
-		clients.Ctx,
+		ctx,
 		taskagent.UpdateVariableGroupArgs{
 			GroupId:                 variableGroupID,
 			VariableGroupParameters: parameters,
@@ -65,7 +64,7 @@ func isKeyVaultVariableGroupType(variableGrouptype *string) bool {
 
 // searchAzureKVSecrets fetches secrets from an Azure Key Vault via the ADO service-endpoint proxy
 // and returns the subset whose names match the requested variable list.
-func searchAzureKVSecrets(clients *client.AggregatedClient, projectID, kvName, serviceEndpointID string, variables []interface{}, depth int) (kvSecrets map[string]interface{}, invalidSecrets []string, err error) {
+func searchAzureKVSecrets(ctx context.Context, clients *client.AggregatedClient, projectID, kvName, serviceEndpointID string, variables []interface{}, depth int) (kvSecrets map[string]interface{}, invalidSecrets []string, err error) {
 	var azkvSecretsRaw *KeyVaultSecretResult
 	token, loop := "", 0
 	kvSecrets = make(map[string]interface{})
@@ -78,7 +77,7 @@ func searchAzureKVSecrets(clients *client.AggregatedClient, projectID, kvName, s
 	}
 	for {
 		kvSecretsMap := make(map[string]taskagent.AzureKeyVaultVariableValue)
-		if azKVSecrets, err := getKVSecretServiceEndpointProxy(clients, kvName, projectID, serviceEndpointID, token); err == nil {
+		if azKVSecrets, err := getKVSecretServiceEndpointProxy(ctx, clients, kvName, projectID, serviceEndpointID, token); err == nil {
 			azkvSecretsRaw, token, err = parseKVSecretResp(azKVSecrets)
 			if err != nil {
 				return nil, nil, err
@@ -145,7 +144,7 @@ func parseKVSecretResp(azKVSecrets *serviceendpoint.ServiceEndpointRequestResult
 	return nil, "", fmt.Errorf("Failed to get the Azure Key value. Error: ( code: %s, messge: %s )", *azKVSecrets.StatusCode, *azKVSecrets.ErrorMessage)
 }
 
-func getKVSecretServiceEndpointProxy(clients *client.AggregatedClient, kvName string, projectID string, serviceEndpointID string, token string) (*serviceendpoint.ServiceEndpointRequestResult, error) {
+func getKVSecretServiceEndpointProxy(ctx context.Context, clients *client.AggregatedClient, kvName string, projectID string, serviceEndpointID string, token string) (*serviceendpoint.ServiceEndpointRequestResult, error) {
 	reqArgs := serviceendpoint.ExecuteServiceEndpointRequestArgs{
 		ServiceEndpointRequest: &serviceendpoint.ServiceEndpointRequest{
 			DataSourceDetails: &serviceendpoint.DataSourceDetails{
@@ -163,7 +162,7 @@ func getKVSecretServiceEndpointProxy(clients *client.AggregatedClient, kvName st
 		(*reqArgs.ServiceEndpointRequest.DataSourceDetails.Parameters)["SkipToken"] = token
 		reqArgs.ServiceEndpointRequest.DataSourceDetails.DataSourceName = converter.String("AzureKeyVaultSecretsWithSkipToken")
 	}
-	return clients.ServiceEndpointClient.ExecuteServiceEndpointRequest(clients.Ctx, reqArgs)
+	return clients.ServiceEndpointClient.ExecuteServiceEndpointRequest(ctx, reqArgs)
 }
 
 func getSecretName(secretID string) (secret string) {

@@ -50,7 +50,7 @@ output "delivery_counts" {
 Read-Only:
 
 - `created_date` (String) When the notification was created (RFC 3339).
-- `details` (Attributes) What was sent to the consumer and what came back. Empty when the service returns no details. (see [below for nested schema](#nestedatt--notifications--details))
+- `details` (Attributes) What came back from the consumer, the error of a failed delivery and the timing. The request sent to the consumer and the consumer inputs are not returned: the service leaves a webhook URL or a header that is itself a credential in clear text, and a data source returns no secret value. Empty when the service returns no details. (see [below for nested schema](#nestedatt--notifications--details))
 - `event_id` (String) The ID of the event that caused the notification.
 - `modified_date` (String) When the notification was last modified (RFC 3339).
 - `notification_id` (Number) The notification ID.
@@ -67,7 +67,6 @@ Read-Only:
 - `completed_date` (String) When the consumer's response was received (RFC 3339).
 - `consumer_action_id` (String) The action of the consumer.
 - `consumer_id` (String) The consumer the notification was sent to.
-- `consumer_inputs` (Map of String, Sensitive) The consumer inputs the subscription had when the notification was created.
 - `dequeued_date` (String) When the notification was dequeued for processing (RFC 3339).
 - `error_detail` (String) The error detail of a failed delivery.
 - `error_message` (String) The error message of a failed delivery.
@@ -78,7 +77,6 @@ Read-Only:
 - `publisher_id` (String) The publisher that raised the event.
 - `publisher_inputs` (Map of String) The publisher inputs the subscription had when the notification was created.
 - `queued_date` (String) When the notification was queued (RFC 3339).
-- `request` (String, Sensitive) The request that was sent to the consumer. It can carry the credentials of the consumer's inputs, so it is sensitive.
 - `request_attempts` (Number) The number of requests attempted to be sent to the consumer.
 - `request_duration` (Number) The duration of the request to the consumer, in seconds.
 - `response` (String) The response of the consumer.

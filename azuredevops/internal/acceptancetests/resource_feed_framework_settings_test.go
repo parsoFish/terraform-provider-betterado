@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -26,7 +27,7 @@ func feedFrameworkAPIFeed(s *terraform.State, tfNode string) (*feedapi.Feed, err
 		return nil, fmt.Errorf("getting direct client: %w", err)
 	}
 	id := res.Primary.ID
-	return clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+	return clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 		FeedId:  &id,
 		Project: nilIfEmptyStr(res.Primary.Attributes["project_id"]),
 	})
@@ -137,7 +138,6 @@ func TestAccFeedFramework_settings(t *testing.T) {
 						}
 						return nil
 					}),
-					captureFeedFrameworkEvidence(tfNode),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -502,7 +502,7 @@ func TestAccFeedFramework_defaultView(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		views, err := clients.FeedClient.GetFeedViews(clients.Ctx, feedapi.GetFeedViewsArgs{
+		views, err := clients.FeedClient.GetFeedViews(context.Background(), feedapi.GetFeedViewsArgs{
 			FeedId:  &feedID,
 			Project: nilIfEmptyStr(res.Primary.Attributes["project_id"]),
 		})

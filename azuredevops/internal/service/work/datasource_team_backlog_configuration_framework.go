@@ -3,9 +3,7 @@ package work
 import (
 	"context"
 	"fmt"
-	"regexp"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -13,6 +11,7 @@ import (
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -20,8 +19,6 @@ var (
 	_ datasource.DataSource              = (*TeamBacklogConfigurationDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*TeamBacklogConfigurationDataSource)(nil)
 )
-
-var teamBacklogConfigurationUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // TeamBacklogConfigurationDataSource implements the
 // betterado_team_backlog_configuration data source: the effective backlog
@@ -31,7 +28,6 @@ type TeamBacklogConfigurationDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamBacklogConfigurationDataSource returns a new datasource.DataSource.
 func NewTeamBacklogConfigurationDataSource() datasource.DataSource {
 	return &TeamBacklogConfigurationDataSource{}
 }
@@ -91,7 +87,7 @@ func teamBacklogConfigurationLevelAttributes() map[string]schema.Attribute {
 }
 
 func (d *TeamBacklogConfigurationDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(teamBacklogConfigurationUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read the effective backlog configuration of an Azure DevOps team: its backlog levels, the work item states mapped to state categories, and how bugs are treated. The configuration is derived from the team's process and team settings and is read-only.",
 		Attributes: map[string]schema.Attribute{
@@ -190,7 +186,7 @@ func (d *TeamBacklogConfigurationDataSource) Read(ctx context.Context, req datas
 		return
 	}
 
-	conf, err := d.client.WorkClient.GetBacklogConfigurations(d.client.Ctx, adowork.GetBacklogConfigurationsArgs{
+	conf, err := d.client.WorkClient.GetBacklogConfigurations(ctx, adowork.GetBacklogConfigurationsArgs{
 		Project: converter.String(cfg.ProjectID.ValueString()),
 		Team:    converter.String(cfg.TeamID.ValueString()),
 	})

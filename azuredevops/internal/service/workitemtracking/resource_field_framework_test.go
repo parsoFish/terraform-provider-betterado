@@ -48,7 +48,7 @@ func fieldTestResource(t *testing.T) (*FieldResource, *azdosdkmocks.MockWorkitem
 	t.Cleanup(func() { fieldSettleTimeout, fieldSettleInterval = oldTimeout, oldInterval })
 
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(gomock.NewController(t))
-	agg := &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}
+	agg := &client.AggregatedClient{WorkItemTrackingClient: mock}
 	return &FieldResource{client: agg}, mock
 }
 
@@ -492,7 +492,7 @@ func TestFieldReferenceNameValidator(t *testing.T) {
 
 func fieldDataRun(t *testing.T, mock *azdosdkmocks.MockWorkitemtrackingClient, ref, project string) (*datasource.ReadResponse, fieldDataModel) {
 	t.Helper()
-	d := &FieldDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}
+	d := &FieldDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}
 	var sResp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sResp)
 	require.False(t, sResp.Diagnostics.HasError())

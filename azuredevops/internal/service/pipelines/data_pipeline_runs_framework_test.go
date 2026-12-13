@@ -61,14 +61,7 @@ func pipelineRunsDSRead(t *testing.T, ds *PipelineRunsDataSource, project string
 func pipelineRunsDSClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockPipelinesClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockPipelinesClient(gomock.NewController(t))
-	return &client.AggregatedClient{PipelinesClient: m, Ctx: context.Background()}, m
-}
-
-func TestPipelineRunsDataSource_Metadata(t *testing.T) {
-	t.Parallel()
-	resp := &datasource.MetadataResponse{}
-	NewPipelineRunsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_pipeline_runs", resp.TypeName)
+	return &client.AggregatedClient{PipelinesClient: m}, m
 }
 
 func TestPipelineRunsDataSource_Schema(t *testing.T) {

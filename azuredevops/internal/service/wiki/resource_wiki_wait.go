@@ -8,6 +8,7 @@ import (
 
 	azwiki "github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The wiki API acknowledges an update before every replica serves it: a read
@@ -15,7 +16,7 @@ import (
 // later reads flip back and forth until the change has propagated. awaitWiki
 // polls until two consecutive reads agree with what was sent.
 var (
-	wikiPollInterval = 2 * time.Second
+	wikiPollInterval time.Duration // zero: the retry package's default
 	wikiPollTimeout  = 90 * time.Second
 )
 
@@ -49,31 +50,26 @@ func (r *WikiResource) awaitWiki(ctx context.Context, wikiID, projectID string, 
 		args.Project = converter.String(projectID)
 	}
 
-	deadline := time.Now().Add(wikiPollTimeout)
-	matches := 0
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("wiki %s to show what was sent", wikiID),
+		Timeout:  wikiPollTimeout,
+		Interval: wikiPollInterval,
+		Stable:   2,
+	}, func(ctx context.Context) (*azwiki.WikiV2, bool, error) {
 		got, err := r.client.WikiClient.GetWiki(ctx, args)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if got == nil {
-			return nil, fmt.Errorf("the API returned no wiki for %s", wikiID)
+			return nil, false, fmt.Errorf("the API returned no wiki for %s", wikiID)
 		}
-		if want.satisfiedBy(got) {
-			matches++
-			if matches >= 2 {
-				return got, nil
-			}
-		} else {
-			matches = 0
-		}
-		if time.Now().After(deadline) {
-			return got, nil
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(wikiPollInterval):
-		}
+		return got, want.satisfiedBy(got), nil
+	})
+	if retry.IsTimeout(err) && !retry.ContextEnded(err) {
+		return got, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	return got, nil
 }

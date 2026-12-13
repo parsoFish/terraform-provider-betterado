@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -96,7 +97,7 @@ func storageKeyCheckMatchesAPI(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("building the API client: %w", err)
 		}
 		descriptor := rs.Primary.Attributes["descriptor"]
-		key, err := clients.GraphClient.GetStorageKey(clients.Ctx, graph.GetStorageKeyArgs{
+		key, err := clients.GraphClient.GetStorageKey(context.Background(), graph.GetStorageKeyArgs{
 			SubjectDescriptor: converter.String(descriptor),
 		})
 		if err != nil {

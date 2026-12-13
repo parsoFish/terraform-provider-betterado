@@ -17,3 +17,19 @@ resource "betterado_servicehook_trello_create_card" "example" {
   labels     = "red,blue"
   add_to_top = true
 }
+
+variable "trello_user_token" {
+  type        = string
+  description = "Trello user token."
+  sensitive   = true
+}
+
+variable "trello_board_id" {
+  type        = string
+  description = "Id of the Trello board."
+}
+
+variable "trello_list_id" {
+  type        = string
+  description = "Id of the Trello list."
+}

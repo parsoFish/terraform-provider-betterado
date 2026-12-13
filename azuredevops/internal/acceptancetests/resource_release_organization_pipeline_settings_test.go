@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -28,6 +27,7 @@ const releaseOrgPipelineSettingsPrereqEnv = "AZDO_TEST_RELEASE_ORG_PIPELINE_SETT
 // the settings, and checks that destroying the resource leaves the original value. The
 // original value is also restored from a t.Cleanup, whatever happens.
 func TestAccReleaseOrganizationPipelineSettings(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv(releaseOrgPipelineSettingsPrereqEnv) == "" {
 		t.Skip("Skip test due to " + releaseOrgPipelineSettingsPrereqEnv + " not set (needs an organization whose release settings route answers)")
 	}
@@ -36,7 +36,7 @@ func TestAccReleaseOrganizationPipelineSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build direct client: %v", err)
 	}
-	original, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(clients.Ctx)
+	original, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(context.Background())
 	if err != nil || original.OrgEnforceJobAuthScope == nil {
 		t.Fatalf("read the organization's release pipeline settings: %v", err)
 	}
@@ -106,7 +106,7 @@ data "betterado_release_organization_pipeline_settings" "test" {
 }
 
 // checkReleaseOrgPipelineSettingsServed reads the setting from the service and asserts
-// the value; it captures the response as live evidence.
+// the value.
 func checkReleaseOrgPipelineSettingsServed(tfNode string, want bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		if _, ok := s.RootModule().Resources[tfNode]; !ok {
@@ -116,14 +116,10 @@ func checkReleaseOrgPipelineSettingsServed(tfNode string, want bool) resource.Te
 		if err != nil {
 			return err
 		}
-		got, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(clients.Ctx)
+		got, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(context.Background())
 		if err != nil {
 			return fmt.Errorf("reading the organization release pipeline settings: %w", err)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		releaseURL := strings.Replace(orgURL, "https://dev.azure.com/", "https://vsrm.dev.azure.com/", 1)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-release_organization_pipeline_settings",
-			releaseURL+"/_apis/release/orgPipelineReleaseSettings?api-version=7.1", got)
 		if got.OrgEnforceJobAuthScope == nil || *got.OrgEnforceJobAuthScope != want {
 			return fmt.Errorf("the service holds org_enforce_job_auth_scope %v, want %t", got.OrgEnforceJobAuthScope, want)
 		}
@@ -140,7 +136,7 @@ func checkReleaseOrgPipelineSettingsRestored(prior bool) resource.TestCheckFunc 
 			if err != nil {
 				return err
 			}
-			got, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(clients.Ctx)
+			got, err := clients.ReleaseOrgSettingsClient.GetOrgPipelineReleaseSettings(context.Background())
 			if err != nil {
 				return fmt.Errorf("reading the organization release pipeline settings: %w", err)
 			}

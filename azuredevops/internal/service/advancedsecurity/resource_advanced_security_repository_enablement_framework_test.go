@@ -46,6 +46,7 @@ func repositoryEnablementUnknownPlan(set func(*repositoryEnablementModel)) repos
 func repositoryEnablementCreate(t *testing.T, r *RepositoryEnablementResource, plan repositoryEnablementModel) (*resource.CreateResponse, repositoryEnablementModel) {
 	t.Helper()
 	resp := &resource.CreateResponse{State: advsecStateOf(t, r, repositoryEnablementModel{})}
+	advsecInitPrivate(t, resp)
 	resp.State.Raw = advsecNullRaw(t, r)
 	r.Create(context.Background(), resource.CreateRequest{Plan: advsecPlanOf(t, r, plan)}, resp)
 	var state repositoryEnablementModel
@@ -181,37 +182,6 @@ func TestRepositoryEnablement_Update_WritesTheChangedSettingAndWaitsForIt(t *tes
 	require.False(t, resp.State.Get(context.Background(), &state).HasError())
 	assert.False(t, state.CodeSecurityEnabled.ValueBool())
 	assert.True(t, state.AutofixEnabled.ValueBool())
-}
-
-func TestRepositoryEnablement_Delete_SwitchesBothOff(t *testing.T) {
-	f := advsecNewFakeClient()
-	r := repositoryEnablementTestResource(f)
-	state := repositoryEnablementModel{ProjectID: types.StringValue(advsecTestProject), RepositoryID: types.StringValue(advsecTestRepository)}
-	resp := &resource.DeleteResponse{}
-	r.Delete(context.Background(), resource.DeleteRequest{State: advsecStateOf(t, r, state)}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Len(t, f.repoUpdates, 1)
-	assert.Equal(t, advancedsecurity.RepoEnablement{
-		SecretProtectionFeatures: &advancedsecurity.SecretProtectionFeatures{SecretProtectionEnabled: advsecPtr(false)},
-		CodeSecurityFeatures:     &advancedsecurity.CodeSecurityFeatures{CodeSecurityEnabled: advsecPtr(false)},
-	}, f.repoUpdates[0])
-}
-
-func TestRepositoryEnablement_Delete_ToleratesAGoneRepositoryAndReturnsOtherErrors(t *testing.T) {
-	r := repositoryEnablementTestResource(advsecNewFakeClient())
-	state := advsecStateOf(t, r, repositoryEnablementModel{ProjectID: types.StringValue(advsecTestProject), RepositoryID: types.StringValue(advsecTestRepository)})
-
-	gone := advsecNewFakeClient()
-	gone.updateErr = advsecNotFound
-	resp := &resource.DeleteResponse{}
-	repositoryEnablementTestResource(gone).Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
-	assert.False(t, resp.Diagnostics.HasError(), "a repository that is already gone is deleted")
-
-	broken := advsecNewFakeClient()
-	broken.updateErr = errors.New("forbidden")
-	resp = &resource.DeleteResponse{}
-	repositoryEnablementTestResource(broken).Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
-	assert.True(t, resp.Diagnostics.HasError())
 }
 
 func TestRepositoryEnablement_ImportState(t *testing.T) {

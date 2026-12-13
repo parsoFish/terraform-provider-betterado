@@ -67,15 +67,7 @@ func agentQueuesTestConfig(t *testing.T, m agentQueuesDataModel) tfsdk.Config {
 
 func agentQueuesTestRead(t *testing.T, agent *azdosdkmocks.MockTaskagentClient, cfg agentQueuesDataModel) (*datasource.ReadResponse, agentQueuesDataModel) {
 	t.Helper()
-	d := &AgentQueuesDataSource{client: &client.AggregatedClient{TaskAgentClient: agent, Ctx: context.Background()}}
-	s := agentQueuesTestSchema(t).Schema
-	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
-	d.Read(context.Background(), datasource.ReadRequest{Config: agentQueuesTestConfig(t, cfg)}, resp)
-	var state agentQueuesDataModel
-	if !resp.Diagnostics.HasError() {
-		require.False(t, resp.State.Get(context.Background(), &state).HasError())
-	}
-	return resp, state
+	return dataSourceReadModel(t, &AgentQueuesDataSource{client: &client.AggregatedClient{TaskAgentClient: agent}}, cfg)
 }
 
 func agentQueuesTestQueue(id int, name string) taskagent.TaskAgentQueue {

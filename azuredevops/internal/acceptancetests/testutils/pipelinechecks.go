@@ -1,7 +1,6 @@
 package testutils
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -60,9 +59,9 @@ func CheckPipelineCheckDestroyed(resourceType string) resource.TestCheckFunc {
 }
 
 // GetADOClientsFromEnv builds an AggregatedClient directly from environment variables.
-// This is necessary when using GetProviderFactories() because the SDKv2 provider
-// singleton does not have its Meta() configured in that case.
-// Exported so acceptance test files in the parent package can call it directly for live evidence capture.
+// It is needed because the provider GetProviderFactories() starts runs in another
+// process, so its client cannot be reached from a check.
+// Exported so acceptance test files in the parent package can call it directly.
 func GetADOClientsFromEnv() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
@@ -70,7 +69,7 @@ func GetADOClientsFromEnv() (*client.AggregatedClient, error) {
 		return nil, fmt.Errorf("AZDO_ORG_SERVICE_URL and AZDO_PERSONAL_ACCESS_TOKEN must be set")
 	}
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	return client.GetAzdoClient(authProvider, orgURL)
+	return client.GetAzdoClient(checkContext(), authProvider, orgURL)
 }
 
 // getADOClientsFromEnv is an unexported alias of GetADOClientsFromEnv for use within
@@ -79,7 +78,6 @@ func getADOClientsFromEnv() (*client.AggregatedClient, error) {
 	return GetADOClientsFromEnv()
 }
 
-// given a resource from the state, return a check (and error)
 func getCheckFromState(resource *terraform.ResourceState) (*pipelineschecksextras.CheckConfiguration, error) {
 	branchControlCheckID, err := strconv.Atoi(resource.Primary.ID)
 	if err != nil {
@@ -88,13 +86,13 @@ func getCheckFromState(resource *terraform.ResourceState) (*pipelineschecksextra
 
 	projectID := resource.Primary.Attributes["project_id"]
 
-	// Build the client directly from environment variables rather than using
-	// GetProvider().Meta(), which is nil when tests use GetProviderFactories().
+	// Build the client directly from environment variables: the provider
+	// GetProviderFactories() starts runs in another process.
 	clients, err := getADOClientsFromEnv()
 	if err != nil {
 		return nil, err
 	}
-	ctx := context.Background()
+	ctx := checkContext()
 	return clients.PipelinesChecksClientExtras.GetCheckConfiguration(ctx, pipelineschecksextras.GetCheckConfigurationArgs{
 		Project: &projectID,
 		Id:      &branchControlCheckID,

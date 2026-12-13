@@ -55,7 +55,7 @@ func newPromoFixture(t *testing.T) *promoFixture {
 	ctrl := gomock.NewController(t)
 	f := &promoFixture{feed: azdosdkmocks.NewMockFeedClient(ctrl), prom: &promoFakePromotion{}}
 	f.r = &feedPackageVersionPromotionResource{client: &client.AggregatedClient{
-		FeedClient: f.feed, PackagePromotionClient: f.prom, Ctx: context.Background(),
+		FeedClient: f.feed, PackagePromotionClient: f.prom,
 	}}
 	return f
 }

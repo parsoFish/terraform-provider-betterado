@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -183,7 +184,7 @@ func (r *AgentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	created, err := r.client.TaskAgentClient.AddAgent(r.client.Ctx, taskagent.AddAgentArgs{PoolId: &poolID, Agent: body})
+	created, err := r.client.TaskAgentClient.AddAgent(ctx, taskagent.AddAgentArgs{PoolId: &poolID, Agent: body})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating agent",
 			fmt.Sprintf("registering agent %q in pool %d: %+v", plan.Name.ValueString(), poolID, err))
@@ -207,7 +208,7 @@ func (r *AgentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if created.Enabled != nil && poolAgentDiffers(plan.Enabled, types.BoolValue(*created.Enabled)) ||
 		created.MaxParallelism != nil && poolAgentDiffers(plan.MaxParallelism, types.Int64Value(int64(*created.MaxParallelism))) {
 		patch := &taskagent.TaskAgent{Id: &agentID, Enabled: poolAgentBoolPtr(plan.Enabled), MaxParallelism: poolAgentIntPtr(plan.MaxParallelism)}
-		if _, err := r.client.TaskAgentClient.UpdateAgent(r.client.Ctx, taskagent.UpdateAgentArgs{PoolId: &poolID, AgentId: &agentID, Agent: patch}); err != nil {
+		if _, err := r.client.TaskAgentClient.UpdateAgent(ctx, taskagent.UpdateAgentArgs{PoolId: &poolID, AgentId: &agentID, Agent: patch}); err != nil {
 			resp.Diagnostics.AddError("Error configuring agent after creation", err.Error())
 			return
 		}
@@ -217,7 +218,7 @@ func (r *AgentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		resp.Diagnostics.Append(d...)
 		return
 	} else if len(user) > 0 {
-		if _, err := r.client.AgentCapabilitiesClient.UpdateUserCapabilities(r.client.Ctx, poolID, agentID, user); err != nil {
+		if _, err := r.client.AgentCapabilitiesClient.UpdateUserCapabilities(ctx, poolID, agentID, user); err != nil {
 			resp.Diagnostics.AddError("Error setting agent user capabilities", err.Error())
 			return
 		}
@@ -269,7 +270,7 @@ func (r *AgentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 	// The user capabilities have their own route and the key cannot be changed.
 	body.UserCapabilities, body.Authorization = nil, nil
-	if _, err := r.client.TaskAgentClient.UpdateAgent(r.client.Ctx, taskagent.UpdateAgentArgs{PoolId: &poolID, AgentId: &agentID, Agent: body}); err != nil {
+	if _, err := r.client.TaskAgentClient.UpdateAgent(ctx, taskagent.UpdateAgentArgs{PoolId: &poolID, AgentId: &agentID, Agent: body}); err != nil {
 		resp.Diagnostics.AddError("Error updating agent",
 			fmt.Sprintf("updating agent %d in pool %d: %+v", agentID, poolID, err))
 		return
@@ -281,7 +282,7 @@ func (r *AgentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		if _, err := r.client.AgentCapabilitiesClient.UpdateUserCapabilities(r.client.Ctx, poolID, agentID, user); err != nil {
+		if _, err := r.client.AgentCapabilitiesClient.UpdateUserCapabilities(ctx, poolID, agentID, user); err != nil {
 			resp.Diagnostics.AddError("Error updating agent user capabilities", err.Error())
 			return
 		}
@@ -305,7 +306,7 @@ func (r *AgentResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		resp.Diagnostics.AddError("Invalid agent ID", err.Error())
 		return
 	}
-	err = r.client.TaskAgentClient.DeleteAgent(r.client.Ctx, taskagent.DeleteAgentArgs{PoolId: &poolID, AgentId: &agentID})
+	err = r.client.TaskAgentClient.DeleteAgent(ctx, taskagent.DeleteAgentArgs{PoolId: &poolID, AgentId: &agentID})
 	if err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting agent", err.Error())
 		return
@@ -385,31 +386,23 @@ func poolAgentGetArgs(poolID, agentID int) taskagent.GetAgentArgs {
 // waitGone polls until the agent is no longer served (the service can answer
 // for a deleted agent for a few seconds), bounded and context-aware.
 func (r *AgentResource) waitGone(ctx context.Context, poolID, agentID int) error {
-	interval, timeout := r.intervals()
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	for {
+	err := retry.UntilGone(ctx, retry.Options{
+		What:     fmt.Sprintf("agent %d in pool %d to be deleted", agentID, poolID),
+		Timeout:  retry.Or(r.settleTimeout, poolAgentSettleTimeout),
+		Interval: r.settleInterval,
+	}, func(ctx context.Context) (bool, error) {
 		agent, err := r.client.TaskAgentClient.GetAgent(ctx, poolAgentGetArgs(poolID, agentID))
 		if err != nil {
 			if utils.ResponseWasNotFound(err) {
-				return nil
+				return false, nil
 			}
-			return fmt.Errorf("looking up agent %d in pool %d: %w", agentID, poolID, err)
+			return false, fmt.Errorf("looking up agent %d in pool %d: %w", agentID, poolID, err)
 		}
-		if agent == nil || agent.Id == nil {
-			return nil
-		}
-		wait := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return fmt.Errorf("waiting for agent %d to be deleted: %w", agentID, ctx.Err())
-		case <-deadline.C:
-			wait.Stop()
-			return fmt.Errorf("timed out after %s: agent %d in pool %d is still served", timeout, agentID, poolID)
-		case <-wait.C:
-		}
-	}
+		return agent != nil && agent.Id != nil, nil
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("timed out after %s: agent %d in pool %d is still served", timeout.Timeout, agentID, poolID)
+	})
 }
 
 // poolAgentDiffers reports whether the planned value is known and not equal to

@@ -22,7 +22,7 @@ import (
 
 func releaseEnvTemplateDataRead(t *testing.T, fake *releaseEnvTemplateFake, cfg releaseEnvTemplateDataModel) datasource.ReadResponse {
 	t.Helper()
-	ds := &releaseEnvTemplateDataSource{client: &client.AggregatedClient{Ctx: context.Background(), ReleaseEnvTemplateClient: fake}}
+	ds := &releaseEnvTemplateDataSource{client: &client.AggregatedClient{ReleaseEnvTemplateClient: fake}}
 	var schemaResp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError())

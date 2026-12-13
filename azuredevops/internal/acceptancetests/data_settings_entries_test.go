@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strconv"
 	"testing"
 
@@ -15,8 +15,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-const settingsEntriesEvidenceLabel = "acceptance-data-settings-entries"
 
 // TestAccDataSettingsEntries_host reads the organisation-wide settings entries
 // (the "host" user scope; never the signed-in user's own "me" scope) and compares
@@ -99,12 +97,9 @@ func checkSettingsEntriesMatchTheAPI(node, scopeName, scopeProjectNode, key stri
 			return fmt.Errorf("%s not found in state", node)
 		}
 
-		var (
-			found *map[string]interface{}
-			url   = os.Getenv("AZDO_ORG_SERVICE_URL") + "/_apis/settings/entries/host"
-		)
+		var found *map[string]interface{}
 		if scopeName == "" {
-			found, err = clients.SettingsClient.GetEntries(clients.Ctx, adosettings.GetEntriesArgs{
+			found, err = clients.SettingsClient.GetEntries(context.Background(), adosettings.GetEntriesArgs{
 				UserScope: converter.String("host"), Key: converter.String(key),
 			})
 		} else {
@@ -113,8 +108,7 @@ func checkSettingsEntriesMatchTheAPI(node, scopeName, scopeProjectNode, key stri
 				return fmt.Errorf("%s not found in state", scopeProjectNode)
 			}
 			scopeValue := project.Primary.ID
-			url = os.Getenv("AZDO_ORG_SERVICE_URL") + "/_apis/settings/" + scopeName + "/" + scopeValue + "/entries/host"
-			found, err = clients.SettingsClient.GetEntriesForScope(clients.Ctx, adosettings.GetEntriesForScopeArgs{
+			found, err = clients.SettingsClient.GetEntriesForScope(context.Background(), adosettings.GetEntriesForScopeArgs{
 				UserScope: converter.String("host"), ScopeName: converter.String(scopeName), ScopeValue: converter.String(scopeValue), Key: converter.String(key),
 			})
 		}
@@ -124,10 +118,6 @@ func checkSettingsEntriesMatchTheAPI(node, scopeName, scopeProjectNode, key stri
 		if found == nil {
 			return fmt.Errorf("the settings read answered nothing")
 		}
-		if key != "" {
-			url += "/" + key
-		}
-		_ = testutils.CaptureLiveEvidence(settingsEntriesEvidenceLabel, url+"?api-version=7.1-preview.1", found)
 
 		attrs := res.Primary.Attributes
 		if got := attrs["entries.%"]; got != strconv.Itoa(len(*found)) {

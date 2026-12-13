@@ -487,6 +487,27 @@ func TestUnitInheritedWorkItemTypeResource_DeleteRestoresTheValuesOfAnAlreadyInh
 	assert.Empty(t, inheritedWitDiagSummaries(h.destroy(state, private)))
 }
 
+// The restore is confirmed by the service's own answer to it: values it does not show are an error
+// that names what could not be put back.
+func TestUnitInheritedWorkItemTypeResource_DeleteReportsValuesTheServiceDoesNotTakeBack(t *testing.T) {
+	h := newInheritedWitHarness(t)
+	h.mock.EXPECT().GetProcessWorkItemType(gomock.Any(), gomock.Any()).
+		Return(inheritedWitTestInherited("E06C00", "orig description", "icon_crown", nil), nil)
+	h.mock.EXPECT().UpdateProcessWorkItemType(gomock.Any(), gomock.Any()).
+		Return(inheritedWitTestInherited("ff0000", "orig description", "icon_crown", nil), nil).Times(1)
+	state, private, diags := h.apply(h.null(), nil, h.config(inheritedWitTestConfig(map[string]tftypes.Value{
+		"color": tftypes.NewValue(tftypes.String, "#ff0000"),
+	})))
+	require.Empty(t, inheritedWitDiagSummaries(diags))
+
+	// The restore is accepted but the service still answers the customized colour.
+	h.mock.EXPECT().UpdateProcessWorkItemType(gomock.Any(), gomock.Any()).
+		Return(inheritedWitTestInherited("ff0000", "orig description", "icon_crown", nil), nil).Times(1)
+	destroyed := h.destroy(state, private)
+	require.Equal(t, []string{"Delete error"}, inheritedWitDiagSummaries(destroyed))
+	assert.Contains(t, destroyed[0].Detail, "E06C00")
+}
+
 func TestUnitInheritedWorkItemTypeResource_DeleteOfAnImportedResourceLeavesTheTypeAlone(t *testing.T) {
 	h := newInheritedWitHarness(t)
 	state, _ := inheritedWitCreated(t, h)

@@ -10,7 +10,6 @@ package release
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
@@ -24,6 +23,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/distributedtaskcommon"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
@@ -38,7 +38,6 @@ var (
 	releaseDefinitionEmailNotificationTypes   = []string{"OnlyOnFailure", "Always", "Never"}
 	releaseDefinitionEnvironmentTriggerTypes  = []string{"", "undefined", "deploymentGroupRedeploy", "rollbackRedeploy"}
 	releaseDefinitionApprovalExecutionOrders  = []string{"beforeGates", "afterSuccessfulGates", "afterGatesAlways"}
-	releaseDefinitionTaskIDPattern            = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	releaseDefinitionQueueDepthCounts         = []int64{0, 1}
 	releaseDefinitionApprovalTimeoutMaxMinute = int64(525600)
 )
@@ -58,7 +57,7 @@ func releaseDefinitionOneOfValidator(values []string) []validator.String {
 // releaseDefinitionTaskIDValidators requires a task id to be a UUID: the write path drops an id it cannot parse,
 // which would send a task without one.
 func releaseDefinitionTaskIDValidators() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(releaseDefinitionTaskIDPattern, "must be a UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 // releaseDefinitionQueueDepthValidators limits execution_policy.queue_depth_count to the values the service

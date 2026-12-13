@@ -13,6 +13,15 @@ Lists the permissions set on an Azure DevOps Artifacts feed: who holds which rol
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
+resource "betterado_feed" "example" {
+  name       = "fabrikam-packages"
+  project_id = betterado_project.example.id
+}
+
 data "betterado_feed_permissions" "example" {
   feed_id    = betterado_feed.example.id
   project_id = betterado_project.example.id

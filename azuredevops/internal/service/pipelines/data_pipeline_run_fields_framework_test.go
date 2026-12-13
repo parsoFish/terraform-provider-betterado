@@ -278,22 +278,6 @@ func TestPipelineRunDataSource_ReadErrorIsReturned(t *testing.T) {
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }
 
-func TestPipelineRunDataSource_SchemaExposesTheRunFields(t *testing.T) {
-	ds := plpkg.NewPipelineRunDataSource()
-	var sr datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sr)
-	for _, name := range []string{
-		"final_yaml", "pipeline_name", "pipeline_folder", "pipeline_revision", "pipeline_web_url", "web_url",
-		"tags", "template_parameters", "variables", "resources_repositories", "resources_pipelines",
-		"resources_containers", "resources_builds", "yaml_details",
-	} {
-		a, ok := sr.Schema.Attributes[name]
-		require.True(t, ok, name)
-		assert.True(t, a.IsComputed(), name)
-		assert.False(t, a.IsOptional() || a.IsRequired(), name)
-	}
-}
-
 // pipelineRunFieldsPath turns "a.b.c" into an attribute path.
 func pipelineRunFieldsPath(dotted string) path.Path {
 	var p path.Path

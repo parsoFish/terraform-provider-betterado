@@ -46,7 +46,7 @@ func tfvcTestRead[M any](t *testing.T, ds datasource.DataSource, tfvcMock *azdos
 
 	var cfgResp datasource.ConfigureResponse
 	ds.(datasource.DataSourceWithConfigure).Configure(ctx, datasource.ConfigureRequest{
-		ProviderData: &client.AggregatedClient{TfvcClient: tfvcMock, Ctx: ctx},
+		ProviderData: &client.AggregatedClient{TfvcClient: tfvcMock},
 	}, &cfgResp)
 	require.False(t, cfgResp.Diagnostics.HasError(), "%v", cfgResp.Diagnostics)
 
@@ -70,7 +70,6 @@ func tfvcTestRead[M any](t *testing.T, ds datasource.DataSource, tfvcMock *azdos
 	return resp, got
 }
 
-// tfvcTestResourceSchema returns the schema of a resource.
 func tfvcTestResourceSchema(t *testing.T, r resource.Resource) tfsdk.State {
 	t.Helper()
 	var schemaResp resource.SchemaResponse

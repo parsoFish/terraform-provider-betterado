@@ -75,8 +75,6 @@ func TestAccBranchPolicyAutoReviewers_minimumApproverCount(t *testing.T) {
 					resource.TestCheckResourceAttrSet(autoReviewerTfNode, "created_by"),
 					resource.TestMatchResourceAttr(autoReviewerTfNode, "created_date", regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T`)),
 					resource.TestCheckResourceAttr(autoReviewerTfNode, "is_enterprise_managed", "false"),
-					// Capture a real API GET of the live policy config as forge demo evidence.
-					captureAutoReviewersPolicyEvidence(autoReviewerTfNode),
 				),
 			}, {
 				// Idempotency: the same config plans no change.

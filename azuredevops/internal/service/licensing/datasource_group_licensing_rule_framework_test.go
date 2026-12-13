@@ -30,7 +30,7 @@ func groupLicensingRuleTestClients(t *testing.T) (*azdosdkmocks.MockLicensingrul
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	rules := azdosdkmocks.NewMockLicensingruleClient(ctrl)
-	return rules, &client.AggregatedClient{LicensingRuleClient: rules, Ctx: context.Background()}
+	return rules, &client.AggregatedClient{LicensingRuleClient: rules}
 }
 
 func groupLicensingRuleTestRule(descriptor string) *licensingrule.GroupLicensingRule {
@@ -56,7 +56,7 @@ func groupLicensingRuleTestRule(descriptor string) *licensingrule.GroupLicensing
 func TestGroupLicensingRuleDataSource_Read_RuleFound(t *testing.T) {
 	rules, clients := groupLicensingRuleTestClients(t)
 	rules.EXPECT().
-		GetGroupLicensingRule(clients.Ctx, licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: converter.String("vssgp.abc")}).
+		GetGroupLicensingRule(context.Background(), licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: converter.String("vssgp.abc")}).
 		Return(groupLicensingRuleTestRule("vssgp.abc"), nil).
 		Times(1)
 
@@ -83,7 +83,7 @@ func TestGroupLicensingRuleDataSource_Read_RuleFound(t *testing.T) {
 // it to an empty rule. That is a result, not an error.
 func TestGroupLicensingRuleDataSource_Read_GroupWithoutRule(t *testing.T) {
 	rules, clients := groupLicensingRuleTestClients(t)
-	rules.EXPECT().GetGroupLicensingRule(clients.Ctx, gomock.Any()).Return(&licensingrule.GroupLicensingRule{}, nil)
+	rules.EXPECT().GetGroupLicensingRule(context.Background(), gomock.Any()).Return(&licensingrule.GroupLicensingRule{}, nil)
 
 	var out groupLicensingRuleDataModel
 	resp := licensingTestRead(t, NewGroupLicensingRuleDataSource(), clients, &groupLicensingRuleDataModel{
@@ -102,7 +102,7 @@ func TestGroupLicensingRuleDataSource_Read_GroupWithoutRule(t *testing.T) {
 func TestGroupLicensingRuleDataSource_Read_NotFoundIsAnError(t *testing.T) {
 	rules, clients := groupLicensingRuleTestClients(t)
 	status := http.StatusNotFound
-	rules.EXPECT().GetGroupLicensingRule(clients.Ctx, gomock.Any()).
+	rules.EXPECT().GetGroupLicensingRule(context.Background(), gomock.Any()).
 		Return(nil, azuredevops.WrappedError{StatusCode: &status, Message: converter.String("no such group")})
 
 	resp := licensingTestRead(t, NewGroupLicensingRuleDataSource(), clients, &groupLicensingRuleDataModel{
@@ -114,7 +114,7 @@ func TestGroupLicensingRuleDataSource_Read_NotFoundIsAnError(t *testing.T) {
 
 func TestGroupLicensingRuleDataSource_Read_ServiceErrorIsReturned(t *testing.T) {
 	rules, clients := groupLicensingRuleTestClients(t)
-	rules.EXPECT().GetGroupLicensingRule(clients.Ctx, gomock.Any()).Return(nil, errors.New("service unavailable"))
+	rules.EXPECT().GetGroupLicensingRule(context.Background(), gomock.Any()).Return(nil, errors.New("service unavailable"))
 
 	resp := licensingTestRead(t, NewGroupLicensingRuleDataSource(), clients, &groupLicensingRuleDataModel{
 		SubjectDescriptor: types.StringValue("vssgp.abc"),

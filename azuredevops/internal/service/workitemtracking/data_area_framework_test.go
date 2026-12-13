@@ -53,7 +53,7 @@ func areaDataTestRead(t *testing.T, cfg areaDataModel, node *workitemtracking.Wo
 			return node, nil
 		},
 	)
-	d := &AreaDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}
+	d := &AreaDataSource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}
 
 	s := areaDataTestSchema(t)
 	cfgState := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}

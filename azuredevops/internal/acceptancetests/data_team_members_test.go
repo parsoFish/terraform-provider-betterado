@@ -103,30 +103,8 @@ data "betterado_team_members" "test" {
 					resource.TestCheckResourceAttrPair(teamMembersDSAccNode, "team_id", "betterado_team.team", "id"),
 					resource.TestCheckResourceAttrSet(teamMembersDSAccNode, "members.#"),
 					teamMembersDSAccCheck,
-					teamMembersAccEvidenceDataSource(teamMembersDSAccNode),
 				),
 			},
 		},
 	})
-}
-
-// teamMembersAccEvidenceDataSource captures the members API response behind the data source.
-func teamMembersAccEvidenceDataSource(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		ds, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		clients, err := teamMembersAccClient()
-		if err != nil {
-			return nil
-		}
-		live, err := teamMembersAccLive(clients, ds.Primary.Attributes["project_id"], ds.Primary.Attributes["team_id"])
-		if err != nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/_apis/projects/%s/teams/%s/members?api-version=7.1-preview.2", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), ds.Primary.Attributes["project_id"], ds.Primary.Attributes["team_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-team-members", url, live)
-		return nil
-	}
 }

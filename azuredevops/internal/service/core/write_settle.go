@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
@@ -23,6 +25,11 @@ type writeSettleConfig struct {
 	stableReads int
 }
 
+// options is the retry wait this configuration bounds; what completes "waiting for ...".
+func (c writeSettleConfig) options(what string) retry.Options {
+	return retry.Options{What: what, Timeout: c.timeout, Interval: c.interval, Stable: c.stableReads}
+}
+
 // defaultWriteSettle is the configuration the proxy and tag definition resources use.
 var defaultWriteSettle = writeSettleConfig{
 	timeout:     writeSettleTimeout,
@@ -36,33 +43,18 @@ var defaultWriteSettle = writeSettleConfig{
 // which ends the wait. It fails when the service has not shown the write within
 // cfg.timeout, naming the last difference, or when ctx ends first.
 func settleAfterWrite(ctx context.Context, what string, cfg writeSettleConfig, check func(ctx context.Context) (string, error)) error {
-	deadline := time.Now().Add(cfg.timeout)
-	stable := 0
-	lastDifference := ""
-	for {
+	err := retry.UntilDiff(ctx, cfg.options(what+" to show the write"), func(ctx context.Context) (string, error) {
 		difference, err := check(ctx)
 		if err != nil {
-			return fmt.Errorf("reading %s after the write: %w", what, err)
+			return "", fmt.Errorf("reading %s after the write: %w", what, err)
 		}
+		return difference, nil
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		difference := timeout.LastState
 		if difference == "" {
-			stable++
-			if stable >= cfg.stableReads {
-				return nil
-			}
-		} else {
-			stable = 0
-			lastDifference = difference
+			difference = "reads kept flipping between the old and the new value"
 		}
-		if !time.Now().Add(cfg.interval).Before(deadline) {
-			if lastDifference == "" {
-				lastDifference = "reads kept flipping between the old and the new value"
-			}
-			return fmt.Errorf("%s did not show the write within %s: %s", what, cfg.timeout, lastDifference)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for %s to show the write: %w", what, ctx.Err())
-		case <-time.After(cfg.interval):
-		}
-	}
+		return fmt.Sprintf("%s did not show the write within %s: %s", what, cfg.timeout, difference)
+	})
 }

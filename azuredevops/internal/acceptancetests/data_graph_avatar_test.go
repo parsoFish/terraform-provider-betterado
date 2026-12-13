@@ -17,6 +17,7 @@ import (
 // It changes nothing. It runs serially so it never overlaps the resource test,
 // which changes the same subject's avatar.
 func TestAccGraphAvatarDataSource_renditions(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	descriptor := graphAvatarOwnDescriptor(t)
 	tfDefault, tfSmall, tfLarge := "data.betterado_graph_avatar.default", "data.betterado_graph_avatar.small", "data.betterado_graph_avatar.large"
 	tfPNG := "data.betterado_graph_avatar.medium_png"

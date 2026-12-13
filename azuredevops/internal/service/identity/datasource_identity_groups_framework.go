@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -15,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -38,9 +38,6 @@ const identityGroupsReadChunkSize = 50
 
 // identityGroupsIDPrefix prefixes the data source id.
 const identityGroupsIDPrefix = "identity-groups"
-
-// identityGroupsUUIDPattern matches the canonical textual form of a UUID.
-var identityGroupsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // identityGroupsQueryMembershipValues are the membership modes of the identity
 // service, spelled as the REST API documents them. The service reads them
@@ -87,7 +84,7 @@ func (d *identityGroupsDataSource) Schema(_ context.Context, _ datasource.Schema
 				Optional:    true,
 				Description: "The ID of the project to scope the group lookup.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(identityGroupsUUIDPattern, "must be a UUID such as 00000000-0000-0000-0000-000000000000"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"query_membership": schema.StringAttribute{
@@ -228,7 +225,7 @@ func (d *identityGroupsDataSource) Read(ctx context.Context, req datasource.Read
 	properties := identityGroupsJoinProperties(propertyNames)
 
 	// Get groups in the specified project.
-	listed, err := d.client.IdentityClient.ListGroups(d.client.Ctx, identityGroupsListArgs(model, properties))
+	listed, err := d.client.IdentityClient.ListGroups(ctx, identityGroupsListArgs(model, properties))
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Failed to get groups for project with ID %s. Error: %v", projectID, err))
@@ -244,7 +241,7 @@ func (d *identityGroupsDataSource) Read(ctx context.Context, req datasource.Read
 		membership := identity.QueryMembership(model.QueryMembership.ValueString())
 		readArgs.QueryMembership = &membership
 	}
-	identityGroups, err := identityGroupsReadAll(d.client.Ctx, d.client, identityGroupsIDs(groups), readArgs)
+	identityGroups, err := identityGroupsReadAll(ctx, d.client, identityGroupsIDs(groups), readArgs)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Failed to get Identity Groups for project with ID %s. Error: %v", projectID, err))

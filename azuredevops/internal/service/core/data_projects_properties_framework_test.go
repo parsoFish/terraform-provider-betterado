@@ -44,7 +44,7 @@ func projectsPropertiesEntry(id uuid.UUID, kv map[string]interface{}) core.Proje
 func projectsPropertiesRead(t *testing.T, fake *projectsPropertiesFakeClient, ids []string, keys []string) *datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()
-	ds := &ProjectsPropertiesDataSource{client: &client.AggregatedClient{ProjectPropertiesClient: fake, Ctx: ctx}}
+	ds := &ProjectsPropertiesDataSource{client: &client.AggregatedClient{ProjectPropertiesClient: fake}}
 
 	var schemaResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
@@ -160,15 +160,4 @@ func TestProjectPropertiesParseIDs(t *testing.T) {
 
 	_, err = projectsPropertiesParseIDs([]string{"not-a-uuid"})
 	require.Error(t, err)
-}
-
-func TestProjectPropertiesDataSource_SchemaValidatesIDs(t *testing.T) {
-	ds := NewProjectsPropertiesDataSource()
-	var schemaResp datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
-	require.False(t, schemaResp.Diagnostics.HasError())
-	ids := schemaResp.Schema.Attributes["project_ids"]
-	assert.True(t, ids.IsRequired())
-	assert.True(t, schemaResp.Schema.Attributes["keys"].IsOptional())
-	assert.True(t, schemaResp.Schema.Attributes["projects"].IsComputed())
 }

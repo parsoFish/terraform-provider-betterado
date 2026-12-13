@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -56,11 +57,10 @@ func checkLicensingAccountUsageAgainstService(tf string) resource.TestCheckFunc 
 		if err != nil {
 			return fmt.Errorf("building the Azure DevOps client: %w", err)
 		}
-		rows, err := clients.LicensingClient.GetAccountLicensesUsage(clients.Ctx, licensing.GetAccountLicensesUsageArgs{})
+		rows, err := clients.LicensingClient.GetAccountLicensesUsage(context.Background(), licensing.GetAccountLicensesUsageArgs{})
 		if err != nil {
 			return fmt.Errorf("reading the licence usage: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-licensing-account-usage", licensingAccServiceURL("vssps", "_apis/licensing/usage"), rows)
 		if rows == nil || len(*rows) == 0 {
 			return fmt.Errorf("the service returned no usage rows")
 		}

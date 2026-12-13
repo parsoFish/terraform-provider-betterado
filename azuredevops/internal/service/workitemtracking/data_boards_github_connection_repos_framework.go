@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -13,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -60,12 +60,12 @@ func (d *BoardsGithubConnectionReposDataSource) Schema(_ context.Context, _ data
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project the connection belongs to.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage)},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"connection_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the Boards GitHub connection.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage)},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"repositories": schema.ListNestedAttribute{
 				Computed:    true,

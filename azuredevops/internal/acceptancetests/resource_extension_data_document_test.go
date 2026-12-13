@@ -65,24 +65,6 @@ func extensionDataDocumentCheckStored(address string, host extensionMgmtHost, no
 	}
 }
 
-func extensionDataDocumentCaptureEvidence(address string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		attrs, err := extensionMgmtResourceAttrs(s, address)
-		if err != nil {
-			return err
-		}
-		host := extensionMgmtHost{Publisher: attrs["publisher_name"], Extension: attrs["extension_name"]}
-		doc, err := extensionMgmtGetDocument(host, attrs["scope_type"], attrs["scope_value"], attrs["collection_name"], attrs["document_id"])
-		if err != nil {
-			return err
-		}
-		route := fmt.Sprintf("InstalledExtensions/%s/%s/Data/Scopes/%s/%s/Collections/%s/Documents/%s",
-			host.Publisher, host.Extension, attrs["scope_type"], attrs["scope_value"], attrs["collection_name"], attrs["document_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-extension-data-document", extensionMgmtURL(route), string(doc))
-		return nil
-	}
-}
-
 func extensionDataDocumentCheckDestroy(s *terraform.State) error {
 	for _, res := range s.RootModule().Resources {
 		if res.Type != "betterado_extension_data_document" {
@@ -143,7 +125,6 @@ func TestAccExtensionDataDocumentResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "id", fmt.Sprintf("%s/%s/Default/Current/%s/%s", host.Publisher, host.Extension, collection, documentID)),
 					resource.TestCheckResourceAttrSet(tf, "etag"),
 					extensionDataDocumentCheckStored(tf, host, "alpha", 7, &etagCreated),
-					extensionDataDocumentCaptureEvidence(tf),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

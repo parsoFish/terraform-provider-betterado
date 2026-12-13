@@ -118,7 +118,7 @@ func TestReleaseDefinitionTriggers_cdTriggerConditionsRoundTrip(t *testing.T) {
 	assert.Equal(t, true, sent[1]["createReleaseOnBuildTagging"])
 
 	// The service echoes what was written; the same attributes come back per branch.
-	flat, diags := flattenTriggersFramework(ctx, &raw)
+	flat, diags := flattenTriggersFramework(&raw)
 	require.False(t, diags.HasError(), "%s", diags)
 	var tm []triggerModel
 	require.False(t, flat.ElementsAs(ctx, &tm, false).HasError())
@@ -146,7 +146,7 @@ func TestReleaseDefinitionTriggers_scheduleJobID(t *testing.T) {
 		},
 	}}
 
-	flat, diags := flattenTriggersFramework(ctx, &raw)
+	flat, diags := flattenTriggersFramework(&raw)
 	require.False(t, diags.HasError(), "%s", diags)
 	var tm []triggerModel
 	require.False(t, flat.ElementsAs(ctx, &tm, false).HasError())
@@ -157,7 +157,7 @@ func TestReleaseDefinitionTriggers_scheduleJobID(t *testing.T) {
 
 	// No job id in the response (the write response of an older definition): null, not an error.
 	delete(raw[0].(map[string]interface{})["schedule"].(map[string]interface{}), "jobId")
-	flat, diags = flattenTriggersFramework(ctx, &raw)
+	flat, diags = flattenTriggersFramework(&raw)
 	require.False(t, diags.HasError(), "%s", diags)
 	require.False(t, flat.ElementsAs(ctx, &tm, false).HasError())
 	require.False(t, tm[0].ScheduleTrigger.ElementsAs(ctx, &sched, false).HasError())
@@ -177,7 +177,7 @@ func TestReleaseDefinitionTriggers_packageTrigger(t *testing.T) {
 	require.Len(t, raw, 1)
 	assert.Equal(t, map[string]interface{}{"triggerType": "package", "alias": "_feed"}, raw[0])
 
-	flat, diags := flattenTriggersFramework(ctx, &raw)
+	flat, diags := flattenTriggersFramework(&raw)
 	require.False(t, diags.HasError(), "%s", diags)
 	var tm []triggerModel
 	require.False(t, flat.ElementsAs(ctx, &tm, false).HasError())
@@ -226,7 +226,7 @@ func TestReleaseDefinitionTriggers_pullRequestExtras(t *testing.T) {
 		},
 	}, config["codeRepositoryReference"])
 
-	flat, diags := flattenTriggersFramework(ctx, &raw)
+	flat, diags := flattenTriggersFramework(&raw)
 	require.False(t, diags.HasError(), "%s", diags)
 	var tm []triggerModel
 	require.False(t, flat.ElementsAs(ctx, &tm, false).HasError())
@@ -252,7 +252,7 @@ func TestReleaseDefinitionTriggers_pullRequestDefaultsFromArtifact(t *testing.T)
 		"triggerConditions": []interface{}{map[string]interface{}{"targetBranch": "refs/heads/main", "tags": []interface{}{}}},
 	}}
 
-	flat, diags := flattenTriggersFramework(ctx, &raw)
+	flat, diags := flattenTriggersFramework(&raw)
 	require.False(t, diags.HasError(), "%s", diags)
 	var tm []triggerModel
 	require.False(t, flat.ElementsAs(ctx, &tm, false).HasError())

@@ -238,9 +238,3 @@ func TestIdentityClaims_EveryInputForcesReplacement(t *testing.T) {
 		assert.NotEmpty(t, attribute.PlanModifiers, "%s must force replacement", name)
 	}
 }
-
-func TestIdentityClaims_Metadata(t *testing.T) {
-	var resp resource.MetadataResponse
-	NewIdentityClaimsResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_identity_claims", resp.TypeName)
-}

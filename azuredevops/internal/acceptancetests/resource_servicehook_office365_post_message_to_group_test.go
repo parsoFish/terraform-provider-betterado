@@ -51,7 +51,6 @@ func TestAccServicehookOffice365PostMessageToGroup_basic(t *testing.T) {
 		consumer:     "office365",
 		action:       "postMessageToGroup",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-office365-post-message-to-group",
 		configA:      office365PostMessageToGroupConfig(projectID, urlA, "first "+name, ""),
 		configB:      office365PostMessageToGroupConfig(projectID, urlB, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

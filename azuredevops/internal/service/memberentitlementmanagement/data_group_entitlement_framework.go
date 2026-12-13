@@ -7,10 +7,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -70,6 +72,7 @@ func (d *groupEntitlementDataSource) Schema(_ context.Context, _ datasource.Sche
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The id (UUID) of the group entitlement; for a group created by `betterado_group_entitlement` it is the id of that resource.",
 			},
 			"display_name":           computed("The display name of the group."),
@@ -138,7 +141,7 @@ func (d *groupEntitlementDataSource) Read(ctx context.Context, req datasource.Re
 		return
 	}
 
-	ge, err := d.client.MemberEntitleManagementClient.GetGroupEntitlement(d.client.Ctx,
+	ge, err := d.client.MemberEntitleManagementClient.GetGroupEntitlement(ctx,
 		memberentitlementmanagement.GetGroupEntitlementArgs{GroupId: &id})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {

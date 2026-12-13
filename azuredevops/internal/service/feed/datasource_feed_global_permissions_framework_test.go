@@ -19,7 +19,7 @@ import (
 func feedGlobalPermissionsTestSource(t *testing.T) (*feedGlobalPermissionsDataSource, *azdosdkmocks.MockFeedClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockFeedClient(gomock.NewController(t))
-	return &feedGlobalPermissionsDataSource{client: &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}}, mock
+	return &feedGlobalPermissionsDataSource{client: &client.AggregatedClient{FeedClient: mock}}, mock
 }
 
 func feedGlobalPermissionsTestConfig() feedGlobalPermissionsDataSourceModel {

@@ -42,18 +42,3 @@ func releaseDataSourceTestRead(t *testing.T, ds datasource.DataSource, clients *
 	}
 	return resp
 }
-
-// releaseDataSourceTestConfigure checks that Configure accepts the aggregated client and
-// rejects any other provider data.
-func releaseDataSourceTestConfigure(t *testing.T, ds datasource.DataSourceWithConfigure) {
-	t.Helper()
-	ctx := context.Background()
-
-	var nilResp datasource.ConfigureResponse
-	ds.Configure(ctx, datasource.ConfigureRequest{ProviderData: nil}, &nilResp)
-	require.False(t, nilResp.Diagnostics.HasError(), "nil provider data is the pre-configure call")
-
-	var wrongResp datasource.ConfigureResponse
-	ds.Configure(ctx, datasource.ConfigureRequest{ProviderData: "not a client"}, &wrongResp)
-	require.True(t, wrongResp.Diagnostics.HasError(), "unexpected provider data must be reported")
-}

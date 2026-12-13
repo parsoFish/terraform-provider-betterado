@@ -21,7 +21,7 @@ import (
 )
 
 func feedIdsTestDataSource(fake *feedPackageFakeClient) *feedIdsDataSource {
-	return &feedIdsDataSource{client: &client.AggregatedClient{FeedPackagesClient: fake, Ctx: context.Background()}}
+	return &feedIdsDataSource{client: &client.AggregatedClient{FeedPackagesClient: fake}}
 }
 
 func TestUnitFeedIds_Read_ListsFeedsOrderedByName(t *testing.T) {
@@ -36,7 +36,7 @@ func TestUnitFeedIds_Read_ListsFeedsOrderedByName(t *testing.T) {
 	var model feedIdsDataSourceModel
 	require.False(t, resp.State.Get(context.Background(), &model).HasError())
 	assert.Equal(t, "organization", model.ID.ValueString())
-	assert.Equal(t, []string{""}, fake.feedIDsArgs, "no project: the organisation route")
+	assert.Equal(t, []string{"", ""}, fake.feedIDsArgs, "no project: the organisation route, read until two reads agree")
 
 	var entries []feedIdsEntryModel
 	require.False(t, model.Feeds.ElementsAs(context.Background(), &entries, false).HasError())
@@ -58,7 +58,7 @@ func TestUnitFeedIds_Read_ProjectScopeIsPassedAndBecomesTheID(t *testing.T) {
 	var model feedIdsDataSourceModel
 	require.False(t, resp.State.Get(context.Background(), &model).HasError())
 	assert.Equal(t, feedPackageTestProjectID, model.ID.ValueString())
-	assert.Equal(t, []string{feedPackageTestProjectID}, fake.feedIDsArgs)
+	assert.Equal(t, []string{feedPackageTestProjectID, feedPackageTestProjectID}, fake.feedIDsArgs)
 	assert.Equal(t, 0, len(model.Feeds.Elements()), "no feeds is an empty list, not null")
 	assert.False(t, model.Feeds.IsNull())
 }

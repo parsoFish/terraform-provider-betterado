@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -48,7 +49,7 @@ data "betterado_permissions_reports" "test" {
 }
 
 // checkPermissionsReportsMatchLive compares the data source's report count with
-// a live list call and records the response as live evidence.
+// a live list call.
 func checkPermissionsReportsMatchLive(ds string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[ds]
@@ -59,14 +60,13 @@ func checkPermissionsReportsMatchLive(ds string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		reports, err := clients.PermissionsReportClient.ListPermissionsReports(clients.Ctx)
+		reports, err := clients.PermissionsReportClient.ListPermissionsReports(context.Background())
 		if err != nil {
 			return fmt.Errorf("listing permissions reports live: %w", err)
 		}
 		if want := fmt.Sprint(len(reports)); res.Primary.Attributes["reports.#"] != want {
 			return fmt.Errorf("data source reports.# is %s, live list has %s", res.Primary.Attributes["reports.#"], want)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-permissions-reports", "_apis/PermissionsReport?api-version=7.1-preview.1", reports)
 		return nil
 	}
 }

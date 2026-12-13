@@ -40,7 +40,7 @@ func TestAccEnvironmentPermissions_environmentScope(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "permissions.View", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.Use", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.ManageHistory", "deny"),
-					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, "acceptance-resource-environment-permissions", initial),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, initial),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -62,11 +62,55 @@ func TestAccEnvironmentPermissions_environmentScope(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "permissions.View", "deny"),
 					resource.TestCheckResourceAttr(tf, "permissions.Use", "notset"),
 					resource.TestCheckResourceAttr(tf, "permissions.Create", "allow"),
-					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, "acceptance-resource-environment-permissions", updated),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, updated),
 				),
 			},
 			{
 				Config:             hclEnvironmentPermissions(envName, groupName, updated),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+// TestAccEnvironmentPermissions_replace proves what replace does: with replace = false a permission the
+// configuration stops naming is kept, with replace = true it is cleared from the principal's entry.
+func TestAccEnvironmentPermissions_replace(t *testing.T) {
+	envName := testutils.GenerateResourceName()
+	groupName := testutils.GenerateResourceName()
+	tf := "betterado_environment_permissions.test"
+	legacy := ""
+	replaced := hclEnvironmentPermissionsExtra(envName, groupName, "replace = true", map[string]string{"View": "allow"})
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             sp20AccCheckACEGone(sp20EnvironmentNamespace, sp20AccTokenFromResource("betterado_environment_permissions"), &legacy),
+		Steps: []resource.TestStep{
+			{
+				Config: hclEnvironmentPermissionsExtra(envName, groupName, "replace = false", map[string]string{"View": "allow", "Use": "deny"}),
+				Check: resource.ComposeTestCheckFunc(
+					sp20AccRememberLegacyDescriptor("betterado_group.principal", &legacy),
+					resource.TestCheckResourceAttr(tf, "replace", "false"),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, map[string]string{"View": "allow", "Use": "deny"}),
+				),
+			},
+			{
+				// Merge: Use is no longer named and is left as it is.
+				Config: hclEnvironmentPermissionsExtra(envName, groupName, "replace = false", map[string]string{"View": "allow"}),
+				Check:  sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, map[string]string{"View": "allow", "Use": "deny"}),
+			},
+			{
+				// Replace: whatever the configuration does not name is cleared from the entry.
+				Config: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tf, "replace", "true"),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, map[string]string{"View": "allow", "Use": "notset"}),
+				),
+			},
+			{
+				Config:             replaced,
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -94,7 +138,7 @@ func TestAccEnvironmentPermissions_projectScope(t *testing.T) {
 					resource.TestCheckNoResourceAttr(tf, "environment_id"),
 					resource.TestCheckResourceAttr(tf, "permissions.View", "allow"),
 					resource.TestCheckResourceAttr(tf, "permissions.Administer", "deny"),
-					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, "acceptance-resource-environment-permissions-project", perms),
+					sp20AccCheckServerPermissions(tf, sp20EnvironmentNamespace, perms),
 				),
 			},
 			{
@@ -125,6 +169,11 @@ resource "betterado_group" "principal" {
 }
 
 func hclEnvironmentPermissions(envName, groupName string, perms map[string]string) string {
+	return hclEnvironmentPermissionsExtra(envName, groupName, "", perms)
+}
+
+// hclEnvironmentPermissionsExtra is hclEnvironmentPermissions with more arguments of the resource, such as replace.
+func hclEnvironmentPermissionsExtra(envName, groupName, extra string, perms map[string]string) string {
 	return hclEnvironmentPermissionsFixture(groupName) + fmt.Sprintf(`
 resource "betterado_environment" "test" {
   project_id = data.betterado_project.fixture.id
@@ -135,11 +184,12 @@ resource "betterado_environment_permissions" "test" {
   project_id     = data.betterado_project.fixture.id
   environment_id = betterado_environment.test.id
   principal      = betterado_group.principal.descriptor
+  %[3]s
   permissions = {
     %[2]s
   }
 }
-`, envName, sp20AccHclPermissions(perms))
+`, envName, sp20AccHclPermissions(perms), extra)
 }
 
 func hclEnvironmentPermissionsProject(groupName string, perms map[string]string) string {

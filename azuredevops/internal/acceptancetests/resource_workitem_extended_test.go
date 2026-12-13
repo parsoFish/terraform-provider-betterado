@@ -35,7 +35,6 @@ func TestAccWorkItem_computedFields(t *testing.T) {
 		resource.TestCheckResourceAttrPair(tfNode, "team_project", "data.betterado_project.test", "name"),
 		resource.TestMatchResourceAttr(tfNode, "relations.#", regexp.MustCompile(`^\d+$`)),
 		workItemExtCheckBoardFields(tfNode),
-		captureWorkItemEvidence(tfNode),
 	}
 	for _, a := range computed {
 		checks = append(checks, resource.TestCheckResourceAttrSet(tfNode, a))

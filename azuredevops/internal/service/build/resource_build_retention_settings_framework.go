@@ -20,7 +20,9 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // buildRetentionPriorKey is the private-state key under which Create remembers the project's
@@ -33,8 +35,8 @@ const buildRetentionConsistentReads = 2
 // The service acknowledges a retention update before every replica serves it: a read straight
 // after the write can return the old values. buildRetentionAwait polls until reads show them.
 var (
-	buildRetentionPollInterval = 2 * time.Second
-	buildRetentionPollTimeout  = 60 * time.Second
+	buildRetentionPollInterval time.Duration // zero: the retry package's default
+	buildRetentionPollTimeout  time.Duration // zero: the retry package's default
 )
 
 // Compile-time interface checks.
@@ -103,7 +105,8 @@ func (r *BuildRetentionSettingsResource) Schema(_ context.Context, _ resource.Sc
 	resp.Schema = schema.Schema{
 		Description: "Manages the build retention settings of a project: how long runs, artifacts and pull request runs " +
 			"are kept, and how many runs are kept per protected branch. A project always has these settings, so creating " +
-			"the resource takes them over and destroying it puts back the values the project had before. A value left unset " +
+			"the resource adopts them (it records their current values) and destroying it restores the recorded values; a " +
+			"resource that was imported has no recorded values and leaves the settings as they are. A value left unset " +
 			"is not managed.",
 		Attributes: attrs,
 	}
@@ -137,12 +140,17 @@ func (r *BuildRetentionSettingsResource) get(ctx context.Context, project string
 // not enough: the service answers a read from a replica that has not seen the write yet, so a
 // resource or data source that reads right after would see the old values. Two consecutive reads
 // must show the values.
-func (r *BuildRetentionSettingsResource) write(ctx context.Context, project string, want buildRetentionValues) (*build.ProjectRetentionSetting, error) {
+// accepted, when not nil, is called once the service has accepted the write and before the reads
+// that confirm it, so a caller can save state that those reads cannot lose.
+func (r *BuildRetentionSettingsResource) write(ctx context.Context, project string, want buildRetentionValues, accepted func()) (*build.ProjectRetentionSetting, error) {
 	if _, err := r.client.BuildClient.UpdateRetentionSettings(ctx, build.UpdateRetentionSettingsArgs{
 		Project:     converter.String(project),
 		UpdateModel: want.updateModel(),
 	}); err != nil {
 		return nil, err
+	}
+	if accepted != nil {
+		accepted()
 	}
 	return buildRetentionAwait(ctx, want, func() (*build.ProjectRetentionSetting, error) { return r.get(ctx, project) })
 }
@@ -150,30 +158,24 @@ func (r *BuildRetentionSettingsResource) write(ctx context.Context, project stri
 // buildRetentionAwait polls read until two consecutive reads show want, within
 // buildRetentionPollTimeout, and returns the last of them.
 func buildRetentionAwait(ctx context.Context, want buildRetentionValues, read func() (*build.ProjectRetentionSetting, error)) (*build.ProjectRetentionSetting, error) {
-	deadline := time.Now().Add(buildRetentionPollTimeout)
-	matches := 0
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the retention settings to show the requested values",
+		Timeout:  buildRetentionPollTimeout,
+		Interval: buildRetentionPollInterval,
+		Stable:   buildRetentionConsistentReads,
+	}, func(context.Context) (*build.ProjectRetentionSetting, bool, error) {
 		got, err := read()
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if want.matches(got) {
-			matches++
-			if matches >= buildRetentionConsistentReads {
-				return got, nil
-			}
-		} else {
-			matches = 0
-		}
-		if !time.Now().Add(buildRetentionPollInterval).Before(deadline) {
-			return nil, fmt.Errorf("the retention settings did not show the requested values within %s", buildRetentionPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(buildRetentionPollInterval):
-		}
+		return got, want.matches(got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("the retention settings did not show the requested values within %s", t.Timeout)
+		})
 	}
+	return got, nil
 }
 
 func (r *BuildRetentionSettingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -193,16 +195,20 @@ func (r *BuildRetentionSettingsResource) Create(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Error reading build retention settings", err.Error())
 		return
 	}
-	prior, err := json.Marshal(buildRetentionValuesFromAPI(current))
-	if err != nil {
-		resp.Diagnostics.AddError("Error remembering build retention settings", err.Error())
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, buildRetentionPriorKey, buildRetentionValuesFromAPI(current))...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(resp.Private.SetKey(ctx, buildRetentionPriorKey, prior)...)
 
+	// Once the service has accepted the write the settings are changed: keep the resource in
+	// state (tainted if the confirming reads fail) so that destroying it restores the record.
+	kept := plan
+	kept.ID = types.StringValue(project)
 	final := current
 	if want := buildRetentionValuesFromModel(plan); !want.empty() {
-		if final, err = r.write(ctx, project, want); err != nil {
+		if final, err = r.write(ctx, project, want, func() {
+			resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+		}); err != nil {
 			resp.Diagnostics.AddError("Error updating build retention settings", err.Error())
 			return
 		}
@@ -251,7 +257,7 @@ func (r *BuildRetentionSettingsResource) Update(ctx context.Context, req resourc
 	var final *build.ProjectRetentionSetting
 	var err error
 	if want := buildRetentionValuesFromModel(plan); !want.empty() {
-		final, err = r.write(ctx, project, want)
+		final, err = r.write(ctx, project, want, nil)
 	} else {
 		final, err = r.get(ctx, project)
 	}
@@ -279,7 +285,11 @@ func (r *BuildRetentionSettingsResource) Delete(ctx context.Context, req resourc
 	}
 	raw, diags := req.Private.GetKey(ctx, buildRetentionPriorKey)
 	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() || len(raw) == 0 {
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if len(raw) == 0 {
+		resp.Diagnostics.Append(adoption.NoRecord("build retention settings of project " + state.ProjectID.ValueString())...)
 		return
 	}
 	var prior buildRetentionValues
@@ -291,7 +301,7 @@ func (r *BuildRetentionSettingsResource) Delete(ctx context.Context, req resourc
 	if prior.empty() {
 		return
 	}
-	if _, err := r.write(ctx, state.ProjectID.ValueString(), prior); err != nil {
+	if _, err := r.write(ctx, state.ProjectID.ValueString(), prior, nil); err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return
 		}

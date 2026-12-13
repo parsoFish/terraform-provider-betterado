@@ -107,7 +107,7 @@ func (r *EnvironmentVirtualMachineGroupResource) Create(ctx context.Context, req
 		return
 	}
 
-	created, err := r.client.EnvironmentVMClient.CreateVirtualMachineGroup(r.client.Ctx,
+	created, err := r.client.EnvironmentVMClient.CreateVirtualMachineGroup(ctx,
 		plan.ProjectID.ValueString(), int(plan.EnvironmentID.ValueInt64()), plan.Name.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating virtual machine group",
@@ -133,7 +133,7 @@ func (r *EnvironmentVirtualMachineGroupResource) Create(ctx context.Context, req
 	var settled *taskagent.VirtualMachineGroup
 	err = environmentVMWaitUntil(ctx, r.settleInterval, r.settleTimeout,
 		fmt.Sprintf("virtual machine group %d to be readable", *created.Id), func() (bool, error) {
-			got, getErr := r.client.EnvironmentVMClient.GetVirtualMachineGroup(r.client.Ctx,
+			got, getErr := r.client.EnvironmentVMClient.GetVirtualMachineGroup(ctx,
 				state.ProjectID.ValueString(), int(state.EnvironmentID.ValueInt64()), *created.Id)
 			if getErr != nil {
 				if environmentVMIsNotFound(getErr) {
@@ -149,7 +149,7 @@ func (r *EnvironmentVirtualMachineGroupResource) Create(ctx context.Context, req
 		return
 	}
 	environmentVMGroupFromAPI(&state, settled)
-	resp.Diagnostics.Append(r.readMachines(&state)...)
+	resp.Diagnostics.Append(r.readMachines(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -163,7 +163,7 @@ func (r *EnvironmentVirtualMachineGroupResource) Read(ctx context.Context, req r
 		return
 	}
 
-	found, diags := r.readIntoModel(&state)
+	found, diags := r.readIntoModel(ctx, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -194,7 +194,7 @@ func (r *EnvironmentVirtualMachineGroupResource) Delete(ctx context.Context, req
 	}
 	project, environmentID := state.ProjectID.ValueString(), int(state.EnvironmentID.ValueInt64())
 
-	if err := r.client.EnvironmentVMClient.DeleteVirtualMachineGroup(r.client.Ctx, project, environmentID, groupID); err != nil {
+	if err := r.client.EnvironmentVMClient.DeleteVirtualMachineGroup(ctx, project, environmentID, groupID); err != nil {
 		if environmentVMIsNotFound(err) {
 			return
 		}
@@ -205,7 +205,7 @@ func (r *EnvironmentVirtualMachineGroupResource) Delete(ctx context.Context, req
 	// would block deleting the environment that holds it.
 	err = environmentVMWaitUntil(ctx, r.settleInterval, r.settleTimeout,
 		fmt.Sprintf("virtual machine group %d to be gone", groupID), func() (bool, error) {
-			_, getErr := r.client.EnvironmentVMClient.GetVirtualMachineGroup(r.client.Ctx, project, environmentID, groupID)
+			_, getErr := r.client.EnvironmentVMClient.GetVirtualMachineGroup(ctx, project, environmentID, groupID)
 			if getErr == nil {
 				return false, nil
 			}
@@ -233,13 +233,13 @@ func (r *EnvironmentVirtualMachineGroupResource) ImportState(ctx context.Context
 
 // readIntoModel refreshes model from the service. found is false when the group
 // no longer exists.
-func (r *EnvironmentVirtualMachineGroupResource) readIntoModel(model *environmentVirtualMachineGroupModel) (found bool, diags diag.Diagnostics) {
+func (r *EnvironmentVirtualMachineGroupResource) readIntoModel(ctx context.Context, model *environmentVirtualMachineGroupModel) (found bool, diags diag.Diagnostics) {
 	groupID, err := strconv.Atoi(model.ID.ValueString())
 	if err != nil {
 		diags.AddError("Invalid virtual machine group id", fmt.Sprintf("parse id %q: %v", model.ID.ValueString(), err))
 		return false, diags
 	}
-	got, err := r.client.EnvironmentVMClient.GetVirtualMachineGroup(r.client.Ctx,
+	got, err := r.client.EnvironmentVMClient.GetVirtualMachineGroup(ctx,
 		model.ProjectID.ValueString(), int(model.EnvironmentID.ValueInt64()), groupID)
 	if err != nil {
 		if environmentVMIsNotFound(err) {
@@ -250,19 +250,19 @@ func (r *EnvironmentVirtualMachineGroupResource) readIntoModel(model *environmen
 		return false, diags
 	}
 	environmentVMGroupFromAPI(model, got)
-	diags.Append(r.readMachines(model)...)
+	diags.Append(r.readMachines(ctx, model)...)
 	return !diags.HasError(), diags
 }
 
 // readMachines fills virtual_machines from the group's machine list.
-func (r *EnvironmentVirtualMachineGroupResource) readMachines(model *environmentVirtualMachineGroupModel) diag.Diagnostics {
+func (r *EnvironmentVirtualMachineGroupResource) readMachines(ctx context.Context, model *environmentVirtualMachineGroupModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	groupID, err := strconv.Atoi(model.ID.ValueString())
 	if err != nil {
 		diags.AddError("Invalid virtual machine group id", fmt.Sprintf("parse id %q: %v", model.ID.ValueString(), err))
 		return diags
 	}
-	machines, err := r.client.EnvironmentVMClient.ListGroupVirtualMachines(r.client.Ctx,
+	machines, err := r.client.EnvironmentVMClient.ListGroupVirtualMachines(ctx,
 		model.ProjectID.ValueString(), int(model.EnvironmentID.ValueInt64()), groupID)
 	if err != nil {
 		diags.AddError("Error reading the virtual machines of a group",

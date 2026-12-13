@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# ado-api.sh — CLI helper for testing Azure DevOps Release REST API calls
+# ado-api.sh — read-only CLI helper for probing Azure DevOps Release REST API calls
+#
+# Only GET is supported: a probe by hand reads, and a write is learned from an acceptance test.
 #
 # Usage:
 #   ./scripts/ado-api.sh GET "release/definitions"
 #   ./scripts/ado-api.sh GET "release/definitions/1?expand=environments"
-#   ./scripts/ado-api.sh POST "release/definitions" --body @payload.json
-#   ./scripts/ado-api.sh PUT "release/definitions/1" --body @payload.json
-#   ./scripts/ado-api.sh DELETE "release/definitions/1"
 #
 # Environment variables:
-#   AZDO_ORG_SERVICE_URL        — e.g., https://dev.azure.com/myorg
+#   AZDO_ORG_SERVICE_URL        — https://dev.azure.com/<org> (the only form this script handles)
 #   AZDO_PERSONAL_ACCESS_TOKEN  — PAT with release management scope
 #   AZDO_TEST_PROJECT           — Default project (override with --project)
 
@@ -30,21 +29,26 @@ check_env() {
 
     if [[ ${#missing[@]} -gt 0 ]]; then
         echo -e "${RED}Error: Missing environment variables: ${missing[*]}${NC}" >&2
-        echo "Set them in your shell or in a .env file" >&2
+        echo "Set them in your shell" >&2
         exit 1
     fi
 }
 
-# Parse org name from URL
+# Parse org name from a https://dev.azure.com/<org> URL; any other form would build a wrong host.
 get_org() {
-    echo "$AZDO_ORG_SERVICE_URL" | sed 's|https://dev.azure.com/||' | sed 's|/$||'
+    local url="${AZDO_ORG_SERVICE_URL%/}"
+    if [[ ! "$url" =~ ^https://dev\.azure\.com/[^/]+$ ]]; then
+        echo -e "${RED}Error: AZDO_ORG_SERVICE_URL must look like https://dev.azure.com/<org>${NC}" >&2
+        exit 1
+    fi
+    echo "${url#https://dev.azure.com/}"
 }
 
 # Build the release API base URL
 # Release API uses vsrm.dev.azure.com, not dev.azure.com
 get_base_url() {
     local org
-    org=$(get_org)
+    org=$(get_org) || exit 1
     local project="${1:-${AZDO_TEST_PROJECT:-}}"
 
     if [[ -z "$project" ]]; then
@@ -55,9 +59,10 @@ get_base_url() {
     echo "https://vsrm.dev.azure.com/${org}/${project}/_apis"
 }
 
-# Build auth header
+# Build the basic-auth credential. printf is a builtin, so the token is never in a process's
+# argument list; base64 reads it from a pipe.
 get_auth() {
-    echo -n ":${AZDO_PERSONAL_ACCESS_TOKEN}" | base64
+    printf ':%s' "${AZDO_PERSONAL_ACCESS_TOKEN}" | base64 | tr -d '\n'
 }
 
 # Main API call function
@@ -67,7 +72,6 @@ api_call() {
     shift 2
 
     local project="${AZDO_TEST_PROJECT:-}"
-    local body=""
     local verbose=false
     local raw=false
 
@@ -76,10 +80,6 @@ api_call() {
         case "$1" in
             --project)
                 project="$2"
-                shift 2
-                ;;
-            --body)
-                body="$2"
                 shift 2
                 ;;
             --verbose|-v)
@@ -98,7 +98,7 @@ api_call() {
     done
 
     local base_url
-    base_url=$(get_base_url "$project")
+    base_url=$(get_base_url "$project") || exit 1
 
     # Add api-version if not already in path
     local url="${base_url}/${path}"
@@ -115,32 +115,20 @@ api_call() {
 
     if $verbose; then
         echo -e "${BLUE}${method} ${url}${NC}" >&2
-        [[ -n "$body" ]] && echo -e "${YELLOW}Body: ${body}${NC}" >&2
     fi
 
     # Build curl command
     local curl_args=(
         -s
         -w "\n%{http_code}"
-        -X "$method"
-        -H "Authorization: Basic ${auth}"
-        -H "Content-Type: application/json"
         -H "Accept: application/json"
     )
 
-    if [[ -n "$body" ]]; then
-        if [[ "$body" == @* ]]; then
-            curl_args+=(-d "$body")
-        elif [[ "$body" == "-" ]]; then
-            curl_args+=(-d @-)
-        else
-            curl_args+=(-d "$body")
-        fi
-    fi
-
     # Execute
     local response
-    response=$(curl "${curl_args[@]}" "$url")
+    # The credential goes in through a config file descriptor, never on curl's command line (where
+    # `ps` and a `set -x` trace would show it).
+    response=$(curl "${curl_args[@]}" -K <(printf 'header = "Authorization: Basic %s"\n' "$auth") "$url")
 
     # Split response body and status code
     local status_code
@@ -186,18 +174,6 @@ cmd_get_definition() {
     api_call GET "release/definitions/${id}?expand=environments,artifacts,triggers,variables" "$@"
 }
 
-cmd_create_definition() {
-    local body_file="$1"
-    shift
-    api_call POST "release/definitions" --body "@${body_file}" "$@"
-}
-
-cmd_delete_definition() {
-    local id="$1"
-    shift
-    api_call DELETE "release/definitions/${id}" "$@"
-}
-
 # Help
 show_help() {
     cat <<'HELP'
@@ -208,19 +184,16 @@ USAGE:
     ./scripts/ado-api.sh <COMMAND> [ARGS] [OPTIONS]
 
 METHODS:
-    GET, POST, PUT, PATCH, DELETE
+    GET (read-only: no other method is accepted)
 
 OPTIONS:
     --project <name>    Override project (default: $AZDO_TEST_PROJECT)
-    --body <data>       Request body (use @file.json for file, - for stdin)
     --verbose, -v       Show request details
     --raw               Output raw response (no formatting)
 
 SHORTCUT COMMANDS:
     list-definitions                  List all release definitions
     get-definition <id>               Get definition with full expansion
-    create-definition <file.json>     Create from JSON file
-    delete-definition <id>            Delete a definition
 
 EXAMPLES:
     # List all release definitions
@@ -229,17 +202,11 @@ EXAMPLES:
     # Get definition with environments expanded
     ./scripts/ado-api.sh GET "release/definitions/1?expand=environments" -v
 
-    # Create from file
-    ./scripts/ado-api.sh POST "release/definitions" --body @examples/minimal.json
-
-    # Pipe body from stdin
-    echo '{"name":"test"}' | ./scripts/ado-api.sh POST "release/definitions" --body -
-
     # Use shortcut
     ./scripts/ado-api.sh list-definitions --project MyProject
 
 ENVIRONMENT:
-    AZDO_ORG_SERVICE_URL         https://dev.azure.com/myorg
+    AZDO_ORG_SERVICE_URL         https://dev.azure.com/myorg (this form only)
     AZDO_PERSONAL_ACCESS_TOKEN   Your PAT
     AZDO_TEST_PROJECT            Default project name
 HELP
@@ -258,7 +225,7 @@ main() {
     shift
 
     case "$cmd" in
-        GET|POST|PUT|PATCH|DELETE)
+        GET)
             api_call "$cmd" "$@"
             ;;
         list-definitions)
@@ -266,12 +233,6 @@ main() {
             ;;
         get-definition)
             cmd_get_definition "$@"
-            ;;
-        create-definition)
-            cmd_create_definition "$@"
-            ;;
-        delete-definition)
-            cmd_delete_definition "$@"
             ;;
         *)
             echo -e "${RED}Unknown command: ${cmd}${NC}" >&2

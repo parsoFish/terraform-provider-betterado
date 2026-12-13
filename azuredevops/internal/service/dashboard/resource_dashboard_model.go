@@ -12,19 +12,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-// dashboardIDPattern matches the canonical 8-4-4-4-12 form of a UUID. The
-// provider stores project, team and dashboard ids in this form only.
-var dashboardIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
-var dashboardTeamIDPattern = regexp.MustCompile(`^$|` + dashboardIDPattern.String()[1:])
 
 // dashboardIDValidators rejects anything but a UUID, which is what Read and
 // ImportState parse the attribute as.
 func dashboardIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(dashboardIDPattern, "must be a UUID (for example 6ddb680c-093d-4953-9561-2266eb7af800)"),
+		validate.UUIDStringCanonical(),
 	}
 }
 
@@ -33,7 +28,7 @@ func dashboardIDValidators() []validator.String {
 // defaults to "" is a common way to switch the team off).
 func dashboardTeamIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(dashboardTeamIDPattern, "must be a UUID (for example ce2a6dc5-7ad5-4348-a5c5-0b00956ac789) or empty"),
+		validate.UUIDStringCanonicalOrEmpty(),
 	}
 }
 

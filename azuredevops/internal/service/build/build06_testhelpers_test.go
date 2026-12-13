@@ -27,7 +27,7 @@ func build06NewEnv(t *testing.T) build06Env {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockBuildClient(ctrl)
-	return build06Env{mock: mock, client: &client.AggregatedClient{BuildClient: mock, Ctx: context.Background()}}
+	return build06Env{mock: mock, client: &client.AggregatedClient{BuildClient: mock}}
 }
 
 func build06StringPtr(s string) *string { return &s }

@@ -50,7 +50,7 @@ func newPageResource(t *testing.T) (*WikiPageResource, *azdosdkmocks.MockWikiCli
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	m := azdosdkmocks.NewMockWikiClient(ctrl)
-	return &WikiPageResource{client: &client.AggregatedClient{WikiClient: m, Ctx: context.Background()}}, m
+	return &WikiPageResource{client: &client.AggregatedClient{WikiClient: m}}, m
 }
 
 func pageSchema(t *testing.T, r *WikiPageResource) resource.SchemaResponse {

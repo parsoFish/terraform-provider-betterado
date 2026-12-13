@@ -10,8 +10,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// ── Flatten ───────────────────────────────────────────────────────────────────
-
 func flattenTaskGroupFramework(ctx context.Context, model *taskGroupModel, tg *taskagent.TaskGroup) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -31,7 +29,6 @@ func flattenTaskGroupFramework(ctx context.Context, model *taskGroupModel, tg *t
 		model.Revision = types.Int64Value(0)
 	}
 
-	// runs_on
 	if tg.RunsOn != nil {
 		elems := make([]types.String, len(*tg.RunsOn))
 		for i, s := range *tg.RunsOn {
@@ -46,7 +43,6 @@ func flattenTaskGroupFramework(ctx context.Context, model *taskGroupModel, tg *t
 		model.RunsOn = listVal
 	}
 
-	// version
 	if tg.Version != nil {
 		major := int64(converter.ToInt(tg.Version.Major, 0))
 		minor := int64(converter.ToInt(tg.Version.Minor, 0))
@@ -67,7 +63,6 @@ func flattenTaskGroupFramework(ctx context.Context, model *taskGroupModel, tg *t
 		model.Version = listVal
 	}
 
-	// input
 	if tg.Inputs != nil && len(*tg.Inputs) > 0 {
 		inputModels := make([]inputModel, len(*tg.Inputs))
 		for i, inp := range *tg.Inputs {
@@ -126,7 +121,6 @@ func flattenTaskGroupFramework(ctx context.Context, model *taskGroupModel, tg *t
 		model.Input = listVal
 	}
 
-	// task
 	if tg.Tasks != nil && len(*tg.Tasks) > 0 {
 		taskModels := make([]taskStepModel, len(*tg.Tasks))
 		for i, step := range *tg.Tasks {

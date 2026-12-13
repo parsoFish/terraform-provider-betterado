@@ -12,8 +12,7 @@ import (
 )
 
 const (
-	svcEpAzureServiceBusType          = "betterado_serviceendpoint_azure_service_bus"
-	svcEpAzureServiceBusEvidenceLabel = "acceptance-resource-azure_service_bus"
+	svcEpAzureServiceBusType = "betterado_serviceendpoint_azure_service_bus"
 )
 
 // All tests use the shared fixture project (betterado-standing-demo): the
@@ -42,7 +41,6 @@ func TestAccServiceEndpointAzureServiceBus_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "connection_string", "connectionstring"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "queue_name", "testqueue"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "None"),
-					captureSvcEpEvidence(svcEpAzureServiceBusEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // testSuiteMaxNameLength is the longest suite name the service accepts: a
@@ -50,7 +51,7 @@ func testSuiteConfigurationIDsValidators() []validator.Set {
 func testSuiteTesterIDsValidators() []validator.Set {
 	return []validator.Set{
 		setvalidator.ValueStringsAre(
-			stringvalidator.RegexMatches(testSuiteUUIDPattern, "must be an identity ID (a UUID)"),
+			validate.UUIDStringCanonical(),
 		),
 	}
 }

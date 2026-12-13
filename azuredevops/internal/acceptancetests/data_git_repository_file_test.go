@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -149,7 +148,7 @@ commit_id = "0123456789abcdef0123456789abcdef01234567"`), PlanOnly: true, Expect
 }
 
 // checkGitRepositoryFileDataFacts compares the data source with the service's own answer
-// for the item and records it as live evidence.
+// for the item.
 func checkGitRepositoryFileDataFacts(node, file string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
@@ -172,9 +171,6 @@ func checkGitRepositoryFileDataFacts(node, file string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git-repository-file",
-			fmt.Sprintf("%s/_apis/git/repositories/%s/items?path=%s&includeContentMetadata=true&latestProcessedChange=true", orgURL, repoID, file), item)
 
 		want := gitRepoFileItemWant(item)
 		if item.CommitId != nil {

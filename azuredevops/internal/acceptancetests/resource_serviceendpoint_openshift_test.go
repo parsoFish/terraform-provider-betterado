@@ -607,7 +607,6 @@ func TestAccServiceEndpointOpenshift_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "accept_untrusted_certs", "true"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					testutils.CheckServiceEndpointExistsWithName(node, name),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-openshift", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

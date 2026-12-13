@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	azwiki "github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
@@ -20,20 +19,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-func TestWikisDataSource_Metadata(t *testing.T) {
-	resp := &datasource.MetadataResponse{}
-	NewWikisDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_wikis", resp.TypeName)
-}
-
-func TestWikisDataSource_Schema(t *testing.T) {
-	resp := &datasource.SchemaResponse{}
-	NewWikisDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError())
-	assert.True(t, resp.Schema.Attributes["project_id"].IsRequired(), "project_id must be required")
-	assert.True(t, resp.Schema.Attributes["wikis"].IsComputed())
-}
 
 func TestWikisDataSource_ReadListsProjectAndCodeWikis(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -54,7 +39,7 @@ func TestWikisDataSource_ReadListsProjectAndCodeWikis(t *testing.T) {
 		}, nil)
 
 	ds := NewWikisDataSource().(*wikisDataSource)
-	ds.client = &client.AggregatedClient{WikiClient: wc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{WikiClient: wc}
 	resp := readDataSource(t, ds, map[string]string{"project_id": projID.String()})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
@@ -83,7 +68,7 @@ func TestWikisDataSource_ReadEmpty(t *testing.T) {
 	wc.EXPECT().GetAllWikis(gomock.Any(), gomock.Any()).Return(&[]azwiki.WikiV2{}, nil)
 
 	ds := NewWikisDataSource().(*wikisDataSource)
-	ds.client = &client.AggregatedClient{WikiClient: wc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{WikiClient: wc}
 	resp := readDataSource(t, ds, map[string]string{"project_id": "p"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var model wikisDataModel
@@ -103,7 +88,7 @@ func TestWikisDataSource_ReadErrorsAreSurfaced(t *testing.T) {
 			wc := azdosdkmocks.NewMockWikiClient(ctrl)
 			wc.EXPECT().GetAllWikis(gomock.Any(), gomock.Any()).Return(nil, err)
 			ds := NewWikisDataSource().(*wikisDataSource)
-			ds.client = &client.AggregatedClient{WikiClient: wc, Ctx: context.Background()}
+			ds.client = &client.AggregatedClient{WikiClient: wc}
 			resp := readDataSource(t, ds, map[string]string{"project_id": "p"})
 			assert.True(t, resp.Diagnostics.HasError(), "a failed list must be an error, never an empty result")
 		})

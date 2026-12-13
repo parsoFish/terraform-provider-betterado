@@ -27,7 +27,7 @@ import (
 func feedPackageTestDataSource(t *testing.T) (*feedPackageDataSource, *azdosdkmocks.MockFeedClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockFeedClient(gomock.NewController(t))
-	return &feedPackageDataSource{client: &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}}, mock
+	return &feedPackageDataSource{client: &client.AggregatedClient{FeedClient: mock}}, mock
 }
 
 func feedPackageTestPackage() *feedapi.Package {

@@ -98,7 +98,7 @@ func (f *orgExtrasFake) GetMaintenanceDefinitions(ctx context.Context, poolID in
 
 // orgExtrasAggregated wraps the fake in the aggregated client the services take.
 func orgExtrasAggregated(f *orgExtrasFake) *client.AggregatedClient {
-	return &client.AggregatedClient{TaskAgentOrgExtrasClient: f, Ctx: context.Background()}
+	return &client.AggregatedClient{TaskAgentOrgExtrasClient: f}
 }
 
 // orgExtrasReadDataSource runs a data source's Read for the given config model
@@ -123,7 +123,6 @@ func orgExtrasReadDataSource[M any](t *testing.T, ds datasource.DataSource, cfg 
 	return resp, got
 }
 
-// orgExtrasResourceSchema returns the schema of a resource.
 func orgExtrasResourceSchema(t *testing.T, r resource.Resource) rschema.Schema {
 	t.Helper()
 	resp := resource.SchemaResponse{}

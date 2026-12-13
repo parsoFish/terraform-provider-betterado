@@ -29,7 +29,7 @@ func (d bdFwStaticStringImpl) Description(_ context.Context) string {
 	return fmt.Sprintf("defaults to %q", d.value)
 }
 
-func (d bdFwStaticStringImpl) MarkdownDescription(_ context.Context) string {
+func (d bdFwStaticStringImpl) MarkdownDescription(ctx context.Context) string {
 	return fmt.Sprintf("defaults to `%q`", d.value)
 }
 
@@ -46,7 +46,7 @@ func (d bdFwStaticBoolImpl) Description(_ context.Context) string {
 	return fmt.Sprintf("defaults to %v", d.value)
 }
 
-func (d bdFwStaticBoolImpl) MarkdownDescription(_ context.Context) string {
+func (d bdFwStaticBoolImpl) MarkdownDescription(ctx context.Context) string {
 	return fmt.Sprintf("defaults to `%v`", d.value)
 }
 
@@ -63,7 +63,7 @@ func (d bdFwStaticInt64Impl) Description(_ context.Context) string {
 	return fmt.Sprintf("defaults to %d", d.value)
 }
 
-func (d bdFwStaticInt64Impl) MarkdownDescription(_ context.Context) string {
+func (d bdFwStaticInt64Impl) MarkdownDescription(ctx context.Context) string {
 	return fmt.Sprintf("defaults to `%d`", d.value)
 }
 
@@ -82,7 +82,7 @@ func (bdFwUseStateForUnknownImpl) Description(_ context.Context) string {
 	return "use prior state value for unknown"
 }
 
-func (bdFwUseStateForUnknownImpl) MarkdownDescription(_ context.Context) string {
+func (bdFwUseStateForUnknownImpl) MarkdownDescription(ctx context.Context) string {
 	return "use prior state value for unknown"
 }
 
@@ -202,7 +202,7 @@ func (bdFwRequiresReplaceImpl) Description(_ context.Context) string {
 	return "requires replacement if changed"
 }
 
-func (bdFwRequiresReplaceImpl) MarkdownDescription(_ context.Context) string {
+func (bdFwRequiresReplaceImpl) MarkdownDescription(ctx context.Context) string {
 	return "requires replacement if changed"
 }
 
@@ -218,14 +218,14 @@ func (bdFwRequiresReplaceImpl) PlanModifyString(_ context.Context, req planmodif
 
 // ── Validators ────────────────────────────────────────────────────────────────
 
-// bdFwStringNotWhitespace rejects empty/whitespace strings (SDKv2 StringIsNotWhiteSpace parity).
+// bdFwStringNotWhitespace rejects empty/whitespace strings (as provider 2.0.2 did).
 type bdFwStringNotWhitespace struct{}
 
 func (v bdFwStringNotWhitespace) Description(_ context.Context) string {
 	return "value must not be empty or whitespace"
 }
 
-func (v bdFwStringNotWhitespace) MarkdownDescription(_ context.Context) string {
+func (v bdFwStringNotWhitespace) MarkdownDescription(ctx context.Context) string {
 	return "value must not be empty or whitespace"
 }
 
@@ -239,15 +239,15 @@ func (v bdFwStringNotWhitespace) ValidateString(_ context.Context, req validator
 	}
 }
 
-// bdFwStringOneOf rejects values not in the allowed set (SDKv2 StringInSlice parity).
+// bdFwStringOneOf rejects values not in the allowed set (as provider 2.0.2 did).
 type bdFwStringOneOf struct{ values []string }
 
 func (v bdFwStringOneOf) Description(_ context.Context) string {
 	return fmt.Sprintf("value must be one of: %s", strings.Join(v.values, ", "))
 }
 
-func (v bdFwStringOneOf) MarkdownDescription(_ context.Context) string {
-	return v.Description(context.Background())
+func (v bdFwStringOneOf) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
 }
 
 func (v bdFwStringOneOf) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
@@ -265,7 +265,7 @@ func (v bdFwStringOneOf) ValidateString(_ context.Context, req validator.StringR
 }
 
 // bdFwPathValidator validates that a build definition folder path is correctly formatted.
-// Rules (matching SDKv2 validate.Path):
+// Rules:
 //   - must not be empty
 //   - must start with backslash
 //   - must not end with backslash (unless it IS the root "\" path)
@@ -278,8 +278,8 @@ func (v bdFwPathValidator) Description(_ context.Context) string {
 	return `path must start with \ and must not contain <, >, |, :, $, @, ", /, %, +, *, or ?`
 }
 
-func (v bdFwPathValidator) MarkdownDescription(_ context.Context) string {
-	return v.Description(context.Background())
+func (v bdFwPathValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
 }
 
 func (v bdFwPathValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {

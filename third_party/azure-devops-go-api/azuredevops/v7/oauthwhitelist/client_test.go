@@ -2,8 +2,6 @@ package oauthwhitelist
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -46,66 +44,5 @@ func TestListEntries(t *testing.T) {
 	body = `{"count":1,"value":"nope"}`
 	if _, err := client.ListEntries(context.Background()); err == nil {
 		t.Error("a malformed list must be an error")
-	}
-}
-
-func TestCreateAndDeleteEntry_SendTheEntryAsJson(t *testing.T) {
-	var methods []string
-	var bodies []map[string]interface{}
-	client := oauthWhitelistTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		methods = append(methods, r.Method)
-		raw, _ := io.ReadAll(r.Body)
-		var entry map[string]interface{}
-		_ = json.Unmarshal(raw, &entry)
-		bodies = append(bodies, entry)
-		if r.Method == http.MethodPost {
-			_, _ = w.Write([]byte(`{"registrationId":"r1","id":"e1"}`))
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
-	entry := Entry{"registrationId": "r1"}
-	created, err := client.CreateEntry(context.Background(), CreateEntryArgs{Entry: &entry})
-	if err != nil || (*created)["id"] != "e1" {
-		t.Fatalf("created %v %v", created, err)
-	}
-	if err := client.DeleteEntry(context.Background(), DeleteEntryArgs{Entry: &entry}); err != nil {
-		t.Fatal(err)
-	}
-	if len(methods) != 2 || methods[0] != http.MethodPost || methods[1] != http.MethodDelete {
-		t.Errorf("methods %v", methods)
-	}
-	for _, body := range bodies {
-		if body["registrationId"] != "r1" {
-			t.Errorf("body %v", body)
-		}
-	}
-	if _, err := client.CreateEntry(context.Background(), CreateEntryArgs{}); err == nil {
-		t.Error("a missing entry must be rejected")
-	}
-	if err := client.DeleteEntry(context.Background(), DeleteEntryArgs{}); err == nil {
-		t.Error("a missing entry must be rejected")
-	}
-}
-
-func TestCreateEntry_EmptyAnswerAndServiceError(t *testing.T) {
-	status := http.StatusNoContent
-	client := oauthWhitelistTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if status != http.StatusNoContent {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(status)
-			_, _ = w.Write([]byte(`{"message":"refused"}`))
-			return
-		}
-		w.WriteHeader(status)
-	})
-	entry := Entry{"registrationId": "r1"}
-	created, err := client.CreateEntry(context.Background(), CreateEntryArgs{Entry: &entry})
-	if err != nil || created != nil {
-		t.Errorf("an empty answer is no entry: %v %v", created, err)
-	}
-	status = http.StatusForbidden
-	if _, err := client.CreateEntry(context.Background(), CreateEntryArgs{Entry: &entry}); azuredevops.StatusCodeOf(err) != http.StatusForbidden {
-		t.Errorf("error %v", err)
 	}
 }

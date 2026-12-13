@@ -88,3 +88,31 @@ func TestOrganizationClient_GetOrganization_BadBodyIsAnError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, org)
 }
+
+func TestOrganizationClient_LegacyConnectionUsesTheOrganizationHost(t *testing.T) {
+	c, ok := NewClient(context.Background(), azuredevops.NewAnonymousConnection("https://Fabrikam.visualstudio.com/")).(*ClientImpl)
+	require.True(t, ok)
+	assert.Equal(t, "https://fabrikam.vssps.visualstudio.com/_apis/Organization", c.OrgHostRoot)
+	assert.Equal(t, "https://fabrikam.vssps.visualstudio.com/_apis/Organization", c.organizationAPIRoot("Fabrikam"))
+
+	modern, ok := NewClient(context.Background(), azuredevops.NewAnonymousConnection("https://dev.azure.com/Fabrikam")).(*ClientImpl)
+	require.True(t, ok)
+	assert.Empty(t, modern.OrgHostRoot)
+	assert.Equal(t, "https://vssps.dev.azure.com/Fabrikam/_apis/Organization", modern.organizationAPIRoot("Fabrikam"))
+}
+
+func TestOrganizationClient_GetOrganization_OnTheOrganizationHostHasNoOrganizationSegment(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"0b8c7d5e-0000-4000-8000-000000000001","name":"Fabrikam"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient(context.Background(), azuredevops.NewAnonymousConnection(srv.URL)).(*ClientImpl)
+	c.OrgHostRoot = srv.URL + "/_apis/Organization"
+	_, err := c.GetOrganization(context.Background(), "Fabrikam")
+	require.NoError(t, err)
+	assert.Equal(t, "/_apis/Organization/Collections/Me", gotPath)
+}

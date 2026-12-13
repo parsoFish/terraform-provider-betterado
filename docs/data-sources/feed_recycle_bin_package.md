@@ -13,6 +13,15 @@ Reads one package from the recycle bin of an Azure DevOps Artifacts feed, with t
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
+resource "betterado_feed" "example" {
+  name       = "fabrikam-packages"
+  project_id = betterado_project.example.id
+}
+
 # The package id is the GUID the feed knows the package by, not its name.
 data "betterado_feed_recycle_bin_package" "example" {
   feed_id    = betterado_feed.example.id

@@ -56,7 +56,7 @@ func dashboardWidgetTypesRead(t *testing.T, agg *client.AggregatedClient, scope 
 func dashboardWidgetTypesMock(t *testing.T) (*azdosdkmocks.MockDashboardClient, *client.AggregatedClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockDashboardClient(gomock.NewController(t))
-	return mock, &client.AggregatedClient{DashboardClient: mock, Ctx: context.Background()}
+	return mock, &client.AggregatedClient{DashboardClient: mock}
 }
 
 func dashboardWidgetTypesStr(s string) *string { return &s }
@@ -254,10 +254,4 @@ func TestUnitDashboardWidgetTypes_ServiceErrorIsReported(t *testing.T) {
 func TestUnitDashboardWidgetTypes_UnconfiguredClientIsReported(t *testing.T) {
 	resp, _ := dashboardWidgetTypesRead(t, nil, "project_Team", types.StringNull())
 	require.True(t, resp.Diagnostics.HasError())
-}
-
-func TestUnitDashboardWidgetTypes_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewDashboardWidgetTypesDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_dashboard_widget_types", resp.TypeName)
 }

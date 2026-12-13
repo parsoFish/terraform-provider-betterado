@@ -33,7 +33,7 @@ func newAgentCloudDataHarness(t *testing.T) agentCloudDataHarness {
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)
 	require.False(t, sch.Schema.ValidateImplementation(context.Background()).HasError())
 	return agentCloudDataHarness{
-		d:      &AgentCloudDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}},
+		d:      &AgentCloudDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}},
 		mock:   mock,
 		schema: sch,
 	}

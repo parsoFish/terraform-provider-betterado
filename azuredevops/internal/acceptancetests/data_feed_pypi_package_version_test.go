@@ -4,12 +4,10 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -55,7 +53,6 @@ func TestAccFeedPyPiPackageVersionDataSource_readsPublishedThenDeleted(t *testin
 					resource.TestCheckNoResourceAttr(node, "deleted_date"),
 					resource.TestCheckNoResourceAttr(node, "permanently_deleted_date"),
 					resource.TestCheckResourceAttr(node, "source_chain.#", "0"),
-					captureFeedPyPiPackageVersionEvidence(ref, pkgName, version),
 				),
 			},
 			// Idempotency: no perpetual diff.
@@ -93,23 +90,6 @@ func TestAccFeedPyPiPackageVersionDataSource_readsPublishedThenDeleted(t *testin
 			},
 		},
 	})
-}
-
-// captureFeedPyPiPackageVersionEvidence does a real GET of the version and
-// persists the response as live evidence. Best-effort: it never fails the test.
-func captureFeedPyPiPackageVersionEvidence(ref *feedBinFeedRef, name, version string) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		pkg, err := feedBinPyPiGet(ref, name, version, false)
-		if err != nil {
-			return nil
-		}
-		feedID, projectID := ref.get()
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		pkgsURL := strings.Replace(orgURL, "https://dev.azure.com/", "https://pkgs.dev.azure.com/", 1)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feed-pypi-package-version",
-			fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s/pypi/packages/%s/versions/%s?api-version=7.1-preview.1", pkgsURL, projectID, feedID, name, version), pkg)
-		return nil
-	}
 }
 
 func hclFeedPyPiPackageVersion(feedName, pkgName, version string, showDeleted bool) string {

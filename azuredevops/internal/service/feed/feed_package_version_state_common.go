@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackagestate"
 )
 
@@ -16,31 +17,18 @@ import (
 // The packaging service answers a write before a read reflects it. Variables so
 // the unit tests shrink them.
 var (
-	feedPackageStatePollInterval = time.Second
+	feedPackageStatePollInterval time.Duration // zero: the retry package's default
 	feedPackageStatePollTimeout  = 90 * time.Second
 )
 
-// feedPackageStatePoll calls check every feedPackageStatePollInterval until it
-// reports done, returns an error, the context ends or the timeout passes.
+// feedPackageStatePoll calls check until it reports done, returns an error, the
+// context ends or the timeout passes.
 func feedPackageStatePoll(ctx context.Context, what string, check func() (bool, error)) error {
-	deadline := time.Now().Add(feedPackageStatePollTimeout)
-	for {
-		done, err := check()
-		if err != nil {
-			return err
-		}
-		if done {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out after %s waiting for %s", feedPackageStatePollTimeout, what)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for %s: %w", what, ctx.Err())
-		case <-time.After(feedPackageStatePollInterval):
-		}
-	}
+	return retry.Until(ctx, retry.Options{
+		What:     what,
+		Timeout:  feedPackageStatePollTimeout,
+		Interval: feedPackageStatePollInterval,
+	}, func(context.Context) (bool, error) { return check() })
 }
 
 // feedPackageVersionRefID renders `[<project_id>/]<feed_id>/<package_name>/<package_version>`.

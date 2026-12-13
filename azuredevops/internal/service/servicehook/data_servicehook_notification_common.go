@@ -17,7 +17,11 @@ import (
 )
 
 // notificationDetailsModel is the delivery detail of one notification: what
-// was sent to the consumer, what came back and how long it took.
+// came back and how long it took. The request that was sent to the consumer and
+// the consumer inputs the subscription had are not returned: the service masks the
+// inputs it classes as confidential, but not the ones that are credentials all the
+// same (a Slack, Teams or Zapier webhook URL, the httpHeaders of a webhook), and a
+// data source returns no secret value.
 type notificationDetailsModel struct {
 	ConsumerID           types.String  `tfsdk:"consumer_id"`
 	ConsumerActionID     types.String  `tfsdk:"consumer_action_id"`
@@ -33,10 +37,8 @@ type notificationDetailsModel struct {
 	RequestDuration      types.Float64 `tfsdk:"request_duration"`
 	ErrorMessage         types.String  `tfsdk:"error_message"`
 	ErrorDetail          types.String  `tfsdk:"error_detail"`
-	Request              types.String  `tfsdk:"request"`
 	Response             types.String  `tfsdk:"response"`
 	PublisherInputs      types.Map     `tfsdk:"publisher_inputs"`
-	ConsumerInputs       types.Map     `tfsdk:"consumer_inputs"`
 }
 
 // notificationModel is one notification (delivery record) of a subscription.
@@ -72,7 +74,6 @@ func notificationComputedString(description string) schema.StringAttribute {
 	return schema.StringAttribute{Computed: true, Description: description}
 }
 
-// notificationDetailsAttributes is the schema of the details of a notification.
 func notificationDetailsAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"consumer_id":            notificationComputedString("The consumer the notification was sent to."),
@@ -93,17 +94,9 @@ func notificationDetailsAttributes() map[string]schema.Attribute {
 		},
 		"error_message": notificationComputedString("The error message of a failed delivery."),
 		"error_detail":  notificationComputedString("The error detail of a failed delivery."),
-		"request": schema.StringAttribute{
-			Computed: true, Sensitive: true,
-			Description: "The request that was sent to the consumer. It can carry the credentials of the consumer's inputs, so it is sensitive.",
-		},
-		"response": notificationComputedString("The response of the consumer."),
+		"response":      notificationComputedString("The response of the consumer."),
 		"publisher_inputs": schema.MapAttribute{
 			Computed: true, ElementType: types.StringType, Description: "The publisher inputs the subscription had when the notification was created.",
-		},
-		"consumer_inputs": schema.MapAttribute{
-			Computed: true, ElementType: types.StringType, Sensitive: true,
-			Description: "The consumer inputs the subscription had when the notification was created.",
 		},
 	}
 }
@@ -123,7 +116,7 @@ func notificationAttributes() map[string]schema.Attribute {
 		"modified_date":   notificationComputedString("When the notification was last modified (RFC 3339)."),
 		"details": schema.SingleNestedAttribute{
 			Computed:    true,
-			Description: "What was sent to the consumer and what came back. Empty when the service returns no details.",
+			Description: "What came back from the consumer, the error of a failed delivery and the timing. The request sent to the consumer and the consumer inputs are not returned: the service leaves a webhook URL or a header that is itself a credential in clear text, and a data source returns no secret value. Empty when the service returns no details.",
 			Attributes:  notificationDetailsAttributes(),
 		},
 	}
@@ -202,7 +195,6 @@ func flattenNotification(ctx context.Context, n servicehooks.Notification) (noti
 		RequestDuration:  types.Float64Null(),
 		ErrorMessage:     notificationString(d.ErrorMessage),
 		ErrorDetail:      notificationString(d.ErrorDetail),
-		Request:          notificationString(d.Request),
 		Response:         notificationString(d.Response),
 	}
 	if d.Event != nil {
@@ -220,8 +212,6 @@ func flattenNotification(ctx context.Context, n servicehooks.Notification) (noti
 	}
 	var mapDiags diag.Diagnostics
 	details.PublisherInputs, mapDiags = notificationInputMap(ctx, d.PublisherInputs)
-	diags.Append(mapDiags...)
-	details.ConsumerInputs, mapDiags = notificationInputMap(ctx, d.ConsumerInputs)
 	diags.Append(mapDiags...)
 	out.Details = details
 	return out, diags

@@ -3,12 +3,12 @@
 page_title: "betterado_feed_package_version_listing Resource - betterado"
 subcategory: ""
 description: |-
-  Manages whether one published NuGet package version in an Azure DevOps Artifacts feed is listed. The package version must already exist in the feed: it is pushed by nuget push, not by Terraform. A package version is listed when it is published; unlisted (delisted) versions stay installable by exact version but are hidden from search and from version-range resolution. Changing listed updates the version in place, and destroying the resource lists the version again, the state every new version starts in.
+  Adopts the listing the NuGet package version already has when it is created (recording whether it is listed) and puts the recorded listing back when it is destroyed; an imported resource has no recorded listing, so destroy leaves the version as it is. Manages whether one published NuGet package version in an Azure DevOps Artifacts feed is listed. The package version must already exist in the feed: it is pushed by nuget push, not by Terraform. A package version is listed when it is published; unlisted (delisted) versions stay installable by exact version but are hidden from search and from version-range resolution. Changing listed updates the version in place.
 ---
 
 # betterado_feed_package_version_listing (Resource)
 
-Manages whether one published NuGet package version in an Azure DevOps Artifacts feed is listed. The package version must already exist in the feed: it is pushed by `nuget push`, not by Terraform. A package version is listed when it is published; unlisted (delisted) versions stay installable by exact version but are hidden from search and from version-range resolution. Changing `listed` updates the version in place, and destroying the resource lists the version again, the state every new version starts in.
+Adopts the listing the NuGet package version already has when it is created (recording whether it is listed) and puts the recorded listing back when it is destroyed; an imported resource has no recorded listing, so destroy leaves the version as it is. Manages whether one published NuGet package version in an Azure DevOps Artifacts feed is listed. The package version must already exist in the feed: it is pushed by `nuget push`, not by Terraform. A package version is listed when it is published; unlisted (delisted) versions stay installable by exact version but are hidden from search and from version-range resolution. Changing `listed` updates the version in place.
 
 ## Example Usage
 

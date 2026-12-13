@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -58,8 +59,7 @@ func TestAccDataReleaseTaskAttachments_Basic(t *testing.T) {
 	})
 }
 
-// checkDataReleaseTaskAttachmentsMatchAPI asks the API for the same attachments and captures the
-// response as live evidence.
+// checkDataReleaseTaskAttachmentsMatchAPI asks the API for the same attachments.
 func checkDataReleaseTaskAttachmentsMatchAPI(fixture releaseRuntimeAccFixture) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		clients, err := getDirectClient()
@@ -71,7 +71,7 @@ func checkDataReleaseTaskAttachmentsMatchAPI(fixture releaseRuntimeAccFixture) r
 			return err
 		}
 		attachmentType := releaseRuntimeAccAttachmentType
-		attachments, err := clients.ReleaseClient.GetReleaseTaskAttachments(clients.Ctx, releaseapi.GetReleaseTaskAttachmentsArgs{
+		attachments, err := clients.ReleaseClient.GetReleaseTaskAttachments(context.Background(), releaseapi.GetReleaseTaskAttachmentsArgs{
 			Project: &fixture.ProjectID, ReleaseId: &fixture.ReleaseID, EnvironmentId: &fixture.EnvironmentID,
 			AttemptId: &fixture.AttemptID, PlanId: &planID, Type: &attachmentType,
 		})
@@ -81,9 +81,6 @@ func checkDataReleaseTaskAttachmentsMatchAPI(fixture releaseRuntimeAccFixture) r
 		if attachments == nil || len(*attachments) != 0 {
 			return fmt.Errorf("the API reports %+v, the data source reported none", attachments)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/releases/%d/environments/%d/attempts/%d/plan/%s/attachments/%s?api-version=7.1",
-			releaseRuntimeAccVsrmURL(), fixture.ProjectID, fixture.ReleaseID, fixture.EnvironmentID, fixture.AttemptID, fixture.PlanID, attachmentType)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-task-attachments", url, attachments)
 		return nil
 	}
 }

@@ -15,3 +15,8 @@ data "betterado_test_suite" "root" {
 output "suite_children" {
   value = data.betterado_test_suite.root.children
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}

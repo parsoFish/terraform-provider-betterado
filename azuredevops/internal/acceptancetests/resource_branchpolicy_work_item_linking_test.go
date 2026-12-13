@@ -3,11 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -41,8 +41,6 @@ func TestAccBranchPolicyWorkItemLinking_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(resourceNode, "created_by"),
 					resource.TestMatchResourceAttr(resourceNode, "created_date", regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T`)),
 					resource.TestCheckResourceAttr(resourceNode, "is_enterprise_managed", "false"),
-					// Capture a real API GET of the live policy config as forge demo evidence.
-					captureWorkItemLinkingPolicyEvidence(resourceNode),
 				),
 			}, {
 				// Idempotency: the same config plans no change.
@@ -225,7 +223,7 @@ resource "betterado_branch_policy_work_item_linking" "test" {
 // policy of the state is still served by the API; the service can return a
 // deleted object for a few seconds, so it looks until the object is gone.
 func checkWorkItemLinkingPolicyDestroyed(s *terraform.State) error {
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 	if err != nil {
 		return err
 	}
@@ -239,7 +237,7 @@ func checkWorkItemLinkingPolicyDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+			cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 				Project:         &projectID,
 				ConfigurationId: &policyID,
 			})
@@ -255,35 +253,4 @@ func checkWorkItemLinkingPolicyDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureWorkItemLinkingPolicyEvidence records the live GET of the policy
-// configuration; best effort, it never fails the real assertion.
-func captureWorkItemLinkingPolicyEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		policyID, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
-		if err != nil {
-			return nil
-		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
-			Project:         &projectID,
-			ConfigurationId: &policyID,
-		})
-		if err != nil || cfg == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, policyID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-branch-policy-work-item-linking", url, cfg)
-		return nil
-	}
 }

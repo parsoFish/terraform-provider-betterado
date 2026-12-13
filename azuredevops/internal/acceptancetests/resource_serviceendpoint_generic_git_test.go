@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	svcEpGenericGitType          = "betterado_serviceendpoint_generic_git"
-	svcEpGenericGitEvidenceLabel = "acceptance-resource-generic-git"
-	svcEpGenericGitRepoURL       = "https://dev.azure.com/org/project/_git/repository"
+	svcEpGenericGitType    = "betterado_serviceendpoint_generic_git"
+	svcEpGenericGitRepoURL = "https://dev.azure.com/org/project/_git/repository"
 )
 
 // svcEpGenericGitRequiresImportError matches the service's duplicate-name
@@ -43,7 +42,6 @@ func TestAccServiceEndpointGenericGit_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "repository_url", svcEpGenericGitRepoURL),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "enable_pipelines_access", "true"),
-					captureSvcEpEvidence(svcEpGenericGitEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{
@@ -173,7 +171,6 @@ func TestAccServiceEndpointGenericGit_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "enable_pipelines_access", "false"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
-					captureSvcEpEvidence(svcEpGenericGitEvidenceLabel, node),
 				),
 			},
 			{

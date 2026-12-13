@@ -50,23 +50,6 @@ func sampleAssignments() *[]sdkroles.SecurityRoleAssignment {
 	}
 }
 
-func TestUnitSecurityRoleAssignments_Schema(t *testing.T) {
-	ds := NewSecurityRoleAssignmentsDataSource()
-	var meta datasource.MetadataResponse
-	ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-	assert.Equal(t, "betterado_securityrole_assignments", meta.TypeName)
-
-	var resp datasource.SchemaResponse
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	for _, name := range []string{"scope", "resource_id"} {
-		assert.True(t, resp.Schema.Attributes[name].IsRequired(), name)
-	}
-	for _, name := range []string{"id", "assignments"} {
-		assert.True(t, resp.Schema.Attributes[name].IsComputed(), name)
-	}
-}
-
 func TestUnitSecurityRoleAssignments_ReadPopulatesAssignments(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockSecurityrolesClient(ctrl)

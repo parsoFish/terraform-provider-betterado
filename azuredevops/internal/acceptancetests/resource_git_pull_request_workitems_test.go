@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strconv"
@@ -85,7 +86,7 @@ func checkGitPullRequestLiveWorkItems(workItemNodes ...string) resource.TestChec
 		if err != nil {
 			return err
 		}
-		refs, err := clients.GitReposClient.GetPullRequestWorkItemRefs(clients.Ctx, git.GetPullRequestWorkItemRefsArgs{
+		refs, err := clients.GitReposClient.GetPullRequestWorkItemRefs(context.Background(), git.GetPullRequestWorkItemRefsArgs{
 			Project:       converter.String(res.Primary.Attributes["project_id"]),
 			RepositoryId:  converter.String(res.Primary.Attributes["repository_id"]),
 			PullRequestId: converter.Int(id),

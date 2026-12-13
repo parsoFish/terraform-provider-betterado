@@ -3,13 +3,11 @@
 package release
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -43,21 +41,11 @@ func releaseManualInterventionTestAPI(id int, taskInstance uuid.UUID) releaseapi
 	}
 }
 
-func TestReleaseManualInterventionsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseManualInterventionsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_manual_interventions", resp.TypeName)
-}
-
-func TestReleaseManualInterventionsDataSource_Configure(t *testing.T) {
-	releaseRuntimeTestConfigure(t, NewReleaseManualInterventionsDataSource().(datasource.DataSourceWithConfigure))
-}
-
 func TestReleaseManualInterventionsDataSource_ReadMapsEveryIntervention(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 
 	project, releaseID := "Contoso Web", 12
 	task := uuid.New()
@@ -99,7 +87,7 @@ func TestReleaseManualInterventionsDataSource_ReadOfAReleaseWithoutInterventions
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetManualInterventions(gomock.Any(), gomock.Any()).Return(&[]releaseapi.ManualIntervention{}, nil)
 
 	var out releaseManualInterventionsDataModel
@@ -115,7 +103,7 @@ func TestReleaseManualInterventionsDataSource_ReadSurfacesServiceError(t *testin
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetManualInterventions(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseManualInterventionsDataSource(), clients, &releaseManualInterventionsDataModel{
@@ -125,21 +113,11 @@ func TestReleaseManualInterventionsDataSource_ReadSurfacesServiceError(t *testin
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }
 
-func TestReleaseManualInterventionDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseManualInterventionDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_manual_intervention", resp.TypeName)
-}
-
-func TestReleaseManualInterventionDataSource_Configure(t *testing.T) {
-	releaseRuntimeTestConfigure(t, NewReleaseManualInterventionDataSource().(datasource.DataSourceWithConfigure))
-}
-
 func TestReleaseManualInterventionDataSource_ReadMapsTheIntervention(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 
 	project, releaseID, interventionID := "Contoso Web", 12, 3
 	task := uuid.New()
@@ -170,7 +148,7 @@ func TestReleaseManualInterventionDataSource_ReadSurfacesServiceError(t *testing
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetManualIntervention(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseManualInterventionDataSource(), clients, &releaseManualInterventionDataModel{

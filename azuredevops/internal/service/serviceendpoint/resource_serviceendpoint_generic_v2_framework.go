@@ -1,3 +1,11 @@
+// betterado_serviceendpoint_generic_v2 is its own type and is not built on the typed endpoint base (typed_*.go).
+// The base is a specification of one endpoint kind: a fixed endpoint type, the shared attributes service_endpoint_name
+// and authorization, and a mapping from the kind's attributes to the endpoint's data and authorization parameters.
+// This type has none of that: the endpoint type, the scheme and both parameter maps are the user's own
+// (type, authorization_scheme, authorization_parameters, parameters), the name attribute is called name, and it
+// manages the projects an endpoint is shared with through several calls and a wait. Its diagnostics follow the same
+// wording as the base.
+
 package serviceendpoint
 
 import (
@@ -6,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -20,8 +30,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -98,8 +108,6 @@ func (d seGenericV2StringDefault) DefaultString(_ context.Context, _ defaults.St
 	resp.PlanValue = types.StringValue(d.value)
 }
 
-// ── Resource struct ───────────────────────────────────────────────────────────
-
 // ServiceEndpointGenericV2Resource is the terraform-plugin-framework implementation
 // of betterado_serviceendpoint_generic_v2.
 type ServiceEndpointGenericV2Resource struct {
@@ -109,18 +117,13 @@ type ServiceEndpointGenericV2Resource struct {
 	sharingTimeout, sharingInterval time.Duration
 }
 
-// NewServiceEndpointGenericV2Resource returns a new resource.Resource.
 func NewServiceEndpointGenericV2Resource() resource.Resource {
 	return &ServiceEndpointGenericV2Resource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *ServiceEndpointGenericV2Resource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_serviceendpoint_generic_v2"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -140,10 +143,7 @@ func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.
 					seGenericV2RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDString(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -211,7 +211,7 @@ func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.
 				Description: "The IDs of other projects the service connection is shared with. The project in `project_id` owns " +
 					"the connection and is not listed here.",
 				Validators: []validator.Set{
-					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(seGenericV2UUIDPattern, "must be a valid UUID")),
+					setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"is_ready": schema.BoolAttribute{
@@ -246,12 +246,7 @@ func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.
 	}
 }
 
-var (
-	seGenericV2ServerURLPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]*:\S`)
-	seGenericV2UUIDPattern      = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-)
-
-// ── Configure ─────────────────────────────────────────────────────────────────
+var seGenericV2ServerURLPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]*:\S`)
 
 func (r *ServiceEndpointGenericV2Resource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -287,8 +282,6 @@ type serviceEndpointGenericV2Model struct {
 	CreatedBy           types.Object `tfsdk:"created_by"`
 }
 
-// ── ValidateConfig ────────────────────────────────────────────────────────────
-
 // ValidateConfig rejects the endpoint's own project in shared_project_ids: the
 // owning project is implicit, and listing it would never converge.
 func (r *ServiceEndpointGenericV2Resource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
@@ -310,8 +303,6 @@ func (r *ServiceEndpointGenericV2Resource) ValidateConfig(ctx context.Context, r
 	}
 }
 
-// ── Create ────────────────────────────────────────────────────────────────────
-
 func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
@@ -323,9 +314,8 @@ func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resou
 		return
 	}
 
-	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Invalid project ID", err.Error())
+	projectID, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, plan.ProjectID.ValueString())
+	if !ok {
 		return
 	}
 	shared, diags := seGenericV2PlannedSharedIDs(ctx, plan.SharedProjectIDs)
@@ -347,7 +337,7 @@ func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resou
 		return
 	}
 	if created == nil || created.Id == nil {
-		resp.Diagnostics.AddError("Error creating service endpoint", "the service returned no endpoint ID")
+		resp.Diagnostics.AddError("Error creating service endpoint", "the service returned no ID for the new service endpoint")
 		return
 	}
 
@@ -359,7 +349,7 @@ func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resou
 	plan.Parameters = seGenericV2KnownMap(ctx, plan.Parameters)
 
 	if len(shared) > 0 {
-		confirmed, waitErr := r.awaitSharing(ctx, *created.Id, plan.ProjectID.ValueString(), shared, created)
+		confirmed, waitErr := r.awaitSharing(ctx, *created.Id, projectID.String(), shared, created)
 		if waitErr != nil {
 			// The endpoint exists: keep it in state so the next apply repairs the sharing.
 			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -370,8 +360,6 @@ func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resou
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (r *ServiceEndpointGenericV2Resource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
@@ -384,7 +372,15 @@ func (r *ServiceEndpointGenericV2Resource) Read(ctx context.Context, req resourc
 		return
 	}
 
-	ep, err := r.readEndpoint(ctx, state.ID.ValueString(), state.ProjectID.ValueString())
+	endpointID, ok := parseAsAttribute(attrEndpointID, &resp.Diagnostics, state.ID.ValueString())
+	if !ok {
+		return
+	}
+	stateProject, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, state.ProjectID.ValueString())
+	if !ok {
+		return
+	}
+	ep, err := r.readEndpoint(ctx, endpointID, stateProject.String())
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -402,8 +398,6 @@ func (r *ServiceEndpointGenericV2Resource) Read(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ── Update ────────────────────────────────────────────────────────────────────
-
 func (r *ServiceEndpointGenericV2Resource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
@@ -416,14 +410,12 @@ func (r *ServiceEndpointGenericV2Resource) Update(ctx context.Context, req resou
 		return
 	}
 
-	endpointID, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+	endpointID, ok := parseAsAttribute(attrEndpointID, &resp.Diagnostics, state.ID.ValueString())
+	if !ok {
 		return
 	}
-	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Invalid project ID", err.Error())
+	projectID, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, plan.ProjectID.ValueString())
+	if !ok {
 		return
 	}
 	wantShared, diags := seGenericV2PlannedSharedIDs(ctx, plan.SharedProjectIDs)
@@ -485,7 +477,7 @@ func (r *ServiceEndpointGenericV2Resource) Update(ctx context.Context, req resou
 		}
 	}
 	if len(wantShared) > 0 || len(hadShared) > 0 {
-		confirmed, waitErr := r.awaitSharing(ctx, endpointID, plan.ProjectID.ValueString(), wantShared, updated)
+		confirmed, waitErr := r.awaitSharing(ctx, endpointID, projectID.String(), wantShared, updated)
 		if waitErr != nil {
 			plan.SharedProjectIDs = state.SharedProjectIDs
 			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -498,8 +490,6 @@ func (r *ServiceEndpointGenericV2Resource) Update(ctx context.Context, req resou
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *ServiceEndpointGenericV2Resource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
@@ -511,9 +501,12 @@ func (r *ServiceEndpointGenericV2Resource) Delete(ctx context.Context, req resou
 		return
 	}
 
-	endpointID, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+	endpointID, ok := parseAsAttribute(attrEndpointID, &resp.Diagnostics, state.ID.ValueString())
+	if !ok {
+		return
+	}
+	stateProject, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, state.ProjectID.ValueString())
+	if !ok {
 		return
 	}
 	shared, diags := seGenericV2PlannedSharedIDs(ctx, state.SharedProjectIDs)
@@ -522,7 +515,7 @@ func (r *ServiceEndpointGenericV2Resource) Delete(ctx context.Context, req resou
 		return
 	}
 	// The endpoint is removed from its own project and from every project it is shared with.
-	projectIDs := append([]string{state.ProjectID.ValueString()}, shared...)
+	projectIDs := append([]string{stateProject.String()}, shared...)
 
 	if err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
 		EndpointId: &endpointID,
@@ -535,8 +528,6 @@ func (r *ServiceEndpointGenericV2Resource) Delete(ctx context.Context, req resou
 	}
 }
 
-// ── ImportState ───────────────────────────────────────────────────────────────
-
 // ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may
 // be given by name). Read fills in every other attribute; secrets are never returned by the
 // service, so they stay unset in the imported state.
@@ -546,11 +537,7 @@ func (r *ServiceEndpointGenericV2Resource) ImportState(ctx context.Context, req 
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-func (r *ServiceEndpointGenericV2Resource) readEndpoint(ctx context.Context, id, projectID string) (*serviceendpoint.ServiceEndpoint, error) {
-	endpointID, err := uuid.Parse(id)
-	if err != nil {
-		return nil, fmt.Errorf("invalid service endpoint ID %q: %w", id, err)
-	}
+func (r *ServiceEndpointGenericV2Resource) readEndpoint(ctx context.Context, endpointID uuid.UUID, projectID string) (*serviceendpoint.ServiceEndpoint, error) {
 	return r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
 		EndpointId: &endpointID,
 		Project:    &projectID,
@@ -707,11 +694,19 @@ func seGenericV2ApplyReadBack(ctx context.Context, ep *serviceendpoint.ServiceEn
 		model.Parameters = dataMap
 	}
 
-	shared, diags := seGenericV2SharedProjectSet(ep, model.ProjectID.ValueString(), model.SharedProjectIDs)
+	shared, diags := seGenericV2SharedProjectSet(ctx, ep, canonicalProjectID(model.ProjectID.ValueString()), model.SharedProjectIDs)
 	all.Append(diags...)
 	if !diags.HasError() {
 		model.SharedProjectIDs = shared
 	}
 	seGenericV2ApplyComputed(model, ep, nil)
 	return all
+}
+
+// canonicalProjectID is a project id in the form the service uses; a value that is not a UUID is returned as it is.
+func canonicalProjectID(v string) string {
+	if parsed, err := uuid.Parse(v); err == nil {
+		return parsed.String()
+	}
+	return v
 }

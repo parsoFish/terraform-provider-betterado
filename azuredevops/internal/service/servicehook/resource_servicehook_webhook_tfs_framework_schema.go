@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // httpOrHTTPSRegexp matches URLs that start with http:// or https://.
@@ -56,7 +57,7 @@ var (
 // event descriptors declare it as dataType guid.
 func tfsRepositoryIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(uuidRegexp, "repository_id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+		validate.UUIDStringCanonical(),
 	}
 }
 
@@ -110,7 +111,7 @@ func (r *servicehookWebhookTfsResource) Schema(_ context.Context, _ resource.Sch
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "project_id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"url": schema.StringAttribute{
@@ -242,14 +243,14 @@ func (r *servicehookWebhookTfsResource) Schema(_ context.Context, _ resource.Sch
 				Optional:    true,
 				Description: "The ID of the team the subscription is associated with (the teamId publisher input).",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "team_id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"subscriber_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the group the subscription is associated with (the subscriberId publisher input).",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "subscriber_id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"tfs_subscription_id": schema.StringAttribute{

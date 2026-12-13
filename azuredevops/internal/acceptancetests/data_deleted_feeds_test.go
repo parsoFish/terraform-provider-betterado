@@ -35,6 +35,7 @@ func deletedFeedsListed(s *terraform.State, node, name string) (int, error) {
 // project and finds it in the project's recycle bin and in the organisation's,
 // with its deletion dates.
 func TestAccDeletedFeedsDataSource_lists(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	feedName := testutils.GenerateResourceName()
 	projectOnly := fmt.Sprintf(`
 data "betterado_project" "test" {

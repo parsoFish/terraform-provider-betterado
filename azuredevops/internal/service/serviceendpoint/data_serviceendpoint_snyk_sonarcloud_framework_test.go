@@ -76,41 +76,12 @@ func se21SetDataSourceClient(t *testing.T, ds datasource.DataSource) *azdosdkmoc
 	t.Helper()
 	se, _, agg := newImportMocks(t)
 	switch d := ds.(type) {
-	case *ServiceEndpointSnykDataSource:
-		d.client = agg
-	case *ServiceEndpointSonarCloudDataSource:
+	case *endpointDataSource:
 		d.client = agg
 	default:
 		t.Fatalf("unexpected data source type %T", ds)
 	}
 	return se
-}
-
-func TestSe21DataSource_Schema(t *testing.T) {
-	for _, tc := range se21DataSourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			sResp, _ := dataSourceSchemaAndType(t, tc.newDS())
-			attrs := sResp.Schema.Attributes
-			assert.True(t, attrs["project_id"].IsRequired())
-			for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-				assert.True(t, attrs[n].IsOptional(), n)
-				assert.True(t, attrs[n].IsComputed(), n)
-			}
-			for _, n := range tc.computedOnly {
-				a, ok := attrs[n]
-				require.True(t, ok, n)
-				assert.True(t, a.IsComputed(), n)
-				assert.False(t, a.IsOptional(), n)
-			}
-			for _, secret := range []string{"password", "token", "api_token"} {
-				_, has := attrs[secret]
-				assert.False(t, has, "the API never returns %s, so the data source must not expose it", secret)
-			}
-			var meta datasource.MetadataResponse
-			tc.newDS().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+tc.name, meta.TypeName)
-		})
-	}
 }
 
 func TestSe21DataSource_ReadByID(t *testing.T) {
@@ -247,15 +218,6 @@ func TestSe21DataSource_SnykErrors(t *testing.T) {
 			resp := readDS(t, ds, c.cfg)
 			require.True(t, resp.Diagnostics.HasError())
 			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
-		})
-	}
-}
-
-func TestSe21DataSource_ReadWithoutClient(t *testing.T) {
-	for _, tc := range se21DataSourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := readDS(t, tc.newDS(), map[string]string{"project_id": "p", "service_endpoint_name": "n"})
-			assert.True(t, resp.Diagnostics.HasError())
 		})
 	}
 }

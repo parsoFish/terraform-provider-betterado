@@ -28,7 +28,6 @@ func TestAccServicehookVsoSimulateBuildCompletion_basic(t *testing.T) {
 		action:       "simulateBuildCompletion",
 		publisher:    "jenkins",
 		eventType:    "externalbuild.completed",
-		evidence:     "acceptance-resource-servicehook-vso-simulate-build-completion",
 		configA:      vsoSimulateConfig(vsoSimulateBuildCompletionType, "jenkins", "externalbuild.completed", inputsA, "first "+name, ""),
 		configB:      vsoSimulateConfig(vsoSimulateBuildCompletionType, "jenkins", "externalbuild.completed", inputsB, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

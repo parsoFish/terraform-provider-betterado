@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -21,6 +21,18 @@ import (
 // results are left unset: the service rejects that switch on a subscription that
 // is not a Service Hooks subscription, even when it is false.
 func notifDiagAccConfig(email, subscriberID string, delivery, evaluation bool) string {
+	return notifDiagAccSubscriptionConfig(email, subscriberID) + fmt.Sprintf(`
+resource "betterado_notification_subscription_diagnostics" "test" {
+  subscription_id            = betterado_notification_subscription.test.id
+  delivery_tracing_enabled   = %[1]t
+  evaluation_tracing_enabled = %[2]t
+}
+`, delivery, evaluation)
+}
+
+// notifDiagAccSubscriptionConfig is the subscription alone: the config before the diagnostics are
+// adopted and after they are destroyed.
+func notifDiagAccSubscriptionConfig(email, subscriberID string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "test" {
   name = %[1]q
@@ -33,17 +45,63 @@ resource "betterado_notification_subscription" "test" {
   channel_type      = "EmailHtml"
   channel_address   = %[3]q
 }
-
-resource "betterado_notification_subscription_diagnostics" "test" {
-  subscription_id            = betterado_notification_subscription.test.id
-  delivery_tracing_enabled   = %[4]t
-  evaluation_tracing_enabled = %[5]t
+`, SharedFixtureProjectName, subscriberID, email)
 }
-`, SharedFixtureProjectName, subscriberID, email, delivery, evaluation)
+
+// notifDiagAccSwitches are the three tracing switches of a subscription.
+type notifDiagAccSwitches struct{ results, delivery, evaluation bool }
+
+// notifDiagAccReadSwitches reads the switches of the subscription through the API.
+func notifDiagAccReadSwitches(s *terraform.State, subscriptionNode string) (notifDiagAccSwitches, error) {
+	rs, ok := s.RootModule().Resources[subscriptionNode]
+	if !ok {
+		return notifDiagAccSwitches{}, fmt.Errorf("resource %s not in state", subscriptionNode)
+	}
+	subID := rs.Primary.ID
+	clients, err := getDirectClient()
+	if err != nil {
+		return notifDiagAccSwitches{}, fmt.Errorf("building ADO client: %w", err)
+	}
+	d, err := clients.NotificationClient.GetSubscriptionDiagnostics(context.Background(), notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
+	if err != nil {
+		return notifDiagAccSwitches{}, fmt.Errorf("reading diagnostics of subscription %s: %w", subID, err)
+	}
+	on := func(t *notificationapi.SubscriptionTracing) bool { return t != nil && t.Enabled != nil && *t.Enabled }
+	return notifDiagAccSwitches{results: on(d.DeliveryResults), delivery: on(d.DeliveryTracing), evaluation: on(d.EvaluationTracing)}, nil
+}
+
+// notifDiagAccRecordPrior stores the switches the subscription has before the diagnostics are adopted.
+func notifDiagAccRecordPrior(prior *notifDiagAccSwitches) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		got, err := notifDiagAccReadSwitches(s, "betterado_notification_subscription.test")
+		if err != nil {
+			return err
+		}
+		*prior = got
+		return nil
+	}
+}
+
+// notifDiagAccCheckRestored asserts, through the API, that destroying the diagnostics resource put
+// the switches the subscription had before it adopted them back. It runs in a step whose config
+// still holds the subscription.
+func notifDiagAccCheckRestored(prior *notifDiagAccSwitches) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		return testutils.EventuallyGone(func() error {
+			got, err := notifDiagAccReadSwitches(s, "betterado_notification_subscription.test")
+			if err != nil {
+				return err
+			}
+			if got != *prior {
+				return fmt.Errorf("switches are %+v after the diagnostics were destroyed, they were %+v before they were adopted", got, *prior)
+			}
+			return nil
+		})
+	}
 }
 
 // checkNotifDiagLive reads the diagnostics straight from the API and asserts the
-// three switches, and (once per run) captures the response as live evidence.
+// three switches.
 func checkNotifDiagLive(tfNode string, delivery, evaluation bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -55,7 +113,7 @@ func checkNotifDiagLive(tfNode string, delivery, evaluation bool) resource.TestC
 		if err != nil {
 			return fmt.Errorf("building ADO client: %w", err)
 		}
-		d, err := clients.NotificationClient.GetSubscriptionDiagnostics(clients.Ctx, notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
+		d, err := clients.NotificationClient.GetSubscriptionDiagnostics(context.Background(), notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
 		if err != nil {
 			return fmt.Errorf("reading diagnostics of subscription %s: %w", subID, err)
 		}
@@ -66,8 +124,6 @@ func checkNotifDiagLive(tfNode string, delivery, evaluation bool) resource.TestC
 				return fmt.Errorf("API %s.enabled: want %t, got %+v", k, w, got[k])
 			}
 		}
-		url := fmt.Sprintf("%s/_apis/notification/subscriptions/%s/diagnostics?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), subID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_notification_subscription_diagnostics", url, d)
 		return nil
 	}
 }
@@ -86,7 +142,7 @@ func checkNotifDiagDestroyed(s *terraform.State) error {
 		}
 		subID := rs.Primary.Attributes["subscription_id"]
 		if err := testutils.EventuallyGone(func() error {
-			d, err := clients.NotificationClient.GetSubscriptionDiagnostics(clients.Ctx, notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
+			d, err := clients.NotificationClient.GetSubscriptionDiagnostics(context.Background(), notificationapi.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil
@@ -106,21 +162,29 @@ func checkNotifDiagDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// TestAccNotificationSubscriptionDiagnostics_basic sets non-default tracing
-// switches, asserts them by API read-back, checks idempotency, flips the
-// evaluation switch off, and imports the settings by subscription id.
+// TestAccNotificationSubscriptionDiagnostics_basic records the switches of a new
+// subscription, sets non-default tracing switches, asserts them by API read-back,
+// checks idempotency, flips the evaluation switch off, imports the settings by
+// subscription id, and destroys the diagnostics resource alone to check the
+// recorded switches are read back.
 func TestAccNotificationSubscriptionDiagnostics_basic(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live acceptance test")
 	}
 	email, subscriberID := resolveNotificationSubscriberDirect(t)
 	tfNode := "betterado_notification_subscription_diagnostics.test"
+	var prior notifDiagAccSwitches
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkNotifDiagDestroyed,
 		Steps: []resource.TestStep{
+			// The subscription alone: record the switches the diagnostics resource will adopt.
+			{
+				Config: notifDiagAccSubscriptionConfig(email, subscriberID),
+				Check:  notifDiagAccRecordPrior(&prior),
+			},
 			{
 				Config: notifDiagAccConfig(email, subscriberID, true, true),
 				Check: resource.ComposeTestCheckFunc(
@@ -154,6 +218,11 @@ func TestAccNotificationSubscriptionDiagnostics_basic(t *testing.T) {
 				ResourceName:      tfNode,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			// Destroying the diagnostics resource (the subscription stays) puts the recorded switches back.
+			{
+				Config: notifDiagAccSubscriptionConfig(email, subscriberID),
+				Check:  notifDiagAccCheckRestored(&prior),
 			},
 		},
 	})

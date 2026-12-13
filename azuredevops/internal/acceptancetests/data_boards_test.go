@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -60,7 +61,7 @@ func boardsAccCheckMatchesService(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		live, err := clients.WorkClient.GetBoards(clients.Ctx, adowork.GetBoardsArgs{
+		live, err := clients.WorkClient.GetBoards(context.Background(), adowork.GetBoardsArgs{
 			Project: converter.String(attrs["project_id"]),
 			Team:    converter.String(attrs["team_id"]),
 		})
@@ -70,8 +71,6 @@ func boardsAccCheckMatchesService(tfNode string) resource.TestCheckFunc {
 		if live == nil || len(*live) == 0 {
 			return fmt.Errorf("the service returned no boards")
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-boards",
-			boardListsAccURL(attrs["project_id"]+"/"+attrs["team_id"]+"/_apis/work/boards?api-version=7.1-preview.1"), live)
 		if got := attrs["boards.#"]; got != strconv.Itoa(len(*live)) {
 			return fmt.Errorf("state lists %s boards, the service returns %d", got, len(*live))
 		}

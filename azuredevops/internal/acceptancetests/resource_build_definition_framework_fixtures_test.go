@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -44,7 +44,7 @@ func newBuildDefinitionFixture(t *testing.T) buildDefinitionFixture {
 		t.Fatalf("newBuildDefinitionFixture: repo id: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := clients.GitReposClient.DeleteRepository(clients.Ctx, git.DeleteRepositoryArgs{RepositoryId: &repoUUID}); err != nil {
+		if err := clients.GitReposClient.DeleteRepository(context.Background(), git.DeleteRepositoryArgs{RepositoryId: &repoUUID}); err != nil {
 			t.Logf("fixture cleanup: DeleteRepository(%s): %v", repoUUID, err)
 		}
 	})
@@ -69,7 +69,7 @@ func checkBuildDefinitionsDestroyed(projectID string) resource.TestCheckFunc {
 				return fmt.Errorf("checkBuildDefinitionsDestroyed: bad id %q: %w", rs.Primary.Attributes["id"], err)
 			}
 			if err := testutils.EventuallyGone(func() error {
-				_, apiErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+				_, apiErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{
 					Project:      &projectID,
 					DefinitionId: &defID,
 				})
@@ -84,34 +84,6 @@ func checkBuildDefinitionsDestroyed(projectID string) resource.TestCheckFunc {
 				return err
 			}
 		}
-		return nil
-	}
-}
-
-// captureBuildDefinitionEvidence GETs the definition live and persists it as demo evidence.
-// Best-effort: a capture failure never fails the test.
-func captureBuildDefinitionEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		defID, err := strconv.Atoi(res.Primary.Attributes["id"])
-		if err != nil || projectID == "" {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		def, apiErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
-		if apiErr != nil || def == nil {
-			return nil
-		}
-		apiURL := fmt.Sprintf("%s/%s/_apis/build/definitions/%d?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, defID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-definition", apiURL, def)
 		return nil
 	}
 }
@@ -132,7 +104,7 @@ func checkBuildDefinitionAPI(tfNode string, assert func(def *build.BuildDefiniti
 		if err != nil {
 			return err
 		}
-		def, apiErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
+		def, apiErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
 		if apiErr != nil {
 			return fmt.Errorf("reading definition %d: %w", defID, apiErr)
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -157,13 +158,13 @@ func TestTaskDefinitions_NotFoundIsRecognised(t *testing.T) {
 	c, _ := newOrgExtrasTestClient(t, 404, `{"message":"No task definition found","typeKey":"TaskDefinitionNotFoundException"}`)
 	_, err := c.GetTaskDefinition(context.Background(), uuid.New(), "9.9.9")
 	require.Error(t, err)
-	assert.True(t, IsNotFound(err), "%T %v", err, err)
+	assert.True(t, utils.ResponseWasNotFound(err), "%T %v", err, err)
 
 	c, _ = newOrgExtrasTestClient(t, 403, `{"message":"not authorized"}`)
 	_, err = c.GetTaskDefinition(context.Background(), uuid.New(), "1.0.0")
 	require.Error(t, err)
-	assert.False(t, IsNotFound(err))
-	assert.False(t, IsNotFound(nil))
+	assert.False(t, utils.ResponseWasNotFound(err))
+	assert.False(t, utils.ResponseWasNotFound(nil))
 }
 
 func TestGetMaintenanceDefinitions(t *testing.T) {

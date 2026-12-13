@@ -20,6 +20,7 @@ import (
 // (TF400497). The settings of the Stories board are one singleton nothing else
 // in the suite writes, so the test may run in parallel with the others.
 func TestAccBoardCardSettingsResource_cards(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -27,7 +28,7 @@ func TestAccBoardCardSettingsResource_cards(t *testing.T) {
 	tf := "betterado_board_card_settings.test"
 	before := readBoardCardSettingsBefore(t, projectID, "Stories")
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkBoardCardSettingsRestored(before),

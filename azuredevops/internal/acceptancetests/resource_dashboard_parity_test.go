@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -40,7 +41,7 @@ func dashboardParityGet(s *terraform.State, tfNode string) (*dashboard.Dashboard
 	if team := res.Primary.Attributes["team_id"]; team != "" {
 		args.Team = converter.String(team)
 	}
-	return clients.DashboardClient.GetDashboard(clients.Ctx, args)
+	return clients.DashboardClient.GetDashboard(context.Background(), args)
 }
 
 // dashboardParityCheckService asserts what the service holds for the dashboard.
@@ -99,7 +100,7 @@ func dashboardParityDeleteOutOfBand(t *testing.T, tfNode string, state **terrafo
 			t.Fatalf("getting client: %v", err)
 		}
 		id := uuid.MustParse(res.Primary.ID)
-		if err := clients.DashboardClient.DeleteDashboard(clients.Ctx, dashboard.DeleteDashboardArgs{
+		if err := clients.DashboardClient.DeleteDashboard(context.Background(), dashboard.DeleteDashboardArgs{
 			Project:     converter.String(res.Primary.Attributes["project_id"]),
 			DashboardId: &id,
 		}); err != nil {
@@ -306,7 +307,7 @@ func dashboardParityAddWidget(t *testing.T, tfNode string, state **terraform.Sta
 		}
 		id := uuid.MustParse(res.Primary.ID)
 		row, column, rowSpan, columnSpan := 1, 1, 1, 2
-		_, err = clients.DashboardClient.CreateWidget(clients.Ctx, dashboard.CreateWidgetArgs{
+		_, err = clients.DashboardClient.CreateWidget(context.Background(), dashboard.CreateWidgetArgs{
 			Project:     converter.String(res.Primary.Attributes["project_id"]),
 			DashboardId: &id,
 			Widget: &dashboard.Widget{
@@ -404,9 +405,9 @@ func TestAccDashboard_invalidInputs(t *testing.T) {
 		"empty name":     {name: "", project: valid, team: valid, want: `(?s)1\s+to\s+32\s+characters`},
 		"blank name":     {name: "   ", project: valid, team: valid, want: `(?s)white\s+space\s+only`},
 		"name too long":  {name: strings.Repeat("n", 33), project: valid, team: valid, want: `(?s)1\s+to\s+32\s+characters`},
-		"project not id": {name: "x", project: "Fabrikam", team: valid, want: `(?s)must\s+be\s+a\s+UUID`},
-		"team not id":    {name: "x", project: valid, team: "Contoso Web", want: `(?s)must\s+be\s+a\s+UUID`},
-		"project path":   {name: "x", project: valid + "/x", team: valid, want: `(?s)must\s+be\s+a\s+UUID`},
+		"project not id": {name: "x", project: "Fabrikam", team: valid, want: `(?s)Invalid\s+UUID.*"Fabrikam"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
+		"team not id":    {name: "x", project: valid, team: "Contoso Web", want: `(?s)Invalid\s+UUID.*"Contoso\s+Web"\s+given\s+for\s+"team_id"\s+is\s+not\s+a\s+UUID`},
+		"project path":   {name: "x", project: valid + "/x", team: valid, want: `(?s)Invalid\s+UUID.*given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 	}
 	var steps []resource.TestStep
 	for _, c := range cases {

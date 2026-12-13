@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 // them back through the data source, once by board name and once by board id.
 // The service's own answer is compared with what the data source reports.
 func TestAccBoardCardSettingsDataSource_cards(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -29,7 +31,7 @@ func TestAccBoardCardSettingsDataSource_cards(t *testing.T) {
 	ds := "data.betterado_board_card_settings.by_name"
 	byID := "data.betterado_board_card_settings.by_id"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkBoardCardSettingsRestored(before),
@@ -109,7 +111,7 @@ func lookupBoardCardSettingsBoardID(t *testing.T, projectID, teamID, boardName s
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	board, err := clients.WorkClient.GetBoard(clients.Ctx, adowork.GetBoardArgs{
+	board, err := clients.WorkClient.GetBoard(context.Background(), adowork.GetBoardArgs{
 		Project: converter.String(projectID),
 		Team:    converter.String(teamID),
 		Id:      converter.String(boardName),

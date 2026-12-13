@@ -41,33 +41,3 @@ var JobExecutionOptionsTypValueTypeMap = map[int]string{
 	1: string(JobExecutionOptionsTypeValues.MultiConfiguration),
 	2: string(JobExecutionOptionsTypeValues.MultiAgent),
 }
-
-type JobExecutionOptions struct {
-	Multipliers     *[]string `json:"multipliers,omitempty"`
-	MaxConcurrency  *int      `json:"maxConcurrency,omitempty"`
-	ContinueOnError *bool     `json:"continueOnError,omitempty"`
-	Type            *int      `json:"type,omitempty"`
-}
-
-type JobDependency struct {
-	Scope *string `json:"scope,omitempty"`
-	Event *string `json:"event,omitempty"`
-}
-
-type JobTarget struct {
-	Demands                      *[]string            `json:"demands,omitempty"`
-	ExecutionOptions             *JobExecutionOptions `json:"executionOptions,omitempty"`
-	Type                         *int                 `json:"type,omitempty"`
-	AllowScriptsAuthAccessOption *bool                `json:"allowScriptsAuthAccessOption,omitempty"`
-}
-
-type PipelineJob struct {
-	Name                      *string          `json:"name,omitempty"`
-	RefName                   *string          `json:"refName,omitempty"`
-	Condition                 *string          `json:"condition,omitempty"`
-	Dependencies              *[]JobDependency `json:"dependencies,omitempty"`
-	Target                    *JobTarget       `json:"target,omitempty"`
-	JobTimeoutInMinutes       *int             `json:"jobTimeoutInMinutes,omitempty"`
-	JobCancelTimeoutInMinutes *int             `json:"jobCancelTimeoutInMinutes,omitempty"`
-	JobAuthorizationScope     *string          `json:"JobAuthorizationScope,omitempty"`
-}

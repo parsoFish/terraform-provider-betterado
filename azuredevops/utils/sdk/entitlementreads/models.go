@@ -102,7 +102,6 @@ type EntitlementPage struct {
 	TotalCount        *int           `json:"totalCount,omitempty"`
 }
 
-// Rows returns the entitlements of the page.
 func (p EntitlementPage) Rows() []Entitlement {
 	switch {
 	case p.Items != nil:

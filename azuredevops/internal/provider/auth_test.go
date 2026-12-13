@@ -167,7 +167,7 @@ func TestResolveFrameworkAuthNoCredential(t *testing.T) {
 
 // TestResolveFrameworkAuthEnvVarFallbacks verifies that ARM_CLIENT_ID,
 // ARM_TENANT_ID, ARM_USE_CLI, ARM_USE_MSI, ARM_USE_OIDC env vars are applied
-// when config attrs are absent, matching SDKv2 MultiEnvDefaultFunc semantics.
+// when config attrs are absent, as provider 2.0.2 did (first non-empty variable wins).
 func TestResolveFrameworkAuthEnvVarFallbacks(t *testing.T) {
 	// Set env vars that should be picked up as fallbacks.
 	t.Setenv("ARM_CLIENT_ID", "env-client-id")
@@ -205,8 +205,8 @@ func TestResolveFrameworkAuthEnvVarFallbacks(t *testing.T) {
 	}
 }
 
-// TestResolveFrameworkAuthUseCLIDefault verifies AC9 / that when ARM_USE_CLI
-// is unset, use_cli defaults to true (matching SDKv2 DefaultFunc behaviour).
+// TestResolveFrameworkAuthUseCLIDefault verifies that when ARM_USE_CLI
+// is unset, use_cli defaults to true (as in provider 2.0.2).
 func TestResolveFrameworkAuthUseCLIDefault(t *testing.T) {
 	t.Setenv("AZDO_PERSONAL_ACCESS_TOKEN", "")
 	t.Setenv("ARM_USE_CLI", "") // explicitly unset
@@ -220,7 +220,7 @@ func TestResolveFrameworkAuthUseCLIDefault(t *testing.T) {
 	}
 }
 
-// TestApplyEnvFallbacks_ExplicitFalseUseCLI covers AC1: when use_cli is
+// TestApplyEnvFallbacks_ExplicitFalseUseCLI covers the case where use_cli is
 // explicitly set to false in the config (non-nil *bool = false) AND ARM_USE_CLI
 // is unset in the environment, CLI auth must remain disabled.
 // The old bool implementation collapsed null → false → re-defaulted to true,
@@ -239,12 +239,12 @@ func TestApplyEnvFallbacks_ExplicitFalseUseCLI(t *testing.T) {
 		t.Fatal("UseCLI must not be nil after applyEnvFallbacks")
 	}
 	if *cfg.UseCLI {
-		t.Fatal("AC1 violated: explicit use_cli=false was overridden to true by applyEnvFallbacks; " +
+		t.Fatal("explicit use_cli=false was overridden to true by applyEnvFallbacks; " +
 			"CLI auth must remain disabled when use_cli is explicitly false in HCL and ARM_USE_CLI is unset")
 	}
 }
 
-// TestApplyEnvFallbacks_AuxiliaryTenantIDsTrimSpace covers AC2: when
+// TestApplyEnvFallbacks_AuxiliaryTenantIDsTrimSpace covers the case where
 // ARM_AUXILIARY_TENANT_IDS contains whitespace-padded elements, each element
 // must be trimmed before storing.
 func TestApplyEnvFallbacks_AuxiliaryTenantIDsTrimSpace(t *testing.T) {
@@ -264,7 +264,7 @@ func TestApplyEnvFallbacks_AuxiliaryTenantIDsTrimSpace(t *testing.T) {
 	}
 }
 
-// TestParseBoolEnv_MalformedDiagnostic covers AC3: a malformed boolean env var
+// TestParseBoolEnv_MalformedDiagnostic covers the case where a malformed boolean env var
 // (e.g. ARM_USE_CLI=flase) must produce a non-empty warning string naming the
 // variable and value, instead of silently treating it as unset.
 func TestParseBoolEnv_MalformedDiagnostic(t *testing.T) {
@@ -276,7 +276,7 @@ func TestParseBoolEnv_MalformedDiagnostic(t *testing.T) {
 		t.Errorf("expected set=false for malformed value, got set=true (val=%v)", val)
 	}
 	if warning == "" {
-		t.Fatal("AC3 violated: parseBoolEnv must return a non-empty warning for malformed boolean values")
+		t.Fatal("parseBoolEnv must return a non-empty warning for malformed boolean values")
 	}
 	if !strings.Contains(warning, "ARM_USE_CLI") {
 		t.Errorf("warning must name the env var 'ARM_USE_CLI', got: %q", warning)
@@ -286,7 +286,7 @@ func TestParseBoolEnv_MalformedDiagnostic(t *testing.T) {
 	}
 }
 
-// TestApplyEnvFallbacks_MalformedBoolWarning covers AC3 at the applyEnvFallbacks
+// TestApplyEnvFallbacks_MalformedBoolWarning covers the same case at the applyEnvFallbacks
 // level: a malformed ARM_USE_CLI value must propagate a warning in the returned
 // slice so callers (Configure()) can surface it as a provider diagnostic.
 func TestApplyEnvFallbacks_MalformedBoolWarning(t *testing.T) {
@@ -304,6 +304,6 @@ func TestApplyEnvFallbacks_MalformedBoolWarning(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("AC3 violated: applyEnvFallbacks must return a warning for ARM_USE_CLI=flase, got warnings: %v", warnings)
+		t.Errorf("applyEnvFallbacks must return a warning for ARM_USE_CLI=flase, got warnings: %v", warnings)
 	}
 }

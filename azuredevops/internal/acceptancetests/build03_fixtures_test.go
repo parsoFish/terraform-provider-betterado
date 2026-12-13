@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -98,7 +99,7 @@ func build03AccAwaitRun(t *testing.T, varName string, run *build03AccRun) resour
 		status := build.BuildStatusValues.Completed
 		deadline := time.Now().Add(build03AccRunTimeout)
 		for {
-			got, listErr := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
+			got, listErr := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{
 				Project:      converter.String(SharedFixtureProjectName),
 				Definitions:  &[]int{defID},
 				StatusFilter: &status,
@@ -153,7 +154,7 @@ func checkBuild03AccPipelinesDestroyed(s *terraform.State) error {
 		}
 		project := res.Primary.Attributes["project_id"]
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+			_, getErr := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{
 				Project:      &project,
 				DefinitionId: &defID,
 			})
@@ -190,17 +191,20 @@ func build03AccAttr(s *terraform.State, node, attr string) (string, error) {
 	return res.Primary.Attributes[attr], nil
 }
 
-// build03AccOrgURL is the organisation URL without a trailing slash, for evidence URLs.
-func build03AccOrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-}
-
-// build03AccPublishYAML is a pipeline that publishes one artifact (named build03AccArtifactName).
+// build03AccPublishYAML is a pipeline that publishes one artifact (named build03AccArtifactName). It
+// needs no sources, so it skips the checkout (`checkout: none`): the standing project's build identity
+// cannot read repositories (TF401019) and a checkout would fail the run. The artifact is a file the job
+// writes itself.
 const build03AccPublishYAML = `pool:
   vmImage: ubuntu-latest
 
 steps:
-  - publish: azure-pipelines.yml
+  - checkout: none
+  - script: |
+      mkdir -p $(Build.ArtifactStagingDirectory)
+      echo betterado > $(Build.ArtifactStagingDirectory)/note.txt
+    displayName: Write the artifact
+  - publish: $(Build.ArtifactStagingDirectory)
     artifact: ` + build03AccArtifactName + `
 `
 
@@ -289,7 +293,7 @@ func build03AccAwaitSecondRun(t *testing.T, varName string, first, second *build
 		status := build.BuildStatusValues.Completed
 		deadline := time.Now().Add(build03AccRunTimeout)
 		for {
-			got, listErr := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
+			got, listErr := clients.BuildClient.GetBuilds(context.Background(), build.GetBuildsArgs{
 				Project:      converter.String(SharedFixtureProjectName),
 				Definitions:  &[]int{first.DefinitionID},
 				StatusFilter: &status,
@@ -333,7 +337,7 @@ func checkBuild03AccRunSucceeded(run *build03AccRun) resource.TestCheckFunc {
 // checkBuild03AccRepositoryDestroyed asserts a repository the test created is gone.
 func checkBuild03AccRepositoryDestroyed(clients *client.AggregatedClient, repoID, project string) error {
 	return testutils.EventuallyGone(func() error {
-		_, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{
+		_, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{
 			RepositoryId: &repoID,
 			Project:      &project,
 		})

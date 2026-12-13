@@ -20,12 +20,11 @@ import (
 )
 
 // getSystemControlDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used because ProtoV6ProviderFactories does not configure the SDKv2 provider singleton,
-// so testutils.GetProvider().Meta() would be nil when using GetProviderFactories().
+// Used because the provider the test harness starts runs in another process.
 func getSystemControlDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // systemControlLookup returns the customised system control the service holds for the
@@ -50,7 +49,6 @@ func systemControlLookup(res *terraform.ResourceState) (*workitemtrackingprocess
 	url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/layout/systemcontrols?api-version=7.1-preview.1",
 		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), processId, witRefName)
 	if controls != nil {
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-system-control", url, *controls)
 		for _, c := range *controls {
 			if c.Id != nil && *c.Id == controlId {
 				cc := c

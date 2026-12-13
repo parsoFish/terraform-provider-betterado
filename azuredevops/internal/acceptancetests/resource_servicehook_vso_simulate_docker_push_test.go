@@ -30,7 +30,6 @@ func TestAccServicehookVsoSimulateDockerPush_basic(t *testing.T) {
 		action:       "simulateDockerPush",
 		publisher:    "dockerhub",
 		eventType:    "dockerhub.push",
-		evidence:     "acceptance-resource-servicehook-vso-simulate-docker-push",
 		configA:      vsoSimulateExternalConfig(vsoSimulateDockerPushType, "dockerhub", "dockerhub.push", inputs, "first "+name, ""),
 		configB:      vsoSimulateExternalConfig(vsoSimulateDockerPushType, "dockerhub", "dockerhub.push", inputs, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

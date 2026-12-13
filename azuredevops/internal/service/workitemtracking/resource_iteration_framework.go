@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -21,6 +20,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -97,7 +98,7 @@ func (r *IterationResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -198,28 +199,36 @@ func (r *IterationResource) iterationConfirmed(ctx context.Context, projectID st
 	if want(id) {
 		return id, nil
 	}
-	for attempt := 0; attempt < iterationPollAttempts; attempt++ {
-		select {
-		case <-ctx.Done():
-			return id, fmt.Errorf("waiting for iteration node %d to show the change: %w", id.NodeID, ctx.Err())
-		case <-time.After(iterationPollInterval):
-		}
+	reads := 0
+	seen, err := retry.UntilValue(ctx, retry.Options{
+		What: fmt.Sprintf("iteration node %d to show the change", id.NodeID),
+		// The first read waits: the write response did not show the change yet.
+		Delay:    iterationPollInterval,
+		Interval: iterationPollInterval,
+	}, func(ctx context.Context) (iterationNodeIdentity, bool, error) {
+		reads++
 		node, err := r.readNode(ctx, projectID, id.NodeID)
 		if err != nil {
-			return id, err
+			return id, false, err
 		}
-		if node == nil {
-			continue
+		if node != nil {
+			seen, err := iterationIdentityOf(node)
+			if err != nil {
+				return id, false, err
+			}
+			if want(seen) {
+				return seen, true, nil
+			}
 		}
-		seen, err := iterationIdentityOf(node)
-		if err != nil {
-			return id, err
+		if reads >= iterationPollAttempts {
+			return id, false, fmt.Errorf("iteration node %d did not show the change after %d reads (it is at %q)", id.NodeID, iterationPollAttempts, id.FullPath)
 		}
-		if want(seen) {
-			return seen, nil
-		}
+		return id, false, nil
+	})
+	if err != nil {
+		return id, err
 	}
-	return id, fmt.Errorf("iteration node %d did not show the change after %d reads (it is at %q)", id.NodeID, iterationPollAttempts, id.FullPath)
+	return seen, nil
 }
 
 // iterationStateFrom returns a copy of model carrying what the API reported. project_id is kept as

@@ -135,19 +135,13 @@ func newGitPullRequestBareTestResource(t *testing.T) (*gitPullRequestResource, *
 	gitMock := azdosdkmocks.NewMockGitClient(ctrl)
 	r, ok := NewGitPullRequestResource().(*gitPullRequestResource)
 	require.True(t, ok)
-	r.clients = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	r.clients = &client.AggregatedClient{GitReposClient: gitMock}
 	r.currentIdentityID = func(context.Context) (string, error) { return gitPullRequestTestIdentity, nil }
 	r.pollInterval = time.Millisecond
 	r.mergeTimeout = 200 * time.Millisecond
 	r.notSetGrace = 5 * time.Millisecond
 	r.settleTimeout = 200 * time.Millisecond
 	return r, gitMock
-}
-
-func gitPullRequestTestIDs(m gitPullRequestModel) gitPullRequestModel {
-	m.PullRequestID = types.Int64Value(gitPullRequestTestID)
-	m.RepositoryID = types.StringValue(testRepoUUID.String())
-	return m
 }
 
 func gitPullRequestTestObject(t *testing.T, attrs map[string]attr.Value) types.Object {
@@ -180,7 +174,7 @@ func TestFlattenGitPullRequest_readMapsEveryField(t *testing.T) {
 	}
 	pr.Labels = &[]core.WebApiTagDefinition{{Name: converter.String("b")}, {Name: converter.String("a")}, {Name: converter.String("gone"), Active: converter.Bool(false)}}
 
-	m, diags := flattenGitPullRequest(gitPullRequestModel{}, pr, false)
+	m, diags := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, pr, false)
 	require.False(t, diags.HasError(), "%v", diags)
 
 	assert.Equal(t, testRepoUUID.String()+"/42", m.ID.ValueString())
@@ -226,7 +220,7 @@ func TestFlattenGitPullRequest_readMapsEveryField(t *testing.T) {
 }
 
 func TestFlattenGitPullRequest_readOfAPlainPullRequestHasNoOptionalValues(t *testing.T) {
-	m, diags := flattenGitPullRequest(gitPullRequestModel{}, gitPullRequestTestAPI(), false)
+	m, diags := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, gitPullRequestTestAPI(), false)
 	require.False(t, diags.HasError())
 	assert.True(t, m.Description.IsNull())
 	assert.False(t, m.IsDraft.ValueBool())
@@ -242,7 +236,7 @@ func TestFlattenGitPullRequest_readOfAPlainPullRequestHasNoOptionalValues(t *tes
 func TestFlattenGitPullRequest_theZeroIdentityIsNobody(t *testing.T) {
 	pr := gitPullRequestTestAPI()
 	pr.AutoCompleteSetBy = gitPullRequestTestIdentityRef(gitPullRequestNoIdentity, "nobody")
-	m, _ := flattenGitPullRequest(gitPullRequestModel{}, pr, false)
+	m, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, pr, false)
 	assert.True(t, m.AutoCompleteSetBy.IsNull())
 	assert.False(t, m.AutoComplete.ValueBool())
 }
@@ -251,13 +245,13 @@ func TestFlattenGitPullRequest_keepsTheConfiguredSpelling(t *testing.T) {
 	prev := gitPullRequestTestPlanModel()
 	prev.ProjectID = types.StringValue("the-project")
 	prev.RepositoryID = types.StringValue(testRepoUUID.String())
-	m, _ := flattenGitPullRequest(prev, gitPullRequestTestAPI(), false)
+	m, _ := flattenGitPullRequest(context.Background(), prev, gitPullRequestTestAPI(), false)
 	assert.Equal(t, "feature", m.SourceBranch.ValueString())
 	assert.Equal(t, "main", m.TargetBranch.ValueString())
 	assert.Equal(t, "the-project", m.ProjectID.ValueString(), "a project given by name stays")
 
 	prev.SourceBranch = types.StringValue("other")
-	m, _ = flattenGitPullRequest(prev, gitPullRequestTestAPI(), false)
+	m, _ = flattenGitPullRequest(context.Background(), prev, gitPullRequestTestAPI(), false)
 	assert.Equal(t, "refs/heads/feature", m.SourceBranch.ValueString(), "a different branch is reported")
 }
 
@@ -272,9 +266,9 @@ func TestFlattenGitPullRequest_aWriteResponseWithoutOptionsKeepsThePlan(t *testi
 		"merge_strategy":                  types.StringValue("squash"),
 		"transition_work_items":           types.BoolValue(false),
 	})
-	written, _ := flattenGitPullRequest(prev, gitPullRequestTestAPI(), true)
+	written, _ := flattenGitPullRequest(context.Background(), prev, gitPullRequestTestAPI(), true)
 	assert.Equal(t, prev.CompletionOptions, written.CompletionOptions)
-	read, _ := flattenGitPullRequest(prev, gitPullRequestTestAPI(), false)
+	read, _ := flattenGitPullRequest(context.Background(), prev, gitPullRequestTestAPI(), false)
 	assert.True(t, read.CompletionOptions.IsNull(), "a read without options means the service has none")
 }
 

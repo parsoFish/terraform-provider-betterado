@@ -51,7 +51,7 @@ func TestPipelineApprovalResource_Validators(t *testing.T) {
 			assert.True(t, pipelineApprovalRejects(t, name, bad), "%s %q", name, bad)
 		}
 	}
-	uuidCheck := pipelineApprovalUUIDValidator("approval_id")
+	uuidCheck := pipelineApprovalUUIDValidator()
 	assert.False(t, pipelineApprovalValidateString(uuidCheck, types.StringUnknown()), "unknown values are not validated")
 	assert.False(t, pipelineApprovalValidateString(uuidCheck, types.StringNull()), "null values are not validated")
 

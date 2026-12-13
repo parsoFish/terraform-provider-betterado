@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -19,6 +20,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -100,18 +102,13 @@ func (witRequiresReplace) PlanModifyString(_ context.Context, req planmodifier.S
 	resp.RequiresReplace = true
 }
 
-// ── Resource struct ───────────────────────────────────────────────────────────
-
 type workItemTypeResource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTypeResource returns a new resource.Resource.
 func NewWorkItemTypeResource() resource.Resource {
 	return &workItemTypeResource{}
 }
-
-// ── Model ─────────────────────────────────────────────────────────────────────
 
 type workItemTypeResourceModel struct {
 	ID                          types.String `tfsdk:"id"`
@@ -131,13 +128,9 @@ type workItemTypeResourceModel struct {
 	States                      types.List   `tfsdk:"states"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_workitemtype"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *workItemTypeResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -152,6 +145,7 @@ func (r *workItemTypeResource) Schema(_ context.Context, _ resource.SchemaReques
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process the work item type belongs to.",
 				PlanModifiers: []planmodifier.String{
 					witRequiresReplaceMod(),
@@ -229,8 +223,6 @@ func (r *workItemTypeResource) Schema(_ context.Context, _ resource.SchemaReques
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -246,8 +238,6 @@ func (r *workItemTypeResource) Configure(_ context.Context, req resource.Configu
 	r.client = c
 }
 
-// ── Create ────────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_workitemtype Create: provider client not configured")
@@ -257,6 +247,10 @@ func (r *workItemTypeResource) Create(ctx context.Context, req resource.CreateRe
 	var model workItemTypeResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
 		return
 	}
 
@@ -275,7 +269,7 @@ func (r *workItemTypeResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	created, err := r.client.WorkItemTrackingProcessClient.CreateProcessWorkItemType(ctx, workitemtrackingprocess.CreateProcessWorkItemTypeArgs{
-		ProcessId:    converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:    processUUID,
 		WorkItemType: &createReq,
 	})
 	if err != nil {
@@ -297,8 +291,6 @@ func (r *workItemTypeResource) Create(ctx context.Context, req resource.CreateRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_workitemtype Read: provider client not configured")
@@ -308,6 +300,9 @@ func (r *workItemTypeResource) Read(ctx context.Context, req resource.ReadReques
 	var model workItemTypeResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
 		return
 	}
 
@@ -323,8 +318,6 @@ func (r *workItemTypeResource) Read(ctx context.Context, req resource.ReadReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ────────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_workitemtype Update: provider client not configured")
@@ -336,10 +329,17 @@ func (r *workItemTypeResource) Update(ctx context.Context, req resource.UpdateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	var state workItemTypeResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), state.ProcessID.ValueString())
+	if !processUUIDParsed {
 		return
 	}
 
@@ -355,7 +355,7 @@ func (r *workItemTypeResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 
 	_, err := r.client.WorkItemTrackingProcessClient.UpdateProcessWorkItemType(ctx, workitemtrackingprocess.UpdateProcessWorkItemTypeArgs{
-		ProcessId:          converter.UUID(state.ProcessID.ValueString()),
+		ProcessId:          processUUID,
 		WitRefName:         &referenceName,
 		WorkItemTypeUpdate: updateReq,
 	})
@@ -376,8 +376,6 @@ func (r *workItemTypeResource) Update(ctx context.Context, req resource.UpdateRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_workitemtype Delete: provider client not configured")
@@ -389,10 +387,14 @@ func (r *workItemTypeResource) Delete(ctx context.Context, req resource.DeleteRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	referenceName := model.ID.ValueString()
 	err := r.client.WorkItemTrackingProcessClient.DeleteProcessWorkItemType(ctx, workitemtrackingprocess.DeleteProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: &referenceName,
 	})
 	if err != nil {
@@ -400,12 +402,13 @@ func (r *workItemTypeResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 }
 
-// ── ImportState ───────────────────────────────────────────────────────────────
-
 func (r *workItemTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, "/", 2)
 	if len(parts) != 2 {
 		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("Expected <processId>/<referenceName>, got %q", req.ID))
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), parts[0]); !parsed {
 		return
 	}
 	model := workItemTypeResourceModel{
@@ -425,9 +428,13 @@ func (r *workItemTypeResource) refreshModel(ctx context.Context, model *workItem
 	var diags diag.Diagnostics
 
 	referenceName := model.ID.ValueString()
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&diags, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return diags
+	}
 	processID := model.ProcessID.ValueString()
 
-	wit, err := witFetchAll(ctx, r.client, processID, referenceName)
+	wit, err := witFetchAll(ctx, r.client, processUUID, referenceName)
 	if err != nil {
 		if witNotFound(err) {
 			model.ID = types.StringValue("")

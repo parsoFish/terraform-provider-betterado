@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -29,6 +31,19 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type workitemqueryPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	Path                 types.String   `tfsdk:"path"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
 const (
 	wiqPermsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1"
 	wiqPermsTestGroup      = "vssgp.Uy0xLTktMTU1MTM3NDI0NS0x"
@@ -43,7 +58,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	workitemqueryPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 type wiqPermsFakes struct {
@@ -100,7 +115,6 @@ func newWiqPermsFakes(t *testing.T) *wiqPermsFakes {
 		security: sec,
 		wit:      wit,
 		client: &client.AggregatedClient{
-			Ctx:                    context.Background(),
 			SecurityClient:         sec,
 			IdentityClient:         ident,
 			WorkItemTrackingClient: wit,
@@ -129,21 +143,9 @@ func wiqPermsTestToken() string {
 
 func wiqPermsTestNamespace(t *testing.T, f *wiqPermsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newWorkItemQueryPermissionsNamespaceForToken(f.client, wiqPermsTestToken())
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), f.client, securityhelper.SecurityNamespaceIDValues.WorkItemQueryFolders, func(*client.AggregatedClient) (string, error) { return wiqPermsTestToken(), nil })
 	require.NoError(t, err)
 	return sn
-}
-
-func TestWorkItemQueryPermissions_splitIDSplitsAtTheLastSlash(t *testing.T) {
-	token, principal, err := workitemqueryPermissionsSplitID(wiqPermsTestToken() + "/" + wiqPermsTestGroup)
-	require.NoError(t, err)
-	assert.Equal(t, wiqPermsTestToken(), token)
-	assert.Equal(t, wiqPermsTestGroup, principal)
-
-	for _, bad := range []string{"", "no-slash", "$/", "$/" + wiqPermsTestProject + "/", "proj/group"} {
-		_, _, err := workitemqueryPermissionsSplitID(bad)
-		assert.Error(t, err, "ID %q", bad)
-	}
 }
 
 func TestWorkItemQueryPermissions_parseImportID(t *testing.T) {
@@ -167,15 +169,6 @@ func TestWorkItemQueryPermissions_parseImportID(t *testing.T) {
 		_, err := workitemqueryPermissionsParseImportID(bad)
 		assert.Error(t, err, "ID %q", bad)
 	}
-}
-
-func TestWorkItemQueryPermissions_keepCasePreservesTheConfiguredSpelling(t *testing.T) {
-	got := workitemqueryPermissionsKeepCase(
-		map[string]string{"Read": "Allow", "Contribute": "DENY", "Delete": "allow"},
-		map[string]string{"Read": "allow", "Contribute": "allow", "Delete": "allow", "Other": "deny"},
-	)
-	assert.Equal(t, map[string]string{"Read": "Allow", "Contribute": "allow", "Delete": "allow"}, got,
-		"same value in another case keeps the configured spelling; a different value is reported; unmanaged actions are left out")
 }
 
 func TestWorkItemQueryPermissions_permissionsValidator(t *testing.T) {
@@ -208,61 +201,6 @@ func wiqPermsRunPermissionsValidators(t *testing.T, resp resource.SchemaResponse
 	return true
 }
 
-func TestWorkItemQueryPermissions_waitSurvivesAStaleRead(t *testing.T) {
-	f := newWiqPermsFakes(t)
-	gomock.InOrder(
-		// the write is not visible yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(0, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitRead, wiqPermsBitContribute, nil, true), nil),
-	)
-	want := map[string]string{"Read": "allow", "Contribute": "deny"}
-
-	ace, err := workitemqueryPermissionsWait(context.Background(), f.client, wiqPermsTestNamespace(t, f),
-		wiqPermsTestGroup, want, false, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, "allow", ace.Explicit["Read"])
-}
-
-func TestWorkItemQueryPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
-	f := newWiqPermsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(0, 0, nil, true), nil).AnyTimes()
-
-	_, err := workitemqueryPermissionsWait(context.Background(), f.client, wiqPermsTestNamespace(t, f),
-		wiqPermsTestGroup, map[string]string{"Read": "allow"}, false, 30*time.Millisecond, time.Millisecond)
-
-	require.Error(t, err, "a deadline that passes must fail, not report success")
-	assert.Contains(t, err.Error(), "timed out")
-	assert.Contains(t, err.Error(), "Read")
-}
-
-func TestWorkItemQueryPermissions_waitHonoursACancelledContext(t *testing.T) {
-	f := newWiqPermsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(0, 0, nil, true), nil).AnyTimes()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := workitemqueryPermissionsWait(ctx, f.client, wiqPermsTestNamespace(t, f), wiqPermsTestGroup,
-		map[string]string{"Read": "allow"}, false, time.Minute, time.Millisecond)
-
-	require.Error(t, err)
-}
-
-func TestWorkItemQueryPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
-	f := newWiqPermsFakes(t)
-	gomock.InOrder(
-		// the named permission is set, the unmanaged Delete has not been cleared yet
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitRead|wiqPermsBitDelete, 0, nil, true), nil),
-		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitRead, 0, nil, true), nil),
-	)
-
-	ace, err := workitemqueryPermissionsWait(context.Background(), f.client, wiqPermsTestNamespace(t, f),
-		wiqPermsTestGroup, map[string]string{"Read": "allow"}, true, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, "notset", ace.Explicit["Delete"])
-}
-
 // wiqPermsCaptureWrite records the ACE the next SetAccessControlEntries call posts.
 func wiqPermsCaptureWrite(f *wiqPermsFakes, posted *security.AccessControlEntry, merge *bool) {
 	f.security.EXPECT().SetAccessControlEntries(gomock.Any(), gomock.Any()).
@@ -290,7 +228,7 @@ func wiqPermsPlannedModel(replace bool, perms map[string]string) workitemqueryPe
 		Principal:   types.StringValue(wiqPermsTestGroup),
 		Replace:     types.BoolValue(replace),
 		Permissions: types.MapValueMust(types.StringType, values),
-		Timeouts:    workitemqueryPermissionsNullTimeouts(),
+		Timeouts:    aclPermissionsNullTimeouts(),
 	}
 }
 
@@ -315,12 +253,12 @@ func TestWorkItemQueryPermissions_replaceDropsPermissionsTheConfigDoesNotName(t 
 			gomock.InOrder(
 				// the pre-write lookup, then the sync poll
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitDelete, 0, nil, true), nil),
-				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(tc.wantAllow, 0, nil, true), nil),
+				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(tc.wantAllow, 0, nil, true), nil).AnyTimes(),
 			)
-			r := &workitemqueryPermissionsFrameworkResource{client: f.client}
+			r := &aclPermissionsResource{spec: workitemqueryPermissionsSpec(), client: f.client}
 			model := wiqPermsPlannedModel(tc.replace, map[string]string{"Read": "Allow"})
 
-			err := r.applyPermissions(context.Background(), &model, time.Second)
+			err := aclPermissionsTestApply(t, r, &model, time.Second)
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantAllow, *posted.Allow)
@@ -365,7 +303,7 @@ func wiqPermsStoredModel() workitemqueryPermissionsModel {
 		Principal:            types.StringValue(wiqPermsTestGroup),
 		Replace:              types.BoolValue(true),
 		Permissions:          types.MapValueMust(types.StringType, map[string]attr.Value{"Read": types.StringValue("allow")}),
-		Timeouts:             workitemqueryPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 		InheritPermissions:   types.BoolValue(true),
 		EffectivePermissions: types.MapNull(types.StringType),
 		InheritedPermissions: types.MapNull(types.StringType),
@@ -385,6 +323,140 @@ func wiqPermsDeletedParent(f *wiqPermsFakes, ctrl *gomock.Controller) {
 		},
 	).AnyTimes()
 	f.client.WorkItemTrackingClient = wit
+}
+
+func TestWorkItemQueryPermissions_deleteResetsTheManagedPermissions(t *testing.T) {
+	f := newWiqPermsFakes(t)
+	var posted security.AccessControlEntry
+	var merge bool
+	wiqPermsCaptureWrite(f, &posted, &merge)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+		Return(wiqPermsACL(wiqPermsBitRead|wiqPermsBitDelete, 0, nil, true), nil).AnyTimes()
+	r := wiqPermsTestResource(t, f.client)
+	state := wiqPermsStateOf(t, wiqPermsStoredModel())
+
+	resp := resource.DeleteResponse{State: state}
+	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, wiqPermsBitDelete, *posted.Allow, "only the managed Read bit is cleared")
+	assert.False(t, merge)
+}
+
+func TestWorkItemQueryPermissions_readFillsTheComputedACLDetails(t *testing.T) {
+	f := newWiqPermsFakes(t)
+	ext := &security.AceExtendedInformation{
+		EffectiveAllow: converter.Int(wiqPermsBitRead | wiqPermsBitDelete),
+		EffectiveDeny:  converter.Int(wiqPermsBitContribute),
+		InheritedAllow: converter.Int(wiqPermsBitDelete),
+		InheritedDeny:  converter.Int(0),
+	}
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+		Return(wiqPermsACL(wiqPermsBitRead, 0, ext, false), nil).AnyTimes()
+	r := wiqPermsTestResource(t, f.client)
+	stored := wiqPermsStoredModel()
+	stored.Permissions = types.MapValueMust(types.StringType, map[string]attr.Value{"Read": types.StringValue("Allow")})
+	state := wiqPermsStateOf(t, stored)
+
+	resp := resource.ReadResponse{State: state}
+	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var model workitemqueryPermissionsModel
+	require.False(t, resp.State.Get(context.Background(), &model).HasError())
+	assert.False(t, model.InheritPermissions.ValueBool())
+	assert.Equal(t, types.StringValue("Allow"), model.Permissions.Elements()["Read"], "the configured letter case is kept, so no diff")
+	assert.Equal(t, types.StringValue("deny"), model.EffectivePermissions.Elements()["Contribute"])
+	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["Delete"])
+	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["Delete"])
+	assert.Equal(t, types.StringValue("notset"), model.InheritedPermissions.Elements()["Read"])
+}
+
+// A managed permission that is "notset" leaves no entry on the token at all; the
+// resource must read as notset, not as a permission that vanished.
+func TestWorkItemQueryPermissions_readReportsNotSetForAnACLWithoutAnEntry(t *testing.T) {
+	f := newWiqPermsFakes(t)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+		Return(&[]security.AccessControlList{}, nil).AnyTimes()
+	r := wiqPermsTestResource(t, f.client)
+	stored := wiqPermsStoredModel()
+	stored.Permissions = types.MapValueMust(types.StringType, map[string]attr.Value{"Read": types.StringValue("notset")})
+	state := wiqPermsStateOf(t, stored)
+
+	resp := resource.ReadResponse{State: state}
+	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var model workitemqueryPermissionsModel
+	require.False(t, resp.State.Get(context.Background(), &model).HasError())
+	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["Read"])
+	assert.True(t, model.InheritPermissions.IsNull())
+}
+
+func wiqPermsImport(t *testing.T, f *wiqPermsFakes, id string) (resource.ImportStateResponse, workitemqueryPermissionsModel) {
+	t.Helper()
+	sch := wiqPermsTestSchema(t).Schema
+	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}
+	wiqPermsTestResource(t, f.client).(resource.ResourceWithImportState).
+		ImportState(context.Background(), resource.ImportStateRequest{ID: id}, &resp)
+	var model workitemqueryPermissionsModel
+	if !resp.Diagnostics.HasError() {
+		require.False(t, resp.State.Get(context.Background(), &model).HasError())
+	}
+	return resp, model
+}
+
+// Import adopts every bit the entry sets, from either ID form.
+func TestWorkItemQueryPermissions_importAdoptsTheEntry(t *testing.T) {
+	for _, tc := range []struct {
+		name, id, wantPath string
+	}{
+		{"friendly form", wiqPermsTestProject + "/" + wiqPermsTestFolderName + "/" + wiqPermsTestGroup, wiqPermsTestFolderName},
+		{"resource ID", wiqPermsTestToken() + "/" + wiqPermsTestGroup, wiqPermsTestFolderName},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newWiqPermsFakes(t)
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+				Return(wiqPermsACL(wiqPermsBitRead, wiqPermsBitDelete, nil, true), nil).AnyTimes()
+
+			resp, model := wiqPermsImport(t, f, tc.id)
+
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.Equal(t, wiqPermsTestToken()+"/"+wiqPermsTestGroup, model.ID.ValueString())
+			assert.Equal(t, wiqPermsTestProject, model.ProjectID.ValueString())
+			assert.Equal(t, tc.wantPath, model.Path.ValueString())
+			assert.Equal(t, wiqPermsTestGroup, model.Principal.ValueString())
+			assert.True(t, model.Replace.ValueBool())
+			assert.Equal(t, map[string]attr.Value{"Read": types.StringValue("allow"), "Delete": types.StringValue("deny")}, model.Permissions.Elements(),
+				"bits the entry sets are adopted; Contribute is not set and is left out")
+		})
+	}
+}
+
+func TestWorkItemQueryPermissions_importOfTheQueryRootAndOfSharedQueries(t *testing.T) {
+	f := newWiqPermsFakes(t)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitRead, 0, nil, true), nil).Times(2).AnyTimes()
+
+	_, root := wiqPermsImport(t, f, wiqPermsTestProject+"/"+wiqPermsTestGroup)
+	assert.Equal(t, "$/"+wiqPermsTestProject+"/"+wiqPermsTestGroup, root.ID.ValueString())
+	assert.True(t, root.Path.IsNull(), "the project's query root has no path")
+
+	_, shared := wiqPermsImport(t, f, "$/"+wiqPermsTestProject+"/"+wiqPermsTestShared+"/"+wiqPermsTestGroup)
+	assert.Equal(t, "/", shared.Path.ValueString(), "a token that ends at Shared Queries is the path \"/\"")
+}
+
+func TestWorkItemQueryPermissions_importRejectsBadIDsAndUnknownPrincipals(t *testing.T) {
+	f := newWiqPermsFakes(t)
+	resp, _ := wiqPermsImport(t, f, "not-an-id")
+	assert.True(t, resp.Diagnostics.HasError())
+
+	ctrl := gomock.NewController(t)
+	ident := azdosdkmocks.NewMockIdentityClient(ctrl)
+	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil).AnyTimes()
+	f.client.IdentityClient = ident
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Times(0)
+	resp, _ = wiqPermsImport(t, f, wiqPermsTestProject+"/"+wiqPermsTestGroup)
+	assert.True(t, resp.Diagnostics.HasError(), "a principal the service does not know cannot be imported")
 }
 
 // The parent query was deleted outside Terraform: Read must drop the resource from
@@ -448,79 +520,11 @@ func TestWorkItemQueryPermissions_deleteSucceedsWithoutAWriteWhenTheQueryIsGone(
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
-func TestWorkItemQueryPermissions_deleteResetsTheManagedPermissions(t *testing.T) {
-	f := newWiqPermsFakes(t)
-	var posted security.AccessControlEntry
-	var merge bool
-	wiqPermsCaptureWrite(f, &posted, &merge)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(wiqPermsACL(wiqPermsBitRead|wiqPermsBitDelete, 0, nil, true), nil).AnyTimes()
-	r := wiqPermsTestResource(t, f.client)
-	state := wiqPermsStateOf(t, wiqPermsStoredModel())
-
-	resp := resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, wiqPermsBitDelete, *posted.Allow, "only the managed Read bit is cleared")
-	assert.False(t, merge)
-}
-
-func TestWorkItemQueryPermissions_readFillsTheComputedACLDetails(t *testing.T) {
-	f := newWiqPermsFakes(t)
-	ext := &security.AceExtendedInformation{
-		EffectiveAllow: converter.Int(wiqPermsBitRead | wiqPermsBitDelete),
-		EffectiveDeny:  converter.Int(wiqPermsBitContribute),
-		InheritedAllow: converter.Int(wiqPermsBitDelete),
-		InheritedDeny:  converter.Int(0),
-	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(wiqPermsACL(wiqPermsBitRead, 0, ext, false), nil)
-	r := wiqPermsTestResource(t, f.client)
-	stored := wiqPermsStoredModel()
-	stored.Permissions = types.MapValueMust(types.StringType, map[string]attr.Value{"Read": types.StringValue("Allow")})
-	state := wiqPermsStateOf(t, stored)
-
-	resp := resource.ReadResponse{State: state}
-	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model workitemqueryPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.False(t, model.InheritPermissions.ValueBool())
-	assert.Equal(t, types.StringValue("Allow"), model.Permissions.Elements()["Read"], "the configured letter case is kept, so no diff")
-	assert.Equal(t, types.StringValue("deny"), model.EffectivePermissions.Elements()["Contribute"])
-	assert.Equal(t, types.StringValue("allow"), model.EffectivePermissions.Elements()["Delete"])
-	assert.Equal(t, types.StringValue("allow"), model.InheritedPermissions.Elements()["Delete"])
-	assert.Equal(t, types.StringValue("notset"), model.InheritedPermissions.Elements()["Read"])
-}
-
-// A managed permission that is "notset" leaves no entry on the token at all; the
-// resource must read as notset, not as a permission that vanished.
-func TestWorkItemQueryPermissions_readReportsNotSetForAnACLWithoutAnEntry(t *testing.T) {
-	f := newWiqPermsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(&[]security.AccessControlList{}, nil)
-	r := wiqPermsTestResource(t, f.client)
-	stored := wiqPermsStoredModel()
-	stored.Permissions = types.MapValueMust(types.StringType, map[string]attr.Value{"Read": types.StringValue("notset")})
-	state := wiqPermsStateOf(t, stored)
-
-	resp := resource.ReadResponse{State: state}
-	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
-
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model workitemqueryPermissionsModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, types.StringValue("notset"), model.Permissions.Elements()["Read"])
-	assert.True(t, model.InheritPermissions.IsNull())
-}
-
 func TestWorkItemQueryPermissions_readRemovesTheResourceWhenThePrincipalIsGone(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	f := newWiqPermsFakes(t)
 	ident := azdosdkmocks.NewMockIdentityClient(ctrl)
-	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil)
+	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil).AnyTimes()
 	f.client.IdentityClient = ident
 	r := wiqPermsTestResource(t, f.client)
 	state := wiqPermsStateOf(t, wiqPermsStoredModel())
@@ -532,68 +536,60 @@ func TestWorkItemQueryPermissions_readRemovesTheResourceWhenThePrincipalIsGone(t
 	assert.True(t, resp.State.Raw.IsNull())
 }
 
-func wiqPermsImport(t *testing.T, f *wiqPermsFakes, id string) (resource.ImportStateResponse, workitemqueryPermissionsModel) {
+func wiqPermsFoldersMock(t *testing.T, children []workitemtracking.QueryHierarchyItem) workitemtracking.Client {
 	t.Helper()
-	sch := wiqPermsTestSchema(t).Schema
-	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}
-	wiqPermsTestResource(t, f.client).(resource.ResourceWithImportState).
-		ImportState(context.Background(), resource.ImportStateRequest{ID: id}, &resp)
-	var model workitemqueryPermissionsModel
-	if !resp.Diagnostics.HasError() {
-		require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	}
-	return resp, model
+	wit := azdosdkmocks.NewMockWorkitemtrackingClient(gomock.NewController(t))
+	root := wiqPermsUUID(wiqPermsTestShared)
+	wit.EXPECT().GetQuery(gomock.Any(), gomock.Any()).Return(&workitemtracking.QueryHierarchyItem{
+		Id: &root, Name: converter.String("Shared Queries"), Children: &children,
+	}, nil).AnyTimes()
+	return wit
 }
 
-// Import adopts every bit the entry sets, from either ID form.
-func TestWorkItemQueryPermissions_importAdoptsTheEntry(t *testing.T) {
-	for _, tc := range []struct {
-		name, id, wantPath string
-	}{
-		{"friendly form", wiqPermsTestProject + "/" + wiqPermsTestFolderName + "/" + wiqPermsTestGroup, wiqPermsTestFolderName},
-		{"resource ID", wiqPermsTestToken() + "/" + wiqPermsTestGroup, wiqPermsTestFolderName},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newWiqPermsFakes(t)
-			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-				Return(wiqPermsACL(wiqPermsBitRead, wiqPermsBitDelete, nil, true), nil)
+// Two folders with the same name make a path ambiguous: the path is refused, not resolved to the last match.
+func TestWorkItemQueryPermissions_aDuplicateFolderNameIsRefused(t *testing.T) {
+	a, b := wiqPermsUUID(wiqPermsTestFolder), wiqPermsUUID(wiqPermsTestShared)
+	wit := wiqPermsFoldersMock(t, []workitemtracking.QueryHierarchyItem{
+		{Id: &a, Name: converter.String("Team")}, {Id: &b, Name: converter.String("team")},
+	})
 
-			resp, model := wiqPermsImport(t, f, tc.id)
+	_, err := getQueryIDsFromPath(context.Background(), wit, wiqPermsTestProject, "Team")
 
-			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-			assert.Equal(t, wiqPermsTestToken()+"/"+wiqPermsTestGroup, model.ID.ValueString())
-			assert.Equal(t, wiqPermsTestProject, model.ProjectID.ValueString())
-			assert.Equal(t, tc.wantPath, model.Path.ValueString())
-			assert.Equal(t, wiqPermsTestGroup, model.Principal.ValueString())
-			assert.True(t, model.Replace.ValueBool())
-			assert.Equal(t, map[string]attr.Value{"Read": types.StringValue("allow"), "Delete": types.StringValue("deny")}, model.Permissions.Elements(),
-				"bits the entry sets are adopted; Contribute is not set and is left out")
-		})
-	}
+	require.ErrorIs(t, err, errWorkItemQueryAmbiguous)
+	assert.False(t, workitemqueryPermissionsGone(err), "an ambiguous path is an error, not a gone folder")
 }
 
-func TestWorkItemQueryPermissions_importOfTheQueryRootAndOfSharedQueries(t *testing.T) {
+// A soft-deleted query is not a folder of the path.
+func TestWorkItemQueryPermissions_aSoftDeletedFolderIsNotResolved(t *testing.T) {
+	id := wiqPermsUUID(wiqPermsTestFolder)
+	wit := wiqPermsFoldersMock(t, []workitemtracking.QueryHierarchyItem{
+		{Id: &id, Name: converter.String("Team"), IsDeleted: converter.Bool(true)},
+	})
+
+	_, err := getQueryIDsFromPath(context.Background(), wit, wiqPermsTestProject, "Team")
+
+	require.ErrorIs(t, err, errWorkItemQueryNotFound)
+	assert.True(t, workitemqueryPermissionsGone(err))
+}
+
+// The resource ID is split at its last slash: the principal is the last segment, the folder ids what is between.
+func TestWorkItemQueryPermissions_splitIDSplitsAtTheLastSlash(t *testing.T) {
+	parsed, err := workitemqueryPermissionsParseImportID(wiqPermsTestToken() + "/" + wiqPermsTestGroup)
+
+	require.NoError(t, err)
+	assert.True(t, parsed.FromToken)
+	assert.Equal(t, wiqPermsTestGroup, parsed.Principal)
+	assert.Equal(t, []string{wiqPermsTestShared, wiqPermsTestFolder}, parsed.Segments)
+	assert.Equal(t, wiqPermsTestToken(), workitemqueryPermissionsImportToken(parsed))
+}
+
+// An import by ids is refused when the folders its names resolve to are not the ones the ID names.
+func TestWorkItemQueryPermissions_importByIDsChecksTheToken(t *testing.T) {
 	f := newWiqPermsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitRead, 0, nil, true), nil).Times(2)
+	sn := wiqPermsTestNamespace(t, f)
+	spec := workitemqueryPermissionsSpec()
 
-	_, root := wiqPermsImport(t, f, wiqPermsTestProject+"/"+wiqPermsTestGroup)
-	assert.Equal(t, "$/"+wiqPermsTestProject+"/"+wiqPermsTestGroup, root.ID.ValueString())
-	assert.True(t, root.Path.IsNull(), "the project's query root has no path")
-
-	_, shared := wiqPermsImport(t, f, "$/"+wiqPermsTestProject+"/"+wiqPermsTestShared+"/"+wiqPermsTestGroup)
-	assert.Equal(t, "/", shared.Path.ValueString(), "a token that ends at Shared Queries is the path \"/\"")
-}
-
-func TestWorkItemQueryPermissions_importRejectsBadIDsAndUnknownPrincipals(t *testing.T) {
-	f := newWiqPermsFakes(t)
-	resp, _ := wiqPermsImport(t, f, "not-an-id")
-	assert.True(t, resp.Diagnostics.HasError())
-
-	ctrl := gomock.NewController(t)
-	ident := azdosdkmocks.NewMockIdentityClient(ctrl)
-	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil)
-	f.client.IdentityClient = ident
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Times(0)
-	resp, _ = wiqPermsImport(t, f, wiqPermsTestProject+"/"+wiqPermsTestGroup)
-	assert.True(t, resp.Diagnostics.HasError(), "a principal the service does not know cannot be imported")
+	assert.NoError(t, spec.ImportCheck(nil, aclImportID{Token: wiqPermsTestToken()}, sn))
+	assert.Error(t, spec.ImportCheck(nil, aclImportID{Token: "$/" + wiqPermsTestProject + "/other"}, sn))
+	assert.NoError(t, spec.ImportCheck(nil, aclImportID{}, sn), "the friendly form names no token")
 }

@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"fmt"
+	"log"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -17,6 +18,7 @@ import (
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -31,13 +33,13 @@ var (
 //
 // The service takes the settings with a PUT and offers no way to read them back
 // (a GET answers 405), so the resource is write-only: its state is its
-// configuration, it cannot detect drift, it cannot be imported, and destroying
-// it only removes it from state.
+// configuration, it cannot detect drift, it cannot be imported, it cannot
+// record what the taskboard had (so it adopts nothing and restores nothing), and
+// destroying it leaves the last written settings in place.
 type TaskboardCardSettingsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewTaskboardCardSettingsResource returns a new resource.Resource.
 func NewTaskboardCardSettingsResource() resource.Resource {
 	return &TaskboardCardSettingsResource{}
 }
@@ -54,12 +56,13 @@ func (r *TaskboardCardSettingsResource) Metadata(_ context.Context, _ resource.M
 }
 
 func (r *TaskboardCardSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(taskboardCardSettingsUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	resp.Schema = schema.Schema{
 		Description: "Manages the fields shown on the cards of a team's taskboard. " +
-			"The service accepts these settings but cannot return them, so this resource is write-only: " +
-			"it sends its configuration on every create and update, does not detect changes made outside Terraform, " +
-			"cannot be imported, and destroying it leaves the settings on the service as they are.",
+			"The service cannot return these settings, so this resource cannot adopt them on create or restore them on destroy: " +
+			"nothing is recorded, and destroying the resource leaves the last written settings in place. " +
+			"It is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, " +
+			"and cannot be imported.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -169,9 +172,10 @@ func (r *TaskboardCardSettingsResource) Update(ctx context.Context, req resource
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete only removes the resource from state: the service has no call that
-// clears the settings.
+// Delete leaves the settings as they were last written: the service cannot return
+// them, so create recorded nothing to put back, and it has no call that clears them.
 func (r *TaskboardCardSettingsResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+	log.Printf("[DEBUG] betterado_taskboard_card_settings: the settings cannot be read back, so none were recorded; leaving the last written settings in place")
 }
 
 // write sends the planned settings. The call answers with no body, so there is
@@ -182,7 +186,7 @@ func (r *TaskboardCardSettingsResource) write(ctx context.Context, plan taskboar
 	if diags.HasError() {
 		return diags
 	}
-	err := r.client.WorkClient.UpdateTaskboardCardSettings(r.client.Ctx, adowork.UpdateTaskboardCardSettingsArgs{
+	err := r.client.WorkClient.UpdateTaskboardCardSettings(ctx, adowork.UpdateTaskboardCardSettingsArgs{
 		BoardCardSettingsToSave: &adowork.BoardCardSettings{Cards: &cards},
 		Project:                 converter.String(plan.ProjectID.ValueString()),
 		Team:                    converter.String(plan.TeamID.ValueString()),

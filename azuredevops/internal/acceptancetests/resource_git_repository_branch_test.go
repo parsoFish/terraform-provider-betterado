@@ -1,10 +1,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -16,6 +15,7 @@ import (
 )
 
 func TestAccGitRepositoryBranch_fromBranch(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	branchName := testutils.GenerateResourceName()
 	resNode := "betterado_git_repository_branch.test"
@@ -64,6 +64,7 @@ func TestAccGitRepositoryBranch_fromBranch(t *testing.T) {
 }
 
 func TestAccGitRepositoryBranch_fromCommit(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	branchName := testutils.GenerateResourceName()
 	resNode := "betterado_git_repository_branch.test"
@@ -101,6 +102,7 @@ func TestAccGitRepositoryBranch_fromCommit(t *testing.T) {
 }
 
 func TestAccGitRepositoryBranch_invalidRef(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	branchName := testutils.GenerateResourceName()
 
@@ -120,6 +122,7 @@ func TestAccGitRepositoryBranch_invalidRef(t *testing.T) {
 }
 
 func TestAccGitRepositoryBranch_requireImportError(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	branchName := testutils.GenerateResourceName()
 
@@ -161,7 +164,7 @@ func checkRepositoryBranchExist(expectedName string) resource.TestCheckFunc {
 			return fmt.Errorf("Parse resource IDs: %w", err)
 		}
 
-		branch, err := clients.GitReposClient.GetBranch(clients.Ctx, git.GetBranchArgs{
+		branch, err := clients.GitReposClient.GetBranch(context.Background(), git.GetBranchArgs{
 			RepositoryId: &repoId,
 			Name:         &branchName,
 		})
@@ -172,9 +175,6 @@ func checkRepositoryBranchExist(expectedName string) resource.TestCheckFunc {
 		if *branch.Name != expectedName {
 			return fmt.Errorf("Branch Name=%s, but expected Name=%s", *branch.Name, expectedName)
 		}
-		evidenceURL := fmt.Sprintf("%s/_apis/git/repositories/%s/stats/branches?name=%s&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), repoId, branchName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-git-repository-branch", evidenceURL, branch)
 		return nil
 	}
 }
@@ -195,7 +195,7 @@ func checkRepositoryBranchComputed(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("Parse resource IDs: %w", err)
 		}
-		branch, err := clients.GitReposClient.GetBranch(clients.Ctx, git.GetBranchArgs{RepositoryId: &repoId, Name: &branchName})
+		branch, err := clients.GitReposClient.GetBranch(context.Background(), git.GetBranchArgs{RepositoryId: &repoId, Name: &branchName})
 		if err != nil {
 			return fmt.Errorf("reading branch %s: %w", branchName, err)
 		}
@@ -212,7 +212,7 @@ func checkRepositoryBranchComputed(node string) resource.TestCheckFunc {
 		if branch.Commit.Committer == nil || branch.Commit.Committer.Name == nil || attrs["last_commit_committer.name"] != *branch.Commit.Committer.Name {
 			return fmt.Errorf("last_commit_committer.name = %q, the service serves %+v", attrs["last_commit_committer.name"], branch.Commit.Committer)
 		}
-		refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+		refs, err := clients.GitReposClient.GetRefs(context.Background(), git.GetRefsArgs{
 			RepositoryId: &repoId,
 			Filter:       converter.String("heads/" + branchName),
 			Top:          converter.Int(1),

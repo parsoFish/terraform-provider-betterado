@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -68,7 +69,7 @@ func TestAccDataPipelineRunDetails(t *testing.T) {
 			{
 				ConfigFile: configFile,
 				Check: resource.ComposeTestCheckFunc(
-					pipelineRunDetailsEvidence(node, &pipelineIDStr, &runIDStr),
+					checkPipelineRunDetailsReadBack(node, &pipelineIDStr, &runIDStr),
 					resource.TestCheckResourceAttrSet(node, "id"),
 					resource.TestCheckResourceAttr(node, "state", "completed"),
 					resource.TestCheckResourceAttr(node, "pipeline_name", name),
@@ -149,8 +150,8 @@ EOT%[4]s
 }
 
 func hclPipelineRunDetailsPipelines(name string) string {
-	upYaml := "trigger: none\npool:\n  vmImage: ubuntu-latest\nsteps:\n- script: echo upstream\n"
-	stepsYaml := "steps:\n- script: echo steps\n"
+	upYaml := "trigger: none\npool:\n  vmImage: ubuntu-latest\nsteps:\n- checkout: none\n- script: echo upstream\n"
+	stepsYaml := "steps:\n- checkout: none\n- script: echo steps\n"
 	baseYaml := "parameters:\n- name: env\n  type: string\n  default: dev\njobs:\n- job: j\n  steps:\n  - template: " + name + "-steps.yml\n"
 	mainYaml := fmt.Sprintf("trigger: none\npool:\n  vmImage: ubuntu-latest\nparameters:\n- name: env\n  type: string\n  default: dev\n"+
 		"resources:\n  containers:\n  - container: cache\n    image: ubuntu:22.04\n    options: --cpus 1\n"+
@@ -239,7 +240,7 @@ func pipelineRunDetailsWait(clients *client.AggregatedClient, project string, pi
 	deadline := time.Now().Add(pipelineRunDetailsRunTimeout)
 	for time.Now().Before(deadline) {
 		time.Sleep(pipelineRunDetailsPollEvery)
-		r, err := clients.PipelinesClient.GetRun(clients.Ctx, adoPipelines.GetRunArgs{Project: &project, PipelineId: &pipelineID, RunId: &runID})
+		r, err := clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{Project: &project, PipelineId: &pipelineID, RunId: &runID})
 		if err != nil {
 			continue // transient, keep polling
 		}
@@ -278,7 +279,7 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 			return fmt.Errorf("build client: %v", err)
 		}
 
-		upRun, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		upRun, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project: &projectID, PipelineId: &upID, RunParameters: &adoPipelines.RunPipelineParameters{},
 		})
 		if err != nil || upRun == nil || upRun.Id == nil {
@@ -291,7 +292,7 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 		secret := true
 		plain := "queued"
 		secretValue := "not-a-real-secret"
-		run, err := clients.PipelinesClient.RunPipeline(clients.Ctx, adoPipelines.RunPipelineArgs{
+		run, err := clients.PipelinesClient.RunPipeline(context.Background(), adoPipelines.RunPipelineArgs{
 			Project:    &projectID,
 			PipelineId: &mainID,
 			RunParameters: &adoPipelines.RunPipelineParameters{
@@ -310,7 +311,7 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 		}
 
 		tag := pipelineRunDetailsTag
-		if _, err := clients.BuildClient.AddBuildTag(clients.Ctx, build.AddBuildTagArgs{Project: &projectID, BuildId: run.Id, Tag: &tag}); err != nil {
+		if _, err := clients.BuildClient.AddBuildTag(context.Background(), build.AddBuildTagArgs{Project: &projectID, BuildId: run.Id, Tag: &tag}); err != nil {
 			return fmt.Errorf("tag run %d: %v", *run.Id, err)
 		}
 
@@ -331,7 +332,10 @@ func pipelineRunDetailsQueue(name string, pipelineIDStr, upIDStr, runIDStr, conf
 	}
 }
 
-func pipelineRunDetailsEvidence(tfNode string, pipelineIDStr, runIDStr *string) resource.TestCheckFunc {
+// checkPipelineRunDetailsReadBack reads the run straight from the API and fails when the data source
+// is not in the state, the pipeline or run id does not parse, the client cannot be built or the
+// read fails.
+func checkPipelineRunDetailsReadBack(tfNode string, pipelineIDStr, runIDStr *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -350,12 +354,10 @@ func pipelineRunDetailsEvidence(tfNode string, pipelineIDStr, runIDStr *string) 
 		if err != nil {
 			return err
 		}
-		r, err := clients.PipelinesClient.GetRun(clients.Ctx, adoPipelines.GetRunArgs{Project: &projectID, PipelineId: &pipelineID, RunId: &runID})
+		_, err = clients.PipelinesClient.GetRun(context.Background(), adoPipelines.GetRunArgs{Project: &projectID, PipelineId: &pipelineID, RunId: &runID})
 		if err != nil {
-			return fmt.Errorf("read run for evidence: %v", err)
+			return fmt.Errorf("read run from the API: %v", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/%d/runs/%d?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, pipelineID, runID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline-run", url, r)
 		return nil
 	}
 }
@@ -376,7 +378,7 @@ func pipelineRunDetailsCheckDestroyed(s *terraform.State) error {
 		}
 		project := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.PipelinesClient.GetPipeline(clients.Ctx, adoPipelines.GetPipelineArgs{Project: &project, PipelineId: &id})
+			_, err := clients.PipelinesClient.GetPipeline(context.Background(), adoPipelines.GetPipelineArgs{Project: &project, PipelineId: &id})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

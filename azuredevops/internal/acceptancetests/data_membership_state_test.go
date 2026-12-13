@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -69,15 +68,13 @@ func checkMembershipStateReadBack(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("building the ADO client: %w", err)
 		}
 		descriptor := res.Primary.Attributes["descriptor"]
-		got, err := clients.GraphClient.GetMembershipState(clients.Ctx, graph.GetMembershipStateArgs{SubjectDescriptor: &descriptor})
+		got, err := clients.GraphClient.GetMembershipState(context.Background(), graph.GetMembershipStateArgs{SubjectDescriptor: &descriptor})
 		if err != nil || got == nil || got.Active == nil {
 			return fmt.Errorf("reading the membership state of %s: %v", descriptor, err)
 		}
 		if strconv.FormatBool(*got.Active) != res.Primary.Attributes["active"] {
 			return fmt.Errorf("active in state is %q, the service says %t", res.Primary.Attributes["active"], *got.Active)
 		}
-		url := fmt.Sprintf("%s/_apis/graph/membershipstates/%s?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), descriptor)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-membership-state", url, got)
 		return nil
 	}
 }

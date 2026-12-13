@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -36,7 +37,7 @@ func TestAccWorkitemtrackingprocessProcessField_DataSource_Get(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "is_identity", "false"),
 					resource.TestCheckResourceAttr(tfNode, "is_locked", "false"),
 					resource.TestMatchResourceAttr(tfNode, "url", processFieldURLRegexp("System.Title")),
-					captureProcessFieldEvidence(),
+					checkProcessFieldReadBack(),
 				),
 			},
 			{
@@ -101,25 +102,24 @@ func processFieldURLRegexp(referenceName string) *regexp.Regexp {
 	return regexp.MustCompile(`/_apis/work/processes/` + agileSystemProcessTypeId + `/fields/` + strings.ReplaceAll(referenceName, ".", `\.`) + `$`)
 }
 
-// captureProcessFieldEvidence records the field the API returns for the process.
-func captureProcessFieldEvidence() resource.TestCheckFunc {
+// checkProcessFieldReadBack reads the process field straight from the API and fails when the client
+// cannot be built or the read fails.
+func checkProcessFieldReadBack() resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+		agg, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
 		if err != nil {
 			return err
 		}
 		processID := uuid.MustParse(agileSystemProcessTypeId)
 		refName := "System.Title"
-		apiResponse, err := agg.WitProcessFieldClient.GetProcessField(agg.Ctx, &witprocessfield.GetProcessFieldArgs{
+		_, err = agg.WitProcessFieldClient.GetProcessField(context.Background(), &witprocessfield.GetProcessFieldArgs{
 			ProcessId:    &processID,
 			FieldRefName: &refName,
 		})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/fields?api-version=7.1-preview.1", strings.TrimRight(orgURL, "/"), processID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitemtrackingprocess-process-field", url, apiResponse)
 		return nil
 	}
 }

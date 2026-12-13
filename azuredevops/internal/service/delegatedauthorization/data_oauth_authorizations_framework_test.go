@@ -204,9 +204,3 @@ func TestOAuthAuthorizationsDataSource_UserIDValidator(t *testing.T) {
 		assert.False(t, check(bad), "%q must be rejected", bad)
 	}
 }
-
-func TestOAuthAuthorizationsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewOAuthAuthorizationsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_oauth_authorizations", resp.TypeName)
-}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -36,7 +37,7 @@ func iterationCapacitiesAccLive(s *terraform.State, tfNode string) (*work.Iterat
 	if err != nil {
 		return nil, "", fmt.Errorf("iteration_id %q: %w", iterationID, err)
 	}
-	got, err := clients.WorkClient.GetTotalIterationCapacities(clients.Ctx, work.GetTotalIterationCapacitiesArgs{
+	got, err := clients.WorkClient.GetTotalIterationCapacities(context.Background(), work.GetTotalIterationCapacitiesArgs{
 		Project:     converter.String(projectID),
 		IterationId: &id,
 	})
@@ -56,11 +57,10 @@ func iterationCapacitiesAccCompare(tfNode string) resource.TestCheckFunc {
 		if rs == nil {
 			return fmt.Errorf("data source %s not found in state", tfNode)
 		}
-		got, url, err := iterationCapacitiesAccLive(s, tfNode)
+		got, _, err := iterationCapacitiesAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-iteration-capacities", url, got)
 
 		attrs := rs.Primary.Attributes
 		if got.TotalIterationCapacityPerDay == nil || attrs["total_iteration_capacity_per_day"] != strconv.FormatFloat(*got.TotalIterationCapacityPerDay, 'f', -1, 64) {
@@ -202,7 +202,7 @@ func iterationCapacitiesAccCheckIterationGone(s *terraform.State) error {
 		projectID := rs.Primary.Attributes["project_id"]
 		apiPath := strings.Trim(rs.Primary.Attributes["full_path"], "/")
 		err := testutils.EventuallyGone(func() error {
-			got, getErr := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
+			got, getErr := clients.WorkItemTrackingClient.GetClassificationNode(context.Background(), workitemtracking.GetClassificationNodeArgs{
 				Project:        &projectID,
 				StructureGroup: &structure,
 				Path:           &apiPath,

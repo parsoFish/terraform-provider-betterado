@@ -34,13 +34,13 @@ resource "betterado_serviceendpoint_ssh" "example" {
 ### Required
 
 - `host` (String) The SSH host.
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The Service Endpoint name.
 - `username` (String) The SSH username.
 
 ### Optional
 
-- `description` (String) The Service Endpoint description.
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
 - `password` (String, Sensitive) The SSH password.
@@ -50,7 +50,7 @@ resource "betterado_serviceendpoint_ssh" "example" {
 
 ### Read-Only
 
-- `authorization` (Map of String) Specifies the authorization scheme and parameters.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.

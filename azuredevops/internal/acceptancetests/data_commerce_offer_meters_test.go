@@ -3,8 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -39,12 +40,9 @@ data "betterado_commerce_offer_meters" "test" {
 					}
 					for i, name := range []string{"Build", "Artifacts"} {
 						name := name
-						want, err := clients.CommerceReadsClient.GetMeter(clients.Ctx, commercereads.GetMeterArgs{ResourceName: &name})
+						want, err := clients.CommerceReadsClient.GetMeter(context.Background(), commercereads.GetMeterArgs{ResourceName: &name})
 						if err != nil {
 							return fmt.Errorf("reading meter %s from the API: %w", name, err)
-						}
-						if i == 0 {
-							_ = testutils.CaptureLiveEvidence("acceptance-data-commerce-offer-meters", memberEntitlement05VsspsURL("commerce/meters/"+name), want)
 						}
 						prefix := fmt.Sprintf("meters.%d.", i)
 						checks = append(
@@ -71,48 +69,24 @@ data "betterado_commerce_offer_meters" "test" {
 	})
 }
 
-// TestAccCommerceOfferMetersDataSource_list reads the meters route without a
-// resource name. The route answers 500 (NullReference) on the live organization,
-// so the test runs only where an operator confirms the listing is served.
-func TestAccCommerceOfferMetersDataSource_list(t *testing.T) {
-	if os.Getenv("AZDO_TEST_COMMERCE_METERS_LIST") == "" {
-		t.Skip("the meters listing route answers 500 on this organization; AZDO_TEST_COMMERCE_METERS_LIST not set")
-	}
-	ds := "data.betterado_commerce_offer_meters.test"
-	config := `data "betterado_commerce_offer_meters" "test" {}`
+// TestAccCommerceOfferMetersDataSource_requiresResourceNames shows that the
+// data source rejects a configuration without a resource to read at plan time:
+// the meters listing is not offered (betterado_commerce_package lists every
+// meter of the organization).
+func TestAccCommerceOfferMetersDataSource_requiresResourceNames(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: config,
-				Check: func(s *terraform.State) error {
-					clients, err := memberEntitlement05Client()
-					if err != nil {
-						return err
-					}
-					want, err := clients.CommerceReadsClient.ListMeters(clients.Ctx)
-					if err != nil {
-						return fmt.Errorf("listing the meters from the API: %w", err)
-					}
-					if len(*want) == 0 {
-						return fmt.Errorf("the meters route lists nothing")
-					}
-					_ = testutils.CaptureLiveEvidence("acceptance-data-commerce-offer-meters-list", memberEntitlement05VsspsURL("commerce/meters"), want)
-					first := (*want)[0]
-					return resource.ComposeTestCheckFunc(
-						resource.TestCheckResourceAttr(ds, "id", "all"),
-						resource.TestCheckResourceAttr(ds, "meters.#", fmt.Sprint(len(*want))),
-						resource.TestCheckResourceAttr(ds, "meters.0.name", *first.Name),
-						resource.TestCheckResourceAttr(ds, "meters.0.meter_id", fmt.Sprint(*first.MeterId)),
-						resource.TestCheckResourceAttr(ds, "meters.0.maximum_quantity", fmt.Sprint(*first.MaximumQuantity)),
-					)(s)
-				},
+				Config:      `data "betterado_commerce_offer_meters" "test" {}`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`resource_names`),
 			},
 			{
-				Config:             config,
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
+				Config:      `data "betterado_commerce_offer_meters" "test" { resource_names = [] }`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)at\s+least\s+1`),
 			},
 		},
 	})

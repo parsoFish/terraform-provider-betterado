@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -99,8 +100,7 @@ data "betterado_work_process_configuration" "test" {
 }
 
 // checkWorkProcessConfigurationMatchesService compares every attribute of the
-// data source with what the service returns for the same project, and captures
-// the response as live evidence.
+// data source with what the service returns for the same project.
 func checkWorkProcessConfigurationMatchesService(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -112,7 +112,7 @@ func checkWorkProcessConfigurationMatchesService(tfNode string) resource.TestChe
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		pc, err := clients.WorkClient.GetProcessConfiguration(clients.Ctx, adowork.GetProcessConfigurationArgs{
+		pc, err := clients.WorkClient.GetProcessConfiguration(context.Background(), adowork.GetProcessConfigurationArgs{
 			Project: converter.String(attrs["project_id"]),
 		})
 		if err != nil {
@@ -121,9 +121,6 @@ func checkWorkProcessConfigurationMatchesService(tfNode string) resource.TestChe
 		if pc == nil {
 			return fmt.Errorf("the service returned no process configuration")
 		}
-		url := fmt.Sprintf("%s/%s/_apis/work/processconfiguration?api-version=7.1-preview.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-work-process-configuration", url, pc)
 
 		want := map[string]string{}
 		addCategory := func(prefix string, c *adowork.CategoryConfiguration) {

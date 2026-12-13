@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -94,7 +95,6 @@ func TestAccTaskGroup_draft(t *testing.T) {
 					resource.TestCheckResourceAttr(draft, "description", "a draft"),
 					checkTaskGroupExtraReadOnlyAttributes(draft),
 					checkTaskGroupExtraReadOnlyAttributes("betterado_task_group.first"),
-					captureTaskGroupEvidence(draft),
 				),
 			},
 			{
@@ -149,7 +149,7 @@ resource "betterado_task_group" "test" {
 
 // taskGroupPublishAsPreview makes the task group hold a preview version the only way the service has: a draft of
 // it is published as a preview. The test does it with the service's own calls because the provider does not
-// publish drafts: it creates the draft, then publishes it into the task group. It runs through live.sh.
+// publish drafts: it creates the draft, then publishes it into the task group.
 func taskGroupPublishAsPreview(t *testing.T, ids *taskGroupPublishIDs) func() {
 	return func() {
 		t.Helper()
@@ -165,7 +165,7 @@ func taskGroupPublishAsPreview(t *testing.T, ids *taskGroupPublishIDs) func() {
 		name, category := ids.name+"-draft", "Build"
 		taskID := uuid.MustParse("d9bafed4-0b18-4f58-968d-86655b4d2ce9")
 		versionSpec, definitionType, enabled, condition := "2.*", "task", true, "succeeded()"
-		draft, err := clients.TaskAgentClient.AddTaskGroup(clients.Ctx, taskagent.AddTaskGroupArgs{
+		draft, err := clients.TaskAgentClient.AddTaskGroup(context.Background(), taskagent.AddTaskGroupArgs{
 			Project: &ids.project,
 			TaskGroup: &taskagent.TaskGroupCreateParameter{
 				Name: &name, FriendlyName: &name, Category: &category, ParentDefinitionId: &parent,
@@ -192,7 +192,7 @@ func taskGroupPublishAsPreview(t *testing.T, ids *taskGroupPublishIDs) func() {
 			t.Fatalf("the task agent client is a %T", clients.TaskAgentClient)
 		}
 		location := uuid.MustParse(taskGroupPublishTaskGroupLocation)
-		resp, err := impl.Client.Send(clients.Ctx, http.MethodPut, location, "7.1-preview.1",
+		resp, err := impl.Client.Send(context.Background(), http.MethodPut, location, "7.1-preview.1",
 			map[string]string{"project": ids.project}, url.Values{"parentTaskGroupId": {ids.id}},
 			bytes.NewReader(body), "application/json", "application/json", nil)
 		if err != nil {
@@ -266,7 +266,6 @@ func TestAccTaskGroup_publishPreview(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "preview", "true"),
 					checkTaskGroupAPIPreview(node, true),
 					checkTaskGroupExtraReadOnlyAttributes(node),
-					captureTaskGroupEvidence(node),
 				),
 			},
 			{

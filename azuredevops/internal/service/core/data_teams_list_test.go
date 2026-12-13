@@ -21,7 +21,7 @@ import (
 func teamsListTestClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &client.AggregatedClient{CoreClient: m, Ctx: context.Background()}, m
+	return &client.AggregatedClient{CoreClient: m}, m
 }
 
 func teamsListTestPage(n int) *[]adocore.WebApiTeam {
@@ -45,7 +45,7 @@ func TestListTeamsForDataSource_ProjectScopeUsesGetTeams(t *testing.T) {
 		return teamsListTestPage(2), nil
 	})
 
-	got, err := listTeamsForDataSource(agg, teamsListRequest{ProjectID: "proj", Mine: true})
+	got, err := listTeamsForDataSource(context.Background(), agg, teamsListRequest{ProjectID: "proj", Mine: true})
 	require.NoError(t, err)
 	assert.Len(t, got, 2)
 }
@@ -61,7 +61,7 @@ func TestListTeamsForDataSource_OrganisationScopeUsesGetAllTeams(t *testing.T) {
 		return teamsListTestPage(3), nil
 	})
 
-	got, err := listTeamsForDataSource(agg, teamsListRequest{})
+	got, err := listTeamsForDataSource(context.Background(), agg, teamsListRequest{})
 	require.NoError(t, err)
 	assert.Len(t, got, 3)
 }
@@ -83,7 +83,7 @@ func TestListTeamsForDataSource_PagesUntilAShortPage(t *testing.T) {
 		}),
 	)
 
-	got, err := listTeamsForDataSource(agg, teamsListRequest{ProjectID: "proj"})
+	got, err := listTeamsForDataSource(context.Background(), agg, teamsListRequest{ProjectID: "proj"})
 	require.NoError(t, err)
 	assert.Len(t, got, teamListPageSize+5)
 }
@@ -99,7 +99,7 @@ func TestListTeamsForDataSource_PagesTheOrganisationRoute(t *testing.T) {
 		}),
 	)
 
-	got, err := listTeamsForDataSource(agg, teamsListRequest{})
+	got, err := listTeamsForDataSource(context.Background(), agg, teamsListRequest{})
 	require.NoError(t, err)
 	assert.Len(t, got, teamListPageSize)
 }
@@ -114,7 +114,7 @@ func TestListTeamsForDataSource_TopAndSkip(t *testing.T) {
 		return teamsListTestPage(3), nil
 	})
 
-	got, err := listTeamsForDataSource(agg, teamsListRequest{ProjectID: "proj", Top: converter.Int(3), Skip: 7})
+	got, err := listTeamsForDataSource(context.Background(), agg, teamsListRequest{ProjectID: "proj", Top: converter.Int(3), Skip: 7})
 	require.NoError(t, err)
 	assert.Len(t, got, 3)
 }
@@ -135,7 +135,7 @@ func TestListTeamsForDataSource_TopAcrossPages(t *testing.T) {
 		}),
 	)
 
-	got, err := listTeamsForDataSource(agg, teamsListRequest{Top: converter.Int(teamListPageSize + 10)})
+	got, err := listTeamsForDataSource(context.Background(), agg, teamsListRequest{Top: converter.Int(teamListPageSize + 10)})
 	require.NoError(t, err)
 	assert.Len(t, got, teamListPageSize+10)
 }
@@ -145,7 +145,7 @@ func TestListTeamsForDataSource_ReturnsTheListError(t *testing.T) {
 	agg, m := teamsListTestClient(t)
 	m.EXPECT().GetAllTeams(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
-	_, err := listTeamsForDataSource(agg, teamsListRequest{})
+	_, err := listTeamsForDataSource(context.Background(), agg, teamsListRequest{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "boom")
 }

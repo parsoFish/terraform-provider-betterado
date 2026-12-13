@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -10,14 +9,17 @@ import (
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // identitySettingsPollTimeout and identitySettingsPollInterval bound how long a write waits
 // for the service to serve the identity it has just changed: a read straight after the
 // write can still return the old name or properties.
 var (
-	identitySettingsPollTimeout  = 60 * time.Second
-	identitySettingsPollInterval = 2 * time.Second
+	identitySettingsPollTimeout  time.Duration // zero: the retry package's default
+	identitySettingsPollInterval time.Duration // zero: the retry package's default
 )
 
 // identitySettings is what the resource asks the identity to carry.
@@ -102,7 +104,7 @@ func identityWriteSettings(ctx context.Context, c *client.AggregatedClient, id u
 // identityReadSettings reads the identity with the named properties. A nil result with a nil
 // error means the identity does not exist.
 func identityReadSettings(ctx context.Context, c *client.AggregatedClient, id uuid.UUID, props []string) (*identity.Identity, error) {
-	args := identity.ReadIdentityArgs{IdentityId: stringRef(id.String())}
+	args := identity.ReadIdentityArgs{IdentityId: converter.String(id.String())}
 	if len(props) > 0 {
 		filter := identityRecordPropertyFilter(props)
 		args.Properties = &filter
@@ -116,8 +118,6 @@ func identityReadSettings(ctx context.Context, c *client.AggregatedClient, id uu
 	}
 	return rec, nil
 }
-
-func stringRef(s string) *string { return &s }
 
 // identityMismatch compares the identity read back with the written settings and names
 // the first difference, or returns "" when it carries them all.
@@ -157,43 +157,36 @@ func identityMismatch(rec *identity.Identity, s identitySettings) (string, error
 // identityWaitReflected polls the identity until it carries the written settings, the
 // context ends or the timeout passes. It returns the last identity read.
 func identityWaitReflected(ctx context.Context, c *client.AggregatedClient, id uuid.UUID, props []string, s identitySettings) (*identity.Identity, error) {
-	deadline := time.Now().Add(identitySettingsPollTimeout)
-	for {
+	var mismatch string
+	rec, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("identity %s to show the new settings", id),
+		Timeout:  identitySettingsPollTimeout,
+		Interval: identitySettingsPollInterval,
+	}, func(ctx context.Context) (*identity.Identity, bool, error) {
 		rec, err := identityReadSettings(ctx, c, id, props)
 		if err != nil {
-			return nil, fmt.Errorf("reading identity %s after the update: %w", id, err)
+			return nil, false, fmt.Errorf("reading identity %s after the update: %w", id, err)
 		}
-		mismatch, err := identityMismatch(rec, s)
+		mismatch, err = identityMismatch(rec, s)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if mismatch == "" {
-			return rec, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("identity %s did not show the new settings within %s: %s", id, identitySettingsPollTimeout, mismatch)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for identity %s to show the new settings: %w", id, ctx.Err())
-		case <-time.After(identitySettingsPollInterval):
-		}
+		return rec, mismatch == "", nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("identity %s did not show the new settings within %s: %s", id, t.Timeout, mismatch)
+		})
 	}
+	return rec, nil
 }
 
 // identityDescribeError adds the status code and exception type to a service error whose
 // message alone ("identity") does not say what was wrong.
 func identityDescribeError(err error) error {
-	var wrapped azuredevops.WrappedError
-	if !errors.As(err, &wrapped) {
+	status, typeKey, ok := utils.ResponseStatusAndTypeKey(err)
+	if !ok {
 		return err
-	}
-	status, typeKey := 0, ""
-	if wrapped.StatusCode != nil {
-		status = *wrapped.StatusCode
-	}
-	if wrapped.TypeKey != nil {
-		typeKey = *wrapped.TypeKey
 	}
 	return fmt.Errorf("%w (HTTP %d, %s)", err, status, typeKey)
 }

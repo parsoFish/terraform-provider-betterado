@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -59,7 +60,6 @@ func TestAccGroupEntitlement_Create(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "project_entitlements.#", "0"),
 					checkGroupEntitlementLicence("express"),
 					checkGroupEntitlementRuleAttributes(tfNode),
-					captureGroupEntitlementEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must show no diff.
@@ -244,7 +244,7 @@ func TestAccGroupEntitlement_InvalidValues(t *testing.T) {
 			invalid("licensing_source", `"subscription"`, `must be one of`),
 			invalid("msdn_license_type", `"gold"`, `must be one of`),
 			invalid("rule_option", `"sometimes"`, `must be one of`),
-			invalid("project_entitlements", `[{ project_id = "Fabrikam", group_type = "projectReader" }]`, `must be a UUID`),
+			invalid("project_entitlements", `[{ project_id = "Fabrikam", group_type = "projectReader" }]`, `"Fabrikam"\s+given\s+for\s+"project_entitlements\.project_id"\s+is\s+not\s+a\s+UUID`),
 			invalid("project_entitlements", `[{ project_id = "11111111-2222-3333-4444-555555555555", group_type = "custom" }]`, `must be one of`),
 		},
 	})
@@ -279,7 +279,7 @@ func TestAccGroupEntitlement_AAD_Create(t *testing.T) {
 
 // checkGroupEntitlementExists verifies that the group entitlement (1) exists in
 // the state and (2) exists in AzDO.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkGroupEntitlementExists() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources["betterado_group_entitlement.test"]
@@ -352,7 +352,7 @@ func checkGroupEntitlementRuleAttributes(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("failed to build ADO client: %v", err)
 		}
-		rule, err := clients.LicensingRuleClient.GetGroupLicensingRule(clients.Ctx,
+		rule, err := clients.LicensingRuleClient.GetGroupLicensingRule(context.Background(),
 			licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: groupEntitlement.Group.Descriptor})
 		if err != nil && !utils.ResponseWasNotFound(err) {
 			return fmt.Errorf("reading the licensing rule of %s: %v", *groupEntitlement.Group.Descriptor, err)
@@ -395,27 +395,6 @@ func checkGroupEntitlementMsdnLicence(want string) resource.TestCheckFunc {
 		if got := string(*groupEntitlement.LicenseRule.MsdnLicenseType); !strings.EqualFold(got, want) {
 			return fmt.Errorf("the service holds MSDN licence type %q for group entitlement %s, want %q", got, res.Primary.ID, want)
 		}
-		return nil
-	}
-}
-
-// captureGroupEntitlementEvidence performs a real live API GET of the created
-// group entitlement and persists the response as forge demo live-evidence
-// (before the resource is destroyed). Best-effort: a capture failure never
-// fails the test.
-func captureGroupEntitlementEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		groupEntitlement, err := groupEntitlementFetch(res)
-		if err != nil || groupEntitlement == nil {
-			return nil // best-effort: a capture failure does not fail the test
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/memberentitlementmanagement/groupentitlements/%s?api-version=7.1", orgURL, res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-group-entitlement", url, groupEntitlement)
 		return nil
 	}
 }

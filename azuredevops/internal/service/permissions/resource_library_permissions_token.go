@@ -1,11 +1,11 @@
 package permissions
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
@@ -42,13 +42,13 @@ func parseLibraryPermissionsID(id string) (token, principal string, err error) {
 }
 
 // newLibraryPermissionsNamespace opens the library security namespace on the token of a project.
-func newLibraryPermissionsNamespace(c *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
+func newLibraryPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, projectID string) (*securityhelper.SecurityNamespace, error) {
 	token := libraryPermissionsToken(projectID)
 	return securityhelper.NewSecurityNamespace(
-		nil,
+		ctx,
 		c,
 		securityhelper.SecurityNamespaceIDValues.Library,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+		func(_ *client.AggregatedClient) (string, error) {
 			return token, nil
 		},
 	)

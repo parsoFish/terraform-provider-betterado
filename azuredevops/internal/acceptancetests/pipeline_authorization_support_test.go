@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,23 +35,21 @@ func pipelineAuthorizationRequest(attrs map[string]string) (project, resourceTyp
 }
 
 // pipelineAuthorizationLive reads the permissions of a state resource straight from the service.
-func pipelineAuthorizationLive(attrs map[string]string) (*pipelinepermissions.ResourcePipelinePermissions, string, error) {
+func pipelineAuthorizationLive(attrs map[string]string) (*pipelinepermissions.ResourcePipelinePermissions, error) {
 	clients, err := getDirectClient()
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	project, resourceType, resourceID := pipelineAuthorizationRequest(attrs)
-	got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx,
+	got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(context.Background(),
 		pipelinepermissions.GetPipelinePermissionsForResourceArgs{Project: &project, ResourceType: &resourceType, ResourceId: &resourceID})
-	url := fmt.Sprintf("%s/%s/_apis/pipelines/pipelinepermissions/%s/%s?api-version=7.1-preview.1",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, resourceType, resourceID)
-	return got, url, err
+	return got, err
 }
 
 // pipelineAuthorizationAuthorizedLive reports whether the service shows the authorization of a
 // state resource: all pipelines when pipelineID is empty, otherwise that pipeline.
 func pipelineAuthorizationAuthorizedLive(attrs map[string]string) (bool, error) {
-	got, _, err := pipelineAuthorizationLive(attrs)
+	got, err := pipelineAuthorizationLive(attrs)
 	if err != nil {
 		return false, err
 	}
@@ -92,19 +90,17 @@ func pipelineAuthorizationChecks(node, resourceType string, withPipeline bool) r
 	return resource.ComposeTestCheckFunc(checks...)
 }
 
-// pipelineAuthorizationLiveCheck asks the service whether it shows the authorization, and keeps
-// the response as live evidence.
+// pipelineAuthorizationLiveCheck asks the service whether it shows the authorization.
 func pipelineAuthorizationLiveCheck(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
 		if !ok {
 			return fmt.Errorf("resource %s not found in state", node)
 		}
-		got, url, err := pipelineAuthorizationLive(rs.Primary.Attributes)
+		_, err := pipelineAuthorizationLive(rs.Primary.Attributes)
 		if err != nil {
 			return fmt.Errorf("reading the live pipeline permissions of %s: %w", node, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-pipeline-authorization", url, got)
 		authorized, err := pipelineAuthorizationAuthorizedLive(rs.Primary.Attributes)
 		if err != nil {
 			return err

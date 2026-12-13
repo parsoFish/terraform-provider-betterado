@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &feedRecycleBinPackageDataSource{}
@@ -80,11 +81,11 @@ func (d *feedRecycleBinPackageDataSource) Schema(_ context.Context, _ datasource
 			},
 			"project_id": schema.StringAttribute{
 				Optional: true, Description: "The ID of the project the feed belongs to. Omit for an organisation-scoped feed.",
-				Validators: []validator.String{stringIsUUID()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_id": schema.StringAttribute{
 				Required: true, Description: "The ID (UUID) of the package, not its name.",
-				Validators: []validator.String{stringIsUUID()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name":            schema.StringAttribute{Computed: true, Description: "The display name of the package."},
 			"normalized_name": schema.StringAttribute{Computed: true, Description: "The normalized name of the package within its package type."},
@@ -131,7 +132,7 @@ func (d *feedRecycleBinPackageDataSource) Read(ctx context.Context, req datasour
 		resp.Diagnostics.AddError("Invalid package_id", err.Error())
 		return
 	}
-	pkg, err := d.client.FeedClient.GetRecycleBinPackage(d.client.Ctx, feedapi.GetRecycleBinPackageArgs{
+	pkg, err := d.client.FeedClient.GetRecycleBinPackage(ctx, feedapi.GetRecycleBinPackageArgs{
 		FeedId:    &feedID,
 		Project:   nilIfEmpty(state.ProjectID.ValueString()),
 		PackageId: &packageID,

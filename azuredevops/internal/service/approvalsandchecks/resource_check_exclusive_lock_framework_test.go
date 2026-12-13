@@ -156,7 +156,7 @@ func newExclusiveLockTestHarness(t *testing.T) exclusiveLockTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPipelineschecksextrasClient(gomock.NewController(t))
 	return exclusiveLockTestHarness{
-		r:      &ExclusiveLockResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock, Ctx: context.Background()}},
+		r:      &ExclusiveLockResource{client: &client.AggregatedClient{PipelinesChecksClientExtras: mock}},
 		mock:   mock,
 		schema: exclusiveLockTestSchema(t),
 	}

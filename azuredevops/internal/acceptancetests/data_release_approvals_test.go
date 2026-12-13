@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -43,7 +41,6 @@ func TestAccDataReleaseApprovals_Basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "approvals.0.release_environment_id"),
 					resource.TestCheckResourceAttr(node, "approvals.0.release_environment_name", rel.StageName),
 					resource.TestCheckResourceAttrSet(node, "approvals.0.created_on"),
-					captureReleaseApprovalsEvidence(node, rel),
 				),
 			},
 			// Idempotency.
@@ -83,27 +80,4 @@ data "betterado_release_approvals" "test" {
   %[3]s
 }
 `, rel.ProjectID, rel.ReleaseID, extra)
-}
-
-// captureReleaseApprovalsEvidence records the live API response the data source was read from.
-func captureReleaseApprovalsEvidence(node string, rel releaseReadsAccRelease) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		if _, ok := s.RootModule().Resources[node]; !ok {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort evidence
-		}
-		got, err := clients.ReleaseClient.GetApprovals(clients.Ctx, releaseapi.GetApprovalsArgs{
-			Project:          &rel.ProjectID,
-			ReleaseIdsFilter: &[]int{rel.ReleaseID},
-		})
-		if err != nil || got == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/release/approvals?releaseIdsFilter=%d&api-version=7.1", releaseReadsAccReleaseHostURL(), rel.ProjectID, rel.ReleaseID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-approvals", url, got.Value)
-		return nil
-	}
 }

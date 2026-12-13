@@ -233,7 +233,6 @@ func TestAccServiceEndpointOctopusDeploy_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "ignore_ssl_error", "true"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
-					captureSvcEpEvidence("acceptance-resource-octopusdeploy", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

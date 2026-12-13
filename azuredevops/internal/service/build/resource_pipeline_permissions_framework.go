@@ -26,6 +26,7 @@ var (
 	_ resource.Resource                = (*PipelinePermissionsResource)(nil)
 	_ resource.ResourceWithConfigure   = (*PipelinePermissionsResource)(nil)
 	_ resource.ResourceWithImportState = (*PipelinePermissionsResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*PipelinePermissionsResource)(nil)
 )
 
 // PipelinePermissionsResource manages the authoritative set of pipelines authorised to use one
@@ -118,11 +119,13 @@ func (r *PipelinePermissionsResource) Configure(_ context.Context, req resource.
 func (r *PipelinePermissionsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	nonEmpty := []validator.String{stringvalidator.LengthAtLeast(1)}
 	resp.Schema = schema.Schema{
-		Description: "Manages the authoritative set of pipelines that are authorised to use one resource " +
+		Description: "Manages the whole set of pipelines that are authorised to use one resource " +
 			"(service connection, variable group, environment, agent queue, secure file or repository). " +
-			"Applying it authorises exactly the listed pipelines and revokes any other; destroying it " +
+			"It is authoritative: applying it authorises exactly the listed pipelines and revokes every other, " +
+			"including one authorised outside Terraform (a plan warning names those that the plan does not show), and destroying it " +
 			"revokes the authorisations it holds. Do not manage the same resource with " +
-			"`betterado_pipeline_authorization` as well.",
+			"`betterado_pipeline_authorization` as well, which manages one entry of the same set: " +
+			"the two undo each other on every apply.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,

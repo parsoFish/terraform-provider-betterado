@@ -27,7 +27,6 @@ type TestSettingsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTestSettingsDataSource returns a new datasource.DataSource.
 func NewTestSettingsDataSource() datasource.DataSource {
 	return &TestSettingsDataSource{}
 }

@@ -32,7 +32,7 @@ func groupEntitlementsTestClients(t *testing.T) (*azdosdkmocks.MockMemberentitle
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	members := azdosdkmocks.NewMockMemberentitlementmanagementClient(ctrl)
-	return members, &client.AggregatedClient{MemberEntitleManagementClient: members, Ctx: context.Background()}
+	return members, &client.AggregatedClient{MemberEntitleManagementClient: members}
 }
 
 func TestGroupEntitlementsDataSource_Read_MapsEveryField(t *testing.T) {
@@ -51,7 +51,7 @@ func TestGroupEntitlementsDataSource_Read_MapsEveryField(t *testing.T) {
 	inherited := memberentitlementmanagement.ProjectPermissionInheritedValues.NotInherited
 
 	members.EXPECT().
-		GetGroupEntitlements(clients.Ctx, memberentitlementmanagement.GetGroupEntitlementsArgs{}).
+		GetGroupEntitlements(context.Background(), memberentitlementmanagement.GetGroupEntitlementsArgs{}).
 		Return(&[]memberentitlementmanagement.GroupEntitlement{
 			{
 				Id: &id,
@@ -141,7 +141,7 @@ func TestGroupEntitlementsDataSource_Read_MapsEveryField(t *testing.T) {
 
 func TestGroupEntitlementsDataSource_Read_EmptyIsEmptyNotNull(t *testing.T) {
 	members, clients := groupEntitlementsTestClients(t)
-	members.EXPECT().GetGroupEntitlements(clients.Ctx, gomock.Any()).Return(&[]memberentitlementmanagement.GroupEntitlement{}, nil)
+	members.EXPECT().GetGroupEntitlements(context.Background(), gomock.Any()).Return(&[]memberentitlementmanagement.GroupEntitlement{}, nil)
 
 	var out groupEntitlementsDataModel
 	resp := licensingTestRead(t, NewGroupEntitlementsDataSource(), clients, &groupEntitlementsDataModel{}, &out)
@@ -152,7 +152,7 @@ func TestGroupEntitlementsDataSource_Read_EmptyIsEmptyNotNull(t *testing.T) {
 
 func TestGroupEntitlementsDataSource_Read_ServiceErrorIsReturned(t *testing.T) {
 	members, clients := groupEntitlementsTestClients(t)
-	members.EXPECT().GetGroupEntitlements(clients.Ctx, gomock.Any()).Return(nil, errors.New("list refused"))
+	members.EXPECT().GetGroupEntitlements(context.Background(), gomock.Any()).Return(nil, errors.New("list refused"))
 
 	resp := licensingTestRead(t, NewGroupEntitlementsDataSource(), clients, &groupEntitlementsDataModel{}, nil)
 	require.True(t, resp.Diagnostics.HasError())

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -131,7 +132,7 @@ func checkGitPullRequestLiveProperties(want map[string]string) resource.TestChec
 		if err != nil {
 			return err
 		}
-		raw, err := clients.GitReposClient.GetPullRequestProperties(clients.Ctx, git.GetPullRequestPropertiesArgs{
+		raw, err := clients.GitReposClient.GetPullRequestProperties(context.Background(), git.GetPullRequestPropertiesArgs{
 			Project:       converter.String(res.Primary.Attributes["project_id"]),
 			RepositoryId:  converter.String(res.Primary.Attributes["repository_id"]),
 			PullRequestId: converter.Int(id),

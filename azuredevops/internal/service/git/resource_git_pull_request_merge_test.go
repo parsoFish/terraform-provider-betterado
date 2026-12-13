@@ -41,7 +41,7 @@ func TestFlattenGitPullRequest_theMergeFieldsAreMapped(t *testing.T) {
 		Vote: &vote, IsRequired: converter.Bool(true), IsFlagged: converter.Bool(true),
 	}}
 
-	m, diags := flattenGitPullRequest(gitPullRequestModel{}, pr, false)
+	m, diags := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, pr, false)
 	require.False(t, diags.HasError(), "%v", diags)
 
 	assert.Equal(t, "succeeded", m.MergeStatus.ValueString())
@@ -62,7 +62,7 @@ func TestFlattenGitPullRequest_theMergeFieldsAreMapped(t *testing.T) {
 }
 
 func TestFlattenGitPullRequest_aMergeWithoutFailureHasNoFailureFields(t *testing.T) {
-	m, diags := flattenGitPullRequest(gitPullRequestModel{}, gitPullRequestTestAPI(), false)
+	m, diags := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, gitPullRequestTestAPI(), false)
 	require.False(t, diags.HasError())
 	assert.True(t, m.MergeFailureType.IsNull())
 	assert.True(t, m.MergeFailureMessage.IsNull())
@@ -74,7 +74,7 @@ func TestFlattenGitPullRequest_aMergeWithoutFailureHasNoFailureFields(t *testing
 	queued := gitPullRequestTestAPI()
 	queued.MergeStatus = nil
 	queued.LastMergeCommit = nil
-	m, _ = flattenGitPullRequest(gitPullRequestModel{}, queued, false)
+	m, _ = flattenGitPullRequest(context.Background(), gitPullRequestModel{}, queued, false)
 	assert.True(t, m.MergeStatus.IsNull())
 	assert.True(t, m.LastMergeCommitID.IsNull())
 }
@@ -85,19 +85,19 @@ func TestFlattenGitPullRequest_aPullRequestFromAForkNamesTheBranchOfTheFork(t *t
 	pr.SourceRefName = converter.String("refs/pull/7/source")
 	pr.ForkSource = &git.GitForkRef{Name: converter.String("refs/heads/feature"), Repository: &git.GitRepository{Id: &forkID}}
 
-	m, _ := flattenGitPullRequest(gitPullRequestModel{}, pr, false)
+	m, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, pr, false)
 	assert.Equal(t, "refs/heads/feature", m.SourceBranch.ValueString())
 	assert.Equal(t, forkID.String(), m.SourceRepositoryID.ValueString())
 
-	plain, _ := flattenGitPullRequest(gitPullRequestModel{}, gitPullRequestTestAPI(), false)
+	plain, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, gitPullRequestTestAPI(), false)
 	assert.True(t, plain.SourceRepositoryID.IsNull())
 	assert.Equal(t, "refs/heads/feature", plain.SourceBranch.ValueString())
 
 	prev := gitPullRequestTestPlanModel()
 	prev.SourceRepositoryID = types.StringValue(forkID.String())
-	written, _ := flattenGitPullRequest(prev, gitPullRequestTestAPI(), true)
+	written, _ := flattenGitPullRequest(context.Background(), prev, gitPullRequestTestAPI(), true)
 	assert.Equal(t, forkID.String(), written.SourceRepositoryID.ValueString(), "a write response that omits the fork keeps the plan")
-	read, _ := flattenGitPullRequest(prev, gitPullRequestTestAPI(), false)
+	read, _ := flattenGitPullRequest(context.Background(), prev, gitPullRequestTestAPI(), false)
 	assert.True(t, read.SourceRepositoryID.IsNull(), "a read that shows no fork means there is none")
 }
 
@@ -145,22 +145,22 @@ func TestFlattenGitPullRequestMergeOptions(t *testing.T) {
 	planned := gitPullRequestTestMergeOptions(t, types.BoolValue(true), types.BoolUnknown(), types.BoolUnknown())
 
 	t.Run("a write response without options keeps the plan and settles what it left open", func(t *testing.T) {
-		got, diags := flattenGitPullRequestMergeOptions(planned, nil, true)
+		got, diags := flattenGitPullRequestMergeOptions(context.Background(), planned, nil, true)
 		require.False(t, diags.HasError())
 		assert.True(t, got.Attributes()["conflict_authorship_commits"].(types.Bool).ValueBool())
 		assert.False(t, got.Attributes()["disable_renames"].(types.Bool).IsUnknown())
 		assert.False(t, got.Attributes()["disable_renames"].(types.Bool).ValueBool())
 	})
 	t.Run("a read without options means the service has none", func(t *testing.T) {
-		got, _ := flattenGitPullRequestMergeOptions(planned, nil, false)
+		got, _ := flattenGitPullRequestMergeOptions(context.Background(), planned, nil, false)
 		assert.True(t, got.IsNull())
 	})
 	t.Run("a plan that is unknown stays null for a write response without options", func(t *testing.T) {
-		got, _ := flattenGitPullRequestMergeOptions(types.ObjectUnknown(gitPullRequestMergeOptionsAttrTypes), nil, true)
+		got, _ := flattenGitPullRequestMergeOptions(context.Background(), types.ObjectUnknown(gitPullRequestMergeOptionsAttrTypes), nil, true)
 		assert.True(t, got.IsNull())
 	})
 	t.Run("the service's values replace the stored ones", func(t *testing.T) {
-		got, diags := flattenGitPullRequestMergeOptions(planned, &git.GitPullRequestMergeOptions{
+		got, diags := flattenGitPullRequestMergeOptions(context.Background(), planned, &git.GitPullRequestMergeOptions{
 			DisableRenames: converter.Bool(true), ConflictAuthorshipCommits: converter.Bool(false),
 		}, false)
 		require.False(t, diags.HasError())
@@ -171,7 +171,7 @@ func TestFlattenGitPullRequestMergeOptions(t *testing.T) {
 }
 
 func TestGitPullRequestWithMergeState_takesTheLatestRead(t *testing.T) {
-	m, _ := flattenGitPullRequest(gitPullRequestModel{}, gitPullRequestTestAPI(), false)
+	m, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, gitPullRequestTestAPI(), false)
 	latest := gitPullRequestTestAPI()
 	failure := git.PullRequestMergeFailureTypeValues.Unknown
 	latest.MergeFailureType = &failure

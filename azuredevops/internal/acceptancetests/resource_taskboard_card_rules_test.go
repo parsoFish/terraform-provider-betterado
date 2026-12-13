@@ -32,6 +32,7 @@ resource "betterado_taskboard_card_rules" "test" {
 // 405), so the test asserts what Terraform records and that the service accepted
 // each write; it cannot read the rules back, and the resource cannot be imported.
 func TestAccTaskboardCardRules_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -69,7 +70,7 @@ func TestAccTaskboardCardRules_basic(t *testing.T) {
       settings = { "background-color" = "#ffcccc" }
     },`
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             taskboardCardCheckTeamDestroyed,
@@ -111,10 +112,11 @@ func TestAccTaskboardCardRules_basic(t *testing.T) {
 // TestAccTaskboardCardRules_rejectsAFilterOnATagColourRule expects the plan-time
 // refusal of a tag colour rule that carries a filter.
 func TestAccTaskboardCardRules_rejectsAFilterOnATagColourRule(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{

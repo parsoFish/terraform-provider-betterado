@@ -36,7 +36,7 @@ func newElasticPoolDataHarness(t *testing.T) elasticPoolDataHarness {
 
 func (h elasticPoolDataHarness) read(t *testing.T, name types.String, poolID types.Int64) (*datasource.ReadResponse, elasticPoolDataModel) {
 	t.Helper()
-	d := &ElasticPoolDataSource{client: &client.AggregatedClient{ElasticClient: h.elastc, TaskAgentClient: h.agents, Ctx: context.Background()}}
+	d := &ElasticPoolDataSource{client: &client.AggregatedClient{ElasticClient: h.elastc, TaskAgentClient: h.agents}}
 	var sch datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sch)
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)

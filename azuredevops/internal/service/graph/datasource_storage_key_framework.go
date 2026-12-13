@@ -86,7 +86,7 @@ func (d *storageKeyDataSource) Read(ctx context.Context, req datasource.ReadRequ
 
 	descriptor := model.Descriptor.ValueString()
 
-	storageKey, err := d.client.GraphClient.GetStorageKey(d.client.Ctx, graphapi.GetStorageKeyArgs{
+	storageKey, err := d.client.GraphClient.GetStorageKey(ctx, graphapi.GetStorageKeyArgs{
 		SubjectDescriptor: converter.String(descriptor),
 	})
 	if err != nil {

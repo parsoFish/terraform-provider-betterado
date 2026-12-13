@@ -60,10 +60,10 @@ func se28Cases() []se28Case {
 		{
 			name:        "chef",
 			newResource: NewServiceEndpointChefResource,
-			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*ServiceEndpointChefResource).client = c },
+			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*endpointResource).client = c },
 			newDS:       NewServiceEndpointChefDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointChefDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType:   "chef",
 			wantScheme: "UsernamePassword",
@@ -100,11 +100,11 @@ func se28Cases() []se28Case {
 			name:        "dockerhost",
 			newResource: NewServiceEndpointDockerhostResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointDockerhostResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointDockerhostDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointDockerhostDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType:   "dockerhost",
 			wantScheme: "Certificate",
@@ -139,11 +139,11 @@ func se28Cases() []se28Case {
 			name:        "github_enterprise_cloud",
 			newResource: NewServiceEndpointGitHubEnterpriseCloudResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointGitHubEnterpriseCloudResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointGitHubEnterpriseCloudDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointGitHubEnterpriseCloudDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType:   "githubproximapipelines",
 			wantScheme: "OAuth2",
@@ -182,11 +182,11 @@ func se28Cases() []se28Case {
 			name:        "oci_terraform",
 			newResource: NewServiceEndpointOCITerraformResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointOCITerraformResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointOCITerraformDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointOCITerraformDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType:   "OracleCloudInfrastructureServiceEndpoint",
 			wantScheme: "None",

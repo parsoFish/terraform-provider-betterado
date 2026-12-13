@@ -15,8 +15,8 @@ import (
 
 const (
 	poolListPageSize = 500
-	// poolMaxListPages bounds the walk of the deleted-project list (the organisation
-	// limit is 1000 projects) so a service that never ends the list cannot hang a test.
+	// poolMaxListPages bounds the walk of the project list (the organisation limit is
+	// 1000 projects) so a service that never ends the list cannot hang a test.
 	poolMaxListPages = 50
 )
 
@@ -25,42 +25,9 @@ type sdkPoolAPI struct {
 	client *client.AggregatedClient
 }
 
-func (a *sdkPoolAPI) ListDeleted(ctx context.Context) ([]poolProject, error) {
-	var out []poolProject
-	var token *int
-	for page := 0; page < poolMaxListPages; page++ {
-		resp, err := a.client.CoreClient.GetProjects(ctx, core.GetProjectsArgs{
-			StateFilter:       converter.ToPtr(core.ProjectStateValues.Deleted),
-			Top:               converter.Int(poolListPageSize),
-			ContinuationToken: token,
-		})
-		if err != nil {
-			return nil, err
-		}
-		for _, ref := range resp.Value {
-			if ref.Id == nil || ref.Name == nil {
-				continue
-			}
-			project := poolProject{ID: *ref.Id, Name: *ref.Name}
-			if ref.LastUpdateTime != nil {
-				project.LastUpdate = ref.LastUpdateTime.Time
-			}
-			out = append(out, project)
-		}
-		if resp.ContinuationToken == "" {
-			return out, nil
-		}
-		next, err := strconv.Atoi(resp.ContinuationToken)
-		if err != nil {
-			return nil, fmt.Errorf("continuation token %q: %w", resp.ContinuationToken, err)
-		}
-		token = &next
-	}
-	return nil, fmt.Errorf("the deleted-project list did not end after %d pages", poolMaxListPages)
-}
-
 // ListLive walks the list of wellFormed projects and keeps only those whose name is a
-// standing or a fixture name: no other project's name leaves this function.
+// standing or a fixture name: no other project's name leaves this function. It reads
+// names and counts; nothing else about the other projects is kept.
 func (a *sdkPoolAPI) ListLive(ctx context.Context) (poolLiveProjects, error) {
 	var out poolLiveProjects
 	var token *int
@@ -90,15 +57,6 @@ func (a *sdkPoolAPI) ListLive(ctx context.Context) (poolLiveProjects, error) {
 		token = &next
 	}
 	return poolLiveProjects{}, fmt.Errorf("the live-project list did not end after %d pages", poolMaxListPages)
-}
-
-func (a *sdkPoolAPI) Restore(ctx context.Context, id uuid.UUID, name string) error {
-	state := core.ProjectStateValues.WellFormed
-	_, err := a.client.CoreClient.UpdateProject(ctx, core.UpdateProjectArgs{
-		ProjectId:     &id,
-		ProjectUpdate: &core.TeamProject{Name: &name, State: &state},
-	})
-	return err
 }
 
 func (a *sdkPoolAPI) Get(ctx context.Context, id uuid.UUID) (*poolProjectInfo, error) {
@@ -143,11 +101,6 @@ func (a *sdkPoolAPI) RenameTeam(ctx context.Context, projectID uuid.UUID, teamID
 	return err
 }
 
-func (a *sdkPoolAPI) SoftDelete(ctx context.Context, id uuid.UUID) error {
-	_, err := a.client.CoreClient.QueueDeleteProject(ctx, core.QueueDeleteProjectArgs{ProjectId: &id})
-	return err
-}
-
 func (a *sdkPoolAPI) ListTeams(ctx context.Context, projectID uuid.UUID) ([]poolTeam, error) {
 	project := projectID.String()
 	var out []poolTeam
@@ -171,15 +124,6 @@ func (a *sdkPoolAPI) ListTeams(ctx context.Context, projectID uuid.UUID) ([]pool
 		}
 	}
 	return nil, fmt.Errorf("the team list did not end after %d pages", poolMaxListPages)
-}
-
-func (a *sdkPoolAPI) RestoreOnly(ctx context.Context, id uuid.UUID) error {
-	state := core.ProjectStateValues.WellFormed
-	_, err := a.client.CoreClient.UpdateProject(ctx, core.UpdateProjectArgs{
-		ProjectId:     &id,
-		ProjectUpdate: &core.TeamProject{State: &state},
-	})
-	return err
 }
 
 func (a *sdkPoolAPI) RenameProject(ctx context.Context, id uuid.UUID, name string) error {

@@ -62,7 +62,7 @@ func agentPoolPermissionsSpec() scopedPermissionsSpec {
 			if err != nil {
 				return nil, fmt.Errorf("token %q is neither %s/<pool id> nor %s/<project id>[/<queue id>]", token, agentPoolPermissionsPoolPrefix, agentPoolPermissionsQueuePrefix)
 			}
-			if !scopedPermissionsUUID.MatchString(parts[0]) {
+			if !permissionsUUIDRegex.MatchString(parts[0]) {
 				return nil, fmt.Errorf("token %q: %q is not a project id", token, parts[0])
 			}
 			scope := map[string]string{"project_id": parts[0]}

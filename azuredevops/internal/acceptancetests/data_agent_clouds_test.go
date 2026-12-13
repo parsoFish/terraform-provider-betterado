@@ -3,9 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -57,7 +56,7 @@ func checkAgentCloudsMatchTheService(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the client: %w", err)
 		}
-		clouds, err := clients.TaskAgentClient.GetAgentClouds(clients.Ctx, taskagent.GetAgentCloudsArgs{})
+		clouds, err := clients.TaskAgentClient.GetAgentClouds(context.Background(), taskagent.GetAgentCloudsArgs{})
 		if err != nil || clouds == nil {
 			return fmt.Errorf("reading the agent clouds: %v", err)
 		}
@@ -76,8 +75,6 @@ func checkAgentCloudsMatchTheService(tfNode string) resource.TestCheckFunc {
 				return fmt.Errorf("%sshared_secret must never be exposed", prefix)
 			}
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-agent-clouds", orgURL+"/_apis/distributedtask/agentclouds?api-version=7.1-preview.1", *clouds)
 		return nil
 	}
 }

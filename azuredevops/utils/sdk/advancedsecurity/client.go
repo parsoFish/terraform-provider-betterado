@@ -67,32 +67,26 @@ func (u UnavailableClient) err() error {
 	return errUnavailable
 }
 
-// GetOrganizationEnablement implements Client.
 func (u UnavailableClient) GetOrganizationEnablement(context.Context) (*ScopeEnablement, error) {
 	return nil, u.err()
 }
 
-// UpdateOrganizationEnablement implements Client.
 func (u UnavailableClient) UpdateOrganizationEnablement(context.Context, ScopeEnablementUpdate) error {
 	return u.err()
 }
 
-// GetProjectEnablement implements Client.
 func (u UnavailableClient) GetProjectEnablement(context.Context, string) (*ScopeEnablement, error) {
 	return nil, u.err()
 }
 
-// UpdateProjectEnablement implements Client.
 func (u UnavailableClient) UpdateProjectEnablement(context.Context, string, ScopeEnablementUpdate) error {
 	return u.err()
 }
 
-// GetRepositoryEnablement implements Client.
 func (u UnavailableClient) GetRepositoryEnablement(context.Context, string, string) (*RepoEnablement, error) {
 	return nil, u.err()
 }
 
-// UpdateRepositoryEnablement implements Client.
 func (u UnavailableClient) UpdateRepositoryEnablement(context.Context, string, string, RepoEnablement) error {
 	return u.err()
 }
@@ -136,7 +130,6 @@ func (c *ClientImpl) patch(ctx context.Context, locationID string, route map[str
 	return nil
 }
 
-// GetOrganizationEnablement implements Client.
 func (c *ClientImpl) GetOrganizationEnablement(ctx context.Context) (*ScopeEnablement, error) {
 	var out ScopeEnablement
 	if err := c.get(ctx, orgEnablementLocationID, nil, &out); err != nil {
@@ -145,12 +138,10 @@ func (c *ClientImpl) GetOrganizationEnablement(ctx context.Context) (*ScopeEnabl
 	return &out, nil
 }
 
-// UpdateOrganizationEnablement implements Client.
 func (c *ClientImpl) UpdateOrganizationEnablement(ctx context.Context, update ScopeEnablementUpdate) error {
 	return c.patch(ctx, orgEnablementLocationID, nil, update)
 }
 
-// GetProjectEnablement implements Client.
 func (c *ClientImpl) GetProjectEnablement(ctx context.Context, project string) (*ScopeEnablement, error) {
 	if err := requireSegment("project", project); err != nil {
 		return nil, err
@@ -162,7 +153,6 @@ func (c *ClientImpl) GetProjectEnablement(ctx context.Context, project string) (
 	return &out, nil
 }
 
-// UpdateProjectEnablement implements Client.
 func (c *ClientImpl) UpdateProjectEnablement(ctx context.Context, project string, update ScopeEnablementUpdate) error {
 	if err := requireSegment("project", project); err != nil {
 		return err
@@ -170,7 +160,6 @@ func (c *ClientImpl) UpdateProjectEnablement(ctx context.Context, project string
 	return c.patch(ctx, projectEnablementLocationID, map[string]string{"project": project}, update)
 }
 
-// GetRepositoryEnablement implements Client.
 func (c *ClientImpl) GetRepositoryEnablement(ctx context.Context, project, repository string) (*RepoEnablement, error) {
 	if err := requireSegment("project", project); err != nil {
 		return nil, err
@@ -185,7 +174,6 @@ func (c *ClientImpl) GetRepositoryEnablement(ctx context.Context, project, repos
 	return &out, nil
 }
 
-// UpdateRepositoryEnablement implements Client.
 func (c *ClientImpl) UpdateRepositoryEnablement(ctx context.Context, project, repository string, update RepoEnablement) error {
 	if err := requireSegment("project", project); err != nil {
 		return err

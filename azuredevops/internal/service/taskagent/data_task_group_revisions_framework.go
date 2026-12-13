@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentlibrary"
 )
 
@@ -67,12 +68,12 @@ func (d *TaskGroupRevisionsDataSource) Schema(_ context.Context, _ datasource.Sc
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project the task group belongs to.",
-				Validators:  []validator.String{variableGroupUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"task_group_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the task group.",
-				Validators:  []validator.String{variableGroupUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"revisions": schema.ListNestedAttribute{
 				Computed:    true,

@@ -26,7 +26,6 @@ type TestFlakySettingsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTestFlakySettingsDataSource returns a new datasource.DataSource.
 func NewTestFlakySettingsDataSource() datasource.DataSource {
 	return &TestFlakySettingsDataSource{}
 }

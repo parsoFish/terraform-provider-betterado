@@ -17,6 +17,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -77,7 +78,7 @@ func (r *DeploymentGroupResource) Schema(_ context.Context, _ resource.SchemaReq
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{variableGroupUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -198,7 +199,7 @@ func (r *DeploymentGroupResource) Create(ctx context.Context, req resource.Creat
 		createParams.PoolId = &poolID
 	}
 
-	created, err := r.client.TaskAgentClient.AddDeploymentGroup(r.client.Ctx, taskagent.AddDeploymentGroupArgs{
+	created, err := r.client.TaskAgentClient.AddDeploymentGroup(ctx, taskagent.AddDeploymentGroupArgs{
 		Project:         &projectID,
 		DeploymentGroup: createParams,
 	})
@@ -247,7 +248,7 @@ func (r *DeploymentGroupResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -285,7 +286,7 @@ func (r *DeploymentGroupResource) Update(ctx context.Context, req resource.Updat
 	name := plan.Name.ValueString()
 	description := plan.Description.ValueString()
 
-	updated, err := r.client.TaskAgentClient.UpdateDeploymentGroup(r.client.Ctx, taskagent.UpdateDeploymentGroupArgs{
+	updated, err := r.client.TaskAgentClient.UpdateDeploymentGroup(ctx, taskagent.UpdateDeploymentGroupArgs{
 		Project:           &projectID,
 		DeploymentGroupId: &deploymentGroupID,
 		DeploymentGroup: &taskagent.DeploymentGroupUpdateParameter{
@@ -333,7 +334,7 @@ func (r *DeploymentGroupResource) Delete(ctx context.Context, req resource.Delet
 
 	projectID := model.ProjectID.ValueString()
 
-	if err := r.client.TaskAgentClient.DeleteDeploymentGroup(r.client.Ctx, taskagent.DeleteDeploymentGroupArgs{
+	if err := r.client.TaskAgentClient.DeleteDeploymentGroup(ctx, taskagent.DeleteDeploymentGroupArgs{
 		Project:           &projectID,
 		DeploymentGroupId: &deploymentGroupID,
 	}); err != nil {
@@ -354,7 +355,7 @@ func (r *DeploymentGroupResource) ImportState(ctx context.Context, req resource.
 		ID:        types.StringValue(dgIDStr),
 		ProjectID: types.StringValue(projectID),
 	}
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -368,7 +369,7 @@ func (r *DeploymentGroupResource) ImportState(ctx context.Context, req resource.
 
 // fetchDeploymentGroup reads the deployment group (with its target tags). A group that
 // does not exist yields a nil group and no diagnostic.
-func (r *DeploymentGroupResource) fetchDeploymentGroup(model *deploymentGroupModel) (*taskagent.DeploymentGroup, diag.Diagnostics) {
+func (r *DeploymentGroupResource) fetchDeploymentGroup(ctx context.Context, model *deploymentGroupModel) (*taskagent.DeploymentGroup, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	deploymentGroupID, err := strconv.Atoi(model.ID.ValueString())
@@ -380,7 +381,7 @@ func (r *DeploymentGroupResource) fetchDeploymentGroup(model *deploymentGroupMod
 	projectID := model.ProjectID.ValueString()
 	expand := taskagent.DeploymentGroupExpandsValues.Tags
 
-	dg, err := r.client.TaskAgentClient.GetDeploymentGroup(r.client.Ctx, taskagent.GetDeploymentGroupArgs{
+	dg, err := r.client.TaskAgentClient.GetDeploymentGroup(ctx, taskagent.GetDeploymentGroupArgs{
 		Project:           &projectID,
 		DeploymentGroupId: &deploymentGroupID,
 		Expand:            &expand,
@@ -399,8 +400,8 @@ func (r *DeploymentGroupResource) fetchDeploymentGroup(model *deploymentGroupMod
 
 // readIntoModel fetches the deployment group by ID and project_id in model and populates model fields.
 // If the resource is not found (404), model.ID is set to null (triggers removal).
-func (r *DeploymentGroupResource) readIntoModel(model *deploymentGroupModel) diag.Diagnostics {
-	dg, diags := r.fetchDeploymentGroup(model)
+func (r *DeploymentGroupResource) readIntoModel(ctx context.Context, model *deploymentGroupModel) diag.Diagnostics {
+	dg, diags := r.fetchDeploymentGroup(ctx, model)
 	if diags.HasError() {
 		return diags
 	}

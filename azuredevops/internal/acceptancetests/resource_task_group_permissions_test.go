@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +79,57 @@ func TestAccTaskGroupPermissions_basic(t *testing.T) {
 	})
 }
 
+// TestAccTaskGroupPermissions_replace proves what replace does: with replace = false a permission the
+// configuration stops naming is kept, with replace = true it is cleared from the principal's entry. The
+// replace = true step is written in mixed case, which must not show a change on the next plan.
+func TestAccTaskGroupPermissions_replace(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	groupName := testutils.GenerateResourceName()
+	tfNode := "betterado_task_group_permissions.test"
+	var remember tgpIdentity
+	replaced := hclTaskGroupPermissionsExtra(name, groupName, "replace = true", map[string]string{"Administer": "Allow"})
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             tgpCheckDestroyed(&remember),
+		Steps: []resource.TestStep{
+			{
+				Config: hclTaskGroupPermissionsExtra(name, groupName, "replace = false", map[string]string{"Administer": "allow", "Edit": "deny"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "false"),
+					tgpCheckLive(tfNode, map[string]string{"Administer": "allow", "Edit": "deny"}, &remember),
+				),
+			},
+			{
+				// Merge: Edit is no longer named and is left as it is.
+				Config: hclTaskGroupPermissionsExtra(name, groupName, "replace = false", map[string]string{"Administer": "allow"}),
+				Check:  tgpCheckLive(tfNode, map[string]string{"Administer": "allow", "Edit": "deny"}, &remember),
+			},
+			{
+				// Replace: whatever the configuration does not name is cleared from the entry.
+				Config: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "true"),
+					resource.TestCheckResourceAttr(tfNode, "permissions.Administer", "Allow"),
+					tgpCheckLive(tfNode, map[string]string{"Administer": "allow", "Edit": "notset"}, &remember),
+				),
+			},
+			{
+				Config:             replaced,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 func hclTaskGroupPermissions(name, groupName string, permissions map[string]string) string {
+	return hclTaskGroupPermissionsExtra(name, groupName, "", permissions)
+}
+
+// hclTaskGroupPermissionsExtra is hclTaskGroupPermissions with more arguments of the resource, such as replace.
+func hclTaskGroupPermissionsExtra(name, groupName, extra string, permissions map[string]string) string {
 	var lines []string
 	for action, value := range permissions {
 		lines = append(lines, fmt.Sprintf("    %s = %q", action, value))
@@ -118,12 +168,13 @@ resource "betterado_task_group_permissions" "test" {
   project_id    = betterado_task_group.test.project_id
   task_group_id = betterado_task_group.test.id
   principal     = betterado_group.test.descriptor
+  %[5]s
 
   permissions = {
 %[4]s
   }
 }
-`, name, groupName, SharedFixtureProjectName, strings.Join(lines, "\n"))
+`, name, groupName, SharedFixtureProjectName, strings.Join(lines, "\n"), extra)
 }
 
 const (
@@ -145,7 +196,7 @@ type tgpACE struct {
 // alone, so the check does not depend on the code of the resource under test.
 func tgpReadACE(clients *client.AggregatedClient, token, identityDescriptor string) (tgpACE, error) {
 	namespaceID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.MetaTask)
-	acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+	acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &token,
 		Descriptors:         &identityDescriptor,
@@ -166,7 +217,7 @@ func tgpReadACE(clients *client.AggregatedClient, token, identityDescriptor stri
 // tgpActionBits maps the action names of the MetaTask namespace to their bits.
 func tgpActionBits(clients *client.AggregatedClient) (map[string]int, error) {
 	namespaceID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.MetaTask)
-	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
+	namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +245,7 @@ func tgpCheckLive(tfNode string, want map[string]string, remember *tgpIdentity) 
 			return fmt.Errorf("building direct client: %v", err)
 		}
 		subject := res.Primary.Attributes["principal"]
-		identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
+		identities, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
 		if err != nil || identities == nil || len(*identities) != 1 || (*identities)[0].Descriptor == nil {
 			return fmt.Errorf("resolving the identity of %s: %v", subject, err)
 		}
@@ -222,9 +273,6 @@ func tgpCheckLive(tfNode string, want map[string]string, remember *tgpIdentity) 
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), securityhelper.SecurityNamespaceIDValues.MetaTask, token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-task-group-permissions", url, ace)
 		return nil
 	}
 }

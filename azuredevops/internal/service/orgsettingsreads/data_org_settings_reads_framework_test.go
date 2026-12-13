@@ -23,7 +23,6 @@ const orgSettingsReadsTestOrg = "https://dev.azure.com/contoso"
 type orgSettingsReadsFake struct {
 	streams       []readsclient.AuditStream
 	registrations []readsclient.OAuthAppRegistration
-	entra         *readsclient.EntraAppInfo
 	policy        *readsclient.PolicyInformation
 	err           error
 	askedFor      []string
@@ -37,22 +36,13 @@ func (f *orgSettingsReadsFake) ListOAuthAppRegistrations(context.Context) ([]rea
 	return f.registrations, f.err
 }
 
-func (f *orgSettingsReadsFake) GetEntraAppInfo(context.Context) (*readsclient.EntraAppInfo, error) {
-	return f.entra, f.err
-}
-
 func (f *orgSettingsReadsFake) GetOrganizationPolicyInformation(_ context.Context, name string) (*readsclient.PolicyInformation, error) {
 	f.askedFor = append(f.askedFor, "organization:"+name)
 	return f.policy, f.err
 }
 
-func (f *orgSettingsReadsFake) GetTenantPolicyInformation(_ context.Context, name string) (*readsclient.PolicyInformation, error) {
-	f.askedFor = append(f.askedFor, "tenant:"+name)
-	return f.policy, f.err
-}
-
 func orgSettingsReadsAggregate(fake readsclient.Client) *client.AggregatedClient {
-	return &client.AggregatedClient{OrgSettingsReadsClient: fake, OrganizationURL: orgSettingsReadsTestOrg, Ctx: context.Background()}
+	return &client.AggregatedClient{OrgSettingsReadsClient: fake, OrganizationURL: orgSettingsReadsTestOrg}
 }
 
 // orgSettingsReadsRead configures the data source with c (when not nil), reads
@@ -93,9 +83,7 @@ func TestOrgSettingsReadsDataSources_Metadata(t *testing.T) {
 	want := map[string]datasource.DataSource{
 		"betterado_audit_streams":                   NewAuditStreamsDataSource(),
 		"betterado_oauth_app_registrations":         NewOAuthAppRegistrationsDataSource(),
-		"betterado_entra_app_info":                  NewEntraAppInfoDataSource(),
 		"betterado_organization_policy_information": NewOrganizationPolicyInformationDataSource(),
-		"betterado_tenant_policy_information":       NewTenantPolicyInformationDataSource(),
 	}
 	for name, ds := range want {
 		var resp datasource.MetadataResponse
@@ -108,9 +96,7 @@ func TestOrgSettingsReadsDataSources_NeedAConfiguredClient(t *testing.T) {
 	for name, ds := range map[string]datasource.DataSource{
 		"audit":        NewAuditStreamsDataSource(),
 		"registration": NewOAuthAppRegistrationsDataSource(),
-		"entra":        NewEntraAppInfoDataSource(),
 		"org policy":   NewOrganizationPolicyInformationDataSource(),
-		"tenant":       NewTenantPolicyInformationDataSource(),
 	} {
 		resp := orgSettingsReadsRead(t, ds, nil, map[string]tftypes.Value{"policy_name": tftypes.NewValue(tftypes.String, "Policy.X")})
 		assert.True(t, resp.Diagnostics.HasError(), name)
@@ -124,9 +110,7 @@ func TestOrgSettingsReadsDataSources_ReturnTheClientError(t *testing.T) {
 	for name, ds := range map[string]datasource.DataSource{
 		"audit":        NewAuditStreamsDataSource(),
 		"registration": NewOAuthAppRegistrationsDataSource(),
-		"entra":        NewEntraAppInfoDataSource(),
 		"org policy":   NewOrganizationPolicyInformationDataSource(),
-		"tenant":       NewTenantPolicyInformationDataSource(),
 	} {
 		resp := orgSettingsReadsRead(t, ds, c, policy)
 		require.True(t, resp.Diagnostics.HasError(), name)
@@ -203,30 +187,12 @@ func TestOAuthAppRegistrationsDataSource_NoRegistrationsIsAnEmptyList(t *testing
 	assert.Empty(t, regs)
 }
 
-func TestEntraAppInfoDataSource_ExposesTheAnswer(t *testing.T) {
-	fake := &orgSettingsReadsFake{entra: &readsclient.EntraAppInfo{JSON: `{"appId":"abc","n":{"x":1}}`, Properties: map[string]string{"appId": "abc"}}}
-	resp := orgSettingsReadsRead(t, NewEntraAppInfoDataSource(), orgSettingsReadsAggregate(fake), nil)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, orgSettingsReadsTestOrg, orgSettingsReadsString(resp, "id"))
-	assert.JSONEq(t, `{"appId":"abc","n":{"x":1}}`, orgSettingsReadsString(resp, "info_json"))
-	var props map[string]string
-	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("properties"), &props).HasError())
-	assert.Equal(t, map[string]string{"appId": "abc"}, props)
-}
-
-func TestEntraAppInfoDataSource_AnAnswerWithoutABodyIsAnError(t *testing.T) {
-	resp := orgSettingsReadsRead(t, NewEntraAppInfoDataSource(), orgSettingsReadsAggregate(&orgSettingsReadsFake{}), nil)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "No Entra app info")
-}
-
 func TestPolicyInformationDataSources_ReadByName(t *testing.T) {
 	cases := map[string]struct {
 		ds     datasource.DataSource
 		prefix string
 	}{
 		"organization": {NewOrganizationPolicyInformationDataSource(), "organization:"},
-		"tenant":       {NewTenantPolicyInformationDataSource(), "tenant:"},
 	}
 	for name, tc := range cases {
 		fake := &orgSettingsReadsFake{policy: &readsclient.PolicyInformation{Name: "Policy.AllowAnonymousAccess", Description: "controls public projects", MoreInfoLink: "https://learn.example/x"}}
@@ -255,7 +221,7 @@ func TestPolicyInformationDataSources_ADescriptionlessAnswerIsNotKnown(t *testin
 
 func TestPolicyInformationDataSources_PolicyNameValidator(t *testing.T) {
 	var schemaResp datasource.SchemaResponse
-	NewTenantPolicyInformationDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
+	NewOrganizationPolicyInformationDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 	attr := schemaResp.Schema.Attributes["policy_name"]
 	require.True(t, attr.IsRequired())
 	for _, ok := range []string{"Policy.AllowAnonymousAccess", "AllowOrgAccessOutsideTenant", "a-b_c.1"} {

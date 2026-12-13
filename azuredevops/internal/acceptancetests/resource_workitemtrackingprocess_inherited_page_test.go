@@ -3,9 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -42,7 +41,6 @@ func TestAccWorkitemtrackingprocessInheritedPage_Basic(t *testing.T) {
 				},
 				Check: resource.ComposeTestCheckFunc(
 					checkInheritedPageLive(tfNode, "Custom label"),
-					captureInheritedPageEvidence(tfNode),
 				),
 			},
 			{
@@ -196,9 +194,7 @@ func removedWorkItemType(workItemTypeName string, processName string) string {
 
 func checkPageLabelReverted(processIdStr *string, witRefName *string, pageId *string, customLabel string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		// Use testutils.GetDirectClient() rather than testutils.GetProvider().Meta()
-		// — the mux ProtoV6ProviderFactories path does not configure the SDKv2
-		// singleton, so Meta() would be nil.
+		// Build the client with testutils.GetDirectClient() from the env vars.
 		clients, err := testutils.GetDirectClient()
 		if err != nil {
 			return fmt.Errorf("building client: %w", err)
@@ -209,7 +205,7 @@ func checkPageLabelReverted(processIdStr *string, witRefName *string, pageId *st
 			return fmt.Errorf("invalid process_id: %w", err)
 		}
 
-		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 			ProcessId:  &processId,
 			WitRefName: witRefName,
 			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
@@ -283,7 +279,7 @@ func checkInheritedPageLive(tfNode, label string) resource.TestCheckFunc {
 			return fmt.Errorf("invalid process_id: %w", err)
 		}
 		witRefName := res.Primary.Attributes["work_item_type_id"]
-		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(), workitemtrackingprocess.GetProcessWorkItemTypeArgs{
 			ProcessId:  &processID,
 			WitRefName: &witRefName,
 			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
@@ -315,34 +311,4 @@ func checkInheritedPageLive(tfNode, label string) resource.TestCheckFunc {
 
 func checkInheritedPageDestroyed(s *terraform.State) error {
 	return testutils.EventuallyGone(func() error { return testutils.CheckProcessDestroyed(s) })
-}
-
-func captureInheritedPageEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		clients, err := testutils.GetDirectClient()
-		if err != nil {
-			return nil
-		}
-		processID, err := uuid.Parse(res.Primary.Attributes["process_id"])
-		if err != nil {
-			return nil
-		}
-		witRefName := res.Primary.Attributes["work_item_type_id"]
-		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-			ProcessId:  &processID,
-			WitRefName: &witRefName,
-			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
-		})
-		if err != nil || wit == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s?$expand=layout&api-version=7.1-preview.2", orgURL, processID, witRefName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-inherited-page", url, wit)
-		return nil
-	}
 }

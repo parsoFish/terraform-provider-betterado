@@ -212,15 +212,16 @@ func TestServiceDefinitionResource_ImportStateParsesTheID(t *testing.T) {
 	f := newServiceDefinitionFake()
 	r, sr := serviceDefinitionResourceFor(t, f)
 	resp := &resource.ImportStateResponse{State: tfsdk.State{Schema: sr.Schema, Raw: tftypes.NewValue(sr.Schema.Type().TerraformType(context.Background()), nil)}}
-	r.ImportState(context.Background(), resource.ImportStateRequest{ID: "Contoso/Widgets/" + serviceDefinitionIdentifier().String()}, resp)
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: "ContosoWidgets/" + serviceDefinitionIdentifier().String()}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var typ, ident types.String
 	require.False(t, resp.State.GetAttribute(context.Background(), pathRoot("service_type"), &typ).HasError())
 	require.False(t, resp.State.GetAttribute(context.Background(), pathRoot("identifier"), &ident).HasError())
-	require.Equal(t, "Contoso/Widgets", typ.ValueString(), "the identifier is what follows the last separator")
+	require.Equal(t, "ContosoWidgets", typ.ValueString())
 	require.Equal(t, serviceDefinitionIdentifier().String(), ident.ValueString())
 
-	for _, bad := range []string{"", "nothing", "type/", "/" + serviceDefinitionIdentifier().String(), "type/not-a-uuid"} {
+	// A service type holds no `/` (the schema rejects one), so such an id could never match.
+	for _, bad := range []string{"", "nothing", "type/", "/" + serviceDefinitionIdentifier().String(), "type/not-a-uuid", "Contoso/Widgets/" + serviceDefinitionIdentifier().String(), "Contoso Widgets/" + serviceDefinitionIdentifier().String()} {
 		bad := bad
 		t.Run("bad:"+bad, func(t *testing.T) {
 			resp := &resource.ImportStateResponse{State: tfsdk.State{Schema: sr.Schema, Raw: tftypes.NewValue(sr.Schema.Type().TerraformType(context.Background()), nil)}}

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -82,7 +83,6 @@ func TestAccUserEntitlement_Create(t *testing.T) {
 					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "group_assignments.#"),
 					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "project_entitlements.#"),
 					checkUserEntitlementMatchesAPI(userEntitlementTfNode),
-					captureUserEntitlementEvidence(userEntitlementTfNode),
 				),
 			},
 			// Idempotency: re-plan must show no diff.
@@ -360,7 +360,7 @@ func userEntitlementExistingSubject(t *testing.T) userEntitlementResourceSubject
 	if err != nil {
 		t.Skipf("no client to look up an existing user entitlement: %v", err)
 	}
-	page, err := clients.MemberEntitleManagementClient.SearchUserEntitlements(clients.Ctx,
+	page, err := clients.MemberEntitleManagementClient.SearchUserEntitlements(context.Background(),
 		memberentitlementmanagement.SearchUserEntitlementsArgs{})
 	if err != nil {
 		t.Skipf("cannot search the organisation's user entitlements: %v", err)
@@ -443,7 +443,7 @@ func TestAccUserEntitlement_ImportExisting(t *testing.T) {
 
 // Given the principalName of an AzDO userEntitlement, this will return a function that will check whether
 // or not the userEntitlement (1) exists in the state and (2) exist in AzDO and (3) has the correct name.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkUserEntitlementExists(expectedPrincipalName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[userEntitlementTfNode]
@@ -461,7 +461,7 @@ func checkUserEntitlementExists(expectedPrincipalName string) resource.TestCheck
 			return fmt.Errorf("Parsing UserEntitlement ID, got %s: %v", res.Primary.ID, err)
 		}
 
-		userEntitlement, err := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+		userEntitlement, err := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
 			memberentitlementmanagement.GetUserEntitlementArgs{
 				UserId: &id,
 			})
@@ -494,7 +494,7 @@ func checkUserEntitlementImportedMatchesAPI(attrs map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("parsing the imported id %q: %v", attrs["id"], err)
 	}
-	ue, err := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+	ue, err := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
 		memberentitlementmanagement.GetUserEntitlementArgs{UserId: &id})
 	if err != nil {
 		return fmt.Errorf("reading user entitlement %s: %v", id, err)
@@ -533,7 +533,7 @@ func checkUserEntitlementMatchesAPI(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("parsing the user entitlement id %s: %v", res.Primary.ID, err)
 		}
-		ue, err := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+		ue, err := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
 			memberentitlementmanagement.GetUserEntitlementArgs{UserId: &id})
 		if err != nil {
 			return fmt.Errorf("reading user entitlement %s: %v", id, err)
@@ -594,7 +594,7 @@ func checkUserEntitlementIDUnchanged(tfNode string, before *string) resource.Tes
 
 // checkUserEntitlementDestroyed verifies that all user entitlements referenced in the state are
 // destroyed (status == none or deleted) after terraform destroy.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkUserEntitlementDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {
@@ -613,7 +613,7 @@ func checkUserEntitlementDestroyed(s *terraform.State) error {
 		}
 
 		err = testutils.EventuallyGone(func() error {
-			userEntitlement, getErr := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+			userEntitlement, getErr := clients.MemberEntitleManagementClient.GetUserEntitlement(context.Background(),
 				memberentitlementmanagement.GetUserEntitlementArgs{
 					UserId: &id,
 				})
@@ -635,37 +635,6 @@ func checkUserEntitlementDestroyed(s *terraform.State) error {
 	}
 
 	return nil
-}
-
-// captureUserEntitlementEvidence performs a real live API GET of the created user entitlement
-// and persists the response as forge demo live-evidence (before the resource is destroyed).
-// Best-effort: a capture failure never fails the test.
-func captureUserEntitlementEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-		userEntitlement, err := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
-			memberentitlementmanagement.GetUserEntitlementArgs{
-				UserId: &id,
-			})
-		if err != nil || userEntitlement == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/memberentitlementmanagement/userentitlements/%s?api-version=7.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-user-entitlement", url, userEntitlement)
-		return nil
-	}
 }
 
 func hclUserEntitlementResource(principalName string) string {

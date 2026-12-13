@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -60,7 +60,7 @@ func identityAccIdentity(identityID string) (*identity.Identity, error) {
 	}
 	var lastErr error
 	for attempt := 0; attempt < identityMembershipAccAttempts; attempt++ {
-		found, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{IdentityId: converter.String(identityID)})
+		found, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{IdentityId: converter.String(identityID)})
 		if err == nil && found != nil && found.Descriptor != nil && *found.Descriptor != "" {
 			return found, nil
 		}
@@ -121,26 +121,6 @@ func identityAccCheckSetContains(dataNode, attribute, groupNode string) func(*te
 	}
 }
 
-// identityAccCaptureEvidence persists the identity behind groupNode as live
-// evidence of the membership routes' subject. Best effort by contract.
-func identityAccCaptureEvidence(label, groupNode string) func(*terraform.State) error {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[groupNode]
-		if !ok {
-			return nil
-		}
-		id := res.Primary.Attributes["origin_id"]
-		found, err := identityAccIdentity(id)
-		if err != nil {
-			return nil //nolint:nilerr // best-effort evidence capture: API failure never fails the test
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/identities/%s?api-version=7.1-preview.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence(label, url, found)
-		return nil
-	}
-}
-
 // identityAccCheckMembershipVisible waits, bounded, until both membership
 // routes report that the member group belongs to the container group. The
 // service is eventually consistent after a membership write; a data source read
@@ -174,7 +154,7 @@ func identityAccCheckMembershipVisible(containerNode, memberNode string) func(*t
 }
 
 func identityAccMembershipVisibleOnce(clients *client.AggregatedClient, containerID, memberID string) error {
-	asMember, err := clients.IdentityClient.ReadMember(clients.Ctx, identity.ReadMemberArgs{
+	asMember, err := clients.IdentityClient.ReadMember(context.Background(), identity.ReadMemberArgs{
 		ContainerId: converter.String(containerID),
 		MemberId:    converter.String(memberID),
 	})
@@ -184,7 +164,7 @@ func identityAccMembershipVisibleOnce(clients *client.AggregatedClient, containe
 	if asMember == nil || *asMember == "" {
 		return fmt.Errorf("members route does not list %s in %s yet", memberID, containerID)
 	}
-	asContainer, err := clients.IdentityClient.ReadMemberOf(clients.Ctx, identity.ReadMemberOfArgs{
+	asContainer, err := clients.IdentityClient.ReadMemberOf(context.Background(), identity.ReadMemberOfArgs{
 		MemberId:    converter.String(memberID),
 		ContainerId: converter.String(containerID),
 	})

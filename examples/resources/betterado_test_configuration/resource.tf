@@ -8,3 +8,8 @@ resource "betterado_test_configuration" "example" {
     "Operating System" = "Windows 10"
   }
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}

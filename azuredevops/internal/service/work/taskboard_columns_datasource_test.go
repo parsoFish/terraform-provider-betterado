@@ -23,7 +23,7 @@ func taskboardColumnsTestDataSource(t *testing.T) (*TaskboardColumnsDataSource, 
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	d := &TaskboardColumnsDataSource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}
+	d := &TaskboardColumnsDataSource{client: &client.AggregatedClient{WorkClient: work}}
 	var resp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

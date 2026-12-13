@@ -7,11 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccWorkitemtrackingprocessState_DataSource reads a system state of the Agile process by name
@@ -53,14 +49,6 @@ func TestAccWorkitemtrackingprocessState_DataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(custom, "customization_type", "custom"),
 					resource.TestCheckResourceAttr(custom, "hidden", "false"),
 					resource.TestCheckResourceAttrPair(custom, "url", customResource, "url"),
-					witp13Evidence("acceptance-data-workitemtrackingprocess-state",
-						func(c *client.AggregatedClient, _ *terraform.State) (string, interface{}, error) {
-							states, err := c.WorkItemTrackingProcessClient.GetStateDefinitions(c.Ctx, workitemtrackingprocess.GetStateDefinitionsArgs{
-								ProcessId:  converter.UUID(agileSystemProcessTypeId),
-								WitRefName: converter.String("Microsoft.VSTS.WorkItemTypes.Epic"),
-							})
-							return fmt.Sprintf("_apis/work/processes/%s/workItemTypes/Microsoft.VSTS.WorkItemTypes.Epic/states?api-version=7.1", agileSystemProcessTypeId), states, err
-						}),
 				),
 			},
 			{

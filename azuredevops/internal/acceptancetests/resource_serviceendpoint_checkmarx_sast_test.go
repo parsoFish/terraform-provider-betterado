@@ -223,7 +223,6 @@ func TestAccServiceEndpointCheckMarxSAST_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "team", "first-team"),
 					resource.TestCheckResourceAttr(node, "preset", "first-preset"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
-					captureSvcEpEvidence("acceptance-resource-checkmarx-sast", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

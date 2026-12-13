@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -29,6 +30,7 @@ const teamMembersAccStableReads = 5
 // provider's own client.
 func teamMembersAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -37,7 +39,7 @@ func teamMembersAccClient() (*client.AggregatedClient, error) {
 // teamMembersAccLive returns the subject descriptors the service reports as
 // members of the team.
 func teamMembersAccLive(clients *client.AggregatedClient, projectID, teamID string) ([]string, error) {
-	listed, err := clients.CoreClient.GetTeamMembersWithExtendedProperties(clients.Ctx, adocore.GetTeamMembersWithExtendedPropertiesArgs{
+	listed, err := clients.CoreClient.GetTeamMembersWithExtendedProperties(context.Background(), adocore.GetTeamMembersWithExtendedPropertiesArgs{
 		ProjectId: converter.String(projectID),
 		TeamId:    converter.String(teamID),
 	})
@@ -61,7 +63,7 @@ func teamMembersAccLive(clients *client.AggregatedClient, projectID, teamID stri
 // itself reads. The team API (teamMembersAccLive) also lists the team's
 // administrators and updates on its own schedule.
 func teamMembersAccLiveIdentity(clients *client.AggregatedClient, teamID string) ([]string, error) {
-	legacy, err := clients.IdentityClient.ReadMembers(clients.Ctx, identity.ReadMembersArgs{ContainerId: converter.String(teamID)})
+	legacy, err := clients.IdentityClient.ReadMembers(context.Background(), identity.ReadMembersArgs{ContainerId: converter.String(teamID)})
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +71,7 @@ func teamMembersAccLiveIdentity(clients *client.AggregatedClient, teamID string)
 	if legacy == nil || len(*legacy) == 0 {
 		return out, nil
 	}
-	ids, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{Descriptors: converter.String(strings.Join(*legacy, ","))})
+	ids, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{Descriptors: converter.String(strings.Join(*legacy, ","))})
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +152,7 @@ func teamMembersAccCheckDestroy(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
 		if err := testutils.EventuallyGone(func() error {
-			teams, err := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			teams, err := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
 				Top:       converter.Int(1000),
 			})

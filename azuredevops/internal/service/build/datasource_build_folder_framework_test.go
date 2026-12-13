@@ -24,7 +24,7 @@ func buildFolderTestDataSource(t *testing.T) (*BuildFolderDataSource, *azdosdkmo
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockBuildClient(ctrl)
-	d := &BuildFolderDataSource{client: &client.AggregatedClient{BuildClient: mock, Ctx: context.Background()}}
+	d := &BuildFolderDataSource{client: &client.AggregatedClient{BuildClient: mock}}
 	var sr datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sr)
 	require.False(t, sr.Diagnostics.HasError(), "schema: %v", sr.Diagnostics)

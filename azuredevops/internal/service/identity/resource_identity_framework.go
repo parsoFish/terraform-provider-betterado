@@ -19,6 +19,9 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -30,7 +33,8 @@ var (
 
 // identityResource is the terraform-plugin-framework resource for betterado_identity: the
 // settings an identity carries (its custom display name and properties). The identity
-// itself is never created or deleted; destroying the resource clears the settings.
+// itself is never created or deleted; creating the resource records the settings it
+// carries and destroying the resource puts them back.
 type identityResource struct {
 	client *client.AggregatedClient
 }
@@ -66,7 +70,9 @@ func (r *identityResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 	}
 	resp.Schema = schema.Schema{
 		Description: "Manages the settings an Azure DevOps identity carries: its custom display name and properties. " +
-			"The identity must exist; it is not created or deleted by this resource. Destroying the resource clears the custom display name and removes the properties it manages. " +
+			"The identity must exist; it is not created or deleted by this resource. Creating the resource adopts the identity's settings: the custom display name (when one is configured) and what the identity holds for each managed property name are recorded, and destroying the resource puts the recorded values back and removes only the properties the identity did not hold before. " +
+			"An imported resource has no record, so destroying it leaves the identity as it is. " +
+			"The recorded prior values are kept in the resource's state (as private data) until it is destroyed. " +
 			"Requires the permission to manage identities.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -78,7 +84,7 @@ func (r *identityResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Required:      true,
 				Description:   "The id (storage key) of the identity to manage. Changing it replaces the resource.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []validator.String{identityUUIDValidator{}},
+				Validators:    []validator.String{validate.UUIDString()},
 			},
 			"custom_display_name": schema.StringAttribute{
 				Optional:      true,
@@ -125,7 +131,13 @@ func (r *identityResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() || !r.configured(&resp.Diagnostics) {
 		return
 	}
-	r.apply(ctx, &plan, nil, &resp.Diagnostics)
+	manageName := !plan.CustomDisplayName.IsNull() && !plan.CustomDisplayName.IsUnknown()
+	r.apply(ctx, &plan, nil, &resp.Diagnostics, identityAdoptHooks{
+		read: r.recordPrior(ctx, resp.Private, manageName),
+		// The write is accepted: keep the resource (and its record) tracked even
+		// when waiting for the identity to show it fails.
+		written: func() { resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &plan)...) },
+	})
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -139,7 +151,7 @@ func (r *identityResource) Update(ctx context.Context, req resource.UpdateReques
 	if resp.Diagnostics.HasError() || !r.configured(&resp.Diagnostics) {
 		return
 	}
-	r.apply(ctx, &plan, &prior, &resp.Diagnostics)
+	r.apply(ctx, &plan, &prior, &resp.Diagnostics, identityAdoptHooks{read: r.extendPrior(ctx, resp.Private)})
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -201,25 +213,7 @@ func (r *identityResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	settings := identitySettings{clear: managed, allowMetadataUpdate: boolRef(state.AllowMetadataUpdate)}
-	if !state.CustomDisplayName.IsNull() && state.CustomDisplayName.ValueString() != "" {
-		settings.customDisplayName = stringRef("")
-	}
-	if settings.empty() {
-		return
-	}
-
-	rec, err := identityReadSettings(ctx, r.client, id, []string{identityRecordAllProps})
-	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("Reading identity %s: %v", id, err))
-		return
-	}
-	if err != nil || rec == nil {
-		return // the identity is gone, so are its settings
-	}
-	if err := identityWriteSettings(ctx, r.client, id, rec, settings); err != nil {
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("Clearing the settings of identity %s: %v", id, err))
-	}
+	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, id, managed, boolRef(state.AllowMetadataUpdate))...)
 }
 
 func (r *identityResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -241,7 +235,7 @@ func (r *identityResource) configured(diags *diag.Diagnostics) bool {
 
 // apply writes the planned settings (the difference to prior, when there is one), waits for
 // the service to serve them and fills the plan with what the identity then carries.
-func (r *identityResource) apply(ctx context.Context, plan, prior *identityResourceModel, diags *diag.Diagnostics) {
+func (r *identityResource) apply(ctx context.Context, plan, prior *identityResourceModel, diags *diag.Diagnostics, hooks identityAdoptHooks) {
 	id, err := uuid.Parse(plan.IdentityID.ValueString())
 	if err != nil {
 		diags.AddError("Invalid identity id", fmt.Sprintf("%q is not a UUID: %v", plan.IdentityID.ValueString(), err))
@@ -270,11 +264,22 @@ func (r *identityResource) apply(ctx context.Context, plan, prior *identityResou
 		return
 	}
 
+	if hooks.read != nil {
+		diags.Append(hooks.read(existing, managed, settings)...)
+		if diags.HasError() {
+			return
+		}
+	}
+
 	rec := existing
 	if !settings.empty() {
 		if err := identityWriteSettings(ctx, r.client, id, existing, settings); err != nil {
 			diags.AddError("Update error", err.Error())
 			return
+		}
+		if hooks.written != nil {
+			plan.ID = types.StringValue(id.String())
+			hooks.written()
 		}
 		rec, err = identityWaitReflected(ctx, r.client, id, readNames, settings)
 		if err != nil {
@@ -301,7 +306,7 @@ func identitySettingsFromPlan(ctx context.Context, plan, prior *identityResource
 
 	if !plan.CustomDisplayName.IsNull() && !plan.CustomDisplayName.IsUnknown() {
 		if prior == nil || prior.CustomDisplayName.IsNull() || prior.CustomDisplayName.ValueString() != plan.CustomDisplayName.ValueString() {
-			s.customDisplayName = stringRef(plan.CustomDisplayName.ValueString())
+			s.customDisplayName = converter.String(plan.CustomDisplayName.ValueString())
 		}
 	}
 

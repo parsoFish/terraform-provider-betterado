@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -132,7 +132,7 @@ func testSettingsAccCheckLive(tfNode, name, description string, isPublic bool) r
 		if err != nil {
 			return err
 		}
-		got, err := clients.TestSettingsClient.GetTestSettingsByID(clients.Ctx, projectID, id)
+		got, err := clients.TestSettingsClient.GetTestSettingsByID(context.Background(), projectID, id)
 		if err != nil {
 			return fmt.Errorf("reading test settings %d: %w", id, err)
 		}
@@ -145,8 +145,6 @@ func testSettingsAccCheckLive(tfNode, name, description string, isPublic bool) r
 		if (got.IsPublic != nil && *got.IsPublic) != isPublic {
 			return fmt.Errorf("the service holds is_public %v, want %v", got.IsPublic, isPublic)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/test/TestSettings/%d?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-test-settings", url, got)
 		return nil
 	}
 }
@@ -166,7 +164,7 @@ func testSettingsAccCheckDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			got, err := clients.TestSettingsClient.GetTestSettingsByID(clients.Ctx, projectID, id)
+			got, err := clients.TestSettingsClient.GetTestSettingsByID(context.Background(), projectID, id)
 			if err != nil {
 				if strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "not found") {
 					return nil

@@ -3,12 +3,12 @@
 page_title: "betterado_feature_flag Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the explicit state of an Azure DevOps feature flag (Feature Management) for a project, or for the whole organization when scope_name and scope_value are omitted. Destroying the resource resets the feature to its default ("undefined").
+  Manages the explicit state of an Azure DevOps feature flag (Feature Management) for a project, or for the whole organization when scope_name and scope_value are omitted. The feature always has a state at its scope ("undefined" when none was set), so creating the resource adopts it (the current state is recorded) and destroying the resource puts the recorded state back. An imported resource has no recorded state: destroying it leaves the feature as it is.
 ---
 
 # betterado_feature_flag (Resource)
 
-Manages the explicit state of an Azure DevOps feature flag (Feature Management) for a project, or for the whole organization when scope_name and scope_value are omitted. Destroying the resource resets the feature to its default ("undefined").
+Manages the explicit state of an Azure DevOps feature flag (Feature Management) for a project, or for the whole organization when scope_name and scope_value are omitted. The feature always has a state at its scope ("undefined" when none was set), so creating the resource adopts it (the current state is recorded) and destroying the resource puts the recorded state back. An imported resource has no recorded state: destroying it leaves the feature as it is.
 
 ## Example Usage
 

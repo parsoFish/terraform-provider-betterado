@@ -153,7 +153,7 @@ func (d *identityScopeIdentitiesDataSource) Read(ctx context.Context, req dataso
 		return
 	}
 
-	set, diags := identityScopeIdentitiesFlatten(identities)
+	set, diags := identityScopeIdentitiesFlatten(ctx, identities)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -166,7 +166,7 @@ func (d *identityScopeIdentitiesDataSource) Read(ctx context.Context, req dataso
 // identityScopeIdentitiesFlatten converts the identities of a scope to the
 // `identities` set, ordered by id so the result does not depend on the order
 // the service answered in.
-func identityScopeIdentitiesFlatten(identities *[]identity.Identity) (types.Set, diag.Diagnostics) {
+func identityScopeIdentitiesFlatten(ctx context.Context, identities *[]identity.Identity) (types.Set, diag.Diagnostics) {
 	objType := types.ObjectType{AttrTypes: identityScopeIdentityAttrTypes}
 	var diags diag.Diagnostics
 	if identities == nil {
@@ -180,7 +180,7 @@ func identityScopeIdentitiesFlatten(identities *[]identity.Identity) (types.Set,
 
 	elems := make([]attr.Value, 0, len(sorted))
 	for _, item := range sorted {
-		props, propDiags := types.MapValueFrom(context.Background(), types.StringType, identityScopeIdentitiesProperties(item.Properties))
+		props, propDiags := types.MapValueFrom(ctx, types.StringType, identityScopeIdentitiesProperties(item.Properties))
 		diags.Append(propDiags...)
 		obj, objDiags := types.ObjectValue(identityScopeIdentityAttrTypes, map[string]attr.Value{
 			"id":                  types.StringValue(identityScopeIdentitiesIDString(item.Id)),

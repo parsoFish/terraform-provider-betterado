@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -77,7 +78,7 @@ func (d *WorkItemTrackingFieldsDataSource) Schema(_ context.Context, _ datasourc
 				Optional:    true,
 				Description: "The ID of the project. When omitted, the fields of the whole organization are listed.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"expand": schema.StringAttribute{
@@ -153,7 +154,7 @@ func (d *WorkItemTrackingFieldsDataSource) Read(ctx context.Context, req datasou
 		args.Expand = &e
 	}
 
-	fields, err := d.client.WorkItemTrackingClient.GetWorkItemFields(d.client.Ctx, args)
+	fields, err := d.client.WorkItemTrackingClient.GetWorkItemFields(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing work item fields (%s) failed: %+v", scope, err))
 		return

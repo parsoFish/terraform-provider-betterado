@@ -3,11 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -49,7 +49,6 @@ func TestAccAgentPool_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "properties.%"),
 					resource.TestCheckNoResourceAttr(tfNode, "agent_cloud_id"),
 					resource.TestCheckNoResourceAttr(tfNode, "metadata"),
-					captureAgentPoolEvidence(tfNode),
 				),
 			},
 			// Idempotency: no perpetual diff
@@ -264,8 +263,7 @@ func TestAccAgentPool_requiresImportErrorStep(t *testing.T) {
 }
 
 // checkAgentPoolDestroyedFramework verifies all agent pools in state no longer exist.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2
-// provider singleton's Meta, so testutils.GetProvider().Meta() would be nil.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkAgentPoolDestroyedFramework(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {
@@ -284,7 +282,7 @@ func checkAgentPoolDestroyedFramework(s *terraform.State) error {
 
 		// the service can still serve a deleted pool for a few seconds
 		err = testutils.EventuallyGone(func() error {
-			_, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &id})
+			_, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &id})
 			if err == nil {
 				return fmt.Errorf("Agent Pool ID %d should not exist", id)
 			}
@@ -317,7 +315,7 @@ func checkAgentPoolAPI(tfNode, wantOptions string, wantAutoSize bool, wantMetada
 		if err != nil {
 			return fmt.Errorf("building direct client: %v", err)
 		}
-		pool, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
+		pool, err := clients.TaskAgentClient.GetAgentPool(context.Background(), taskagent.GetAgentPoolArgs{PoolId: &poolID})
 		if err != nil {
 			return fmt.Errorf("reading pool %d: %v", poolID, err)
 		}
@@ -325,7 +323,7 @@ func checkAgentPoolAPI(tfNode, wantOptions string, wantAutoSize bool, wantMetada
 			return fmt.Errorf("API options = %v, want %q", pool.Options, wantOptions)
 		}
 		// the single-pool GET never reports autoSize; the pool list does
-		pools, err := clients.TaskAgentClient.GetAgentPools(clients.Ctx, taskagent.GetAgentPoolsArgs{PoolName: pool.Name})
+		pools, err := clients.TaskAgentClient.GetAgentPools(context.Background(), taskagent.GetAgentPoolsArgs{PoolName: pool.Name})
 		if err != nil {
 			return fmt.Errorf("listing pool %d: %v", poolID, err)
 		}
@@ -338,42 +336,13 @@ func checkAgentPoolAPI(tfNode, wantOptions string, wantAutoSize bool, wantMetada
 		if autoSize == nil || *autoSize != wantAutoSize {
 			return fmt.Errorf("API autoSize = %v, want %v", autoSize, wantAutoSize)
 		}
-		metadata, err := clients.PoolMetadataClient.GetPoolMetadata(clients.Ctx, poolID)
+		metadata, err := clients.PoolMetadataClient.GetPoolMetadata(context.Background(), poolID)
 		if err != nil {
 			return fmt.Errorf("reading pool %d metadata: %v", poolID, err)
 		}
 		if metadata != wantMetadata {
 			return fmt.Errorf("API metadata = %q, want %q", metadata, wantMetadata)
 		}
-		return nil
-	}
-}
-
-// captureAgentPoolEvidence performs a real live API GET of the created agent pool
-// and persists the response as forge demo live-evidence (before destroy).
-// Best-effort: a capture failure never fails the test.
-func captureAgentPoolEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		poolIDStr := res.Primary.ID
-		poolID, err := strconv.Atoi(poolIDStr)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-		agentPool, err := clients.TaskAgentClient.GetAgentPool(clients.Ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
-		if err != nil || agentPool == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/distributedtask/pools/%s?api-version=7.1", orgURL, poolIDStr)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-agent-pool", url, agentPool)
 		return nil
 	}
 }

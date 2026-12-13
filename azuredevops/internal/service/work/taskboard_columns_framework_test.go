@@ -62,7 +62,7 @@ func taskboardColumnsTestNewResource(t *testing.T) (*TaskboardColumnsResource, *
 
 	ctrl := gomock.NewController(t)
 	work := azdosdkmocks.NewMockWorkClient(ctrl)
-	return &TaskboardColumnsResource{client: &client.AggregatedClient{WorkClient: work, Ctx: context.Background()}}, work
+	return &TaskboardColumnsResource{client: &client.AggregatedClient{WorkClient: work}}, work
 }
 
 func taskboardColumnsTestList(t *testing.T, cols ...taskboardColumnsTestColumn) types.List {
@@ -173,6 +173,16 @@ func taskboardColumnsTestTwoAPIColumns() []azwork.TaskboardColumn {
 	}
 }
 
+// taskboardColumnsTestCreate creates through the framework server, which hands the
+// resource the private state that records the columns the taskboard had.
+func taskboardColumnsTestCreate(t *testing.T, ctx context.Context, r *TaskboardColumnsResource, plan tfsdk.Plan) resource.CreateResponse {
+	t.Helper()
+	resp, _ := taskboardColumnsTestSchema(t)
+	h := newWorkAdoptionHarness(t, "betterado_taskboard_columns", r.client, func() resource.Resource { return r })
+	raw, _, diags := h.create(ctx, plan.Raw)
+	return resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: raw}, Diagnostics: diags}
+}
+
 func taskboardColumnsTestWrapped(status int, message string) error {
 	return azuredevops.WrappedError{StatusCode: &status, Message: &message}
 }
@@ -181,8 +191,8 @@ func taskboardColumnsTestWrapped(status int, message string) error {
 
 func TestTaskboardColumnsResource_Create_SendsPutAndBuildsStateFromTheResponse(t *testing.T) {
 	r, work := taskboardColumnsTestNewResource(t)
+	work.EXPECT().GetColumns(gomock.Any(), gomock.Any()).Return(taskboardColumnsTestAPI(false, taskboardColumnsTestTwoAPIColumns()...), nil).Times(1) // the read that records the columns the team has
 	ctx := context.Background()
-	resp, typ := taskboardColumnsTestSchema(t)
 
 	work.EXPECT().UpdateColumns(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args azwork.UpdateColumnsArgs) (*azwork.TaskboardColumns, error) {
@@ -200,8 +210,7 @@ func TestTaskboardColumnsResource_Create_SendsPutAndBuildsStateFromTheResponse(t
 		},
 	)
 
-	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
-	r.Create(ctx, resource.CreateRequest{Plan: taskboardColumnsTestPlan(t, taskboardColumnsTestTwoColumns()...)}, &cresp)
+	cresp := taskboardColumnsTestCreate(t, ctx, r, taskboardColumnsTestPlan(t, taskboardColumnsTestTwoColumns()...))
 	require.False(t, cresp.Diagnostics.HasError(), "%v", cresp.Diagnostics)
 
 	got := taskboardColumnsTestStateModel(t, cresp.State.Raw)
@@ -298,14 +307,12 @@ func TestTaskboardColumnsResource_Create_TimesOutWhenTheReadNeverShowsTheWrite(t
 	r, work := taskboardColumnsTestNewResource(t)
 	taskboardColumnsPollTimeout = 30 * time.Millisecond
 	ctx := context.Background()
-	resp, typ := taskboardColumnsTestSchema(t)
 
 	stale := taskboardColumnsTestAPI(false)
 	work.EXPECT().UpdateColumns(gomock.Any(), gomock.Any()).Return(stale, nil)
-	work.EXPECT().GetColumns(gomock.Any(), gomock.Any()).Return(stale, nil).AnyTimes()
+	work.EXPECT().GetColumns(gomock.Any(), gomock.Any()).Return(stale, nil).AnyTimes() // the first read records the columns the team has
 
-	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
-	r.Create(ctx, resource.CreateRequest{Plan: taskboardColumnsTestPlan(t, taskboardColumnsTestTwoColumns()...)}, &cresp)
+	cresp := taskboardColumnsTestCreate(t, ctx, r, taskboardColumnsTestPlan(t, taskboardColumnsTestTwoColumns()...))
 	require.True(t, cresp.Diagnostics.HasError())
 	assert.Contains(t, cresp.Diagnostics.Errors()[0].Detail(), "did not show the written values")
 	assert.False(t, cresp.State.Raw.IsNull(), "the write happened: the state is recorded so the resource is tainted, not leaked")
@@ -313,25 +320,25 @@ func TestTaskboardColumnsResource_Create_TimesOutWhenTheReadNeverShowsTheWrite(t
 
 func TestTaskboardColumnsResource_Create_ReadErrorWhilePollingIsReported(t *testing.T) {
 	r, work := taskboardColumnsTestNewResource(t)
-	resp, typ := taskboardColumnsTestSchema(t)
 
 	work.EXPECT().UpdateColumns(gomock.Any(), gomock.Any()).Return(taskboardColumnsTestAPI(false), nil)
-	work.EXPECT().GetColumns(gomock.Any(), gomock.Any()).Return(nil, errors.New("network down"))
+	gomock.InOrder(
+		work.EXPECT().GetColumns(gomock.Any(), gomock.Any()).Return(taskboardColumnsTestAPI(false, taskboardColumnsTestTwoAPIColumns()...), nil), // records the columns the team has
+		work.EXPECT().GetColumns(gomock.Any(), gomock.Any()).Return(nil, errors.New("network down")),
+	)
 
-	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
-	r.Create(context.Background(), resource.CreateRequest{Plan: taskboardColumnsTestPlan(t, taskboardColumnsTestTwoColumns()...)}, &cresp)
+	cresp := taskboardColumnsTestCreate(t, context.Background(), r, taskboardColumnsTestPlan(t, taskboardColumnsTestTwoColumns()...))
 	require.True(t, cresp.Diagnostics.HasError())
 	assert.Contains(t, cresp.Diagnostics.Errors()[0].Detail(), "network down")
 }
 
 func TestTaskboardColumnsResource_Create_WriteErrorIsReported(t *testing.T) {
 	r, work := taskboardColumnsTestNewResource(t)
-	resp, typ := taskboardColumnsTestSchema(t)
+	work.EXPECT().GetColumns(gomock.Any(), gomock.Any()).Return(taskboardColumnsTestAPI(false, taskboardColumnsTestTwoAPIColumns()...), nil).Times(1) // the read that records the columns the team has
 
 	work.EXPECT().UpdateColumns(gomock.Any(), gomock.Any()).Return(nil, taskboardColumnsTestWrapped(http.StatusBadRequest, "Taskbacklog work item type 'Bug' states are not mapped"))
 
-	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
-	r.Create(context.Background(), resource.CreateRequest{Plan: taskboardColumnsTestPlan(t, taskboardColumnsTestTwoColumns()...)}, &cresp)
+	cresp := taskboardColumnsTestCreate(t, context.Background(), r, taskboardColumnsTestPlan(t, taskboardColumnsTestTwoColumns()...))
 	require.True(t, cresp.Diagnostics.HasError())
 	assert.Contains(t, cresp.Diagnostics.Errors()[0].Detail(), "states are not mapped")
 	assert.True(t, cresp.State.Raw.IsNull(), "nothing was written: no state")
@@ -339,7 +346,7 @@ func TestTaskboardColumnsResource_Create_WriteErrorIsReported(t *testing.T) {
 
 func TestTaskboardColumnsResource_Create_ColumnWithoutMappingsSendsAnEmptyList(t *testing.T) {
 	r, work := taskboardColumnsTestNewResource(t)
-	resp, typ := taskboardColumnsTestSchema(t)
+	work.EXPECT().GetColumns(gomock.Any(), gomock.Any()).Return(taskboardColumnsTestAPI(false, taskboardColumnsTestTwoAPIColumns()...), nil).Times(1) // the read that records the columns the team has
 
 	work.EXPECT().UpdateColumns(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args azwork.UpdateColumnsArgs) (*azwork.TaskboardColumns, error) {
@@ -354,9 +361,8 @@ func TestTaskboardColumnsResource_Create_ColumnWithoutMappingsSendsAnEmptyList(t
 			), nil
 		},
 	)
-	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
-	r.Create(context.Background(), resource.CreateRequest{Plan: taskboardColumnsTestPlan(t,
-		taskboardColumnsTestColumn{name: "A"}, taskboardColumnsTestColumn{name: "B"})}, &cresp)
+	cresp := taskboardColumnsTestCreate(t, context.Background(), r, taskboardColumnsTestPlan(t,
+		taskboardColumnsTestColumn{name: "A"}, taskboardColumnsTestColumn{name: "B"}))
 	require.False(t, cresp.Diagnostics.HasError(), "%v", cresp.Diagnostics)
 }
 

@@ -53,7 +53,7 @@ func newPoolAgentHarness(t *testing.T) poolAgentHarness {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	return poolAgentHarness{
 		r: &AgentResource{
-			client:         &client.AggregatedClient{TaskAgentClient: mock, AgentCapabilitiesClient: caps, Ctx: context.Background()},
+			client:         &client.AggregatedClient{TaskAgentClient: mock, AgentCapabilitiesClient: caps},
 			settleInterval: time.Millisecond,
 			settleTimeout:  100 * time.Millisecond,
 		},

@@ -14,7 +14,9 @@ import (
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // bddsDsFieldAttributes are the attributes this file owns.
@@ -73,13 +75,13 @@ func bddsDsFieldAttributes() map[string]schema.Attribute {
 
 // bddsDsFindDefinition returns the definition the configuration names: by definition_id when it
 // is set, otherwise by name and path (which must match exactly one definition).
-func (d *BuildDefinitionDataSource) bddsDsFindDefinition(model buildDefinitionDataSourceModel) (*build.BuildDefinition, diag.Diagnostics) {
+func (d *BuildDefinitionDataSource) bddsDsFindDefinition(ctx context.Context, model buildDefinitionDataSourceModel) (*build.BuildDefinition, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	projectID := model.ProjectID.ValueString()
 
 	if !model.DefinitionID.IsNull() && !model.DefinitionID.IsUnknown() {
 		defID := int(model.DefinitionID.ValueInt64())
-		def, err := d.client.BuildClient.GetDefinition(d.client.Ctx, build.GetDefinitionArgs{
+		def, err := d.client.BuildClient.GetDefinition(ctx, build.GetDefinitionArgs{
 			Project: &projectID, DefinitionId: &defID, PropertyFilters: bddsDsPropertyFilters(),
 		})
 		switch {
@@ -100,7 +102,7 @@ func (d *BuildDefinitionDataSource) bddsDsFindDefinition(model buildDefinitionDa
 	if defPath == "" {
 		defPath = `\`
 	}
-	defs, apiErr := getBuildDefinitionsByNameAndProject(d.client, name, defPath, projectID)
+	defs, apiErr := getBuildDefinitionsByNameAndProject(ctx, d.client, name, defPath, projectID)
 	switch {
 	case apiErr != nil && utils.ResponseWasNotFound(apiErr):
 		diags.AddError("Not found", fmt.Sprintf("build definition name=%q, path=%q not found in project %q", name, defPath, projectID))
@@ -144,3 +146,34 @@ func bddsDsFlattenFields(ctx context.Context, def *build.BuildDefinition, model 
 // bddsDsPropertyFilters asks the service for the whole property bag, which a definition read
 // leaves out unless it is requested.
 func bddsDsPropertyFilters() *[]string { return &[]string{"*"} }
+
+func getBuildDefinitionsByNameAndProject(ctx context.Context, clients *client.AggregatedClient, name string, path string, projectID string) (*[]build.BuildDefinition, error) {
+	getArgs := build.GetDefinitionsArgs{
+		Project: &projectID,
+		Name:    converter.String(name),
+	}
+
+	if path != `\` {
+		getArgs.Path = converter.String(path)
+	}
+
+	builds, err := clients.BuildClient.GetDefinitions(ctx, getArgs)
+	if err != nil {
+		return nil, err
+	}
+	buildDefinitions := make([]build.BuildDefinition, 0, len(builds.Value))
+	for _, buildDefinition := range builds.Value {
+		buildDetails, err := clients.BuildClient.GetDefinition(ctx, build.GetDefinitionArgs{
+			Project:         &projectID,
+			DefinitionId:    buildDefinition.Id,
+			PropertyFilters: bddsDsPropertyFilters(),
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		buildDefinitions = append(buildDefinitions, *buildDetails)
+	}
+
+	return &buildDefinitions, nil
+}

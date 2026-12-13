@@ -27,7 +27,6 @@ func TestAccServicehookVsoSimulatePullRequest_basic(t *testing.T) {
 		action:       "simulatePullRequest",
 		publisher:    "github",
 		eventType:    "externalgit.pullrequest",
-		evidence:     "acceptance-resource-servicehook-vso-simulate-pull-request",
 		configA:      vsoSimulateExternalConfig(vsoSimulatePullRequestType, "github", "externalgit.pullrequest", inputs, "first "+name, ""),
 		configB:      vsoSimulateExternalConfig(vsoSimulatePullRequestType, "github", "externalgit.pullrequest", inputs, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

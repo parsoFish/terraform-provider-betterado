@@ -33,8 +33,8 @@ func ProjectPoolReleaseRequested() string { return os.Getenv(ProjectPoolReleaseT
 func ProjectPoolStatusRequested() bool { return os.Getenv(ProjectPoolStatusEnvVar) == "1" }
 
 // poolTaggedNameRE returns the pattern of the leased names of a run tag: the name
-// GenerateResourceName gives under it. It is the tagged token of live.sh's list_tagged,
-// but anchored: a name that wraps the token is not a fixture name and is not the pool's.
+// GenerateResourceName gives under it, anchored: a name that wraps the tagged token is
+// not a fixture name and is not the pool's.
 func poolTaggedNameRE(tag string) (*regexp.Regexp, error) {
 	if !runTagRE.MatchString(tag) {
 		return nil, fmt.Errorf("project pool: the run tag %q is not 1-8 lowercase letters or digits", tag)
@@ -64,8 +64,7 @@ func ReleaseTaggedProjects(ctx context.Context, logf func(format string, args ..
 }
 
 // ReleaseProjectToPool returns one leased project to the standing range by rename and
-// returns the standing name it now carries. The sweeper uses it, with the pool on, in
-// place of a delete. A project whose name is not a fixture's is refused untouched.
+// returns the standing name it now carries. A project whose name is not a fixture's is refused untouched.
 func ReleaseProjectToPool(ctx context.Context, c *client.AggregatedClient, id uuid.UUID) (string, error) {
 	dir, err := poolLockDir()
 	if err != nil {
@@ -125,12 +124,7 @@ func poolStatus(ctx context.Context, api poolAPI, size int, logf func(format str
 	if err != nil {
 		return fmt.Errorf("project pool: listing live projects: %w", err)
 	}
-	deleted, err := api.ListDeleted(ctx)
-	if err != nil {
-		return fmt.Errorf("project pool: listing deleted projects: %w", err)
-	}
-	softDeleted := len(poolCandidates(deleted, nil))
-	logf("project pool: size=%d standing_free=%d leased=%d soft_deleted_fixtures=%d",
-		size, len(live.standing()), len(live.leased()), softDeleted)
+	logf("project pool: size=%d standing_free=%d leased=%d",
+		size, len(live.standing()), len(live.leased()))
 	return nil
 }

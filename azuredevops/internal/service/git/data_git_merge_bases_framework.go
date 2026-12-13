@@ -17,6 +17,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -80,7 +81,7 @@ func (d *gitMergeBasesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"other_repository_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the repository that holds `other_commit_id`, when it is not `repository_id` (for example a fork).",
-				Validators:  []validator.String{gitMergeBasesUUIDValidator{}},
+				Validators:  []validator.String{validate.UUIDString()},
 			},
 			"merge_base_commit_ids": schema.ListAttribute{
 				Computed:    true,
@@ -92,27 +93,6 @@ func (d *gitMergeBasesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Description: "The first merge base commit id. Null when there is none.",
 			},
 		},
-	}
-}
-
-// gitMergeBasesUUIDValidator rejects an other_repository_id that is not a GUID.
-type gitMergeBasesUUIDValidator struct{}
-
-func (gitMergeBasesUUIDValidator) Description(_ context.Context) string {
-	return "value must be a GUID"
-}
-
-func (v gitMergeBasesUUIDValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (gitMergeBasesUUIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if _, err := uuid.Parse(req.ConfigValue.ValueString()); err != nil {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid repository ID",
-			fmt.Sprintf("other_repository_id must be the ID (a GUID) of a repository, got %q.", req.ConfigValue.ValueString()))
 	}
 }
 

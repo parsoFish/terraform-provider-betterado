@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -71,7 +71,7 @@ func secNsTokenACLExists(namespace string) resource.TestCheckFunc {
 		}
 		var acls *[]security.AccessControlList
 		err = testutils.EventuallyGone(func() error { // polls until the ACL is served
-			acls, err = clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+			acls, err = clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 				SecurityNamespaceId: &nsID,
 				Token:               converter.String(token),
 			})
@@ -90,9 +90,6 @@ func secNsTokenACLExists(namespace string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-security-namespace-token",
-			fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1", orgURL, nsID, token), acls)
 		return nil
 	}
 }

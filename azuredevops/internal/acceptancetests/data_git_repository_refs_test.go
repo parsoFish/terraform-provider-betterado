@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -52,7 +52,7 @@ func TestAccGitRepositoryRefs_dataSource(t *testing.T) {
 
 					resource.TestCheckResourceAttr(capped, "top", "1"),
 					resource.TestCheckResourceAttr(capped, "refs.#", "1"),
-					gitRepositoryRefsEvidence(all),
+					checkGitRepositoryRefsReadBack(all),
 				),
 			},
 			// Idempotency: the same configuration plans to no change.
@@ -192,8 +192,9 @@ data "betterado_git_repository_refs" "capped" {
 `, SharedFixtureProjectName, repoName, branchName, top)
 }
 
-// gitRepositoryRefsEvidence captures one live response for the refs route.
-func gitRepositoryRefsEvidence(node string) resource.TestCheckFunc {
+// checkGitRepositoryRefsReadBack lists the refs of the repository through the Azure DevOps API
+// and fails when they cannot be read.
+func checkGitRepositoryRefsReadBack(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
 		if !ok {
@@ -203,15 +204,13 @@ func gitRepositoryRefsEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+		_, err = clients.GitReposClient.GetRefs(context.Background(), git.GetRefsArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			Project:      converter.String(rs.Primary.Attributes["project_id"]),
 		})
 		if err != nil {
-			return fmt.Errorf("reading refs for evidence: %w", err)
+			return fmt.Errorf("reading refs back: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository_refs",
-			fmt.Sprintf("%s/%s/_apis/git/repositories/%s/refs", os.Getenv("AZDO_ORG_SERVICE_URL"), rs.Primary.Attributes["project_id"], rs.Primary.Attributes["repository_id"]), refs)
 		return nil
 	}
 }

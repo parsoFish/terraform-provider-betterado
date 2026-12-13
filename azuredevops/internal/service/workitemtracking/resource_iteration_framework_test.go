@@ -65,7 +65,7 @@ func iterationTestResource(t *testing.T) (*IterationResource, *azdosdkmocks.Mock
 	t.Cleanup(func() { iterationPollInterval = fastInterval })
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
-	return &IterationResource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}, mock
+	return &IterationResource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}, mock
 }
 
 // iterationTestNode builds the node the API answers with. apiPath is "\Project\Iteration\A\B".

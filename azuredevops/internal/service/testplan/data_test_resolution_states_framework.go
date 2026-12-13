@@ -105,7 +105,7 @@ func (d *TestResolutionStatesDataSource) Read(ctx context.Context, req datasourc
 	}
 
 	projectID := model.ProjectID.ValueString()
-	states, err := d.client.TestLookupsClient.GetResolutionStates(d.client.Ctx, projectID)
+	states, err := d.client.TestLookupsClient.GetResolutionStates(ctx, projectID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading test resolution states", err.Error())
 		return

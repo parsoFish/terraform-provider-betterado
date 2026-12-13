@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -66,7 +67,6 @@ func TestAccBuildDefinition_Framework_checkoutOptionsAndComputed(t *testing.T) {
 						}
 						return nil
 					}),
-					captureBuildDefinitionEvidence(tfNode),
 				),
 			},
 			{Config: hclBuildDefinitionCheckout(name, fixture, false), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -383,7 +383,7 @@ func runAndCancelBuild(t *testing.T, f buildDefinitionFixture, definitionName st
 	}
 	branch, oldID, yaml := "refs/heads/main", "0000000000000000000000000000000000000000", "trigger: none\npool:\n  vmImage: ubuntu-latest\nsteps:\n- script: echo hello\n"
 	filePath, comment := "/azure-pipelines.yml", "pipeline"
-	if _, err := clients.GitReposClient.CreatePush(clients.Ctx, git.CreatePushArgs{
+	if _, err := clients.GitReposClient.CreatePush(context.Background(), git.CreatePushArgs{
 		RepositoryId: &f.RepoID, Project: &f.ProjectID,
 		Push: &git.GitPush{
 			RefUpdates: &[]git.GitRefUpdate{{Name: &branch, OldObjectId: &oldID}},
@@ -396,12 +396,12 @@ func runAndCancelBuild(t *testing.T, f buildDefinitionFixture, definitionName st
 	}); err != nil {
 		t.Fatalf("runAndCancelBuild: pushing the pipeline file: %v", err)
 	}
-	defs, err := clients.BuildClient.GetDefinitions(clients.Ctx, build.GetDefinitionsArgs{Project: &f.ProjectID, Name: &definitionName})
+	defs, err := clients.BuildClient.GetDefinitions(context.Background(), build.GetDefinitionsArgs{Project: &f.ProjectID, Name: &definitionName})
 	if err != nil || defs == nil || len(defs.Value) != 1 || defs.Value[0].Id == nil {
 		t.Fatalf("runAndCancelBuild: looking up definition %q: %v (%v)", definitionName, err, defs)
 	}
 	defID := *defs.Value[0].Id
-	queued, err := clients.BuildClient.QueueBuild(clients.Ctx, build.QueueBuildArgs{
+	queued, err := clients.BuildClient.QueueBuild(context.Background(), build.QueueBuildArgs{
 		Build:   &build.Build{Definition: &build.DefinitionReference{Id: &defID}},
 		Project: &f.ProjectID,
 	})
@@ -409,7 +409,7 @@ func runAndCancelBuild(t *testing.T, f buildDefinitionFixture, definitionName st
 		t.Fatalf("runAndCancelBuild: queueing a build: %v", err)
 	}
 	cancelling := build.BuildStatusValues.Cancelling
-	if _, err := clients.BuildClient.UpdateBuild(clients.Ctx, build.UpdateBuildArgs{
+	if _, err := clients.BuildClient.UpdateBuild(context.Background(), build.UpdateBuildArgs{
 		Build: &build.Build{Status: &cancelling}, Project: &f.ProjectID, BuildId: queued.Id,
 	}); err != nil {
 		t.Fatalf("runAndCancelBuild: cancelling build %d: %v", *queued.Id, err)
@@ -417,7 +417,7 @@ func runAndCancelBuild(t *testing.T, f buildDefinitionFixture, definitionName st
 	include := true
 	deadline := time.Now().Add(buildCompletionDeadline)
 	for {
-		def, err := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{Project: &f.ProjectID, DefinitionId: &defID, IncludeLatestBuilds: &include})
+		def, err := clients.BuildClient.GetDefinition(context.Background(), build.GetDefinitionArgs{Project: &f.ProjectID, DefinitionId: &defID, IncludeLatestBuilds: &include})
 		if err != nil {
 			t.Fatalf("runAndCancelBuild: reading the definition: %v", err)
 		}

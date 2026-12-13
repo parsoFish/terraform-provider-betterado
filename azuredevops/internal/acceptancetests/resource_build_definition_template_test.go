@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -126,15 +127,13 @@ func checkBuildDefinitionTemplateLive(tfNode, name, description, debug string) r
 		if err != nil {
 			return err
 		}
-		got, err := clients.BuildClient.GetTemplate(clients.Ctx, build.GetTemplateArgs{
+		got, err := clients.BuildClient.GetTemplate(context.Background(), build.GetTemplateArgs{
 			Project:    converter.String(SharedFixtureProjectName),
 			TemplateId: converter.String(id),
 		})
 		if err != nil {
 			return fmt.Errorf("reading template %s: %w", id, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-definition-template",
-			fmt.Sprintf("%s/%s/_apis/build/definitions/templates/%s?api-version=7.1-preview.3", build03AccOrgURL(), SharedFixtureProjectName, id), got)
 		if got.Name == nil || *got.Name != name {
 			return fmt.Errorf("template name is %v, want %s", got.Name, name)
 		}
@@ -164,7 +163,7 @@ func checkBuildDefinitionTemplateDestroyed(s *terraform.State) error {
 		}
 		id := res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			_, getErr := clients.BuildClient.GetTemplate(clients.Ctx, build.GetTemplateArgs{
+			_, getErr := clients.BuildClient.GetTemplate(context.Background(), build.GetTemplateArgs{
 				Project:    converter.String(SharedFixtureProjectName),
 				TemplateId: converter.String(id),
 			})

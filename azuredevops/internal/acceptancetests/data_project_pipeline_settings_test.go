@@ -37,6 +37,7 @@ var projectPipelineSettingsDataAttrs = append([]projectPipelineSettingsForksAttr
 // TestAccProjectPipelineSettings_dataSource reads the pipeline settings of the shared
 // fixture project and asserts every attribute against what the service serves.
 func TestAccProjectPipelineSettings_dataSource(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -91,8 +92,6 @@ func checkProjectPipelineSettingsDataAgainstAPI(tfNode, projectID string) resour
 		if err != nil {
 			return err
 		}
-		apiURL := fmt.Sprintf("%s/%s/_apis/build/generalsettings?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-project_pipeline_settings", apiURL, got)
 
 		reported := 0
 		for _, attr := range projectPipelineSettingsDataAttrs {

@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -18,8 +22,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -38,14 +45,11 @@ const (
 // The service can answer a read with the previous tester for a moment after a write.
 // These are variables so the unit tests can shorten them.
 var (
-	testPointTesterSettleTimeout  = 30 * time.Second
-	testPointTesterSettleInterval = time.Second
+	testPointTesterSettleTimeout  time.Duration // zero: the retry package's default
+	testPointTesterSettleInterval time.Duration // zero: the retry package's default
 )
 
-var (
-	testPointTesterNumericID = regexp.MustCompile(`^[1-9][0-9]*$`)
-	testPointTesterIdentity  = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-)
+var testPointTesterNumericID = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // TestPointTesterResource is the terraform-plugin-framework implementation of
 // betterado_test_point_tester: the tester assigned to one test point. A test point is
@@ -77,8 +81,9 @@ func (r *TestPointTesterResource) Schema(_ context.Context, _ resource.SchemaReq
 	}
 	resp.Schema = schema.Schema{
 		Description: "Assigns a tester to an existing test point. The point itself is created by the service when a test case is added to a suite; " +
-			"this resource adopts it and manages only its tester. Destroying the resource hands the point back to the tester it had before " +
-			"Terraform assigned one; the test plan API has no documented way to leave a point unassigned, so a point that had no tester keeps the assigned one.",
+			"this resource adopts it (it records the tester the point has) and manages only its tester. Destroying the resource restores the recorded tester; " +
+			"a resource that was imported has no recorded tester and leaves the point as it is, and the test plan API has no documented way to leave a point " +
+			"unassigned, so a point that had no tester keeps the assigned one.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -97,7 +102,7 @@ func (r *TestPointTesterResource) Schema(_ context.Context, _ resource.SchemaReq
 				Required:    true,
 				Description: "The id (a GUID) of the identity to assign as the tester.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(testPointTesterIdentity, "must be an identity id (a GUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"tester_display_name": schema.StringAttribute{
@@ -182,28 +187,45 @@ func (r *TestPointTesterResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	state, prior, err := r.testPointTesterAdopt(ctx, plan)
+	state, _, err := r.testPointTesterAdoptThen(ctx, plan, testPointTesterAdoptHooks{
+		// The tester the point has now is recorded before the write, and the resource is
+		// kept in state (with the record) as soon as the service accepted the write, so a
+		// failed settle cannot lose the record.
+		record: func(prior testPointTesterPrior) diag.Diagnostics {
+			return adoption.Record(ctx, resp.Private, testPointTesterPriorKey, prior)
+		},
+		accepted: func(key testPointTesterKey) {
+			kept := plan
+			kept.ID = types.StringValue(key.id())
+			resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+		},
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error assigning the tester", err.Error())
 		return
 	}
-	priorJSON, err := json.Marshal(prior)
-	if err != nil {
-		resp.Diagnostics.AddError("Error recording the prior tester", err.Error())
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(resp.Private.SetKey(ctx, testPointTesterPriorKey, priorJSON)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// testPointTesterAdopt assigns the planned tester to an existing point. It returns the
-// model as the point reads back and the tester the point had before, which destroy restores.
-func (r *TestPointTesterResource) testPointTesterAdopt(ctx context.Context, plan testPointTesterModel) (testPointTesterModel, testPointTesterPrior, error) {
+// testPointTesterAdoptHooks are the points of an adoption where Create saves what would be
+// lost if a later step failed. Both are optional.
+type testPointTesterAdoptHooks struct {
+	// record runs with the tester the point has before the write; an error stops the write.
+	record func(prior testPointTesterPrior) diag.Diagnostics
+	// accepted runs as soon as the service accepted the write, before the wait that can fail.
+	accepted func(key testPointTesterKey)
+}
+
+// testPointTesterAdoptThen is testPointTesterAdopt with hooks.
+func (r *TestPointTesterResource) testPointTesterAdoptThen(ctx context.Context, plan testPointTesterModel, hooks testPointTesterAdoptHooks) (testPointTesterModel, testPointTesterPrior, error) {
 	key, err := testPointTesterKeyOf(&plan)
 	if err != nil {
 		return plan, testPointTesterPrior{}, err
 	}
-	before, err := r.testPointTesterGet(key)
+	before, err := r.testPointTesterGet(ctx, key)
 	if err != nil {
 		return plan, testPointTesterPrior{}, fmt.Errorf("reading the test point: %w", err)
 	}
@@ -214,8 +236,17 @@ func (r *TestPointTesterResource) testPointTesterAdopt(ctx context.Context, plan
 	if before.Tester != nil && before.Tester.Id != nil {
 		prior.ID = *before.Tester.Id
 	}
+	if hooks.record != nil {
+		if d := hooks.record(prior); d.HasError() {
+			return plan, prior, fmt.Errorf("recording the tester the point has now: %s", d.Errors()[0].Detail())
+		}
+	}
 
-	point, err := r.testPointTesterAssign(ctx, key, plan.TesterID.ValueString())
+	var accepted func()
+	if hooks.accepted != nil {
+		accepted = func() { hooks.accepted(key) }
+	}
+	point, err := r.testPointTesterAssignThen(ctx, key, plan.TesterID.ValueString(), accepted)
 	if err != nil {
 		return plan, prior, err
 	}
@@ -237,9 +268,9 @@ func (r *TestPointTesterResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
-	point, err := r.testPointTesterGet(key)
+	point, err := r.testPointTesterGet(ctx, key)
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -324,13 +355,11 @@ func (r *TestPointTesterResource) testPointTesterRelease(ctx context.Context, mo
 	if strings.EqualFold(prior.ID, model.TesterID.ValueString()) {
 		return "", nil
 	}
-	if _, err := r.testPointTesterAssign(ctx, key, prior.ID); err != nil && !isNotFound(err) {
+	if _, err := r.testPointTesterAssign(ctx, key, prior.ID); err != nil && !utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 		return "", err
 	}
 	return "", nil
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports import by "<project_id>/<plan_id>/<suite_id>/<point_id>".
 func (r *TestPointTesterResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -351,11 +380,11 @@ func (r *TestPointTesterResource) ImportState(ctx context.Context, req resource.
 // ── API helpers ───────────────────────────────────────────────────────────────
 
 // testPointTesterGet reads one point; nil when the suite does not list it.
-func (r *TestPointTesterResource) testPointTesterGet(key testPointTesterKey) (*testplan.TestPoint, error) {
+func (r *TestPointTesterResource) testPointTesterGet(ctx context.Context, key testPointTesterKey) (*testplan.TestPoint, error) {
 	project := key.project
 	ids := strconv.Itoa(key.point)
 	identityRef := true
-	got, err := r.client.TestPlanClient.GetPointsList(r.client.Ctx, testplan.GetPointsListArgs{
+	got, err := r.client.TestPlanClient.GetPointsList(ctx, testplan.GetPointsListArgs{
 		Project:           &project,
 		PlanId:            &key.plan,
 		SuiteId:           &key.suite,
@@ -386,9 +415,15 @@ func testPointTesterFind(points []testplan.TestPoint, id int) *testplan.TestPoin
 // it names the tester; otherwise the read is polled until it does, with a clear error on
 // timeout, because the service can serve the previous tester for a moment after a write.
 func (r *TestPointTesterResource) testPointTesterAssign(ctx context.Context, key testPointTesterKey, testerID string) (*testplan.TestPoint, error) {
+	return r.testPointTesterAssignThen(ctx, key, testerID, nil)
+}
+
+// testPointTesterAssignThen is testPointTesterAssign with a hook that runs once the service
+// has accepted the write, before the wait that can still fail.
+func (r *TestPointTesterResource) testPointTesterAssignThen(ctx context.Context, key testPointTesterKey, testerID string, accepted func()) (*testplan.TestPoint, error) {
 	project := key.project
 	identityRef := true
-	updated, err := r.client.TestPlanClient.UpdateTestPoints(r.client.Ctx, testplan.UpdateTestPointsArgs{
+	updated, err := r.client.TestPlanClient.UpdateTestPoints(ctx, testplan.UpdateTestPointsArgs{
 		TestPointUpdateParams: &[]testplan.TestPointUpdateParams{{
 			Id:     &key.point,
 			Tester: &webapi.IdentityRef{Id: &testerID},
@@ -401,30 +436,32 @@ func (r *TestPointTesterResource) testPointTesterAssign(ctx context.Context, key
 	if err != nil {
 		return nil, err
 	}
+	if accepted != nil {
+		accepted()
+	}
 	if updated != nil {
 		if point := testPointTesterFind(*updated, key.point); testPointTesterHas(point, testerID) {
 			return point, nil
 		}
 	}
 
-	deadline := time.Now().Add(testPointTesterSettleTimeout)
-	for {
-		point, err := r.testPointTesterGet(key)
+	point, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("test point %d to report tester %s", key.point, testerID),
+		Timeout:  testPointTesterSettleTimeout,
+		Interval: testPointTesterSettleInterval,
+	}, func(context.Context) (*testplan.TestPoint, bool, error) {
+		point, err := r.testPointTesterGet(ctx, key)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if testPointTesterHas(point, testerID) {
-			return point, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("test point %d did not report tester %s within %s of the update", key.point, testerID, testPointTesterSettleTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(testPointTesterSettleInterval):
-		}
+		return point, testPointTesterHas(point, testerID), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("test point %d did not report tester %s within %s of the update", key.point, testerID, t.Timeout)
+		})
 	}
+	return point, nil
 }
 
 // testPointTesterHas reports whether the point names the tester.

@@ -3,17 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 // TestAccFeedFramework_basic verifies the betterado_feed resource
@@ -33,7 +30,6 @@ func TestAccFeedFramework_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", feedName),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
-					captureFeedFrameworkEvidence(tfNode),
 				),
 			},
 			// Idempotency — no perpetual diff.
@@ -96,8 +92,8 @@ func TestAccFeedFramework_withProject(t *testing.T) {
 }
 
 // checkFeedFrameworkDestroyed asserts that no betterado_feed resource remains
-// after destroy. Uses getDirectClient() (same as task group tests) because the
-// mux provider does not wire the SDKv2 meta singleton.
+// after destroy. Uses getDirectClient() (same as task group tests): the provider
+// the test harness starts runs in another process.
 //
 // ADO's DeleteFeed is a soft delete: the feed moves to a recycle bin.
 // GetFeed by GUID may not populate DeletedDate reliably, so we use
@@ -125,7 +121,7 @@ func checkFeedFrameworkDestroyedOnce(s *terraform.State) error {
 		// Primary check: use GetFeedChange by name to detect soft-delete.
 		// GetFeedChange returns ChangeType="delete" when DeleteFeed was called.
 		if name != "" {
-			change, changeErr := clients.FeedClient.GetFeedChange(clients.Ctx, feedapi.GetFeedChangeArgs{
+			change, changeErr := clients.FeedClient.GetFeedChange(context.Background(), feedapi.GetFeedChangeArgs{
 				FeedId:  &name,
 				Project: nilIfEmptyStr(projectID),
 			})
@@ -141,7 +137,7 @@ func checkFeedFrameworkDestroyedOnce(s *terraform.State) error {
 		}
 
 		// Fallback: GetFeed by GUID — a 404 means the feed is gone.
-		feedDetail, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+		feedDetail, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 			FeedId:  &id,
 			Project: nilIfEmptyStr(projectID),
 		})
@@ -159,52 +155,6 @@ func checkFeedFrameworkDestroyedOnce(s *terraform.State) error {
 		return fmt.Errorf("feed (ID: %s) should not exist after destroy", id)
 	}
 	return nil
-}
-
-// captureFeedFrameworkEvidence performs a real live API GET of the created feed
-// and persists the response as forge demo live-evidence. Best-effort: a capture
-// failure never fails the test.
-func captureFeedFrameworkEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		feedID := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-
-		clients, err := getFeedDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-
-		feedDetail, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
-			FeedId:  &feedID,
-			Project: nilIfEmptyStr(projectID),
-		})
-		if err != nil || feedDetail == nil {
-			return nil
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		var url string
-		if projectID != "" {
-			url = fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s?api-version=7.1", orgURL, projectID, feedID)
-		} else {
-			url = fmt.Sprintf("%s/_apis/packaging/feeds/%s?api-version=7.1", orgURL, feedID)
-		}
-
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feed", url, feedDetail)
-		return nil
-	}
-}
-
-// getFeedDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used because ProtoV6ProviderFactories does not wire the SDKv2 singleton Meta.
-func getFeedDirectClient() (*client.AggregatedClient, error) {
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 func hclFeedFrameworkBasic(name string) string {

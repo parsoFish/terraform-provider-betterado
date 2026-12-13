@@ -49,7 +49,7 @@ output "service_endpoint_id" {
 ### Read-Only
 
 - `accept_untrusted_certs` (Boolean) Whether untrusted certificates are accepted.
-- `authorization` (Map of String) Specifies the authorization scheme.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `certificate_authority_file` (String) The certificate authority file path.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).

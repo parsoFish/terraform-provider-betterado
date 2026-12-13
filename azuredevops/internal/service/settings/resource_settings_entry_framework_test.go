@@ -142,7 +142,7 @@ func settingsEntryNotFound() error {
 }
 
 func settingsEntryTestResource(fake *settingsEntryFakeClient) *SettingsEntryResource {
-	return &SettingsEntryResource{client: &client.AggregatedClient{SettingsClient: fake, Ctx: context.Background()}}
+	return &SettingsEntryResource{client: &client.AggregatedClient{SettingsClient: fake}}
 }
 
 func settingsEntryTestSchema(t *testing.T) resource.SchemaResponse {

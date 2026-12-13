@@ -3,7 +3,6 @@
 package taskagent
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -35,7 +34,7 @@ func TestUnitAgentCloudsDataSource_Read(t *testing.T) {
 	}
 	mock.EXPECT().GetAgentClouds(gomock.Any(), taskagent.GetAgentCloudsArgs{}).Return(&clouds, nil)
 
-	ds := &agentCloudsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
+	ds := &agentCloudsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
 	resp, got := orgExtrasReadDataSource(t, ds, agentCloudsDataModel{ID: types.StringNull()})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, agentCloudsDataSourceID, got.ID.ValueString())
@@ -57,7 +56,7 @@ func TestUnitAgentCloudsDataSource_ReadError(t *testing.T) {
 	mock := azdosdkmocks.NewMockTaskagentClient(ctrl)
 	mock.EXPECT().GetAgentClouds(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
-	ds := &agentCloudsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
+	ds := &agentCloudsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock}}
 	resp, _ := orgExtrasReadDataSource(t, ds, agentCloudsDataModel{ID: types.StringNull()})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")

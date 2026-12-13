@@ -71,12 +71,7 @@ func TestPythonFeedCreate_TokenSchemeSendsOnlyTheToken(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			se, _, agg := newImportMocks(t)
 			r := newResource()
-			switch typed := r.(type) {
-			case *ServiceEndpointPythonDownloadResource:
-				typed.client = agg
-			case *ServiceEndpointPythonUploadResource:
-				typed.client = agg
-			}
+			r.(*endpointResource).client = agg
 			se.EXPECT().CreateServiceEndpoint(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(_ context.Context, args serviceendpoint.CreateServiceEndpointArgs) (*serviceendpoint.ServiceEndpoint, error) {
 					assert.Equal(t, "Token", *args.Endpoint.Authorization.Scheme)
@@ -101,7 +96,7 @@ func TestPythonFeedCreate_TokenSchemeSendsOnlyTheToken(t *testing.T) {
 
 func TestPythonFeedRead_TokenSchemeHasNoUsername(t *testing.T) {
 	se, _, agg := newImportMocks(t)
-	r := NewServiceEndpointPythonDownloadResource().(*ServiceEndpointPythonDownloadResource)
+	r := NewServiceEndpointPythonDownloadResource().(*endpointResource)
 	r.client = agg
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(&serviceendpoint.ServiceEndpoint{
 		Id: &importTestEndpointID, Name: converter.String("ep"), Url: converter.String("https://x"),

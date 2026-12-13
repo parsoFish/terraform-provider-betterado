@@ -20,6 +20,7 @@ import (
 // fixed by the credentials, so the tests of this resource run serially
 // (resource.Test): two avatars of the same subject cannot coexist.
 func TestAccGraphAvatar_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	descriptor := graphAvatarOwnDescriptor(t)
 	red := graphAvatarTestImage(t, color.RGBA{R: 200, A: 255})
 	blue := graphAvatarTestImage(t, color.RGBA{B: 200, A: 255})
@@ -106,10 +107,6 @@ func graphAvatarCheckLive(tf, descriptor string, stamp, large *string) resource.
 			return fmt.Errorf("resource %s not found in state", tf)
 		}
 		*stamp, *large = rs.Primary.Attributes["time_stamp"], string(*avatar.Value)
-		evidence := *avatar
-		evidence.Value = nil // the image bytes are not evidence of the contract
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-graph-avatar",
-			"https://vssps.dev.azure.com/_apis/graph/Subjects/{subjectDescriptor}/Avatars?api-version=7.1-preview.1", &evidence)
 		return nil
 	}
 }

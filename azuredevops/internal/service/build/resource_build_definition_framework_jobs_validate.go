@@ -2,7 +2,7 @@ package build
 
 // resource_build_definition_framework_jobs_validate.go — cross-attribute validation of the `jobs`
 // block of betterado_build_definition: rules the schema validators of single attributes cannot
-// express, mirroring what the service (and the SDKv2 resource) rejects.
+// express, mirroring what the service (and provider 2.0.2) rejects.
 
 import (
 	"context"

@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -17,7 +17,7 @@ import (
 )
 
 // tfvcFileProjectEnvVar opts a run in to the TFVC file test. The test needs a project of its own that uses
-// TFVC, and an organisation at its project limit cannot create one (the project pool serves Git and Agile only).
+// TFVC, which the project pool cannot lease (it serves Git and Agile only) and never creates.
 const tfvcFileProjectEnvVar = "AZDO_TEST_TFVC_PROJECT_CREATE"
 
 const tfvcFileNode = "betterado_tfvc_file.test"
@@ -25,8 +25,10 @@ const tfvcFileNode = "betterado_tfvc_file.test"
 // TestAccResourceTfvcFile_basic checks a file in, edits it, imports it and destroys it. Changesets are permanent
 // history: the test works in a project of its own, and destroying the project is what removes the history.
 //
-// Requires: AZDO_TEST_TFVC_PROJECT_CREATE=1, an organisation that can still create a TFVC project.
+// Requires: AZDO_TEST_TFVC_PROJECT_CREATE=1, the project pool off (it cannot lease a TFVC project and
+// creates none), and an organisation that is not the live one and can still create a TFVC project.
 func TestAccResourceTfvcFile_basic(t *testing.T) {
+	testutils.SkipIfProjectPoolCannotServe(t, "a project with version_control Tfvc")
 	if os.Getenv(tfvcFileProjectEnvVar) != "1" {
 		t.Skip("Skip test: " + tfvcFileProjectEnvVar + " not set (needs a free project slot for a TFVC project)")
 	}
@@ -100,16 +102,13 @@ func checkTfvcFileOnTheService(want string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		item, err := clients.TfvcClient.GetItem(clients.Ctx, *args)
+		item, err := clients.TfvcClient.GetItem(context.Background(), *args)
 		if err != nil {
 			return fmt.Errorf("reading %s: %w", *args.Path, err)
 		}
 		if item == nil || item.Content == nil || *item.Content != want {
 			return fmt.Errorf("the service holds %v for %s, want %q", item, *args.Path, want)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/tfvc/items?path=%s&includeContent=true&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), *args.Project, *args.Path)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-tfvc_file", url, item)
 		return nil
 	}
 }
@@ -127,7 +126,7 @@ func checkTfvcFileDestroyed(s *terraform.State) error {
 		}
 		project, filePath := res.Primary.Attributes["project_id"], res.Primary.Attributes["path"]
 		err := testutils.EventuallyGone(func() error {
-			item, err := clients.TfvcClient.GetItem(clients.Ctx, tfvc.GetItemArgs{Project: &project, Path: &filePath})
+			item, err := clients.TfvcClient.GetItem(context.Background(), tfvc.GetItemArgs{Project: &project, Path: &filePath})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

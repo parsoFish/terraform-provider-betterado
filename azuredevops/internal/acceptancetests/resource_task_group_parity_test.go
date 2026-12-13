@@ -39,12 +39,13 @@ const (
 	taskGroupPlanCaseTask    = `[{ display_name = "Echo Step", task_id = "d9bafed4-0b18-4f58-968d-86655b4d2ce9", task_version = "2.*" }]`
 )
 
-// TestAccTaskGroup_planValidators proves the plan-time constraints the SDKv2
-// resource had are enforced again: every case is rejected before anything is created.
+// TestAccTaskGroup_planValidators proves the plan-time constraints are
+// enforced: every case is rejected before anything is created.
 func TestAccTaskGroup_planValidators(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	notBlank := regexp.MustCompile(`must\s+not\s+be\s+empty\s+or\s+consist\s+only\s+of\s+whitespace`)
-	notUUID := regexp.MustCompile(`must\s+be\s+a\s+valid\s+UUID`)
+	notUUID := regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`)
+	notTaskUUID := regexp.MustCompile(`"echo"\s+given\s+for\s+"task\[\d+\]\.task_id"\s+is\s+not\s+a\s+UUID`)
 
 	cases := []struct {
 		label   string
@@ -57,7 +58,7 @@ func TestAccTaskGroup_planValidators(t *testing.T) {
 		{"blank task display_name", hclTaskGroupPlanCase(taskGroupPlanCaseProject, name, taskGroupPlanCaseVersion,
 			`[{ display_name = " ", task_id = "d9bafed4-0b18-4f58-968d-86655b4d2ce9", task_version = "2.*" }]`), notBlank},
 		{"task_id not a UUID", hclTaskGroupPlanCase(taskGroupPlanCaseProject, name, taskGroupPlanCaseVersion,
-			`[{ display_name = "Echo Step", task_id = "echo", task_version = "2.*" }]`), notUUID},
+			`[{ display_name = "Echo Step", task_id = "echo", task_version = "2.*" }]`), notTaskUUID},
 		{"blank task_version", hclTaskGroupPlanCase(taskGroupPlanCaseProject, name, taskGroupPlanCaseVersion,
 			`[{ display_name = "Echo Step", task_id = "d9bafed4-0b18-4f58-968d-86655b4d2ce9", task_version = "" }]`), notBlank},
 		{"empty version list", hclTaskGroupPlanCase(taskGroupPlanCaseProject, name, "version = []", taskGroupPlanCaseTask), regexp.MustCompile(`(?s)version.*(at\s+least|between)`)},

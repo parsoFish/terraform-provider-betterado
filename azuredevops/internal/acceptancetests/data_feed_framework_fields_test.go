@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -66,16 +66,14 @@ func feedDataSourceFieldsMatchAPI(dsNode, feedNode string) resource.TestCheckFun
 			identifier = name
 		}
 		projectID := feedRes.Primary.Attributes["project_id"]
-		var lastFeed *feedapi.Feed
 		err = testutils.EventuallyGone(func() error {
-			f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+			f, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 				FeedId:  &identifier,
 				Project: nilIfEmptyStr(projectID),
 			})
 			if err != nil {
 				return err
 			}
-			lastFeed = f
 
 			attrs := ds.Primary.Attributes
 			want := map[string]string{
@@ -156,11 +154,6 @@ func feedDataSourceFieldsMatchAPI(dsNode, feedNode string) resource.TestCheckFun
 			}
 			return nil
 		})
-		// Evidence once per check, from the read that matched, not per retry.
-		if err == nil && dsNode == "data.betterado_feed.test" {
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-data-source",
-				fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, identifier), lastFeed)
-		}
 		return err
 	}
 }
@@ -324,7 +317,7 @@ func feedDataSourceFieldsUpdateVisible(feedNode string) resource.TestCheckFunc {
 		id := feedRes.Primary.ID
 		projectID := feedRes.Primary.Attributes["project_id"]
 		return testutils.EventuallyGone(func() error {
-			f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+			f, err := clients.FeedClient.GetFeed(context.Background(), feedapi.GetFeedArgs{
 				FeedId:  &id,
 				Project: nilIfEmptyStr(projectID),
 			})

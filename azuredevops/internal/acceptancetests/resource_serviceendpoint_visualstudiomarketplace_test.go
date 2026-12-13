@@ -217,7 +217,6 @@ func TestAccServiceEndpointVisualStudioMarketplace_importAndDataSource(t *testin
 					resource.TestCheckResourceAttr(node, "url", "https://first.marketplace.example.com"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
-					captureSvcEpEvidence("acceptance-resource-visualstudiomarketplace", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

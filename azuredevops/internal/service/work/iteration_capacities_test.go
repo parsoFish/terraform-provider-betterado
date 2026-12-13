@@ -125,7 +125,7 @@ func iterationCapacitiesTestRead(t *testing.T, mock *azdosdkmocks.MockWorkClient
 		"total_iteration_days_off":         tftypes.NewValue(tftypes.Number, nil),
 		"teams":                            tftypes.NewValue(tftypes.List{ElementType: teamType}, nil),
 	})
-	d := &IterationCapacitiesDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	d := &IterationCapacitiesDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: raw}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: raw}}, resp)
 	return resp
@@ -172,11 +172,4 @@ func TestIterationCapacitiesDataSource_Read_Errors(t *testing.T) {
 		resp := iterationCapacitiesTestRead(t, mock, iterationCapacitiesTestProjectID, "not-a-uuid")
 		require.True(t, resp.Diagnostics.HasError())
 	})
-}
-
-func TestIterationCapacitiesDataSource_SchemaRejectsMalformedIDs(t *testing.T) {
-	assert.True(t, iterationCapacitiesUUIDPattern.MatchString(iterationCapacitiesTestIterationID))
-	assert.False(t, iterationCapacitiesUUIDPattern.MatchString("Iteration 1"))
-	assert.False(t, iterationCapacitiesUUIDPattern.MatchString(""))
-	assert.False(t, iterationCapacitiesUUIDPattern.MatchString(iterationCapacitiesTestIterationID+"x"))
 }

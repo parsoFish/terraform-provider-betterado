@@ -3,10 +3,7 @@ package build
 // resource_build_definition_framework.go — terraform-plugin-framework implementation of
 // betterado_build_definition.
 //
-// The SDKv2 ResourceBuildDefinition() in resource_build_definition.go remains in place
-// but its "betterado_build_definition" entry is removed from provider.go ResourcesMap
-// (commented with a migration note) to avoid "Invalid Provider Server Combination".
-// The framework resource is registered in framework_provider.go Resources().
+// The framework resource is registered in framework_provider_resources.go.
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 //
@@ -38,6 +35,7 @@ var (
 	_ resource.ResourceWithImportState    = &BuildDefinitionResource{}
 	_ resource.ResourceWithConfigure      = &BuildDefinitionResource{}
 	_ resource.ResourceWithValidateConfig = &BuildDefinitionResource{}
+	_ resource.ResourceWithModifyPlan     = &BuildDefinitionResource{}
 )
 
 // BuildDefinitionResource is the framework resource for betterado_build_definition.
@@ -49,8 +47,6 @@ type BuildDefinitionResource struct {
 func NewBuildDefinitionResource() resource.Resource {
 	return &BuildDefinitionResource{}
 }
-
-// ── Models ───────────────────────────────────────────────────────────────────
 
 type buildDefinitionRepositoryModel struct {
 	YmlPath             types.String `tfsdk:"yml_path"`
@@ -181,8 +177,6 @@ type buildDefinitionGatedTriggerModel struct {
 	PathFilter               types.List `tfsdk:"path_filter"`
 }
 
-// ── Metadata ─────────────────────────────────────────────────────────────────
-
 func (r *BuildDefinitionResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_build_definition"
 }
@@ -204,8 +198,6 @@ func (r *BuildDefinitionResource) Configure(_ context.Context, req resource.Conf
 	r.client = c
 }
 
-// ── ValidateConfig ────────────────────────────────────────────────────────────
-
 // ValidateConfig enforces cross-attribute constraints that cannot be expressed
 // as individual attribute validators (ConflictsWith-equivalent).
 func (r *BuildDefinitionResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
@@ -221,7 +213,7 @@ func (r *BuildDefinitionResource) ValidateConfig(ctx context.Context, req resour
 		resp.Diagnostics.Append(r.validateProcessShape(ctx, req, jobs)...)
 	}
 
-	// AC3: repository.github_enterprise_url and repository.url are mutually exclusive.
+	// repository.github_enterprise_url and repository.url are mutually exclusive.
 	// Fetch both values from the nested repository block.
 	var gheURL types.String
 	gheURLDiag := req.Config.GetAttribute(ctx, path.Root("repository").AtListIndex(0).AtName("github_enterprise_url"), &gheURL)
@@ -249,8 +241,6 @@ func (r *BuildDefinitionResource) ValidateConfig(ctx context.Context, req resour
 	}
 }
 
-// ── Create ───────────────────────────────────────────────────────────────────
-
 func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_definition Create: provider client not configured")
@@ -271,7 +261,7 @@ func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	created, apiErr := r.client.BuildClient.CreateDefinition(r.client.Ctx, build.CreateDefinitionArgs{
+	created, apiErr := r.client.BuildClient.CreateDefinition(ctx, build.CreateDefinitionArgs{
 		Definition: def,
 		Project:    &projectID,
 	})
@@ -318,7 +308,7 @@ func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.Creat
 		}
 		branchName = strings.TrimPrefix(branchName, "refs/heads/")
 
-		_, runErr := r.client.PipelinesClient.RunPipeline(r.client.Ctx, pipelines.RunPipelineArgs{
+		_, runErr := r.client.PipelinesClient.RunPipeline(ctx, pipelines.RunPipelineArgs{
 			Project:    converter.String(projectID),
 			PipelineId: created.Id,
 			RunParameters: &pipelines.RunPipelineParameters{
@@ -357,8 +347,6 @@ func (r *BuildDefinitionResource) applyBdFwTags(ctx context.Context, projectID s
 	return nil
 }
 
-// ── Read ─────────────────────────────────────────────────────────────────────
-
 func (r *BuildDefinitionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_definition Read: provider client not configured")
@@ -380,8 +368,6 @@ func (r *BuildDefinitionResource) Read(ctx context.Context, req resource.ReadReq
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ───────────────────────────────────────────────────────────────────
 
 func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -417,7 +403,7 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
-	updated, updateErr := updateBdFwDefinition(r.client.Ctx, r.client.BuildClient, projectID, defID, def)
+	updated, updateErr := updateBdFwDefinition(ctx, r.client.BuildClient, projectID, defID, def)
 	if updateErr != nil {
 		resp.Diagnostics.AddError("Update error", updateErr.Error())
 		return
@@ -441,8 +427,6 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ───────────────────────────────────────────────────────────────────
-
 func (r *BuildDefinitionResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_definition Delete: provider client not configured")
@@ -463,15 +447,13 @@ func (r *BuildDefinitionResource) Delete(ctx context.Context, req resource.Delet
 		return
 	}
 
-	if apiErr := r.client.BuildClient.DeleteDefinition(r.client.Ctx, build.DeleteDefinitionArgs{
+	if apiErr := r.client.BuildClient.DeleteDefinition(ctx, build.DeleteDefinitionArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
 	}); apiErr != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting build definition (id: %s): %s", defIDStr, apiErr))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports `terraform import betterado_build_definition.x "<project_id>/<definition_id>"`.
 // Only the identifying attributes are set here; the Read that follows populates the rest.

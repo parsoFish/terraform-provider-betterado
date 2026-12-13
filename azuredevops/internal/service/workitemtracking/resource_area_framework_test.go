@@ -64,7 +64,7 @@ func areaTestResource(t *testing.T) (*AreaResource, *azdosdkmocks.MockWorkitemtr
 	t.Cleanup(func() { areaPollInterval = fastInterval })
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
-	return &AreaResource{client: &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}}, mock
+	return &AreaResource{client: &client.AggregatedClient{WorkItemTrackingClient: mock}}, mock
 }
 
 // areaTestNode builds the node the API answers with. apiPath is "\Project\Area\A\B".

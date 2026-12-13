@@ -4,8 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -13,15 +11,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-func captureDashboardWidgetEvidence(tfNode string) resource.TestCheckFunc {
-	return checkDashboardWidgetLive(tfNode, func(w *dashboard.Widget) error {
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		getURL := fmt.Sprintf("%s/{project}/_apis/dashboard/dashboards/{dashboardId}/widgets/%s?api-version=7.1-preview.2", orgURL, w.Id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-dashboard-widget", getURL, w)
-		return nil
-	})
-}
 
 func importDashboardWidgetID(tfNode string) resource.ImportStateIdFunc {
 	return func(s *terraform.State) (string, error) {
@@ -104,7 +93,6 @@ func TestAccDashboardWidget_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "settings_version_minor", "0"),
 					resource.TestCheckResourceAttrSet(tfNode, "etag"),
 					checkDashboardWidgetLive(tfNode, first.verify),
-					captureDashboardWidgetEvidence(tfNode),
 				),
 			},
 			{

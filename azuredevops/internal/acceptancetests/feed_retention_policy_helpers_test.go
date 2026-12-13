@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -30,7 +31,7 @@ func checkFeedRetentionPolicyDestroyed(s *terraform.State) error {
 		feedID := res.Primary.Attributes["feed_id"]
 		projectID := res.Primary.Attributes["project_id"]
 		err := testutils.EventuallyGone(func() error {
-			policy, err := clients.FeedClient.GetFeedRetentionPolicies(clients.Ctx, feedapi.GetFeedRetentionPoliciesArgs{
+			policy, err := clients.FeedClient.GetFeedRetentionPolicies(context.Background(), feedapi.GetFeedRetentionPoliciesArgs{
 				FeedId:  &feedID,
 				Project: feedRetentionPolicyNilIfEmpty(projectID),
 			})

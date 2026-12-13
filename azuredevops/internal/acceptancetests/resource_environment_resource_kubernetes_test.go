@@ -3,11 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -55,7 +54,6 @@ func TestAccEnvironmentResourceKubernetes_createUpdate(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfNode, "namespace", "data.betterado_environment_resource_kubernetes.by_id", "namespace"),
 					resource.TestCheckResourceAttr("data.betterado_environment_resource_kubernetes.by_id", "tags.#", "2"),
 					checkEnvironmentKubernetesExists(tfNode, resourceNameFirst),
-					captureEnvironmentKubernetesEvidence(tfNode),
 				),
 			},
 			{
@@ -109,8 +107,8 @@ resource "betterado_environment_resource_kubernetes" "test" {
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
-			{Config: hcl("not-a-uuid", validID, `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`project_id must be a UUID`)},
-			{Config: hcl(validID, "not-a-uuid", `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`service_endpoint_id must be a UUID`)},
+			{Config: hcl("not-a-uuid", validID, `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`)},
+			{Config: hcl(validID, "not-a-uuid", `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"service_endpoint_id"\s+is\s+not\s+a\s+UUID`)},
 			{Config: hcl(validID, validID, `["a", ""]`), PlanOnly: true, ExpectError: regexp.MustCompile(`(?s)string length must be at least 1`)},
 		},
 	})
@@ -208,56 +206,13 @@ func checkEnvironmentKubernetesDestroyed(s *terraform.State) error {
 // readEnvironmentKubernetes looks up a KubernetesResource by project, environment, and resource ID.
 func readEnvironmentKubernetes(clients *client.AggregatedClient, projectId string, environmentId int, resourceId int) (*taskagent.KubernetesResource, error) {
 	return clients.TaskAgentClient.GetKubernetesResource(
-		clients.Ctx,
+		context.Background(),
 		taskagent.GetKubernetesResourceArgs{
 			Project:       &projectId,
 			EnvironmentId: &environmentId,
 			ResourceId:    &resourceId,
 		},
 	)
-}
-
-// captureEnvironmentKubernetesEvidence performs a live API GET of the Kubernetes resource
-// and writes forge demo live-evidence to
-// .forge/live-evidence/acceptance-resource-environment-kubernetes.json (AC3).
-// Best-effort: a capture failure never fails the test.
-func captureEnvironmentKubernetesEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		resourceIDStr := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-		environmentIDStr := res.Primary.Attributes["environment_id"]
-
-		resourceID, parseErr := strconv.Atoi(resourceIDStr)
-		if parseErr != nil {
-			return nil //nolint:nilerr // best-effort: parse failure must not fail the test
-		}
-		environmentID, envParseErr := strconv.Atoi(environmentIDStr)
-		if envParseErr != nil {
-			return nil //nolint:nilerr // best-effort: parse failure must not fail the test
-		}
-
-		clients, clientErr := testutils.GetDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort: client failure must not fail the test
-		}
-
-		k8sResource, readErr := readEnvironmentKubernetes(clients, projectID, environmentID, resourceID)
-		if readErr != nil || k8sResource == nil {
-			return nil //nolint:nilerr // best-effort: API failure must not fail the test
-		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf(
-			"%s/%s/_apis/distributedtask/environments/%s/providers/kubernetes/%s?api-version=7.1",
-			orgURL, projectID, environmentIDStr, resourceIDStr,
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-environment-kubernetes", url, k8sResource)
-		return nil
-	}
 }
 
 // hclEnvironmentKubernetes creates a Kubernetes environment resource in the standing

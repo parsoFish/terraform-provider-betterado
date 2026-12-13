@@ -28,7 +28,7 @@ type feedNpmDistTagHarness struct {
 
 func newFeedNpmDistTagHarness(fake *feedPackageFakeClient) feedNpmDistTagHarness {
 	r := NewFeedNpmPackageDistTagResource().(*feedNpmPackageDistTagResource)
-	r.client = &client.AggregatedClient{FeedPackagesClient: fake, Ctx: context.Background()}
+	r.client = &client.AggregatedClient{FeedPackagesClient: fake}
 	r.settleInterval = time.Millisecond
 	r.settleTimeout = 200 * time.Millisecond
 	return feedNpmDistTagHarness{r: r, fake: fake}

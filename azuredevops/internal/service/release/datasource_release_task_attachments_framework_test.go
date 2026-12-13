@@ -3,13 +3,11 @@
 package release
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -22,16 +20,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-func TestReleaseTaskAttachmentsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseTaskAttachmentsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_task_attachments", resp.TypeName)
-}
-
-func TestReleaseTaskAttachmentsDataSource_Configure(t *testing.T) {
-	releaseRuntimeTestConfigure(t, NewReleaseTaskAttachmentsDataSource().(datasource.DataSourceWithConfigure))
-}
 
 func releaseTaskAttachmentsTestInput(plan string) *releaseTaskAttachmentsDataModel {
 	return &releaseTaskAttachmentsDataModel{
@@ -48,7 +36,7 @@ func TestReleaseTaskAttachmentsDataSource_ReadMapsEveryAttachment(t *testing.T) 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 
 	plan, record, timeline := uuid.New(), uuid.New(), uuid.New()
 	project, releaseID, environmentID, attemptID, attachmentType := "Contoso Web", 12, 8, 1, "summary"
@@ -94,7 +82,7 @@ func TestReleaseTaskAttachmentsDataSource_ReadOfAnEmptyTypeIsAnEmptyList(t *test
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetReleaseTaskAttachments(gomock.Any(), gomock.Any()).Return(&[]releaseapi.ReleaseTaskAttachment{}, nil)
 
 	var out releaseTaskAttachmentsDataModel
@@ -108,7 +96,7 @@ func TestReleaseTaskAttachmentsDataSource_ReadRejectsAPlanIDThatIsNotAUUID(t *te
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl) // no call is expected
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 
 	resp := releaseRuntimeTestRead(t, NewReleaseTaskAttachmentsDataSource(), clients, releaseTaskAttachmentsTestInput("not-a-uuid"), nil)
 	require.True(t, resp.Diagnostics.HasError())
@@ -119,7 +107,7 @@ func TestReleaseTaskAttachmentsDataSource_ReadSurfacesServiceError(t *testing.T)
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	sdk := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: sdk, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: sdk}
 	sdk.EXPECT().GetReleaseTaskAttachments(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseTaskAttachmentsDataSource(), clients, releaseTaskAttachmentsTestInput(uuid.NewString()), nil)

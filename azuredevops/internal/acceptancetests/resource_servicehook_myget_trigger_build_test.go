@@ -52,7 +52,6 @@ func TestAccServicehookMygetTriggerBuild_basic(t *testing.T) {
 		consumer:     "myGet",
 		action:       "triggerBuild",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-myget-trigger-build",
 		configA:      mygetTriggerBuildConfig(projectID, feedA, sourceA, "first "+name, ""),
 		configB:      mygetTriggerBuildConfig(projectID, feedB, sourceB, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

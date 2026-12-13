@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -16,9 +17,10 @@ import (
 const identityGroupNode = "betterado_group.test"
 
 // identityResourceDirectClient builds an AggregatedClient from the AZDO env vars; the
-// provider singleton is not wired when ProtoV6ProviderFactories is used.
+// provider the test harness starts runs in another process.
 func identityResourceDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -40,7 +42,7 @@ func checkIdentityResourceDestroyed(s *terraform.State) error {
 			continue
 		}
 		if err := testutils.EventuallyGone(func() error {
-			records, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &descriptor})
+			records, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &descriptor})
 			if err != nil {
 				return err
 			}

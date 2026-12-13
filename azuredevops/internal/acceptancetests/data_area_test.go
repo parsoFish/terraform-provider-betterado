@@ -3,62 +3,24 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 // getAreaDirectClient builds an AggregatedClient from AZDO env vars.
-// ProtoV6ProviderFactories does not expose Meta(), so evidence helpers build their own.
+// The provider the test harness starts runs in another process, so checks build their own client.
 func getAreaDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
-}
-
-// captureAreaEvidence performs a live API GET of the area classification node and
-// persists the response as forge demo live-evidence. Best-effort: never fails the test.
-func captureAreaEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		path := res.Primary.Attributes["path"]
-
-		clients, err := getAreaDirectClient()
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		structureType := workitemtracking.TreeStructureGroupValues.Areas
-		node, err := clients.WorkItemTrackingClient.GetClassificationNode(clients.Ctx, workitemtracking.GetClassificationNodeArgs{
-			Project:        &projectID,
-			StructureGroup: &structureType,
-			Path:           &path,
-		})
-		if err != nil || node == nil {
-			return nil //nolint:nilerr
-		}
-
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		// Look up the project name from the shared fixture.
-		url := fmt.Sprintf("%s/%s/_apis/wit/classificationnodes/areas/%s?api-version=7.1",
-			orgURL, SharedFixtureProjectName, path)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-area", url, node)
-		return nil
-	}
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // hclAreaDataSource returns HCL that looks up the shared fixture project and reads
@@ -96,7 +58,6 @@ func TestAccAreaDataSource_Read(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "attributes.%"),
 					resource.TestCheckResourceAttr(tfNode, "path", "/"),
 					resource.TestCheckResourceAttr(tfNode, "depth", "1"),
-					captureAreaEvidence(tfNode),
 				),
 			},
 		},

@@ -86,7 +86,7 @@ func (d *membershipStateDataSource) Read(ctx context.Context, req datasource.Rea
 	}
 
 	descriptor := model.Descriptor.ValueString()
-	state, err := d.client.GraphClient.GetMembershipState(d.client.Ctx, graphapi.GetMembershipStateArgs{SubjectDescriptor: &descriptor})
+	state, err := d.client.GraphClient.GetMembershipState(ctx, graphapi.GetMembershipStateArgs{SubjectDescriptor: &descriptor})
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading membership state of %q: %s", descriptor, err))
 		return

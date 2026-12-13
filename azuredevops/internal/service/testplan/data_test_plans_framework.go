@@ -99,7 +99,7 @@ func (d *TestPlansDataSource) Read(ctx context.Context, req datasource.ReadReque
 	}
 
 	projectID := model.ProjectID.ValueString()
-	plans, err := d.testPlansListAll(projectID, &model)
+	plans, err := d.testPlansListAll(ctx, projectID, &model)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading test plans", err.Error())
 		return
@@ -116,7 +116,7 @@ func (d *TestPlansDataSource) Read(ctx context.Context, req datasource.ReadReque
 }
 
 // testPlansListAll pages through the project's plans with the configured filters.
-func (d *TestPlansDataSource) testPlansListAll(projectID string, model *testPlansDataModel) ([]testplan.TestPlan, error) {
+func (d *TestPlansDataSource) testPlansListAll(ctx context.Context, projectID string, model *testPlansDataModel) ([]testplan.TestPlan, error) {
 	args := testplan.GetTestPlansArgs{Project: &projectID}
 	if !model.Owner.IsNull() && !model.Owner.IsUnknown() {
 		owner := model.Owner.ValueString()
@@ -133,7 +133,7 @@ func (d *TestPlansDataSource) testPlansListAll(projectID string, model *testPlan
 
 	all := []testplan.TestPlan{}
 	for page := 0; page < testPlansMaxPages; page++ {
-		got, err := d.client.TestPlanClient.GetTestPlans(d.client.Ctx, args)
+		got, err := d.client.TestPlanClient.GetTestPlans(ctx, args)
 		if err != nil {
 			return nil, err
 		}

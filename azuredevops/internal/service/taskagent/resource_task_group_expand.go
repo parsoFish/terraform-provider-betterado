@@ -114,8 +114,6 @@ func taskAttrTypes() map[string]attr.Type {
 	}
 }
 
-// ── Expand ────────────────────────────────────────────────────────────────────
-
 func expandTaskGroupFrameworkCreate(ctx context.Context, model *taskGroupModel) (*taskagent.TaskGroupCreateParameter, diag.Diagnostics) {
 	var diags diag.Diagnostics
 

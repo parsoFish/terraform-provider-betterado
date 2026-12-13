@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -155,7 +155,7 @@ func TestAccAgentPoolMaintenanceDefinition_disappears(t *testing.T) {
 					if err != nil {
 						t.Fatalf("building direct client: %v", err)
 					}
-					if err := clients.PoolMaintenanceClient.DeleteMaintenanceDefinition(clients.Ctx, poolID, definitionID); err != nil {
+					if err := clients.PoolMaintenanceClient.DeleteMaintenanceDefinition(context.Background(), poolID, definitionID); err != nil {
 						t.Fatalf("deleting definition %d of pool %d: %v", definitionID, poolID, err)
 					}
 				},
@@ -250,7 +250,7 @@ func checkAgentPoolMaintenanceDefinitionAPI(tfNode string, want agentPoolMainten
 		if err != nil {
 			return fmt.Errorf("building direct client: %v", err)
 		}
-		got, err := clients.PoolMaintenanceClient.GetMaintenanceDefinition(clients.Ctx, poolID, definitionID)
+		got, err := clients.PoolMaintenanceClient.GetMaintenanceDefinition(context.Background(), poolID, definitionID)
 		if err != nil {
 			return fmt.Errorf("reading definition %d of pool %d: %v", definitionID, poolID, err)
 		}
@@ -282,9 +282,6 @@ func checkAgentPoolMaintenanceDefinitionAPI(tfNode string, want agentPoolMainten
 		if *schedule.TimeZoneId != want.timeZone {
 			return fmt.Errorf("API timeZoneId = %q, want %q", *schedule.TimeZoneId, want.timeZone)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/distributedtask/pools/%d/maintenancedefinitions/%d?api-version=7.1-preview.1", orgURL, poolID, definitionID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-agent-pool-maintenance-definition", url, got)
 		return nil
 	}
 }
@@ -306,7 +303,7 @@ func checkAgentPoolMaintenanceDefinitionDestroyed(s *terraform.State) error {
 			return fmt.Errorf("unreadable ids in state: %v %v", poolErr, defErr)
 		}
 		err := testutils.EventuallyGone(func() error {
-			_, err := clients.PoolMaintenanceClient.GetMaintenanceDefinition(clients.Ctx, poolID, definitionID)
+			_, err := clients.PoolMaintenanceClient.GetMaintenanceDefinition(context.Background(), poolID, definitionID)
 			if err == nil {
 				return fmt.Errorf("maintenance definition %d of pool %d still exists", definitionID, poolID)
 			}

@@ -6,13 +6,11 @@
 // for the test organisation, under 7.1-preview.1 only: a plain 7.1 is refused as
 // a preview route). The entries are therefore untyped: no entry has ever been
 // seen, and a write to this list changes who can get into the organisation, so
-// CreateEntry and DeleteEntry (a POST and a DELETE with the entry as JSON body)
-// have not been exercised against a live organisation.
+// the client only reads.
 package oauthwhitelist
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -32,10 +30,6 @@ type Entry map[string]interface{}
 type Client interface {
 	// Lists the entries of the whitelist.
 	ListEntries(context.Context) (*[]Entry, error)
-	// Adds an entry to the whitelist and returns the entry the service answers with, nil when it answers with none.
-	CreateEntry(context.Context, CreateEntryArgs) (*Entry, error)
-	// Removes an entry from the whitelist.
-	DeleteEntry(context.Context, DeleteEntryArgs) error
 }
 
 type ClientImpl struct {
@@ -62,42 +56,4 @@ func (client *ClientImpl) ListEntries(ctx context.Context) (*[]Entry, error) {
 		}
 	}
 	return &entries, nil
-}
-
-// Arguments for the CreateEntry function
-type CreateEntryArgs struct {
-	// (required) The entry to add.
-	Entry *Entry
-}
-
-func (client *ClientImpl) CreateEntry(ctx context.Context, args CreateEntryArgs) (*Entry, error) {
-	if args.Entry == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Entry"}
-	}
-	raw, err := client.Client.SendJson(ctx, http.MethodPost, client.BaseUrl+entriesPath, apiVersion, *args.Entry)
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) == 0 {
-		return nil, nil
-	}
-	var created Entry
-	if err := json.Unmarshal(raw, &created); err != nil {
-		return nil, fmt.Errorf("decoding the whitelist entry: %w", err)
-	}
-	return &created, nil
-}
-
-// Arguments for the DeleteEntry function
-type DeleteEntryArgs struct {
-	// (required) The entry to remove.
-	Entry *Entry
-}
-
-func (client *ClientImpl) DeleteEntry(ctx context.Context, args DeleteEntryArgs) error {
-	if args.Entry == nil {
-		return &azuredevops.ArgumentNilError{ArgumentName: "args.Entry"}
-	}
-	_, err := client.Client.SendJson(ctx, http.MethodDelete, client.BaseUrl+entriesPath, apiVersion, *args.Entry)
-	return err
 }

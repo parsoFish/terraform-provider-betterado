@@ -14,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -28,7 +29,7 @@ var (
 // Update build state from the write's own response and poll the read only when
 // that response does not yet show what was asked for.
 var (
-	deliveryPlanPollInterval = 2 * time.Second
+	deliveryPlanPollInterval time.Duration
 	deliveryPlanPollTimeout  = 90 * time.Second
 )
 
@@ -269,27 +270,27 @@ func (r *DeliveryPlanResource) settle(ctx context.Context, project string, writt
 	}
 	id := written.Id.String()
 	last := written
-	deadline := time.Now().Add(deliveryPlanPollTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("delivery plan %s to show the written settings", id),
+		Timeout:  deliveryPlanPollTimeout,
+		Interval: deliveryPlanPollInterval,
+	}, func(ctx context.Context) (*azwork.Plan, bool, error) {
 		got, err := r.getPlan(ctx, project, id)
 		if err != nil {
-			return last, err
+			return last, false, err
 		}
-		if got != nil && got.Id != nil {
-			last = got
-			if deliveryPlanSatisfied(ctx, want, got) {
-				return got, nil
-			}
+		if got == nil || got.Id == nil {
+			return last, false, nil
 		}
-		if time.Now().After(deadline) {
-			return last, fmt.Errorf("delivery plan %s did not show the written settings within %s", id, deliveryPlanPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(deliveryPlanPollInterval):
-		}
+		last = got
+		return got, deliveryPlanSatisfied(ctx, want, got), nil
+	})
+	if err != nil {
+		return last, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("delivery plan %s did not show the written settings within %s", id, timeout.Timeout)
+		})
 	}
+	return got, nil
 }
 
 // putPlan updates a plan as the server holds it now (current): it carries the

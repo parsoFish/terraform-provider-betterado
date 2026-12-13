@@ -6,3 +6,8 @@ resource "betterado_test_flaky_settings" "example" {
   flaky_in_summary_report  = false
   manual_mark_unmark_flaky = true
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}

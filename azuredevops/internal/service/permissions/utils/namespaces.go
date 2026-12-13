@@ -8,7 +8,6 @@ import (
 
 	"github.com/ahmetb/go-linq"
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -191,11 +190,11 @@ type SecurityNamespace struct {
 }
 
 // TokenCreatorFunc signature for creating namespace tokens
-type TokenCreatorFunc func(d *schema.ResourceData, clients *client.AggregatedClient) (string, error)
+type TokenCreatorFunc func(clients *client.AggregatedClient) (string, error)
 
 // NewSecurityNamespace Creates a new instance of a security namespace
-func NewSecurityNamespace(d *schema.ResourceData, clients *client.AggregatedClient, namespaceID SecurityNamespaceID, tokenCreator TokenCreatorFunc) (*SecurityNamespace, error) {
-	if nil == clients.Ctx {
+func NewSecurityNamespace(ctx context.Context, clients *client.AggregatedClient, namespaceID SecurityNamespaceID, tokenCreator TokenCreatorFunc) (*SecurityNamespace, error) {
+	if nil == ctx {
 		return nil, fmt.Errorf("context is nil")
 	}
 	if nil == clients.SecurityClient {
@@ -205,11 +204,11 @@ func NewSecurityNamespace(d *schema.ResourceData, clients *client.AggregatedClie
 		return nil, fmt.Errorf("identityClient is nil")
 	}
 	sn := new(SecurityNamespace)
-	sn.context = clients.Ctx
+	sn.context = ctx
 	sn.namespaceID = uuid.UUID(namespaceID)
 	sn.securityClient = clients.SecurityClient
 	sn.identityClient = clients.IdentityClient
-	token, err := tokenCreator(d, clients)
+	token, err := tokenCreator(clients)
 	if err != nil {
 		return nil, err
 	}
@@ -217,9 +216,25 @@ func NewSecurityNamespace(d *schema.ResourceData, clients *client.AggregatedClie
 	return sn, nil
 }
 
-// GetToken return namespace tokens
 func (sn *SecurityNamespace) GetToken() string {
 	return sn.token
+}
+
+// NamespaceDefinitionError is the failure of loading the definition of a security namespace: a 404 from it says
+// the namespace is unavailable, not that an ACL or an identity is gone.
+type NamespaceDefinitionError struct{ Err error }
+
+func (e *NamespaceDefinitionError) Error() string { return e.Err.Error() }
+
+func (e *NamespaceDefinitionError) Unwrap() error { return e.Err }
+
+// PrincipalKnown reports whether the service knows an active identity for the principal.
+func (sn *SecurityNamespace) PrincipalKnown(principal string) (bool, error) {
+	idList, err := sn.tryGetIdentitiesFromSubjects(&[]string{principal})
+	if err != nil {
+		return false, err
+	}
+	return idList != nil && len(*idList) > 0, nil
 }
 
 func (sn *SecurityNamespace) GetActionDefinitions() (*map[string]security.ActionDefinition, error) {
@@ -228,7 +243,7 @@ func (sn *SecurityNamespace) GetActionDefinitions() (*map[string]security.Action
 			SecurityNamespaceId: &sn.namespaceID,
 		})
 		if err != nil {
-			return nil, err
+			return nil, &NamespaceDefinitionError{Err: err}
 		}
 		if secns == nil || len(*secns) == 0 || (*secns)[0].Actions == nil || len(*(*secns)[0].Actions) == 0 {
 			return nil, fmt.Errorf("Failed to load security namespace definition with id [%s]", sn.namespaceID)
@@ -278,6 +293,15 @@ func (sn *SecurityNamespace) GetAccessControlList(descriptorList *[]string) (*se
 		return nil, fmt.Errorf("Failed to load current ACL for token [%s]. Result set contains more than one ACL", sn.token)
 	}
 	return &(*acl)[0], nil
+}
+
+// WithContext returns the namespace with every call it makes bound to ctx, for a caller that holds a namespace
+// opened under another context (the one passed to NewSecurityNamespace) and now has the context of its own
+// request, for example one bounded by an operation timeout.
+func (sn *SecurityNamespace) WithContext(ctx context.Context) *SecurityNamespace {
+	bound := *sn
+	bound.context = ctx
+	return &bound
 }
 
 func (sn *SecurityNamespace) tryGetIdentitiesFromSubjects(principal *[]string) (*[]identity.Identity, error) {

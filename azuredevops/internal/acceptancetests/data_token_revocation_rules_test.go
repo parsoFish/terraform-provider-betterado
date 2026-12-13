@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -13,8 +14,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const tokenRevocationRulesEvidenceLabel = "acceptance-data-token-revocation-rules"
 
 // TestAccDataTokenRevocationRules_list reads the revocation rules of the
 // organisation through the data source and compares them with what the API
@@ -50,12 +49,10 @@ func checkTokenRevocationRulesMatchTheAPI(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		found, err := clients.TokenRevocationRulesClient.ListRevocationRules(clients.Ctx)
+		found, err := clients.TokenRevocationRulesClient.ListRevocationRules(context.Background())
 		if err != nil {
 			return fmt.Errorf("listing token revocation rules: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(tokenRevocationRulesEvidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://vssps.dev.azure.com/", 1)+"/_apis/TokenRevocation/Rules?api-version=7.1-preview.1", found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

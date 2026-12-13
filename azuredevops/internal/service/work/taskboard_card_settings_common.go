@@ -3,7 +3,6 @@ package work
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -17,8 +16,6 @@ const taskboardCardSettingsIDSeparator = "/"
 
 // taskboardCardSettingsTitleField is the field every card must show.
 const taskboardCardSettingsTitleField = "System.Title"
-
-var taskboardCardSettingsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // taskboardCardSettingsFieldModel is one field shown on the taskboard cards of
 // one work item type. The service keeps the fields in a map keyed by work item

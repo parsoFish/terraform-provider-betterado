@@ -26,7 +26,7 @@ const (
 )
 
 func releaseEnvTemplateDirectClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // releaseEnvTemplateLive reads the template behind a resource node straight from
@@ -45,7 +45,7 @@ func releaseEnvTemplateLive(s *terraform.State, tfNode string) (*releaseapi.Rele
 	if err != nil {
 		return nil, err
 	}
-	return clients.ReleaseEnvTemplateClient.GetTemplate(clients.Ctx, releaseenvtemplate.GetTemplateArgs{Project: &projectID, TemplateID: &id})
+	return clients.ReleaseEnvTemplateClient.GetTemplate(context.Background(), releaseenvtemplate.GetTemplateArgs{Project: &projectID, TemplateID: &id})
 }
 
 // hclReleaseEnvTemplate is a template in the standing fixture project; withTask

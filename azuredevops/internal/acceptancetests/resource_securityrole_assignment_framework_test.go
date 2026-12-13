@@ -3,24 +3,22 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-	sdkroles "github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 )
 
 // TestAccSecurityRoleAssignmentFramework exercises the terraform-plugin-framework
-// implementation of betterado_securityrole_assignment via the mux provider:
+// implementation of betterado_securityrole_assignment:
 //
 //  1. apply — creates the assignment (Administrator role) on an environment in the
 //     shared fixture project; does NOT create a new ADO project (org is at 1000-cap).
@@ -30,8 +28,6 @@ import (
 //  4. update — the role changes in place.
 //  5. import — `<scope>/<resource_id>/<identity_id>` round-trips.
 //  6. destroy — cleans up cleanly.
-//
-// Live evidence is captured via CaptureLiveEvidence.
 func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live fixture")
@@ -43,7 +39,7 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 	// and group without going through Terraform resources (avoids a new project).
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 	if err != nil {
 		t.Fatalf("TestAccSecurityRoleAssignmentFramework: GetAzdoClient: %v", err)
 	}
@@ -53,7 +49,7 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 
 	// Create a pipeline environment in the shared project.
 	envName := testutils.GenerateResourceName()
-	env, err := clients.TaskAgentClient.AddEnvironment(clients.Ctx, taskagent.AddEnvironmentArgs{
+	env, err := clients.TaskAgentClient.AddEnvironment(context.Background(), taskagent.AddEnvironmentArgs{
 		Project: &projectID,
 		EnvironmentCreateParameter: &taskagent.EnvironmentCreateParameter{
 			Name:        converter.String(envName),
@@ -65,7 +61,7 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 	}
 	envID := *env.Id
 	t.Cleanup(func() {
-		_ = clients.TaskAgentClient.DeleteEnvironment(clients.Ctx, taskagent.DeleteEnvironmentArgs{
+		_ = clients.TaskAgentClient.DeleteEnvironment(context.Background(), taskagent.DeleteEnvironmentArgs{
 			Project:       &projectID,
 			EnvironmentId: &envID,
 		})
@@ -99,7 +95,6 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeAssignment, "identity_display_name"),
 					resource.TestCheckResourceAttrSet(tfNodeAssignment, "identity_unique_name"),
 					resource.TestCheckResourceAttr(tfNodeAssignment, "access", "assigned"),
-					captureSecurityRoleAssignmentEvidence(tfNodeAssignment),
 				),
 			},
 			{
@@ -143,7 +138,7 @@ func resolveSecurityRoleFixtureProject(t *testing.T, clients *client.AggregatedC
 // resolveProjectByName returns the project UUID if a project with the given name
 // exists, or "" if it doesn't.
 func resolveProjectByName(clients *client.AggregatedClient, name string) string {
-	if existing, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+	if existing, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{
 		ProjectId: converter.String(name),
 	}); err == nil && existing != nil && existing.Id != nil {
 		return existing.Id.String()
@@ -171,37 +166,4 @@ resource "betterado_securityrole_assignment" "fw_sra" {
   role_name   = %[4]q
 }
 `, scope, resourceID, identityID, roleName)
-}
-
-// captureSecurityRoleAssignmentEvidence writes live-evidence for the forge demo
-// pipeline from the live assignment list of the resource's scope. Best-effort:
-// a failure never fails the test.
-func captureSecurityRoleAssignmentEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		scope := res.Primary.Attributes["scope"]
-		resourceID := res.Primary.Attributes["resource_id"]
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-
-		// The REST GET behind the read-back (also the evidence URL).
-		url := fmt.Sprintf("%s/_apis/securityroles/scopes/%s/roleassignments/resources/%s?api-version=7.1-preview.1",
-			orgURL, scope, resourceID)
-
-		clients, err := sraDirectClient()
-		if err != nil {
-			return nil
-		}
-		assignments, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(clients.Ctx, &sdkroles.ListSecurityRoleAssignmentsArgs{
-			Scope:      &scope,
-			ResourceId: &resourceID,
-		})
-		if err != nil || assignments == nil {
-			return nil
-		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-securityrole_assignment", url, *assignments)
-		return nil
-	}
 }

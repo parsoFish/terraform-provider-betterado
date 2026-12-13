@@ -166,7 +166,7 @@ func (d *DeploymentGroupDataSource) Read(ctx context.Context, req datasource.Rea
 		return
 	}
 
-	dg, diags := d.lookupDeploymentGroup(model)
+	dg, diags := d.lookupDeploymentGroup(ctx, model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -200,7 +200,7 @@ func (d *DeploymentGroupDataSource) Read(ctx context.Context, req datasource.Rea
 
 // lookupDeploymentGroup finds the group by id when deployment_group_id is set,
 // otherwise by exact name.
-func (d *DeploymentGroupDataSource) lookupDeploymentGroup(model deploymentGroupDataModel) (*taskagent.DeploymentGroup, diag.Diagnostics) {
+func (d *DeploymentGroupDataSource) lookupDeploymentGroup(ctx context.Context, model deploymentGroupDataModel) (*taskagent.DeploymentGroup, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	projectID := model.ProjectID.ValueString()
@@ -208,7 +208,7 @@ func (d *DeploymentGroupDataSource) lookupDeploymentGroup(model deploymentGroupD
 
 	if !model.DeploymentGroupID.IsNull() && !model.DeploymentGroupID.IsUnknown() {
 		id := int(model.DeploymentGroupID.ValueInt64())
-		dg, err := d.client.TaskAgentClient.GetDeploymentGroup(d.client.Ctx, taskagent.GetDeploymentGroupArgs{
+		dg, err := d.client.TaskAgentClient.GetDeploymentGroup(ctx, taskagent.GetDeploymentGroupArgs{
 			Project:           &projectID,
 			DeploymentGroupId: &id,
 			Expand:            &expand,
@@ -234,7 +234,7 @@ func (d *DeploymentGroupDataSource) lookupDeploymentGroup(model deploymentGroupD
 	var matches []taskagent.DeploymentGroup
 	var token *string
 	for page := 0; page < deploymentGroupMaxPages; page++ {
-		result, err := d.client.TaskAgentClient.GetDeploymentGroups(d.client.Ctx, taskagent.GetDeploymentGroupsArgs{
+		result, err := d.client.TaskAgentClient.GetDeploymentGroups(ctx, taskagent.GetDeploymentGroupsArgs{
 			Project:           &projectID,
 			Name:              &name,
 			Expand:            &expand,

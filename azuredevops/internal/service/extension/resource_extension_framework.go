@@ -145,13 +145,9 @@ func NewExtensionResource() resource.Resource {
 	return &ExtensionResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *ExtensionResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_extension"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ExtensionResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	attributes := map[string]schema.Attribute{
@@ -230,14 +226,12 @@ func (r *ExtensionResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		attributes[name] = attribute
 	}
 	resp.Schema = schema.Schema{
-		Description: "Manages an Azure DevOps Extension installation. This is the preferred resource for an installed " +
-			"extension; `betterado_extension_install` manages the same installed extension: declare only one of the " +
-			"two resources for an extension.",
+		Description: "Manages an Azure DevOps Extension installation at the organization level: declare it once for an " +
+			"extension. A betterado_extension_install resource (removed in 3.0.0) is carried over with a `moved` block " +
+			"(Terraform 1.8 or later), without uninstalling the extension.",
 		Attributes: attributes,
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *ExtensionResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -415,8 +409,6 @@ func (r *ExtensionResource) Delete(ctx context.Context, req resource.DeleteReque
 		)
 	}
 }
-
-// ── Import ────────────────────────────────────────────────────────────────────
 
 func (r *ExtensionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.Split(req.ID, "/")

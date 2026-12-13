@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -10,14 +11,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackagestate"
 )
 
 // TestAccFeedPackageVersionListing_basic exercises
 // betterado_feed_package_version_listing on an org-scoped feed: a NuGet package
-// is pushed, then unlisted (the non-default value), re-planned, listed again in
-// place, unlisted again, imported, and destroy lists it again.
+// is pushed and unlisted through the API (so the version is not in the state a
+// new one starts in), then the resource adopts it, re-plans, lists it, unlists
+// it, imports it, and destroy puts back what the version had before: unlisted.
 func TestAccFeedPackageVersionListing_basic(t *testing.T) {
 	feedName := testutils.GenerateResourceName()
 	pkg := feedPackageStateSpec{protocol: "nuget", name: "Betterado.Acc" + feedPackageStateAlnum(testutils.GenerateResourceName()), versions: []string{"1.0.0"}}
@@ -30,7 +31,10 @@ func TestAccFeedPackageVersionListing_basic(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: hclFeedPackageListing(feedName, "", false),
-				Check:  checkFeedPackageStatePushed("betterado_feed.test", pkg),
+				Check: resource.ComposeTestCheckFunc(
+					checkFeedPackageStatePushed("betterado_feed.test", pkg),
+					checkFeedPackageVersionListingPriorSet("betterado_feed.test", pkg),
+				),
 			},
 			{
 				Config: hclFeedPackageListing(feedName, pkg.name, false),
@@ -68,13 +72,23 @@ func TestAccFeedPackageVersionListing_basic(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			{
+				Config: hclFeedPackageListing(feedName, pkg.name, true),
+				Check:  checkFeedPackageVersionListingLive(tfNode, true),
+			},
+			// The resource leaves the configuration, the feed stays: destroy put the prior listing back.
+			{
+				Config: hclFeedPackageListing(feedName, "", false),
+				Check:  checkFeedPackageVersionListingPriorRestored("betterado_feed.test", pkg),
+			},
 		},
 	})
 }
 
 // TestAccFeedPackageVersionListing_projectFeed covers a project-scoped feed and
-// the <project_id>/<feed_id>/<package_name>/<package_version> import form. A
-// fresh version is listed, so this one asserts the default value on read-back.
+// the <project_id>/<feed_id>/<package_name>/<package_version> import form. The
+// version is unlisted through the API first, the resource lists it, and destroy
+// puts back the unlisted state it adopted.
 func TestAccFeedPackageVersionListing_projectFeed(t *testing.T) {
 	feedName := testutils.GenerateResourceName()
 	pkg := feedPackageStateSpec{protocol: "nuget", name: "Betterado.Acc" + feedPackageStateAlnum(testutils.GenerateResourceName()), versions: []string{"3.2.1"}}
@@ -87,7 +101,10 @@ func TestAccFeedPackageVersionListing_projectFeed(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: hclFeedPackageListingProject(feedName, "", "", false),
-				Check:  checkFeedPackageStatePushed("betterado_feed.test", pkg),
+				Check: resource.ComposeTestCheckFunc(
+					checkFeedPackageStatePushed("betterado_feed.test", pkg),
+					checkFeedPackageVersionListingPriorSet("betterado_feed.test", pkg),
+				),
 			},
 			{
 				Config: hclFeedPackageListingProject(feedName, pkg.name, "3.2.1", true),
@@ -115,6 +132,11 @@ func TestAccFeedPackageVersionListing_projectFeed(t *testing.T) {
 					return strings.Join([]string{a["project_id"], a["feed_id"], a["package_name"], a["package_version"]}, "/"), nil
 				},
 			},
+			// The resource leaves the configuration, the feed stays: destroy put the prior listing back.
+			{
+				Config: hclFeedPackageListingProject(feedName, "", "", false),
+				Check:  checkFeedPackageVersionListingPriorRestored("betterado_feed.test", pkg),
+			},
 		},
 	})
 }
@@ -141,55 +163,84 @@ func checkFeedPackageVersionListingLive(tfNode string, want bool) resource.TestC
 			return fmt.Errorf("getting direct client: %v", err)
 		}
 		ref := feedpackagestate.VersionRef{Project: a["project_id"], FeedID: a["feed_id"], PackageName: a["package_name"], Version: a["package_version"]}
-		got, err := clients.FeedPackageStateClient.GetNuGetListed(clients.Ctx, ref)
+		got, err := clients.FeedPackageStateClient.GetNuGetListed(context.Background(), ref)
 		if err != nil {
 			return fmt.Errorf("reading the listing of %s %s: %v", ref.PackageName, ref.Version, err)
 		}
 		if got == nil || *got != want {
 			return fmt.Errorf("NuGet package %s %s has listed=%v, want %t", ref.PackageName, ref.Version, got, want)
 		}
-		scope := ""
-		if ref.Project != "" {
-			scope = "/" + ref.Project
-		}
-		restURL := fmt.Sprintf("%s%s/_apis/packaging/feeds/%s/nuget/packages/%s/versions/%s?api-version=7.1-preview.1",
-			feedPackageStateOrgURL(), scope, ref.FeedID, ref.PackageName, ref.Version)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-package-version-listing", restURL, map[string]bool{"listed": *got})
 		return nil
 	}
 }
 
-// checkFeedPackageVersionListingDestroyed asserts that after destroy the
-// version is listed again, or that the feed that held it is gone.
-func checkFeedPackageVersionListingDestroyed(s *terraform.State) error {
+// checkFeedPackageVersionListingRef is the version ref of the first version of pkg in the feed at
+// feedNode, a feed the test created.
+func checkFeedPackageVersionListingRef(s *terraform.State, feedNode string, pkg feedPackageStateSpec) (feedpackagestate.VersionRef, error) {
+	res, ok := s.RootModule().Resources[feedNode]
+	if !ok {
+		return feedpackagestate.VersionRef{}, fmt.Errorf("%s not found in state", feedNode)
+	}
+	return feedpackagestate.VersionRef{
+		Project: res.Primary.Attributes["project_id"], FeedID: res.Primary.Attributes["id"], PackageName: pkg.name, Version: pkg.versions[0],
+	}, nil
+}
+
+// checkFeedPackageVersionListingPriorSet unlists the pushed version through the API, so the resource
+// adopts a version that is not in the state a new one starts in.
+func checkFeedPackageVersionListingPriorSet(feedNode string, pkg feedPackageStateSpec) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		ref, err := checkFeedPackageVersionListingRef(s, feedNode, pkg)
+		if err != nil {
+			return err
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("getting direct client: %v", err)
+		}
+		if err := clients.FeedPackageStateClient.SetNuGetListed(context.Background(), ref, false); err != nil {
+			return fmt.Errorf("unlisting %s %s before the resource adopts it: %v", ref.PackageName, ref.Version, err)
+		}
+		return checkFeedPackageVersionListingValue(ref, false)
+	}
+}
+
+// checkFeedPackageVersionListingPriorRestored asserts, through the API, that the version is unlisted
+// again, as it was before the resource adopted it: destroying the resource put that back.
+func checkFeedPackageVersionListingPriorRestored(feedNode string, pkg feedPackageStateSpec) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		ref, err := checkFeedPackageVersionListingRef(s, feedNode, pkg)
+		if err != nil {
+			return err
+		}
+		return checkFeedPackageVersionListingValue(ref, false)
+	}
+}
+
+// checkFeedPackageVersionListingValue reads the listing of a version until it is want.
+func checkFeedPackageVersionListingValue(ref feedpackagestate.VersionRef, want bool) error {
 	clients, err := getDirectClient()
 	if err != nil {
 		return fmt.Errorf("getting direct client: %v", err)
 	}
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_feed_package_version_listing" {
-			continue
-		}
-		a := res.Primary.Attributes
-		ref := feedpackagestate.VersionRef{Project: a["project_id"], FeedID: a["feed_id"], PackageName: a["package_name"], Version: a["package_version"]}
-		err := testutils.EventuallyGone(func() error {
-			got, err := clients.FeedPackageStateClient.GetNuGetListed(clients.Ctx, ref)
-			if err != nil {
-				if utils.ResponseWasNotFound(err) {
-					return nil
-				}
-				return fmt.Errorf("reading the listing of %s %s: %v", ref.PackageName, ref.Version, err)
-			}
-			if got != nil && !*got {
-				return fmt.Errorf("NuGet package %s %s is still unlisted after destroy", ref.PackageName, ref.Version)
-			}
-			return nil
-		})
+	return testutils.EventuallyGone(func() error {
+		got, err := clients.FeedPackageStateClient.GetNuGetListed(context.Background(), ref)
 		if err != nil {
-			return err
+			return fmt.Errorf("reading the listing of %s %s: %v", ref.PackageName, ref.Version, err)
 		}
-	}
-	return nil
+		// The service leaves the flag out for a version that was never unlisted: it is listed.
+		if listed := got == nil || *got; listed != want {
+			return fmt.Errorf("NuGet package %s %s has listed=%v, want %t", ref.PackageName, ref.Version, got, want)
+		}
+		return nil
+	})
+}
+
+// checkFeedPackageVersionListingDestroyed asserts that after destroy the feed that held the version
+// is gone. What destroying the resource did to the listing is checked by the step that removes the
+// resource while the feed still exists.
+func checkFeedPackageVersionListingDestroyed(s *terraform.State) error {
+	return testutils.EventuallyGone(func() error { return checkFeedFrameworkDestroyed(s) })
 }
 
 func hclFeedPackageListing(feedName, pkgName string, listed bool) string {

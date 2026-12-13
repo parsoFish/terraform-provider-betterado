@@ -93,7 +93,7 @@ func TestReleaseDefinitionArtifact_namesAndRetained(t *testing.T) {
 	echoed := artifacts[0]
 	(*echoed.DefinitionReference)["artifactSourceDefinitionUrl"] = releaseapi.ArtifactSourceReference{Id: converter.String("https://example.invalid"), Name: converter.String("")}
 	echoed.IsRetained = converter.Bool(true)
-	flat, diags := flattenArtifactsFramework(ctx, &[]releaseapi.Artifact{echoed})
+	flat, diags := flattenArtifactsFramework(&[]releaseapi.Artifact{echoed})
 	require.False(t, diags.HasError(), "%s", diags)
 	var models []artifactModel
 	require.False(t, flat.ElementsAs(ctx, &models, false).HasError())
@@ -107,7 +107,7 @@ func TestReleaseDefinitionArtifact_namesAndRetained(t *testing.T) {
 			"definition": {Id: converter.String("42"), Name: nil},
 		},
 	}
-	flat, diags = flattenArtifactsFramework(ctx, &[]releaseapi.Artifact{bare})
+	flat, diags = flattenArtifactsFramework(&[]releaseapi.Artifact{bare})
 	require.False(t, diags.HasError(), "%s", diags)
 	require.False(t, flat.ElementsAs(ctx, &models, false).HasError())
 	assert.False(t, models[0].IsRetained.ValueBool())

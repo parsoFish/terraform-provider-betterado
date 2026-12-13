@@ -92,9 +92,10 @@ func (r *RestAPIResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Default:  staticCheckString(""),
 			},
 			"headers": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  staticCheckString(""),
+				Optional:    true,
+				Computed:    true,
+				Default:     staticCheckString(""),
+				Description: "The request headers, as JSON. The service stores and returns them in clear text and they are shown in plans and state, so they are not a place for a credential: authenticate through the service connection (`connected_service_name`) and reference any other secret as a `$(variable)` of the linked variable group (`variable_group_name`).",
 			},
 			"retry_interval": schema.Int64Attribute{
 				Optional:   true,
@@ -212,7 +213,7 @@ func (r *RestAPIResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(r.client.Ctx, pipelineschecksextras.AddCheckConfigurationArgs{
+	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(ctx, pipelineschecksextras.AddCheckConfigurationArgs{
 		Project: converter.String(model.ProjectID.ValueString()), Configuration: check,
 	})
 	if err != nil {
@@ -263,7 +264,7 @@ func (r *RestAPIResource) Update(ctx context.Context, req resource.UpdateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
+	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
 		Project: converter.String(plan.ProjectID.ValueString()), Configuration: check, Id: check.Id,
 	})
 	if err != nil {
@@ -290,7 +291,7 @@ func (r *RestAPIResource) Delete(ctx context.Context, req resource.DeleteRequest
 		return
 	}
 	projectID := model.ProjectID.ValueString()
-	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(r.client.Ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
+	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 	}); err != nil {
 		if !utils.ResponseWasNotFound(err) {
@@ -303,14 +304,14 @@ func (r *RestAPIResource) ImportState(ctx context.Context, req resource.ImportSt
 	importCheckState(ctx, req, resp)
 }
 
-func (r *RestAPIResource) readIntoModel(_ context.Context, model *restAPIModel) diag.Diagnostics {
+func (r *RestAPIResource) readIntoModel(ctx context.Context, model *restAPIModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	id, err := strconv.Atoi(model.ID.ValueString())
 	if err != nil {
 		diags.AddError("Invalid check ID", err.Error())
 		return diags
 	}
-	check, notFound, err := readCheckFromAPI(r.client, model.ProjectID.ValueString(), id)
+	check, notFound, err := readCheckFromAPI(ctx, r.client, model.ProjectID.ValueString(), id)
 	if err != nil {
 		diags.AddError("Error reading REST API check", err.Error())
 		return diags

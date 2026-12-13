@@ -64,7 +64,6 @@ func TestAccDataProfile(t *testing.T) {
 					resource.TestCheckResourceAttrSet(profileAccAddr, "avatar_is_auto_generated"),
 					resource.TestCheckResourceAttrSet(profileAccAddr, "avatar_time_stamp"),
 					profileAccCheckAgainstAPI(profileAccAddr),
-					captureProfileEvidence(),
 				),
 			},
 			{
@@ -342,7 +341,7 @@ func profileAccFetchMe() (map[string]interface{}, error) {
 		return nil, fmt.Errorf("AZDO_PERSONAL_ACCESS_TOKEN and a dev.azure.com AZDO_ORG_SERVICE_URL are required")
 	}
 	basicAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("_:"+pat))
-	v := fetchProfileForEvidence(context.Background(), base+query, basicAuth)
+	v := fetchProfileFromAPI(context.Background(), base+query, basicAuth)
 	m, ok := v.(map[string]interface{})
 	if !ok {
 		return nil, fmt.Errorf("profile read-back failed")
@@ -400,58 +399,9 @@ func profileAccCheckAgainstAPI(addr string) resource.TestCheckFunc {
 	}
 }
 
-// captureProfileEvidence performs a real live API GET of the authenticated user's
-// ADO profile and persists the response as forge demo live-evidence. Best-effort:
-// a capture failure never fails the test.
-//
-// Uses direct HTTP (bypassing SDK location-service discovery) so that org-scoped
-// PATs work. Tries the org-specific VSSPS URL first (works for org-scoped PATs),
-// then falls back to the global VSSPS URL (works for global-scope PATs).
-func captureProfileEvidence() resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		orgServiceURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if pat == "" {
-			return nil // best-effort
-		}
-		basicAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("_:"+pat))
-		ctx := context.Background()
-
-		orgName := extractOrgNameFromURL(orgServiceURL)
-
-		// Build the profile URL. Use org-specific VSSPS for org-scoped PATs.
-		var profileURL string
-		if orgName != "" {
-			profileURL = fmt.Sprintf(
-				"https://vssps.dev.azure.com/%s/_apis/profile/profiles/me?api-version=7.1-preview.3&details=true&coreAttributes=Email,Avatar,DisplayName",
-				orgName,
-			)
-		} else {
-			profileURL = "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1-preview.3&details=true&coreAttributes=Email,Avatar,DisplayName"
-		}
-
-		profile := fetchProfileForEvidence(ctx, profileURL, basicAuth)
-		if profile == nil && orgName != "" {
-			// Fallback: try global VSSPS.
-			globalURL := "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1-preview.3&details=true&coreAttributes=Email,Avatar,DisplayName"
-			profile = fetchProfileForEvidence(ctx, globalURL, basicAuth)
-			if profile != nil {
-				profileURL = globalURL
-			}
-		}
-		if profile == nil {
-			return nil // nothing to capture
-		}
-
-		// Evidence URL must contain _apis/profile/profiles and vssps host.
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-profile", profileURL, profile)
-		return nil
-	}
-}
-
-// fetchProfileForEvidence calls the VSSPS profile endpoint directly (no SDK)
+// fetchProfileFromAPI calls the VSSPS profile endpoint directly (no SDK)
 // and returns the parsed profile object on success, nil on any error.
-func fetchProfileForEvidence(ctx context.Context, profileURL, basicAuth string) interface{} {
+func fetchProfileFromAPI(ctx context.Context, profileURL, basicAuth string) interface{} {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, profileURL, nil)
 	if err != nil {
 		return nil

@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -98,16 +98,13 @@ func checkIdentityClaimsBound(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the ADO client: %v", err)
 		}
-		found, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{IdentityId: converter.String(res.Primary.ID)})
+		found, err := clients.IdentityClient.ReadIdentity(context.Background(), identity.ReadIdentityArgs{IdentityId: converter.String(res.Primary.ID)})
 		if err != nil {
 			return fmt.Errorf("reading identity %s: %v", res.Primary.ID, err)
 		}
 		if found == nil || found.Descriptor == nil || *found.Descriptor != res.Primary.Attributes["descriptor"] {
 			return fmt.Errorf("identity %s does not carry the descriptor %q held in state", res.Primary.ID, res.Primary.Attributes["descriptor"])
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-identity-claims",
-			fmt.Sprintf("%s/_apis/identities/%s?api-version=7.1-preview.1", orgURL, res.Primary.ID), found)
 		return nil
 	}
 }

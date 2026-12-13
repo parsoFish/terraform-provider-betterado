@@ -4,7 +4,7 @@ package feedpackages
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -163,10 +163,7 @@ func TestUnitFeedPackages_Transport_KeepsTheStatusOfAReplyThatIsNotAnAzureDevOps
 	assert.True(t, utils.ResponseWasNotFound(err), "%T %v", err, err)
 }
 
-func TestUnitFeedPackages_AsWrappedErrorValue_NormalisesThePointerForm(t *testing.T) {
+func TestUnitFeedPackages_ThePointerFormOfTheServiceErrorIsRecognised(t *testing.T) {
 	status := http.StatusNotFound
-	assert.True(t, utils.ResponseWasNotFound(asWrappedErrorValue(&azuredevops.WrappedError{StatusCode: &status})))
-	assert.Nil(t, asWrappedErrorValue(nil))
-	plain := errors.New("boom")
-	assert.Equal(t, plain, asWrappedErrorValue(plain))
+	assert.True(t, utils.ResponseWasNotFound(fmt.Errorf("context: %w", &azuredevops.WrappedError{StatusCode: &status})))
 }

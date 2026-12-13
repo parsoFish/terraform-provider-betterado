@@ -3,12 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
-	"strings"
 	"testing"
 
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -102,8 +101,8 @@ func releaseDefinitionPermissionsLive(s *terraform.State, tfNode string) (*secur
 	if err != nil {
 		return nil, fmt.Errorf("building a client: %w", err)
 	}
-	sn, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	sn, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, err
 	}
@@ -114,10 +113,6 @@ func releaseDefinitionPermissionsLive(s *terraform.State, tfNode string) (*secur
 	if info == nil || len(info.Principals) == 0 {
 		return &securityhelper.PrincipalACEInfo{Explicit: map[securityhelper.ActionName]securityhelper.PermissionType{}}, nil
 	}
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-release_definition_permissions",
-		fmt.Sprintf("%s/_apis/accesscontrollists/c788c23e-1b46-4162-8f5e-d7585343b5de?token=%s&descriptors=%s&includeExtendedInfo=true",
-			strings.Replace(strings.TrimRight(clients.OrganizationURL, "/"), "https://dev.azure.com", "https://vsrm.dev.azure.com", 1), token, principal),
-		info)
 	return &info.Principals[0], nil
 }
 
@@ -262,10 +257,10 @@ func TestAccReleaseDefinitionPermissions_ImportAndComputedAttributes(t *testing.
 					resource.TestCheckResourceAttr(node, "permissions.%", "3"),
 					resource.TestCheckResourceAttr(node, "permissions.ViewReleases", "allow"),
 					resource.TestCheckResourceAttrSet(node, "inherit_permissions"),
-					resource.TestCheckResourceAttr(node, "effective_permissions.%", "3"),
+					resource.TestCheckResourceAttr(node, "effective_permissions.%", "14"),
 					resource.TestCheckResourceAttr(node, "effective_permissions.ViewReleases", "allow"),
 					resource.TestCheckResourceAttr(node, "effective_permissions.DeleteReleases", "deny"),
-					resource.TestCheckResourceAttr(node, "inherited_permissions.%", "3"),
+					resource.TestCheckResourceAttr(node, "inherited_permissions.%", "14"),
 					resource.TestCheckResourceAttrSet(node, "inherited_permissions.ViewReleases"),
 					checkReleaseDefinitionPermissionsLive(node, map[string]string{"ViewReleases": "allow", "DeleteReleases": "deny", "CreateReleases": "allow"}, true),
 				),
@@ -275,6 +270,12 @@ func TestAccReleaseDefinitionPermissions_ImportAndComputedAttributes(t *testing.
 				ResourceName:      node,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

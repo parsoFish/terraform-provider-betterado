@@ -207,8 +207,6 @@ func (r *gitRepositoryBranchResource) Schema(_ context.Context, _ resource.Schem
 	}
 }
 
-// ---------- Configure --------------------------------------------------------
-
 func (r *gitRepositoryBranchResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -223,8 +221,6 @@ func (r *gitRepositoryBranchResource) Configure(_ context.Context, req resource.
 	}
 	r.clients = clients
 }
-
-// ---------- Create -----------------------------------------------------------
 
 func (r *gitRepositoryBranchResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan gitRepositoryBranchModel
@@ -248,13 +244,13 @@ func (r *gitRepositoryBranchResource) Create(ctx context.Context, req resource.C
 
 	repoID := plan.RepositoryID.ValueString()
 
-	newObjectID, err := r.resolveRefToCommitID(repoID, plan)
+	newObjectID, err := r.resolveRefToCommitID(ctx, repoID, plan)
 	if err != nil {
 		resp.Diagnostics.AddError("Error resolving ref", err.Error())
 		return
 	}
 
-	if err := updateRefsFramework(r.clients, git.UpdateRefsArgs{
+	if err := updateRefsFramework(ctx, r.clients, git.UpdateRefsArgs{
 		RefUpdates: &[]git.GitRefUpdate{{
 			Name:        converter.String(REF_BRANCH_PREFIX + branchName),
 			NewObjectId: &newObjectID,
@@ -268,7 +264,7 @@ func (r *gitRepositoryBranchResource) Create(ctx context.Context, req resource.C
 
 	wantLocked := plan.IsLocked.ValueBool()
 	if wantLocked {
-		if err := gitBranchSetLock(r.clients, repoID, branchName, true); err != nil {
+		if err := gitBranchSetLock(ctx, r.clients, repoID, branchName, true); err != nil {
 			detail := fmt.Sprintf("%v. The new branch was removed again.", err)
 			if rbErr := r.removeBranch(ctx, repoID, branchName, newObjectID); rbErr != nil {
 				detail = fmt.Sprintf("%v. Removing the new branch again also failed, delete it by hand: %v", err, rbErr)
@@ -293,8 +289,6 @@ func (r *gitRepositoryBranchResource) Create(ctx context.Context, req resource.C
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ---------- Read -------------------------------------------------------------
-
 func (r *gitRepositoryBranchResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state gitRepositoryBranchModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -314,7 +308,7 @@ func (r *gitRepositoryBranchResource) Read(ctx context.Context, req resource.Rea
 		return
 	}
 
-	obs, err := gitBranchObserve(r.clients, repoID, branchName)
+	obs, err := gitBranchObserve(ctx, r.clients, repoID, branchName)
 	if err != nil {
 		if gitBranchIsGone(err, repoID, branchName) {
 			resp.State.RemoveResource(ctx)
@@ -330,8 +324,6 @@ func (r *gitRepositoryBranchResource) Read(ctx context.Context, req resource.Rea
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ---------- Update -----------------------------------------------------------
 
 // Update changes the lock. Every other attribute is either replaced (name, repository_id,
 // and a ref_* that changes between two values) or only recorded: a ref_* that was never
@@ -358,7 +350,7 @@ func (r *gitRepositoryBranchResource) Update(ctx context.Context, req resource.U
 
 	if plan.IsLocked.ValueBool() != state.IsLocked.ValueBool() {
 		wantLocked := plan.IsLocked.ValueBool()
-		if err := gitBranchSetLock(r.clients, repoID, branchName, wantLocked); err != nil {
+		if err := gitBranchSetLock(ctx, r.clients, repoID, branchName, wantLocked); err != nil {
 			resp.Diagnostics.AddError("Error changing the lock of the branch", err.Error())
 			return
 		}
@@ -374,8 +366,6 @@ func (r *gitRepositoryBranchResource) Update(ctx context.Context, req resource.U
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
-
-// ---------- Delete -----------------------------------------------------------
 
 func (r *gitRepositoryBranchResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state gitRepositoryBranchModel
@@ -396,7 +386,7 @@ func (r *gitRepositoryBranchResource) Delete(ctx context.Context, req resource.D
 		return
 	}
 
-	obs, err := gitBranchObserve(r.clients, repoID, branchName)
+	obs, err := gitBranchObserve(ctx, r.clients, repoID, branchName)
 	if err != nil {
 		if gitBranchIsGone(err, repoID, branchName) {
 			return
@@ -407,7 +397,7 @@ func (r *gitRepositoryBranchResource) Delete(ctx context.Context, req resource.D
 
 	// A locked ref cannot be deleted: unlock it first.
 	if obs.IsLocked {
-		if err := gitBranchSetLock(r.clients, repoID, branchName, false); err != nil {
+		if err := gitBranchSetLock(ctx, r.clients, repoID, branchName, false); err != nil {
 			resp.Diagnostics.AddError("Error unlocking branch for delete", err.Error())
 			return
 		}
@@ -426,8 +416,8 @@ func (r *gitRepositoryBranchResource) Delete(ctx context.Context, req resource.D
 }
 
 // removeBranch deletes the ref of a branch that sits at commitID.
-func (r *gitRepositoryBranchResource) removeBranch(_ context.Context, repoID, branchName, commitID string) error {
-	return updateRefsFramework(r.clients, git.UpdateRefsArgs{
+func (r *gitRepositoryBranchResource) removeBranch(ctx context.Context, repoID, branchName, commitID string) error {
+	return updateRefsFramework(ctx, r.clients, git.UpdateRefsArgs{
 		RefUpdates: &[]git.GitRefUpdate{{
 			Name:        converter.String(REF_BRANCH_PREFIX + branchName),
 			OldObjectId: converter.String(commitID),
@@ -436,8 +426,6 @@ func (r *gitRepositoryBranchResource) removeBranch(_ context.Context, repoID, br
 		RepositoryId: converter.String(repoID),
 	})
 }
-
-// ---------- ImportState ------------------------------------------------------
 
 func (r *gitRepositoryBranchResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import ID format: "<repository_id>:<branch_name>"
@@ -501,7 +489,7 @@ func validateRefMutualExclusion(m gitRepositoryBranchModel) error {
 }
 
 // resolveRefToCommitID resolves whichever ref_* attribute is set to a commit ID.
-func (r *gitRepositoryBranchResource) resolveRefToCommitID(repoID string, m gitRepositoryBranchModel) (string, error) {
+func (r *gitRepositoryBranchResource) resolveRefToCommitID(ctx context.Context, repoID string, m gitRepositoryBranchModel) (string, error) {
 	// ref_commit_id is already a commit ID — use directly.
 	if !m.RefCommitID.IsNull() && !m.RefCommitID.IsUnknown() && m.RefCommitID.ValueString() != "" {
 		return m.RefCommitID.ValueString(), nil
@@ -518,7 +506,7 @@ func (r *gitRepositoryBranchResource) resolveRefToCommitID(repoID string, m gitR
 	}
 
 	filter := strings.TrimPrefix(refSpec, "refs/")
-	gotRefs, err := r.clients.GitReposClient.GetRefs(r.clients.Ctx, git.GetRefsArgs{
+	gotRefs, err := r.clients.GitReposClient.GetRefs(ctx, git.GetRefsArgs{
 		RepositoryId: converter.String(repoID),
 		Filter:       converter.String(filter),
 		Top:          converter.Int(1),
@@ -550,9 +538,9 @@ func (r *gitRepositoryBranchResource) resolveRefToCommitID(repoID string, m gitR
 	}
 }
 
-// updateRefsFramework is the framework-layer equivalent of updateRefs (SDKv2).
-func updateRefsFramework(clients *client.AggregatedClient, args git.UpdateRefsArgs) error {
-	updateRefResults, err := clients.GitReposClient.UpdateRefs(clients.Ctx, args)
+// updateRefsFramework updates the refs of a repository and returns the first failed result as an error.
+func updateRefsFramework(ctx context.Context, clients *client.AggregatedClient, args git.UpdateRefsArgs) error {
+	updateRefResults, err := clients.GitReposClient.UpdateRefs(ctx, args)
 	if err != nil {
 		return fmt.Errorf("updating refs: %w", err)
 	}

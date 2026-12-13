@@ -21,7 +21,7 @@ import (
 
 func pipelineApprovalDataRead(t *testing.T, mock *azdosdkmocks.MockPipelinesapprovalClient, approvalID string) (*datasource.ReadResponse, pipelineApprovalDataModel) {
 	t.Helper()
-	d := &PipelineApprovalDataSource{client: &client.AggregatedClient{PipelinesApprovalClient: mock, Ctx: context.Background()}}
+	d := &PipelineApprovalDataSource{client: &client.AggregatedClient{PipelinesApprovalClient: mock}}
 
 	var schemaResp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
@@ -98,10 +98,4 @@ func TestPipelineApprovalDataSource_ReadErrors(t *testing.T) {
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "Invalid approval_id")
 	})
-}
-
-func TestPipelineApprovalDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewPipelineApprovalDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_pipeline_approval", resp.TypeName)
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -28,7 +29,6 @@ type workItemTypeBehaviorsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTypeBehaviorsDataSource returns the work item type behaviors data source.
 func NewWorkItemTypeBehaviorsDataSource() datasource.DataSource {
 	return &workItemTypeBehaviorsDataSource{}
 }
@@ -63,7 +63,7 @@ func (d *workItemTypeBehaviorsDataSource) Schema(_ context.Context, _ datasource
 			"process_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the process.",
-				Validators:  []validator.String{processUUIDValidator},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"work_item_type_id": schema.StringAttribute{
 				Required:    true,

@@ -2,9 +2,7 @@ package git
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -16,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // gitPullRequestReviewerModel is the Terraform state model of betterado_git_pull_request_reviewer.
@@ -42,27 +41,6 @@ var gitPullRequestReviewerVotedForAttrTypes = map[string]attr.Type{
 	"display_name": types.StringType,
 	"unique_name":  types.StringType,
 	"vote":         types.Int64Type,
-}
-
-// gitPullRequestReviewerUUIDValidator rejects a reviewer ID that is not an identity GUID.
-type gitPullRequestReviewerUUIDValidator struct{}
-
-func (gitPullRequestReviewerUUIDValidator) Description(_ context.Context) string {
-	return "value must be an identity ID (a GUID)"
-}
-
-func (v gitPullRequestReviewerUUIDValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (gitPullRequestReviewerUUIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if _, err := uuid.Parse(req.ConfigValue.ValueString()); err != nil {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid reviewer ID",
-			fmt.Sprintf("reviewer_id must be the ID (a GUID) of a user or group identity, got %q.", req.ConfigValue.ValueString()))
-	}
 }
 
 // Schema defines betterado_git_pull_request_reviewer.
@@ -99,7 +77,7 @@ func (r *gitPullRequestReviewerResource) Schema(_ context.Context, _ resource.Sc
 				Required: true,
 				Description: "The ID of the identity that reviews: a user, or a group or team. A group or team " +
 					"cannot vote directly; a vote of one of its members is rolled up into it.",
-				Validators:    []validator.String{gitPullRequestReviewerUUIDValidator{}},
+				Validators:    []validator.String{validate.UUIDString()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"is_required": schema.BoolAttribute{

@@ -3,37 +3,46 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // buildTestClient creates an AggregatedClient from environment variables.
-// Used by framework-based tests that cannot call testutils.GetProvider().Meta().
+// Used by framework-based tests that cannot call testutils.GetCheckClient().
 func buildTestClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // TestAccProjectTags_basic operates on the betterado-standing-demo fixture project
-// so that the captured evidence honestly references the standing-demo project GUID.
+// so that it references the standing-demo project GUID.
 func TestAccProjectTags_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
 
 	tfNode := "betterado_project_tags.test"
 	resource.Test(t, resource.TestCase{
@@ -48,7 +57,6 @@ func TestAccProjectTags_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
 					resource.TestCheckResourceAttr(tfNode, "tags.0", "tag1"),
 					resource.TestCheckResourceAttr(tfNode, "tags.1", "tag2"),
-					captureProjectTagsEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -71,48 +79,17 @@ func TestAccProjectTags_basic(t *testing.T) {
 	})
 }
 
-// captureProjectTagsEvidence captures live evidence of project_tags
-// for the forge demo pipeline. Best-effort: never fails the test check.
-func captureProjectTagsEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		if orgURL == "" {
-			return nil
-		}
-		projectID, err := uuid.Parse(rs.Primary.Attributes["project_id"])
-		if err != nil {
-			return nil
-		}
-		clients, err := buildTestClient()
-		if err != nil {
-			return nil
-		}
-		props, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
-			ProjectId: &projectID,
-			Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
-		})
-		if err != nil || props == nil {
-			return nil
-		}
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/properties?keys=Microsoft.TeamFoundation.Project.Tag.*&api-version=7.1-preview.1", orgURL, projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_project_tags", apiURL, props)
-		return nil
-	}
-}
-
 // TestAccProjectTags_update runs on the fixture project, like every project tags
 // test: a project of its own would count against the organisation's project cap.
 // The tests share the fixture's tag set, so they run serially.
 func TestAccProjectTags_update(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
 
 	tfNode := "betterado_project_tags.test"
 	resource.Test(t, resource.TestCase{
@@ -154,12 +131,45 @@ func TestAccProjectTags_update(t *testing.T) {
 	})
 }
 
-func TestAccProjectTags_requiresImportError(t *testing.T) {
+// TestAccProjectTags_refusesOtherTags creates the resource on a project that holds a tag the
+// configuration does not name: nothing is written, and the tag is named.
+func TestAccProjectTags_refusesOtherTags(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkProjectTagsDestroyed,
+		Steps: []resource.TestStep{
+			{Config: hclProjectTagsBasic(projectID)},
+			{
+				Config: hclProjectTagsBasic(projectID) + fmt.Sprintf(`
+resource "betterado_project_tags" "other" {
+  project_id = %q
+  tags       = ["tag1"]
+  depends_on = [betterado_project_tags.test]
+}
+`, projectID),
+				ExpectError: regexp.MustCompile(`also\s+has:\s+tag2`),
+			},
+		},
+	})
+}
+
+func TestAccProjectTags_requiresImportError(t *testing.T) {
+	testutils.LockSharedObjects(t)
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
 
 	tfNode := "betterado_project_tags.test"
 	resource.Test(t, resource.TestCase{
@@ -187,6 +197,53 @@ func TestAccProjectTags_requiresImportError(t *testing.T) {
 	})
 }
 
+// projectTagsTestNames are the tags the project tags tests set on the fixture project.
+var projectTagsTestNames = []string{"tag1", "tag2", "tag3", "alpha", "beta"}
+
+// clearProjectTagsTestNames removes the tests' own tags from the fixture project, now and when
+// the test ends, so that a run that was killed or failed does not fail every later one. A tag
+// of any other name is not the tests' to remove: it fails the test, which names it.
+func clearProjectTagsTestNames(t *testing.T, projectID string) {
+	t.Helper()
+	const prefix = "Microsoft.TeamFoundation.Project.Tag."
+	id, err := uuid.Parse(projectID)
+	if err != nil {
+		t.Fatalf("parsing the project id: %v", err)
+	}
+	clients, err := buildTestClient()
+	if err != nil {
+		t.Fatalf("build client: %v", err)
+	}
+	clearTags := func() error {
+		return retry.Until(context.Background(), retry.Options{
+			What: "the fixture project to hold no test tag", Interval: 2 * time.Second, Stable: 2,
+		}, func(ctx context.Context) (bool, error) {
+			props, err := clients.CoreClient.GetProjectProperties(ctx, core.GetProjectPropertiesArgs{ProjectId: &id, Keys: &[]string{prefix + "*"}})
+			if err != nil || props == nil || len(*props) == 0 {
+				return err == nil, err
+			}
+			ops := []webapi.JsonPatchOperation{}
+			for _, p := range *props {
+				name := strings.TrimPrefix(*p.Name, prefix)
+				if !slices.Contains(projectTagsTestNames, name) {
+					return false, fmt.Errorf("the fixture project has the tag %q, which no test sets", name)
+				}
+				t.Logf("removing the tag %q an earlier test left on the fixture project", name)
+				ops = append(ops, webapi.JsonPatchOperation{Op: &webapi.OperationValues.Remove, Path: converter.String("/" + *p.Name)})
+			}
+			return false, clients.CoreClient.SetProjectProperties(ctx, core.SetProjectPropertiesArgs{ProjectId: &id, PatchDocument: &ops})
+		})
+	}
+	if err := clearTags(); err != nil {
+		t.Fatalf("clearing the fixture project's test tags: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := clearTags(); err != nil {
+			t.Errorf("clearing the fixture project's test tags: %v", err)
+		}
+	})
+}
+
 func checkProjectTagsDestroyed(s *terraform.State) error {
 	clients, err := buildTestClient()
 	if err != nil {
@@ -203,7 +260,7 @@ func checkProjectTagsDestroyed(s *terraform.State) error {
 		}
 
 		err = testutils.EventuallyGone(func() error {
-			tags, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
+			tags, err := clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{
 				ProjectId: &projectID,
 				Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
 			})
@@ -242,7 +299,7 @@ func CheckProjectTagsExist() resource.TestCheckFunc {
 			return err
 		}
 
-		_, err = clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
+		_, err = clients.CoreClient.GetProjectProperties(context.Background(), core.GetProjectPropertiesArgs{
 			ProjectId: &projectID,
 			Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
 		})

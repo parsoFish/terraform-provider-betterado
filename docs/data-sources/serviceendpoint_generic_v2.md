@@ -13,6 +13,10 @@ Use this data source to access information about an existing Generic V2 Service 
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
 data "betterado_serviceendpoint_generic_v2" "example" {
   project_id = betterado_project.example.id
   name       = "Example Generic V2 Service Connection"

@@ -17,8 +17,6 @@ import (
 
 var _ datasource.DataSource = (*PipelineApprovalsDataSource)(nil)
 
-// ── Data source struct ────────────────────────────────────────────────────────
-
 // PipelineApprovalsDataSource is the terraform-plugin-framework data source for
 // betterado_pipeline_approvals.
 type PipelineApprovalsDataSource struct {
@@ -46,13 +44,9 @@ type pipelineApprovalsDataModel struct {
 	Approvals     []approvalItemModel `tfsdk:"approvals"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *PipelineApprovalsDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_pipeline_approvals"
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (d *PipelineApprovalsDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {

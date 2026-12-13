@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -99,39 +98,6 @@ func TestGetPersonalAccessToken_Failures(t *testing.T) {
 	}
 }
 
-func TestRevokePersonalAccessToken_PostsTheKeyAsAJsonStringWithIsPublic(t *testing.T) {
-	var got tokenAdminRecordedRequest
-	client := tokenAdminTestClient(t, http.StatusNoContent, ``, &got)
-	key := "7e6a1c2b-0000-4000-8000-000000000002"
-	if err := client.RevokePersonalAccessToken(context.Background(), RevokePersonalAccessTokenArgs{AccessTokenKey: &key}); err != nil {
-		t.Fatal(err)
-	}
-	if got.Method != http.MethodPost || got.Path != "/_apis/TokenAdmin/TokenRevokePersonalAccessToken" || got.Query != "isPublic=false" {
-		t.Errorf("request %s %s?%s", got.Method, got.Path, got.Query)
-	}
-	if string(got.Body) != `"7e6a1c2b-0000-4000-8000-000000000002"` {
-		t.Errorf("body %s", got.Body)
-	}
-	if err := client.RevokePersonalAccessToken(context.Background(), RevokePersonalAccessTokenArgs{}); err == nil {
-		t.Error("a missing key must be rejected")
-	}
-}
-
-func TestRevokePersonalAccessToken_ReportedErrorAndServiceError(t *testing.T) {
-	var got tokenAdminRecordedRequest
-	client := tokenAdminTestClient(t, http.StatusOK, `{"sessionToken":null,"sessionTokenError":"authorizationNotFound","hasError":true}`, &got)
-	key := "k"
-	err := client.RevokePersonalAccessToken(context.Background(), RevokePersonalAccessTokenArgs{AccessTokenKey: &key})
-	if err == nil || !strings.Contains(err.Error(), "authorizationNotFound") {
-		t.Errorf("an answer with hasError is an error, got %v", err)
-	}
-
-	denied := tokenAdminTestClient(t, http.StatusForbidden, `{"message":"denied"}`, &got)
-	if err := denied.RevokePersonalAccessToken(context.Background(), RevokePersonalAccessTokenArgs{AccessTokenKey: &key}); azuredevops.StatusCodeOf(err) != http.StatusForbidden {
-		t.Errorf("error %v", err)
-	}
-}
-
 func TestListRevocationRules(t *testing.T) {
 	var got tokenAdminRecordedRequest
 	status := http.StatusOK
@@ -164,31 +130,6 @@ func TestListRevocationRules(t *testing.T) {
 	status = http.StatusForbidden
 	body = `{"message":"denied"}`
 	if _, err := client.ListRevocationRules(context.Background()); azuredevops.StatusCodeOf(err) != http.StatusForbidden {
-		t.Errorf("error %v", err)
-	}
-}
-
-func TestDeleteRevocationRule(t *testing.T) {
-	var got tokenAdminRecordedRequest
-	status := http.StatusNoContent
-	body := ``
-	client := tokenAdminRevocationTestClient(t, &status, &body, &got)
-	rule := "r-1"
-	if err := client.DeleteRevocationRule(context.Background(), DeleteRevocationRuleArgs{RuleId: &rule}); err != nil {
-		t.Fatal(err)
-	}
-	if got.Method != http.MethodDelete || got.Path != "/_apis/TokenRevocation/Rules/r-1" {
-		t.Errorf("request %s %s", got.Method, got.Path)
-	}
-	blank := ""
-	for _, args := range []DeleteRevocationRuleArgs{{}, {RuleId: &blank}} {
-		if err := client.DeleteRevocationRule(context.Background(), args); err == nil {
-			t.Error("a missing rule id must be rejected")
-		}
-	}
-	status = http.StatusNotFound
-	body = `{"message":"no such rule"}`
-	if err := client.DeleteRevocationRule(context.Background(), DeleteRevocationRuleArgs{RuleId: &rule}); !azuredevops.IsNotFound(err) {
 		t.Errorf("error %v", err)
 	}
 }

@@ -31,7 +31,7 @@ func TestAccSecurityPermissionDataSource_environmentEntry(t *testing.T) {
 				Config: hclSecurityPermissionData(envName, groupName, false),
 				Check: resource.ComposeTestCheckFunc(
 					sp20AccRememberLegacyDescriptor("betterado_group.principal", &legacy),
-					sp20AccCheckServerPermissions("betterado_environment_permissions.test", sp20EnvironmentNamespace, "acceptance-data-security-permission-setup",
+					sp20AccCheckServerPermissions("betterado_environment_permissions.test", sp20EnvironmentNamespace,
 						map[string]string{"View": "allow", "Use": "allow", "ManageHistory": "deny"}),
 				),
 			},

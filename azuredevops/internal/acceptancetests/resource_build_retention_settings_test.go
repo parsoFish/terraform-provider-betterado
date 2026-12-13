@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -23,14 +24,14 @@ func build03AccRetentionPrior(t *testing.T) *build.ProjectRetentionSetting {
 	if err != nil {
 		t.Fatalf("building the ADO client: %v", err)
 	}
-	prior, err := clients.BuildClient.GetRetentionSettings(clients.Ctx, build.GetRetentionSettingsArgs{
+	prior, err := clients.BuildClient.GetRetentionSettings(context.Background(), build.GetRetentionSettingsArgs{
 		Project: converter.String(SharedFixtureProjectName),
 	})
 	if err != nil {
 		t.Fatalf("reading the retention settings of %s: %v", SharedFixtureProjectName, err)
 	}
 	t.Cleanup(func() {
-		_, restoreErr := clients.BuildClient.UpdateRetentionSettings(clients.Ctx, build.UpdateRetentionSettingsArgs{
+		_, restoreErr := clients.BuildClient.UpdateRetentionSettings(context.Background(), build.UpdateRetentionSettingsArgs{
 			Project:     converter.String(SharedFixtureProjectName),
 			UpdateModel: build03AccRetentionModel(prior),
 		})
@@ -85,6 +86,7 @@ data "betterado_build_retention_settings" "test" {
 // against the API. Destroy puts the project's own values back; the test checks that, and restores
 // them itself should Terraform fail before.
 func TestAccBuildRetentionSettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	prior := build03AccRetentionPrior(t)
 	tf := "betterado_build_retention_settings.test"
 	ds := "data.betterado_build_retention_settings.test"
@@ -105,7 +107,7 @@ func TestAccBuildRetentionSettings_basic(t *testing.T) {
 		)
 	}
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkBuildRetentionSettingsRestored(prior),
@@ -144,14 +146,12 @@ func checkBuildRetentionSettingsLive(step int, prior *build.ProjectRetentionSett
 		if err != nil {
 			return err
 		}
-		got, err := clients.BuildClient.GetRetentionSettings(clients.Ctx, build.GetRetentionSettingsArgs{
+		got, err := clients.BuildClient.GetRetentionSettings(context.Background(), build.GetRetentionSettingsArgs{
 			Project: converter.String(SharedFixtureProjectName),
 		})
 		if err != nil {
 			return fmt.Errorf("reading the retention settings: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-build-retention-settings",
-			fmt.Sprintf("%s/%s/_apis/build/retention?api-version=7.1-preview.1", build03AccOrgURL(), SharedFixtureProjectName), got)
 		for name, pair := range map[string][2]*build.RetentionSetting{
 			"purge_runs":                       {got.PurgeRuns, prior.PurgeRuns},
 			"purge_artifacts":                  {got.PurgeArtifacts, prior.PurgeArtifacts},
@@ -174,7 +174,7 @@ func checkBuildRetentionSettingsRestored(prior *build.ProjectRetentionSetting) r
 			return err
 		}
 		return testutils.EventuallyGone(func() error {
-			got, getErr := clients.BuildClient.GetRetentionSettings(clients.Ctx, build.GetRetentionSettingsArgs{
+			got, getErr := clients.BuildClient.GetRetentionSettings(context.Background(), build.GetRetentionSettingsArgs{
 				Project: converter.String(SharedFixtureProjectName),
 			})
 			if getErr != nil {

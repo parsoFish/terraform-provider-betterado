@@ -17,6 +17,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Ensure interface compliance.
@@ -156,12 +157,12 @@ func (r *identityServiceResource) configured(diags *diag.Diagnostics) bool {
 func identityServiceExpand(plan *identityServiceResourceModel) *identity.FrameworkIdentityInfo {
 	identityType := identity.FrameworkIdentityType(plan.IdentityType.ValueString())
 	info := &identity.FrameworkIdentityInfo{
-		DisplayName:  identityServiceStringRef(plan.DisplayName.ValueString()),
-		Identifier:   identityServiceStringRef(plan.Identifier.ValueString()),
+		DisplayName:  converter.String(plan.DisplayName.ValueString()),
+		Identifier:   converter.String(plan.Identifier.ValueString()),
 		IdentityType: &identityType,
 	}
 	if !plan.Role.IsNull() && !plan.Role.IsUnknown() && plan.Role.ValueString() != "" {
-		info.Role = identityServiceStringRef(plan.Role.ValueString())
+		info.Role = converter.String(plan.Role.ValueString())
 	}
 	return info
 }
@@ -182,8 +183,6 @@ func identityServiceString(s *string) types.String {
 	}
 	return types.StringValue(*s)
 }
-
-func identityServiceStringRef(s string) *string { return &s }
 
 func (r *identityServiceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan identityServiceResourceModel

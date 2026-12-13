@@ -12,6 +12,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -72,7 +73,7 @@ func (d *EnvironmentsDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{environmentProjectIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Optional:    true,
@@ -169,7 +170,7 @@ func (d *EnvironmentsDataSource) listAll(ctx context.Context, projectID string, 
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		response, err := d.client.TaskAgentClient.GetEnvironments(d.client.Ctx, taskagent.GetEnvironmentsArgs{
+		response, err := d.client.TaskAgentClient.GetEnvironments(ctx, taskagent.GetEnvironmentsArgs{
 			Project:           &projectID,
 			Name:              name,
 			ContinuationToken: token,

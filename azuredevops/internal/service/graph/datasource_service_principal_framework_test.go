@@ -58,7 +58,7 @@ type servicePrincipalDSMocks struct {
 
 func runServicePrincipalDS(t *testing.T, mocks servicePrincipalDSMocks, cfg servicePrincipalDataSourceModel) (*datasource.ReadResponse, servicePrincipalDataSourceModel) {
 	t.Helper()
-	d := &servicePrincipalDataSource{client: &client.AggregatedClient{GraphClient: mocks.graph, IdentityClient: mocks.identity, Ctx: context.Background()}}
+	d := &servicePrincipalDataSource{client: &client.AggregatedClient{GraphClient: mocks.graph, IdentityClient: mocks.identity}}
 	s := servicePrincipalDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: servicePrincipalDSConfig(t, cfg)}, resp)

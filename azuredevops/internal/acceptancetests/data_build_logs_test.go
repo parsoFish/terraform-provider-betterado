@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -63,15 +64,13 @@ func checkBuildLogsMatchAPI(tfNode string, buildID int) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		want, err := clients.BuildClient.GetBuildLogs(clients.Ctx, build.GetBuildLogsArgs{
+		want, err := clients.BuildClient.GetBuildLogs(context.Background(), build.GetBuildLogsArgs{
 			Project: converter.String(SharedFixtureProjectName),
 			BuildId: converter.Int(buildID),
 		})
 		if err != nil {
 			return fmt.Errorf("reading the logs of build %d: %w", buildID, err)
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-logs",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d/logs?api-version=7.1", build05AccOrgURL(), SharedFixtureProjectName, buildID), want)
 		if want == nil || len(*want) == 0 {
 			return fmt.Errorf("build %d has no logs in the API", buildID)
 		}

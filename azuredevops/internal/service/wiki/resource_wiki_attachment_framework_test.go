@@ -58,7 +58,7 @@ func newAttFixture(t *testing.T) *attFixture {
 		git:  azdosdkmocks.NewMockGitClient(ctrl),
 		repo: uuid.New(),
 	}
-	f.r = &WikiAttachmentResource{client: &client.AggregatedClient{WikiClient: f.wiki, GitReposClient: f.git, Ctx: context.Background()}}
+	f.r = &WikiAttachmentResource{client: &client.AggregatedClient{WikiClient: f.wiki, GitReposClient: f.git}}
 	attachmentPushRetryDelay = time.Millisecond
 	return f
 }

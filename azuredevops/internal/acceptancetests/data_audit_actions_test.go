@@ -3,11 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -15,8 +14,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/audit"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const auditActionsEvidenceLabel = "acceptance-data-audit-actions"
 
 // TestAccDataAuditActions_catalog reads the audit actions catalog of the
 // organisation, narrowed to one area and whole, and compares every entry with
@@ -70,19 +67,16 @@ func checkAuditActionsMatchTheAPI(node, area string) resource.TestCheckFunc {
 			return fmt.Errorf("build client: %w", err)
 		}
 		args := audit.GetActionsArgs{}
-		url := strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://auditservice.dev.azure.com/", 1) + "/_apis/audit/actions?api-version=7.1-preview.1"
 		if area != "" {
 			args.AreaName = &area
-			url += "&areaName=" + area
 		}
-		found, err := clients.AuditActionsClient.GetActions(clients.Ctx, args)
+		found, err := clients.AuditActionsClient.GetActions(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("listing audit actions: %w", err)
 		}
 		if found == nil || len(*found) == 0 {
 			return fmt.Errorf("the API returned no audit actions")
 		}
-		_ = testutils.CaptureLiveEvidence(auditActionsEvidenceLabel, url, found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

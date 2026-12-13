@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -106,7 +107,7 @@ func checkGitBranchesAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		branches, err := clients.GitReposClient.GetBranches(clients.Ctx, git.GetBranchesArgs{
+		branches, err := clients.GitReposClient.GetBranches(context.Background(), git.GetBranchesArgs{
 			Project:      converter.String(attrs["project_id"]),
 			RepositoryId: converter.String(attrs["repository_id"]),
 		})
@@ -122,8 +123,6 @@ func checkGitBranchesAgainstTheService() resource.TestCheckFunc {
 				return fmt.Errorf("branch %d is %s at %s, the service lists %s at %s", i, attrs[prefix+"name"], attrs[prefix+"commit_id"], *branch.Name, *branch.Commit.CommitId)
 			}
 		}
-		url := gitPRStatusFixtureEvidenceURL(attrs["project_id"], attrs["repository_id"], "stats/branches?api-version=7.1")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_repository_branches", url, branches)
 		return nil
 	}
 }

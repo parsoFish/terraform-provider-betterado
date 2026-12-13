@@ -66,7 +66,7 @@ variable "oauth_configuration_id" {
 
 ### Required
 
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The Service Endpoint name.
 
 ### Optional
@@ -74,7 +74,7 @@ variable "oauth_configuration_id" {
 - `app_configuration_id` (String) The authentication configuration ID of the GitHub App installation. Only valid together with installation_name.
 - `auth_oauth` (Block List) OAuth authentication, as a block. Equivalent to the oauth_configuration_id attribute. (see [below for nested schema](#nestedblock--auth_oauth))
 - `auth_personal` (Block List) Personal access token authentication, as a block. Equivalent to the personal_access_token attribute. When personal_access_token is left out, the AZDO_GITHUB_SERVICE_CONNECTION_PAT environment variable supplies the token. (see [below for nested schema](#nestedblock--auth_personal))
-- `description` (String) The Service Endpoint description.
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `installation_name` (String) The name of the GitHub account the Azure Pipelines GitHub App is installed on. Selects GitHub App (InstallationToken) authentication.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `oauth_configuration_id` (String) The OAuth configuration ID. Required when using OAuth authentication.
@@ -84,7 +84,7 @@ variable "oauth_configuration_id" {
 
 ### Read-Only
 
-- `authorization` (Map of String) Specifies the authorization scheme.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.

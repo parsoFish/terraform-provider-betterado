@@ -15,6 +15,7 @@ import (
 // of a pipeline that deploys to an environment with an approval check, and the run stops at the
 // approval.
 func TestAccPipelineApprovalDataSource(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	name := testutils.GenerateResourceName()
 	me := pipelineApprovalAccCurrentUser(t)
 	infrastructure := pipelineApprovalAccInfrastructure(name, me)
@@ -70,7 +71,6 @@ data "betterado_pipeline_approval" "pending" {
 					resource.TestCheckResourceAttr(node, "steps.0.assigned_approver.id", me),
 					resource.TestCheckResourceAttrSet(node, "steps.0.initiated_on"),
 					func(*terraform.State) error {
-						pipelineApprovalAccCapture("acceptance-data-pipeline_approval", run)
 						pipelineApprovalAccCancel(t, run)
 						return nil
 					},

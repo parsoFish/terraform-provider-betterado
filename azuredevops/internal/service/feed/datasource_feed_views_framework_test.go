@@ -27,7 +27,7 @@ var (
 func feedViewsListTestSource(t *testing.T) (*feedViewsDataSource, *azdosdkmocks.MockFeedClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockFeedClient(gomock.NewController(t))
-	return &feedViewsDataSource{client: &client.AggregatedClient{FeedClient: mock, Ctx: context.Background()}}, mock
+	return &feedViewsDataSource{client: &client.AggregatedClient{FeedClient: mock}}, mock
 }
 
 func feedViewsListTestConfig(feed, project string) feedViewsDataSourceModel {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -69,7 +70,7 @@ const boardsGithubReposAccGoneTypeKey = "GitHubBoardsConnectionDoesNotExistExcep
 
 // boardsGithubReposAccAttached lists the repository URLs attached to the connection, straight from the API.
 func boardsGithubReposAccAttached(project, connection string) ([]string, error) {
-	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +78,7 @@ func boardsGithubReposAccAttached(project, connection string) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
-	repos, err := clients.WorkItemTrackingClient.GetGithubConnectionRepositories(clients.Ctx, workitemtracking.GetGithubConnectionRepositoriesArgs{Project: &project, ConnectionId: &id})
+	repos, err := clients.WorkItemTrackingClient.GetGithubConnectionRepositories(context.Background(), workitemtracking.GetGithubConnectionRepositoriesArgs{Project: &project, ConnectionId: &id})
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +120,7 @@ func boardsGithubReposAccCheckAttached(node, repoURL string, want bool) resource
 // repository on destroy. A connection is made in the portal with a GitHub
 // account, so the test needs one: it skips without both variables.
 func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	connection, repoURL := os.Getenv(boardsGithubAccConnectionEnv), os.Getenv(boardsGithubAccRepoEnv)
 	if connection == "" || repoURL == "" {
 		t.Skipf("%s and %s not set: a Boards GitHub connection needs a GitHub account and is made in the portal", boardsGithubAccConnectionEnv, boardsGithubAccRepoEnv)
@@ -141,7 +143,7 @@ func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "repository_urls.#", "1"),
 					resource.TestCheckTypeSetElemAttr(node, "repository_urls.*", repoURL),
 					boardsGithubReposAccCheckAttached(node, repoURL, true),
-					boardsGithubReposAccCaptureEvidence(project, connection),
+					boardsGithubReposAccCheckReadsBack(project, connection),
 				),
 			},
 			{
@@ -158,10 +160,10 @@ func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
 	})
 }
 
-// boardsGithubReposAccCaptureEvidence records the live repositories of the connection once per run.
-func boardsGithubReposAccCaptureEvidence(project, connection string) resource.TestCheckFunc {
+// boardsGithubReposAccCheckReadsBack lists the repositories of the connection straight from the API.
+func boardsGithubReposAccCheckReadsBack(project, connection string) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return err
 		}
@@ -169,12 +171,10 @@ func boardsGithubReposAccCaptureEvidence(project, connection string) resource.Te
 		if err != nil {
 			return err
 		}
-		repos, err := clients.WorkItemTrackingClient.GetGithubConnectionRepositories(clients.Ctx, workitemtracking.GetGithubConnectionRepositoriesArgs{Project: &project, ConnectionId: &id})
+		_, err = clients.WorkItemTrackingClient.GetGithubConnectionRepositories(context.Background(), workitemtracking.GetGithubConnectionRepositoriesArgs{Project: &project, ConnectionId: &id})
 		if err != nil {
 			return err
 		}
-		url := fmt.Sprintf("%s/%s/_apis/githubconnections/%s/repos?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, connection)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-boards_github_connection_repos", url, repos)
 		return nil
 	}
 }
@@ -184,6 +184,7 @@ func boardsGithubReposAccCaptureEvidence(project, connection string) resource.Te
 // by reading the connection back. It needs a second GitHub repository
 // (AZDO_TEST_BOARDS_GITHUB_REPO_URL_2) next to the first.
 func TestAccBoardsGithubConnectionRepos_update(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	connection, repoURL, repoURL2 := os.Getenv(boardsGithubAccConnectionEnv), os.Getenv(boardsGithubAccRepoEnv), os.Getenv(boardsGithubRepoAccSecondEnv)
 	if connection == "" || repoURL == "" || repoURL2 == "" {
 		t.Skipf("%s, %s and %s not set: a Boards GitHub connection needs a GitHub account and is made in the portal", boardsGithubAccConnectionEnv, boardsGithubAccRepoEnv, boardsGithubRepoAccSecondEnv)

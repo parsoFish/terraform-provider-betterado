@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -142,16 +141,6 @@ data "betterado_release_definition" "wrong" {
 				Check: resource.ComposeTestCheckFunc(
 					checkReleaseDefinitionExists(name),
 					dataReleaseDefinitionReadbackChecks(dataReleaseDefinitionReadbackNode),
-					func(s *terraform.State) error {
-						res := s.RootModule().Resources["betterado_release_definition.full"]
-						def, err := getReleaseDefinitionFromResource(res)
-						if err != nil {
-							return err
-						}
-						_ = testutils.CaptureLiveEvidence("acceptance-data-release_definition",
-							fmt.Sprintf("https://vsrm.dev.azure.com/%s/_apis/release/definitions/%s", res.Primary.Attributes["project_id"], res.Primary.ID), def)
-						return nil
-					},
 				),
 			},
 			{Config: config(byID), PlanOnly: true, ExpectNonEmptyPlan: false},

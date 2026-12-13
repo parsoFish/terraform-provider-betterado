@@ -1,16 +1,14 @@
-// Package orgsettingsreads is a small read-only client for five organisation
+// Package orgsettingsreads is a small read-only client for three organisation
 // level routes the vendored SDK has no method for: the audit stream list
-// (auditservice host), the OAuth application registration list and the Entra
-// app info (vssps host), and the organisation and tenant policy information
-// (organisation and vssps host). Requests go to an explicit URL, so no
-// resource-area discovery is issued. Nothing here writes.
+// (auditservice host), the OAuth application registration list (vssps host)
+// and the organisation policy information (organisation host). Requests go to
+// an explicit URL, so no resource-area discovery is issued. Nothing here
+// writes.
 //
 // What was read live, on the test organisation (MSA-owned): the audit stream
 // list and the registration list answer 200 with an empty list; the
 // organisation policy information answers 200 {name, description,
-// moreInfoLink} (for a name it does not know, only {name}); the tenant policy
-// information answers 400 TenantPolicyBadRequestException for every name (the
-// organisation has no Entra tenant); the Entra app info answers 404.
+// moreInfoLink} (for a name it does not know, only {name}).
 package orgsettingsreads
 
 import (
@@ -32,12 +30,9 @@ import (
 const (
 	auditStreamsPath         = "/_apis/audit/streams"
 	oauthRegistrationsPath   = "/_apis/DelegatedAuth/Registration"
-	entraAppInfoPath         = "/_apis/DelegatedAuth/EntraAppInfo"
 	organizationPolicyPath   = "/_apis/OrganizationPolicy/PolicyInformation/"
-	tenantPolicyPath         = "/_apis/TenantPolicy/PolicyInformation/"
 	auditStreamsVersion      = "7.1-preview.1"
 	oauthRegistrationsVer    = "7.1"
-	entraAppInfoVersion      = "7.2-preview.1"
 	policyInformationVersion = "7.1-preview.1"
 )
 
@@ -82,15 +77,6 @@ type OAuthAppRegistration struct {
 	SecretVersionID                      string
 }
 
-// EntraAppInfo is what the service says about the Entra application used for
-// delegated authorization. The answer has never been seen on a live
-// organisation, so it is kept as the raw JSON plus its scalar top-level
-// members as text.
-type EntraAppInfo struct {
-	JSON       string
-	Properties map[string]string
-}
-
 // PolicyInformation is the description the service holds for a policy name.
 type PolicyInformation struct {
 	Name         string
@@ -102,9 +88,7 @@ type PolicyInformation struct {
 type Client interface {
 	ListAuditStreams(ctx context.Context) ([]AuditStream, error)
 	ListOAuthAppRegistrations(ctx context.Context) ([]OAuthAppRegistration, error)
-	GetEntraAppInfo(ctx context.Context) (*EntraAppInfo, error)
 	GetOrganizationPolicyInformation(ctx context.Context, policyName string) (*PolicyInformation, error)
-	GetTenantPolicyInformation(ctx context.Context, policyName string) (*PolicyInformation, error)
 }
 
 // target is one host the client talks to.
@@ -141,28 +125,15 @@ func (u UnavailableClient) fail() error {
 	return errors.New("organization settings reads are not available")
 }
 
-// ListAuditStreams implements Client.
 func (u UnavailableClient) ListAuditStreams(context.Context) ([]AuditStream, error) {
 	return nil, u.fail()
 }
 
-// ListOAuthAppRegistrations implements Client.
 func (u UnavailableClient) ListOAuthAppRegistrations(context.Context) ([]OAuthAppRegistration, error) {
 	return nil, u.fail()
 }
 
-// GetEntraAppInfo implements Client.
-func (u UnavailableClient) GetEntraAppInfo(context.Context) (*EntraAppInfo, error) {
-	return nil, u.fail()
-}
-
-// GetOrganizationPolicyInformation implements Client.
 func (u UnavailableClient) GetOrganizationPolicyInformation(context.Context, string) (*PolicyInformation, error) {
-	return nil, u.fail()
-}
-
-// GetTenantPolicyInformation implements Client.
-func (u UnavailableClient) GetTenantPolicyInformation(context.Context, string) (*PolicyInformation, error) {
 	return nil, u.fail()
 }
 
@@ -233,7 +204,6 @@ func (s *scalar) UnmarshalJSON(data []byte) error {
 	return fmt.Errorf("expected a string, a number or a bool, got %s", string(data))
 }
 
-// ListAuditStreams implements Client.
 func (c *ClientImpl) ListAuditStreams(ctx context.Context) ([]AuditStream, error) {
 	raw, err := c.audit.get(ctx, auditStreamsPath, auditStreamsVersion)
 	if err != nil {
@@ -350,7 +320,6 @@ func (w wireRegistration) registration() OAuthAppRegistration {
 	}
 }
 
-// ListOAuthAppRegistrations implements Client.
 func (c *ClientImpl) ListOAuthAppRegistrations(ctx context.Context) ([]OAuthAppRegistration, error) {
 	raw, err := c.vssps.get(ctx, oauthRegistrationsPath, oauthRegistrationsVer)
 	if err != nil {
@@ -371,40 +340,10 @@ func (c *ClientImpl) ListOAuthAppRegistrations(ctx context.Context) ([]OAuthAppR
 	return registrations, nil
 }
 
-// GetEntraAppInfo implements Client. An answer with no body is nil, no error.
-func (c *ClientImpl) GetEntraAppInfo(ctx context.Context) (*EntraAppInfo, error) {
-	raw, err := c.vssps.get(ctx, entraAppInfoPath, entraAppInfoVersion)
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, nil
-	}
-	var members map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &members); err != nil {
-		return nil, fmt.Errorf("decoding the Entra app info: %w", err)
-	}
-	properties := map[string]string{}
-	for name, value := range members {
-		var text scalar
-		if err := json.Unmarshal(value, &text); err == nil {
-			properties[name] = string(text)
-		}
-	}
-	return &EntraAppInfo{JSON: string(raw), Properties: properties}, nil
-}
-
 // GetOrganizationPolicyInformation implements Client. The service answers a
 // name it does not know with a description-less {name}.
 func (c *ClientImpl) GetOrganizationPolicyInformation(ctx context.Context, policyName string) (*PolicyInformation, error) {
 	return c.organization.policyInformation(ctx, organizationPolicyPath, policyName)
-}
-
-// GetTenantPolicyInformation implements Client. The service answers a name it
-// does not know (and every name of an organisation without an Entra tenant)
-// with a 400.
-func (c *ClientImpl) GetTenantPolicyInformation(ctx context.Context, policyName string) (*PolicyInformation, error) {
-	return c.vssps.policyInformation(ctx, tenantPolicyPath, policyName)
 }
 
 func (t target) policyInformation(ctx context.Context, path, policyName string) (*PolicyInformation, error) {
@@ -430,17 +369,4 @@ func (t target) policyInformation(ctx context.Context, path, policyName string) 
 		info.Name = policyName
 	}
 	return info, nil
-}
-
-// HasStatus reports whether err is a service error with the HTTP status code.
-func HasStatus(err error, code int) bool {
-	var byPointer *azuredevops.WrappedError
-	if errors.As(err, &byPointer) && byPointer != nil && byPointer.StatusCode != nil {
-		return *byPointer.StatusCode == code
-	}
-	var byValue azuredevops.WrappedError
-	if errors.As(err, &byValue) && byValue.StatusCode != nil {
-		return *byValue.StatusCode == code
-	}
-	return false
 }

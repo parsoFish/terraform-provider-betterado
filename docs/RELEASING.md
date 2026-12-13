@@ -1,123 +1,70 @@
 # Releasing `betterado` to the Terraform Registry
 
-This provider publishes to the public Terraform Registry under the
-`parsoFish/betterado` namespace. Releases are cut by pushing a semver tag; the
-[`release.yml`](../.github/workflows/release.yml) GitHub Actions workflow runs
-[GoReleaser](../.goreleaser.yml) to build, checksum, GPG-sign, and publish the
-provider archives to a GitHub Release, which the registry then ingests.
+The provider is published as `parsoFish/betterado`. **A release is a merge to `main`.** Nobody pushes a
+tag or edits a version file by hand, and nothing needs a commit after the merge.
 
-The repo-side rig (GoReleaser config, release workflow, registry manifest,
-version wiring, docs tooling) is already in place. The steps below are the
-**one-time setup** and the **per-release** procedure — they require human action
-(key material, account access, pushing a tag) and are not automated.
+## What makes a merge publish
 
-## One-time setup
+The version is the first `## [` heading of `CHANGELOG.md`.
 
-### 1. Generate a GPG signing key
+- `## [Unreleased]` on top: the merge publishes nothing.
+- `## [X.Y.Z]` on top (semantic version, no date): the merge publishes `vX.Y.Z`, unless a GitHub release
+  `vX.Y.Z` already exists. The date of a release is the date of its tag.
 
-The registry verifies the `SHA256SUMS` signature against a public key registered
-under your namespace.
+Any pull request may name a version. For a major version, also update the version constraint of the
+install snippet (`README.md`, `templates/index.md.tmpl`, `examples/provider/provider.tf`, then `make docs`).
 
-```bash
-gpg --full-generate-key      # RSA, 4096 bits, no expiry (or your policy)
-gpg --list-secret-keys --keyid-format LONG   # note the key ID / fingerprint
+## What the release workflow does
 
-# Export the PUBLIC key (added to the registry, below):
-gpg --armor --export <KEY_ID> > betterado-public.gpg
+[`release.yml`](../.github/workflows/release.yml) runs on every push to `main`, one run at a time:
 
-# Export the PRIVATE key (added to GitHub secrets, below):
-gpg --armor --export-secret-keys <KEY_ID> > betterado-private.gpg
-```
+1. Checks out the full history, sets up Go from `.go-version`, runs `make tools`, imports the signing key.
+2. Runs `scripts/release.sh publish`, the only release logic. With no version, or an existing GitHub
+   release, it says so and stops. Otherwise it creates the tag `vX.Y.Z` at the merge commit, pushes it, and
+   runs [GoReleaser](../.goreleaser.yml): 13 archives, `SHA256SUMS`, its signature and the registry
+   manifest, attached to the GitHub release. The release notes are the whole changelog section of the
+   version, uncut. `release.sh check` fails when the section is over 100,000 characters (GitHub rejects a
+   body over 125,000), so a long section is shortened in the pull request: per-type reference belongs in a
+   guide under `templates/guides/`, with a link from the section.
+3. The `verify` job runs only when step 2 published. It polls the Terraform Registry versions API for the
+   version (up to 30 minutes), then runs `terraform init` against it in an empty folder, which downloads the
+   archive and verifies its signature. This replaces a manual post-merge checklist.
 
-### 2. Add GitHub Actions secrets
+## Rehearsing
 
-In the GitHub repo: **Settings → Secrets and variables → Actions → New
-repository secret**:
+- `make release-check` (also part of `make check` and PR CI): validates the top heading, that the version is
+  newer than every existing `v*` tag (or an unreleased tag at an ancestor), the notes, `goreleaser check`,
+  and a snapshot build of every archive. Its last line is `release-check: merging publishes vX.Y.Z` or
+  `release-check: merging publishes nothing`. Without network or `gh` sign-in it checks tags only and says so.
+- `RELEASE_DRY_RUN=1 scripts/release.sh publish` prints every command the publish step would run, in order,
+  and runs none that writes.
 
-| Secret name       | Value                                              |
-|-------------------|----------------------------------------------------|
-| `GPG_PRIVATE_KEY` | full contents of `betterado-private.gpg`           |
-| `PASSPHRASE`      | the passphrase you set when generating the key     |
+## When a run fails
 
-`GITHUB_TOKEN` is provided automatically by Actions — do not add it.
+Re-run it from the Actions page (or `gh run rerun`). `publish` is idempotent: an existing GitHub release
+ends it, a tag at the same commit is reused, so a re-run never needs a commit. If the failure was in the
+repository (a broken `.goreleaser.yml`, say), merge the fix: while the version has no published release its
+tag has not been consumed, so the run of the fix moves the tag from the earlier merge to the fix's commit
+and publishes from there. Never delete or move a tag by hand. A run of an older commit than the tag
+refuses ("not an ancestor of HEAD"): re-run the newer run. If `verify` times out, re-run only that job and
+check the registry's webhook for the repository.
 
-> Delete the exported `*.gpg` files from disk once the secrets are stored.
+A cancelled run is not a failed one, and nothing goes red: GitHub keeps one waiting run per concurrency
+group, so when merges land while a release run is busy, a newer waiting run cancels an older waiting one,
+and a merge that named a version can lose its run. After a merge that should have published, check that the
+release exists; if its run shows as cancelled, re-run that run (it checks out its own merge commit).
 
-### 3. Register on the Terraform Registry
+## A published version cannot be changed
 
-1. Sign in to <https://registry.terraform.io> with the GitHub account that owns
-   (or can publish) `parsoFish/terraform-provider-betterado`.
-2. **Publish → Provider**, select the `terraform-provider-betterado` repo, and
-   confirm the `parsoFish` namespace.
-3. Under the namespace **Settings → GPG Keys**, paste the contents of
-   `betterado-public.gpg`.
+A registry version cannot be replaced or withdrawn from the repository side. A mistake is fixed by the
+next version: a pull request that fixes it and names the next patch version, saying so at the top of its
+changelog section.
 
-The registry is now ready to ingest releases.
+## One-time setup (done; kept for a new key or namespace)
 
-## Per-release procedure
-
-1. **Generate / refresh docs** (first release, or after schema changes):
-
-   ```bash
-   make docs            # runs tfplugindocs generate into docs/
-   ```
-
-   On the very first run, migrate the inherited legacy `website/docs/` content
-   into the modern `docs/` layout, then generate:
-
-   ```bash
-   go install github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@v0.20.0
-   tfplugindocs migrate --provider-name betterado   # website/ -> docs/ (one time)
-   make docs
-   ```
-
-   Review the diff, commit `docs/`.
-
-2. **Update the changelog** — move the `## 0.1.0 (Unreleased)` heading in
-   [`CHANGELOG.md`](../CHANGELOG.md) to the release version + date, and add a new
-   Unreleased section above it.
-
-3. **Tag and push** — the tag drives the GoReleaser version:
-
-   ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-
-4. **Watch the release** — the `release` workflow runs GoReleaser. On success the
-   GitHub Release for `v0.1.0` contains:
-   - `terraform-provider-betterado_0.1.0_<os>_<arch>.zip` (per platform)
-   - `terraform-provider-betterado_0.1.0_SHA256SUMS`
-   - `terraform-provider-betterado_0.1.0_SHA256SUMS.sig`
-   - `terraform-provider-betterado_0.1.0_manifest.json`
-
-5. **Verify ingestion** — within a few minutes the version appears at
-   <https://registry.terraform.io/providers/parsoFish/betterado>. Confirm it is
-   installable:
-
-   ```hcl
-   terraform {
-     required_providers {
-       betterado = {
-         source  = "parsoFish/betterado"
-         version = "~> 0.1.0"
-       }
-     }
-   }
-   ```
-
-   ```bash
-   terraform init     # downloads + signature-verifies the provider
-   ```
-
-## Local validation before tagging
-
-```bash
-go build -mod=vendor .                 # entry point compiles
-goreleaser check                       # validates .goreleaser.yml
-goreleaser release --snapshot --clean  # dry-run build of all artifacts (no publish)
-```
-
-`--snapshot` produces the full archive + checksum set under `dist/` without
-needing a tag or pushing anything — use it to confirm the matrix and naming
-before cutting the real tag.
+1. A GPG key for signing: `gpg --full-generate-key`; export the public key (`gpg --armor --export <KEY_ID>`)
+   and the private key (`gpg --armor --export-secret-keys <KEY_ID>`).
+2. Repository secrets (Settings, Secrets and variables, Actions): `GPG_PRIVATE_KEY` and `PASSPHRASE`.
+   Delete the exported files afterwards.
+3. On <https://registry.terraform.io>: sign in with the GitHub account that owns the repository, publish the
+   provider, and add the public key under the namespace's GPG keys.

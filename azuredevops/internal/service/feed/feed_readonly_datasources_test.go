@@ -91,7 +91,7 @@ func feedReadOnlyRejects(validators []validator.String, value string) bool {
 
 func feedPermissionsTestDataSource(ctrl *gomock.Controller) (*feedPermissionsDataSource, *azdosdkmocks.MockFeedClient) {
 	fc := azdosdkmocks.NewMockFeedClient(ctrl)
-	return &feedPermissionsDataSource{client: &client.AggregatedClient{FeedClient: fc, Ctx: context.Background()}}, fc
+	return &feedPermissionsDataSource{client: &client.AggregatedClient{FeedClient: fc}}, fc
 }
 
 func TestUnitFeedPermissionsDataSource_ListsPermissionsAndPassesFilters(t *testing.T) {
@@ -183,7 +183,7 @@ func (f *feedPyPiFakeClient) GetPackageVersion(_ context.Context, a pypiapi.GetP
 }
 
 func feedPyPiTestDataSource(fake *feedPyPiFakeClient) *feedPyPiPackageVersionDataSource {
-	return &feedPyPiPackageVersionDataSource{client: &client.AggregatedClient{FeedPyPiClient: fake, Ctx: context.Background()}}
+	return &feedPyPiPackageVersionDataSource{client: &client.AggregatedClient{FeedPyPiClient: fake}}
 }
 
 func TestUnitFeedPyPiPackageVersionDataSource_ReadsTheVersionState(t *testing.T) {
@@ -263,7 +263,7 @@ func TestUnitFeedPyPiPackageVersionDataSource_WithoutAClientIsAnError(t *testing
 
 func feedRecycleBinTestClient(ctrl *gomock.Controller) (*client.AggregatedClient, *azdosdkmocks.MockFeedClient) {
 	fc := azdosdkmocks.NewMockFeedClient(ctrl)
-	return &client.AggregatedClient{FeedClient: fc, Ctx: context.Background()}, fc
+	return &client.AggregatedClient{FeedClient: fc}, fc
 }
 
 func feedRecycleBinTestVersion() feedapi.RecycleBinPackageVersion {

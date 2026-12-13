@@ -122,7 +122,7 @@ func (d *graphAvatarDataSource) Read(ctx context.Context, req datasource.ReadReq
 	if model.Format.ValueString() == graphAvatarFormatPNG {
 		err = d.readImage(ctx, descriptor, size, &model)
 	} else {
-		err = d.readDocument(descriptor, size, &model)
+		err = d.readDocument(ctx, descriptor, size, &model)
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading avatar", fmt.Sprintf("subject %q: %s", descriptor, err))
@@ -134,12 +134,12 @@ func (d *graphAvatarDataSource) Read(ctx context.Context, req datasource.ReadReq
 
 // readDocument reads the JSON form, which carries the rendition, the time
 // stamp and whether the avatar is generated.
-func (d *graphAvatarDataSource) readDocument(descriptor, size string, model *graphAvatarDataSourceModel) error {
+func (d *graphAvatarDataSource) readDocument(ctx context.Context, descriptor, size string, model *graphAvatarDataSourceModel) error {
 	args := graphapi.GetAvatarArgs{SubjectDescriptor: converter.String(descriptor)}
 	if size != "" {
 		args.Size = converter.ToPtr(profile.AvatarSize(size))
 	}
-	avatar, err := d.client.GraphClient.GetAvatar(d.client.Ctx, args)
+	avatar, err := d.client.GraphClient.GetAvatar(ctx, args)
 	if err != nil {
 		return err
 	}

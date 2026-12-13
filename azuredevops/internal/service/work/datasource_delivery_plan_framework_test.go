@@ -21,7 +21,7 @@ import (
 func deliveryPlanTestReadDataSource(t *testing.T, work *azdosdkmocks.MockWorkClient, project, id string) *datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()
-	ds := &DeliveryPlanDataSource{client: &client.AggregatedClient{WorkClient: work, Ctx: ctx}}
+	ds := &DeliveryPlanDataSource{client: &client.AggregatedClient{WorkClient: work}}
 	var sResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &sResp)
 	require.False(t, sResp.Diagnostics.HasError(), "%v", sResp.Diagnostics)

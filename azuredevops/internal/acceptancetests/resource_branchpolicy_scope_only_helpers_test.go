@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -21,14 +22,12 @@ import (
 type scopeOnlyPolicyAcc struct {
 	// resourceType is the Terraform resource type, e.g. betterado_branch_policy_copilot_code_review.
 	resourceType string
-	// evidenceLabel names the captured live evidence file.
-	evidenceLabel string
 }
 
 func (p scopeOnlyPolicyAcc) node() string { return p.resourceType + ".test" }
 
 func scopeOnlyPolicyAccClients() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // destroyed fails while any policy of this resource type in the state is still
@@ -49,7 +48,7 @@ func (p scopeOnlyPolicyAcc) destroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+			cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 				Project:         &projectID,
 				ConfigurationId: &policyID,
 			})
@@ -85,7 +84,7 @@ func (p scopeOnlyPolicyAcc) againstAPI(wantRef string, wantEnabled, wantBlocking
 		if err != nil {
 			return err
 		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+		cfg, err := clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 			Project:         &projectID,
 			ConfigurationId: &policyID,
 		})
@@ -122,37 +121,6 @@ func (p scopeOnlyPolicyAcc) againstAPI(wantRef string, wantEnabled, wantBlocking
 		if got, _ := scope["repositoryId"].(string); got != res.Primary.Attributes["settings.0.scope.0.repository_id"] {
 			return fmt.Errorf("scope repositoryId: API %q, state %q", got, res.Primary.Attributes["settings.0.scope.0.repository_id"])
 		}
-		return nil
-	}
-}
-
-// captureEvidence performs a live GET of the configuration and writes it to
-// the live-evidence directory. Best-effort: a failure does not fail the test.
-func (p scopeOnlyPolicyAcc) captureEvidence() resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[p.node()]
-		if !ok {
-			return nil
-		}
-		policyID, err := strconv.Atoi(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := scopeOnlyPolicyAccClients()
-		if err != nil {
-			return nil
-		}
-		cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
-			Project:         &projectID,
-			ConfigurationId: &policyID,
-		})
-		if err != nil || cfg == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%d?api-version=7.1",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), projectID, policyID)
-		_ = testutils.CaptureLiveEvidence(p.evidenceLabel, url, cfg)
 		return nil
 	}
 }
@@ -208,7 +176,6 @@ func (p scopeOnlyPolicyAcc) attributesSteps(projectID, repoName string) []resour
 				resource.TestCheckResourceAttr(node, "settings.0.scope.0.match_type", "Exact"),
 				resource.TestCheckResourceAttrPair(node, "settings.0.scope.0.repository_id", "betterado_git_repository.test", "id"),
 				p.againstAPI("refs/heads/main", true, false, false),
-				p.captureEvidence(),
 			),
 		},
 		{
@@ -288,13 +255,11 @@ data "%[1]s" "test" {
 }
 
 var copilotCodeReviewAcc = scopeOnlyPolicyAcc{
-	resourceType:  "betterado_branch_policy_copilot_code_review",
-	evidenceLabel: "acceptance-resource-branch_policy_copilot_code_review",
+	resourceType: "betterado_branch_policy_copilot_code_review",
 }
 
 var proofOfPresenceAcc = scopeOnlyPolicyAcc{
-	resourceType:  "betterado_branch_policy_proof_of_presence",
-	evidenceLabel: "acceptance-resource-branch_policy_proof_of_presence",
+	resourceType: "betterado_branch_policy_proof_of_presence",
 }
 
 // proofOfPresenceSkipUnlessEntra skips a test when the organization is not

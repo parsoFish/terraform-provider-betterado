@@ -172,7 +172,7 @@ func TestGitPullRequestUpdate_aStaleReadAfterTheWriteDoesNotLoseTheChange(t *tes
 	r, gitMock := newGitPullRequestTestResource(t)
 	s := gitPullRequestTestSchema(t)
 
-	state, _ := flattenGitPullRequest(gitPullRequestModel{}, gitPullRequestTestAPI(), false)
+	state, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, gitPullRequestTestAPI(), false)
 	state.Labels = types.SetValueMust(types.StringType, []attr.Value{})
 	plan := state
 	plan.Title = types.StringValue("Renamed")
@@ -216,7 +216,7 @@ func TestGitPullRequestUpdate_aStaleReadAfterTheWriteDoesNotLoseTheChange(t *tes
 func TestGitPullRequestUpdate_aChangeThatNeverShowsIsAnError(t *testing.T) {
 	r, gitMock := newGitPullRequestTestResource(t)
 	s := gitPullRequestTestSchema(t)
-	state, _ := flattenGitPullRequest(gitPullRequestModel{}, gitPullRequestTestAPI(), false)
+	state, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, gitPullRequestTestAPI(), false)
 	state.Labels = types.SetValueMust(types.StringType, []attr.Value{})
 	plan := state
 	plan.Title = types.StringValue("Renamed")
@@ -240,7 +240,7 @@ func TestGitPullRequestUpdate_labelsAreSyncedAndAutoCompleteIsTurnedOff(t *testi
 
 	api := gitPullRequestTestAPI()
 	api.AutoCompleteSetBy = gitPullRequestTestIdentityRef(gitPullRequestTestIdentity, "me")
-	state, _ := flattenGitPullRequest(gitPullRequestModel{}, api, false)
+	state, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, api, false)
 	state.Labels = types.SetValueMust(types.StringType, []attr.Value{types.StringValue("old"), types.StringValue("keep")})
 	plan := state
 	plan.AutoComplete = types.BoolValue(false)
@@ -282,7 +282,7 @@ func TestGitPullRequestUpdate_labelsAreSyncedAndAutoCompleteIsTurnedOff(t *testi
 }
 
 func TestGitPullRequestUpdate_completingNeedsASucceededMergeAndSendsTheSourceCommit(t *testing.T) {
-	state, _ := flattenGitPullRequest(gitPullRequestModel{}, gitPullRequestTestAPI(), false)
+	state, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, gitPullRequestTestAPI(), false)
 	state.Labels = types.SetValueMust(types.StringType, []attr.Value{})
 	plan := state
 	plan.Status = types.StringValue(gitPullRequestStatusCompleted)
@@ -348,7 +348,7 @@ func TestGitPullRequestUpdate_completingNeedsASucceededMergeAndSendsTheSourceCom
 
 func TestGitPullRequestRead(t *testing.T) {
 	s := gitPullRequestTestSchema(t)
-	state, _ := flattenGitPullRequest(gitPullRequestModel{}, gitPullRequestTestAPI(), false)
+	state, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, gitPullRequestTestAPI(), false)
 	state.Labels = types.SetValueMust(types.StringType, []attr.Value{})
 
 	t.Run("a pull request that is gone leaves the state", func(t *testing.T) {
@@ -405,7 +405,7 @@ func TestGitPullRequestRead(t *testing.T) {
 
 func TestGitPullRequestDelete_abandonsAnActivePullRequestOnly(t *testing.T) {
 	s := gitPullRequestTestSchema(t)
-	state, _ := flattenGitPullRequest(gitPullRequestModel{}, gitPullRequestTestAPI(), false)
+	state, _ := flattenGitPullRequest(context.Background(), gitPullRequestModel{}, gitPullRequestTestAPI(), false)
 	state.Labels = types.SetValueMust(types.StringType, []attr.Value{})
 	del := func(r *gitPullRequestResource) *resource.DeleteResponse {
 		resp := &resource.DeleteResponse{State: tfsdk.State{Schema: s, Raw: gitPullRequestTestRaw(t, state)}}

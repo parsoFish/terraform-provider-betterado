@@ -236,7 +236,6 @@ func TestAccServiceEndpointCheckMarxSCA_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "username", "first-user"),
 					resource.TestCheckResourceAttr(node, "team", "first-team"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
-					captureSvcEpEvidence("acceptance-resource-checkmarx-sca", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

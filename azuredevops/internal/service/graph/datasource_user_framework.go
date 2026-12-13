@@ -144,7 +144,7 @@ func (d *userDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 
 	descriptor := model.Descriptor.ValueString()
 
-	user, err := d.client.GraphClient.GetUser(d.client.Ctx, graphapi.GetUserArgs{
+	user, err := d.client.GraphClient.GetUser(ctx, graphapi.GetUserArgs{
 		UserDescriptor: converter.String(descriptor),
 	})
 	if err != nil {
@@ -178,7 +178,7 @@ func (d *userDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	model.LegacyDescriptor = types.StringPointerValue(user.LegacyDescriptor)
 	model.IsDeletedInOrigin = types.BoolPointerValue(user.IsDeletedInOrigin)
 
-	storageKey, err := d.client.GraphClient.GetStorageKey(d.client.Ctx, graphapi.GetStorageKeyArgs{
+	storageKey, err := d.client.GraphClient.GetStorageKey(ctx, graphapi.GetStorageKeyArgs{
 		SubjectDescriptor: user.Descriptor,
 	})
 	if err != nil {

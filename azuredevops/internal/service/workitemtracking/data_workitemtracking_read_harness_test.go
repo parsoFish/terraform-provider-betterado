@@ -36,7 +36,7 @@ func witReadNotFoundErr() error {
 func witReadMock(t *testing.T) (*azdosdkmocks.MockWorkitemtrackingClient, *client.AggregatedClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockWorkitemtrackingClient(gomock.NewController(t))
-	return mock, &client.AggregatedClient{WorkItemTrackingClient: mock, Ctx: context.Background()}
+	return mock, &client.AggregatedClient{WorkItemTrackingClient: mock}
 }
 
 func witReadConfigured(t *testing.T, ds datasource.DataSource, agg *client.AggregatedClient) datasource.DataSource {

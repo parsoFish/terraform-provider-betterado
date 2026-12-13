@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -51,7 +50,7 @@ func TestAccServicehookWebhookTfsFramework_basic(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkServicehookWebhookTfsFrameworkDestroyed,
 		Steps: []resource.TestStep{
-			// Step 1: create + read-back of every attribute + capture evidence
+			// Step 1: create + read-back of every attribute
 			{
 				Config: hclServicehookWebhookTfsFramework(fixture.ProjectID, fixture.RepoID, url, "first justification", "one", false),
 				Check: resource.ComposeTestCheckFunc(
@@ -69,7 +68,6 @@ func TestAccServicehookWebhookTfsFramework_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "business_justification", "first justification"),
 					resource.TestCheckResourceAttr(tfNode, "resource_details_to_send", "all"),
 					tfsHookComputedChecks(tfNode),
-					captureServicehookWebhookTfsEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency
@@ -707,7 +705,7 @@ func checkServicehookWebhookTfsFrameworkDestroyed(s *terraform.State) error {
 			return fmt.Errorf("invalid subscription ID %q: %w", res.Primary.ID, err)
 		}
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.ServiceHooksClient.GetSubscription(clients.Ctx, servicehooks.GetSubscriptionArgs{
+			_, err := clients.ServiceHooksClient.GetSubscription(context.Background(), servicehooks.GetSubscriptionArgs{
 				SubscriptionId: &subID,
 			})
 			if err == nil {
@@ -722,34 +720,4 @@ func checkServicehookWebhookTfsFrameworkDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureServicehookWebhookTfsEvidence performs a live ADO REST GET of the
-// created subscription and persists it as forge demo live-evidence (before destroy).
-// Best-effort: a capture failure never fails the acceptance test.
-func captureServicehookWebhookTfsEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		subID, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort; do not fail the test
-		}
-		subscription, err := clients.ServiceHooksClient.GetSubscription(clients.Ctx, servicehooks.GetSubscriptionArgs{
-			SubscriptionId: &subID,
-		})
-		if err != nil || subscription == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		apiURL := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s?api-version=7.1", orgURL, subID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-webhook-tfs", apiURL, subscription)
-		return nil
-	}
 }

@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -15,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -29,7 +29,6 @@ type TeamDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTeamDataSource returns a new datasource.DataSource.
 func NewTeamDataSource() datasource.DataSource {
 	return &TeamDataSource{}
 }
@@ -50,13 +49,9 @@ type teamDataSourceModel struct {
 	IdentityDescriptor types.String `tfsdk:"identity_descriptor"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *TeamDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_team"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -69,10 +64,7 @@ func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -89,10 +81,7 @@ func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Computed:    true,
 				Description: "The ID (GUID) of the team. Exactly one of `name` or `team_id` must be set.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"description": schema.StringAttribute{
@@ -129,8 +118,6 @@ func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *TeamDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -146,8 +133,6 @@ func (d *TeamDataSource) Configure(_ context.Context, req datasource.ConfigureRe
 	d.client = agg
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model teamDataSourceModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
@@ -158,7 +143,7 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	projectID := model.ProjectID.ValueString()
 	teamRef := teamLookupRef(model)
 
-	team, err := d.client.CoreClient.GetTeam(d.client.Ctx, adocore.GetTeamArgs{
+	team, err := d.client.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{
 		ProjectId:      converter.String(projectID),
 		TeamId:         converter.String(teamRef),
 		ExpandIdentity: converter.Bool(true),
@@ -178,7 +163,7 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	// Name and description come from the project's team list, as in the
 	// resource: the GET above can still serve the previous ones for minutes
 	// after a rename.
-	listed, err := findListedTeam(d.client, projectID, team.Id.String())
+	listed, err := findListedTeam(ctx, d.client, projectID, team.Id.String())
 	if err != nil {
 		resp.Diagnostics.AddError("reading team", fmt.Sprintf("team %q: %v", teamRef, err))
 		return
@@ -188,36 +173,23 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	model.TeamID = types.StringValue(team.Id.String())
 	model.Name, model.Description = listedTeamNameAndDescription(listed)
 
-	// Members.
-	membersSet, err := getTeamMembers(d.client, team)
+	members, err := getTeamMembers(ctx, d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team members", err.Error())
 		return
 	}
-	memberList := membersSet.List()
-	memberStrings := make([]string, len(memberList))
-	for i, m := range memberList {
-		memberStrings[i] = m.(string)
-	}
-	membersVal, _ := types.SetValueFrom(ctx, types.StringType, memberStrings)
+	membersVal, _ := types.SetValueFrom(ctx, types.StringType, members)
 	model.Members = membersVal
 
-	// Administrators.
-	adminsSet, err := getTeamAdministrators(nil, d.client, team)
+	admins, err := getTeamAdministrators(ctx, d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team administrators", err.Error())
 		return
 	}
-	adminList := adminsSet.List()
-	adminStrings := make([]string, len(adminList))
-	for i, a := range adminList {
-		adminStrings[i] = a.(string)
-	}
-	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, adminStrings)
+	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, admins)
 	model.Administrators = adminsVal
 
-	// Descriptor.
-	descriptor, err := d.client.GraphClient.GetDescriptor(d.client.Ctx, graph.GetDescriptorArgs{
+	descriptor, err := d.client.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{
 		StorageKey: team.Id,
 	})
 	if err != nil {

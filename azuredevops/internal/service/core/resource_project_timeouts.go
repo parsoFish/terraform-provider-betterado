@@ -2,14 +2,14 @@ package core
 
 // resource_project_timeouts.go — the configurable timeouts block of betterado_project.
 //
-// The block keeps the shape the SDKv2 resource exposed:
+// The block keeps the shape provider 2.0.2 exposed:
 //
 //	timeouts {
 //	  create = "30m"
 //	}
 //
-// It is a small hand-written block rather than the terraform-plugin-framework-timeouts
-// module, which would be a new dependency for four optional strings.
+// It is a small hand-written block for four optional strings rather than the
+// terraform-plugin-framework-timeouts module.
 
 import (
 	"context"
@@ -54,7 +54,6 @@ func projectTimeoutsAttrTypes() map[string]attr.Type {
 	return attrTypes
 }
 
-// projectTimeoutsBlock is the schema of the timeouts block.
 func projectTimeoutsBlock() schema.Block {
 	attributes := make(map[string]schema.Attribute, len(projectTimeoutNames))
 	for _, name := range projectTimeoutNames {
@@ -120,4 +119,17 @@ func (positiveDurationValidator) ValidateString(_ context.Context, req validator
 	if _, err := parsePositiveDuration(req.ConfigValue.ValueString()); err != nil {
 		resp.Diagnostics.AddAttributeError(req.Path, "invalid timeout", err.Error())
 	}
+}
+
+// projectOperationContext bounds ctx by the timeout of operation, once, at the top
+// of the operation: every API call the operation makes shares that deadline, and a
+// cancelled apply stops them. The duration is returned for the polls that take one.
+// The caller must call the returned cancel function.
+func projectOperationContext(ctx context.Context, timeouts types.Object, operation string, def time.Duration) (context.Context, context.CancelFunc, time.Duration, diag.Diagnostics) {
+	timeout, diags := projectTimeout(timeouts, operation, def)
+	if diags.HasError() {
+		return ctx, func() {}, timeout, diags
+	}
+	bounded, cancel := context.WithTimeout(ctx, timeout)
+	return bounded, cancel, timeout, diags
 }

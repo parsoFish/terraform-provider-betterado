@@ -91,7 +91,7 @@ func azureCRValidateCombination(scheme types.String, creds azureCRCredentialsCon
 }
 
 // ValidateConfig rejects combinations the service cannot honour, at plan time.
-func (r *ServiceEndpointAzureCRResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+func serviceEndpointAzureCRValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var scheme, role, accessToken, method types.String
 	var credentials types.List
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("service_endpoint_authentication_scheme"), &scheme)...)

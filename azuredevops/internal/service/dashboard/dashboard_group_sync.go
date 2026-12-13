@@ -7,6 +7,7 @@ import (
 
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
@@ -26,30 +27,26 @@ func dashboardGroupAwait(
 	wanted map[string]dashboardGroupWanted,
 	interval, timeout time.Duration,
 ) (*azdodashboard.DashboardGroup, error) {
-	deadline := time.Now().Add(timeout)
 	var lacking string
-	for {
+	group, err := retry.UntilValue(ctx, retry.Options{
+		What:      "the dashboard group to show what was written",
+		Timeout:   timeout,
+		Interval:  interval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*azdodashboard.DashboardGroup, bool, error) {
 		group, err := read(ctx)
-		switch {
-		case err == nil:
-			ok, why := dashboardGroupReflects(group, wanted)
-			if ok {
-				return group, nil
-			}
-			lacking = why
-		case utils.ResponseWasNotFound(err):
+		if err != nil {
 			lacking = "the group was not found"
-		default:
-			return nil, err
+			return nil, false, err
 		}
-
-		if !time.Now().Add(interval).Before(deadline) {
-			return nil, fmt.Errorf("the service still does not show what was written after %s: %s", timeout, lacking)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(interval):
-		}
+		ok, why := dashboardGroupReflects(group, wanted)
+		lacking = why
+		return group, ok, nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("the service still does not show what was written after %s: %s", t.Timeout, lacking)
+		})
 	}
+	return group, nil
 }

@@ -54,7 +54,7 @@ resource "betterado_check_rest_api" "example" {
 
 - `body` (String)
 - `completion_event` (String)
-- `headers` (String)
+- `headers` (String) The request headers, as JSON. The service stores and returns them in clear text and they are shown in plans and state, so they are not a place for a credential: authenticate through the service connection (`connected_service_name`) and reference any other secret as a `$(variable)` of the linked variable group (`variable_group_name`).
 - `retry_interval` (Number)
 - `success_criteria` (String)
 - `timeout` (Number)

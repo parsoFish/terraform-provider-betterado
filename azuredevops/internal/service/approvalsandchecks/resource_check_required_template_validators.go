@@ -6,10 +6,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
-	requiredTemplateUUIDPattern     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	requiredTemplateNonBlankPattern = regexp.MustCompile(`\S`)
 
 	// requiredTemplateTargetResourceTypes are the resource types a check can be configured on.
@@ -19,7 +19,7 @@ var (
 )
 
 func requiredTemplateProjectIDValidators() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(requiredTemplateUUIDPattern, "must be a valid UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 func requiredTemplateNonBlankValidators() []validator.String {

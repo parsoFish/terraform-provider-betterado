@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -68,7 +69,7 @@ func workItemExtGet(s *terraform.State, tfNode string) (*workitemtracking.WorkIt
 	}
 	projectID := res.Primary.Attributes["project_id"]
 	expand := workitemtracking.WorkItemExpandValues.All
-	return clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{
+	return clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{
 		Project: &projectID, Id: &id, Expand: &expand,
 	})
 }
@@ -176,7 +177,7 @@ func workItemExtCheckDestroyed(permanent bool) resource.TestCheckFunc {
 			}
 			projectID := res.Primary.Attributes["project_id"]
 			err = testutils.EventuallyGone(func() error {
-				if _, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id}); err == nil {
+				if _, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id}); err == nil {
 					return fmt.Errorf("work item %d still exists", id)
 				} else if !utils.ResponseWasNotFound(err) {
 					return err
@@ -184,7 +185,7 @@ func workItemExtCheckDestroyed(permanent bool) resource.TestCheckFunc {
 				if !permanent {
 					return nil
 				}
-				if _, err := clients.WorkItemTrackingClient.GetDeletedWorkItem(clients.Ctx, workitemtracking.GetDeletedWorkItemArgs{Project: &projectID, Id: &id}); err == nil {
+				if _, err := clients.WorkItemTrackingClient.GetDeletedWorkItem(context.Background(), workitemtracking.GetDeletedWorkItemArgs{Project: &projectID, Id: &id}); err == nil {
 					return fmt.Errorf("work item %d is still in the recycle bin", id)
 				} else if !utils.ResponseWasNotFound(err) {
 					return err

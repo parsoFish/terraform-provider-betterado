@@ -3,12 +3,12 @@
 page_title: "betterado_feed_package_upstreaming_behavior Resource - betterado"
 subcategory: ""
 description: |-
-  Manages whether versions of one package that come from the external upstream sources of a feed are offered next to the versions held locally. It is the dependency-confusion control of Azure Artifacts: with auto, an externally published version of a package the feed already holds is not offered. The service keeps the setting per package, whether or not the package is in the feed yet. Destroying the resource sets the package back to auto, the service default.
+  Adopts the upstreaming behaviour the package already has when it is created (recording it) and puts the recorded behaviour back when it is destroyed; an imported resource has no recorded behaviour, so destroy leaves it as it is. Manages whether versions of one package that come from the external upstream sources of a feed are offered next to the versions held locally. It is the dependency-confusion control of Azure Artifacts: with auto, an externally published version of a package the feed already holds is not offered. The service keeps the setting per package, whether or not the package is in the feed yet.
 ---
 
 # betterado_feed_package_upstreaming_behavior (Resource)
 
-Manages whether versions of one package that come from the external upstream sources of a feed are offered next to the versions held locally. It is the dependency-confusion control of Azure Artifacts: with auto, an externally published version of a package the feed already holds is not offered. The service keeps the setting per package, whether or not the package is in the feed yet. Destroying the resource sets the package back to auto, the service default.
+Adopts the upstreaming behaviour the package already has when it is created (recording it) and puts the recorded behaviour back when it is destroyed; an imported resource has no recorded behaviour, so destroy leaves it as it is. Manages whether versions of one package that come from the external upstream sources of a feed are offered next to the versions held locally. It is the dependency-confusion control of Azure Artifacts: with auto, an externally published version of a package the feed already holds is not offered. The service keeps the setting per package, whether or not the package is in the feed yet.
 
 ## Example Usage
 

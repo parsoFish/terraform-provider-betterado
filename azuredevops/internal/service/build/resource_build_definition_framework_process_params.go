@@ -219,8 +219,6 @@ func bdFwProcessParametersBlock() schema.Block {
 	}
 }
 
-// ── expand ───────────────────────────────────────────────────────────────────
-
 // expandBdFwProcessParameters converts the process_parameters block. No block yields nil.
 func expandBdFwProcessParameters(ctx context.Context, list types.List) (*distributedtaskcommon.ProcessParameters, error) {
 	if !bdFwKnown(list) || len(list.Elements()) == 0 {
@@ -362,8 +360,6 @@ func expandBdFwDataSourceBindings(ctx context.Context, list types.List) (*[]dist
 	}
 	return &out, nil
 }
-
-// ── flatten ──────────────────────────────────────────────────────────────────
 
 // flattenBdFwProcessParameters maps the API parameter schema onto the process_parameters block.
 // An absent or empty schema yields no block. Elements are matched to the prior value by position,

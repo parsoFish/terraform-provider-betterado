@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,21 +17,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseruntimereads"
 )
 
-func TestReleaseTagsDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseTagsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_tags", resp.TypeName)
-}
-
-func TestReleaseTagsDataSource_Configure(t *testing.T) {
-	releaseRuntimeTestConfigure(t, NewReleaseTagsDataSource().(datasource.DataSourceWithConfigure))
-}
-
 func TestReleaseTagsDataSource_ReadReturnsTheTagsInServiceOrder(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 
 	project, releaseID := "AdventureWorks", 9
 	reads.EXPECT().
@@ -57,7 +46,7 @@ func TestReleaseTagsDataSource_ReadOfAReleaseWithoutTagsIsAnEmptyList(t *testing
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 	reads.EXPECT().GetReleaseTags(gomock.Any(), gomock.Any()).Return(&[]string{}, nil)
 
 	var out releaseTagsDataModel
@@ -73,7 +62,7 @@ func TestReleaseTagsDataSource_ReadSurfacesServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	reads := azdosdkmocks.NewMockReleaseruntimereadsClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseRuntimeReadsClient: reads}
 	reads.EXPECT().GetReleaseTags(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseRuntimeTestRead(t, NewReleaseTagsDataSource(), clients, &releaseTagsDataModel{

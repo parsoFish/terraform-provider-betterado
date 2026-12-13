@@ -46,10 +46,10 @@ func bbValue(t *testing.T, vals map[string]any) (resource.SchemaResponse, tftype
 	return sResp, tftypes.NewValue(typ, out)
 }
 
-func bbResource(t *testing.T, ctrl *gomock.Controller) (*ServiceEndpointBitBucketResource, *azdosdkmocks.MockServiceendpointClient) {
+func bbResource(t *testing.T, ctrl *gomock.Controller) (*endpointResource, *azdosdkmocks.MockServiceendpointClient) {
 	t.Helper()
 	se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
-	r := &ServiceEndpointBitBucketResource{client: &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()}}
+	r := endpointResourceWithClient(serviceEndpointBitBucketSpec(), &client.AggregatedClient{ServiceEndpointClient: se})
 	return r, se
 }
 
@@ -373,7 +373,7 @@ func TestServiceEndpointBitBucket_DataSourceExposesUsernameAndDescription(t *tes
 	}{
 		"legacy scheme": {
 			ep: &serviceendpoint.ServiceEndpoint{
-				Id: &endpointID, Name: converter.String("ep"), Description: converter.String("desc"),
+				Id: &endpointID, Name: converter.String("ep"), Type: converter.String("Bitbucket"), Description: converter.String("desc"),
 				Authorization: &serviceendpoint.EndpointAuthorization{
 					Scheme: converter.String("UsernamePassword"), Parameters: &map[string]string{"username": "alice"},
 				},
@@ -382,7 +382,7 @@ func TestServiceEndpointBitBucket_DataSourceExposesUsernameAndDescription(t *tes
 		},
 		"token scheme has no username": {
 			ep: &serviceendpoint.ServiceEndpoint{
-				Id: &endpointID, Name: converter.String("ep"),
+				Id: &endpointID, Name: converter.String("ep"), Type: converter.String("Bitbucket"),
 				Authorization: &serviceendpoint.EndpointAuthorization{
 					Scheme: converter.String("Token"), Parameters: &map[string]string{"email": "a@example.com"},
 				},
@@ -392,7 +392,7 @@ func TestServiceEndpointBitBucket_DataSourceExposesUsernameAndDescription(t *tes
 		t.Run(name, func(t *testing.T) {
 			se := azdosdkmocks.NewMockServiceendpointClient(gomock.NewController(t))
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ep, nil)
-			d := &ServiceEndpointBitBucketDataSource{client: &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()}}
+			d := endpointDataSourceWithClient(serviceEndpointBitBucketSpec(), &client.AggregatedClient{ServiceEndpointClient: se})
 
 			ctx := context.Background()
 			sResp := datasource.SchemaResponse{}

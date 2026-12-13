@@ -17,7 +17,7 @@ import (
 // what the configuration set. An empty wantURL skips the URL comparison.
 func checkSvcEpSnykSonarCloudReadBack(tfNode, wantType, wantURL, wantName, wantDescription string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		_, ep, ok := fetchSvcEpForEvidence(s, tfNode)
+		ep, ok := fetchSvcEp(s, tfNode)
 		if !ok {
 			return fmt.Errorf("%s: the service endpoint could not be read back from the API", tfNode)
 		}

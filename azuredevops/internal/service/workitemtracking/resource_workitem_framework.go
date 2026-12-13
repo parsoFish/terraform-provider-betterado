@@ -48,8 +48,6 @@ func NewWorkItemResource() resource.Resource {
 	return &WorkItemResource{}
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *WorkItemResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_workitem"
 }
@@ -57,7 +55,7 @@ func (r *WorkItemResource) Metadata(_ context.Context, _ resource.MetadataReques
 // ── planmodifier helpers ──────────────────────────────────────────────────────
 
 // workItemStringRequiresReplace is a String plan modifier that forces replacement
-// when the attribute value changes (equivalent to SDKv2 ForceNew).
+// when the attribute value changes (a ForceNew, as in provider 2.0.2).
 type workItemStringRequiresReplace struct{}
 
 func workItemRequiresReplace() planmodifier.String { return workItemStringRequiresReplace{} }
@@ -116,13 +114,9 @@ func (r *WorkItemResource) ConfigValidators(_ context.Context) []resource.Config
 	}
 }
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
 func (r *WorkItemResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = workItemSchema()
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *WorkItemResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -149,15 +143,13 @@ func workItemBoolPtr(v types.Bool) *bool {
 }
 
 // workItemGet reads a work item with its fields and relations.
-func workItemGet(clients *client.AggregatedClient, project string, id int) (*workitemtracking.WorkItem, error) {
-	return clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{
+func workItemGet(ctx context.Context, clients *client.AggregatedClient, project string, id int) (*workitemtracking.WorkItem, error) {
+	return clients.WorkItemTrackingClient.GetWorkItem(ctx, workitemtracking.GetWorkItemArgs{
 		Project: converter.String(project),
 		Id:      &id,
 		Expand:  converter.ToPtr(workitemtracking.WorkItemExpandValues.All),
 	})
 }
-
-// ── Create ────────────────────────────────────────────────────────────────────
 
 func (r *WorkItemResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan workItemModel
@@ -185,13 +177,13 @@ func (r *WorkItemResource) Create(ctx context.Context, req resource.CreateReques
 	links := &workItemRelationPatch{}
 	workItemPlanParentLinks(links, orgURL, &plan, nil, nil)
 	workItemPlanRelations(links, orgURL, plan.Relation, workItemNullModel().Relation, nil)
-	if err := workItemPlanAttachments(r.client.Ctx, r.client, links, project, plan.Attachment, workItemNullModel().Attachment, nil); err != nil {
+	if err := workItemPlanAttachments(ctx, r.client, links, project, plan.Attachment, workItemNullModel().Attachment, nil); err != nil {
 		resp.Diagnostics.AddError("Error attaching files to the work item", err.Error())
 		return
 	}
 	ops = append(ops, links.operations()...)
 
-	workItem, err := r.client.WorkItemTrackingClient.CreateWorkItem(r.client.Ctx, workitemtracking.CreateWorkItemArgs{
+	workItem, err := r.client.WorkItemTrackingClient.CreateWorkItem(ctx, workitemtracking.CreateWorkItemArgs{
 		Project:               converter.String(project),
 		Type:                  converter.String(plan.Type.ValueString()),
 		Document:              &ops,
@@ -218,8 +210,6 @@ func (r *WorkItemResource) Create(ctx context.Context, req resource.CreateReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (r *WorkItemResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state workItemModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -232,7 +222,7 @@ func (r *WorkItemResource) Read(ctx context.Context, req resource.ReadRequest, r
 		resp.Diagnostics.AddError("Invalid work item ID", err.Error())
 		return
 	}
-	workItem, err := workItemGet(r.client, state.ProjectID.ValueString(), id)
+	workItem, err := workItemGet(ctx, r.client, state.ProjectID.ValueString(), id)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -247,8 +237,6 @@ func (r *WorkItemResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 func (r *WorkItemResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state workItemModel
@@ -272,7 +260,7 @@ func (r *WorkItemResource) Update(ctx context.Context, req resource.UpdateReques
 
 	// The work item as it is now: link removals address a link by its index, and an
 	// additional field is replaced or added depending on whether it exists.
-	current, err := workItemGet(r.client, project, id)
+	current, err := workItemGet(ctx, r.client, project, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error fetching work item during update", err.Error())
 		return
@@ -298,13 +286,13 @@ func (r *WorkItemResource) Update(ctx context.Context, req resource.UpdateReques
 	links := &workItemRelationPatch{}
 	workItemPlanParentLinks(links, orgURL, &plan, &state, currentRelations)
 	workItemPlanRelations(links, orgURL, plan.Relation, state.Relation, currentRelations)
-	if err := workItemPlanAttachments(r.client.Ctx, r.client, links, project, plan.Attachment, state.Attachment, currentRelations); err != nil {
+	if err := workItemPlanAttachments(ctx, r.client, links, project, plan.Attachment, state.Attachment, currentRelations); err != nil {
 		resp.Diagnostics.AddError("Error attaching files to the work item", err.Error())
 		return
 	}
 	ops = append(ops, links.operations()...)
 
-	workItem, err := r.client.WorkItemTrackingClient.UpdateWorkItem(r.client.Ctx, workitemtracking.UpdateWorkItemArgs{
+	workItem, err := r.client.WorkItemTrackingClient.UpdateWorkItem(ctx, workitemtracking.UpdateWorkItemArgs{
 		Id:                    &id,
 		Project:               &project,
 		Document:              &ops,
@@ -328,8 +316,6 @@ func (r *WorkItemResource) Update(ctx context.Context, req resource.UpdateReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ────────────────────────────────────────────────────────────────────
-
 func (r *WorkItemResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state workItemModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -349,7 +335,7 @@ func (r *WorkItemResource) Delete(ctx context.Context, req resource.DeleteReques
 	// The service answers a delete with destroy=true with an empty body the client cannot
 	// parse, so a permanent delete is the soft delete followed by destroying the recycle
 	// bin entry.
-	_, err = r.client.WorkItemTrackingClient.DeleteWorkItem(r.client.Ctx, workitemtracking.DeleteWorkItemArgs{
+	_, err = r.client.WorkItemTrackingClient.DeleteWorkItem(ctx, workitemtracking.DeleteWorkItemArgs{
 		Id:      &id,
 		Project: converter.String(project),
 	})
@@ -360,7 +346,7 @@ func (r *WorkItemResource) Delete(ctx context.Context, req resource.DeleteReques
 	if !destroy {
 		return
 	}
-	err = r.client.WorkItemTrackingClient.DestroyWorkItem(r.client.Ctx, workitemtracking.DestroyWorkItemArgs{
+	err = r.client.WorkItemTrackingClient.DestroyWorkItem(ctx, workitemtracking.DestroyWorkItemArgs{
 		Id:      &id,
 		Project: converter.String(project),
 	})
@@ -368,8 +354,6 @@ func (r *WorkItemResource) Delete(ctx context.Context, req resource.DeleteReques
 		resp.Diagnostics.AddError("Error permanently deleting work item", err.Error())
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *WorkItemResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import ID format: <project_id>/<work_item_id>
@@ -394,7 +378,7 @@ func (r *WorkItemResource) ImportState(ctx context.Context, req resource.ImportS
 	state.CustomFields = types.MapValueMust(types.StringType, map[string]attr.Value{})
 	state.Tags = types.SetValueMust(types.StringType, []attr.Value{})
 
-	workItem, err := workItemGet(r.client, parts[0], id)
+	workItem, err := workItemGet(ctx, r.client, parts[0], id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading work item", err.Error())
 		return

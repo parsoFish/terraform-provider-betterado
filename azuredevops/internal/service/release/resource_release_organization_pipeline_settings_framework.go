@@ -14,6 +14,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
 // Compile-time interface checks.
@@ -29,7 +30,6 @@ type releaseOrgPipelineSettingsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewReleaseOrganizationPipelineSettingsResource returns a new resource.Resource.
 func NewReleaseOrganizationPipelineSettingsResource() resource.Resource {
 	return &releaseOrgPipelineSettingsResource{}
 }
@@ -48,8 +48,9 @@ func (r *releaseOrgPipelineSettingsResource) Metadata(_ context.Context, req res
 func (r *releaseOrgPipelineSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the release pipeline settings of the Azure DevOps organization. " +
-			"There is one set per organization: creating the resource takes the settings over, " +
-			"and destroying it puts back the values the organization had before.",
+			"There is one set per organization: creating the resource adopts the existing settings, " +
+			"and destroying it restores the values recorded then. A resource that was imported has no recorded value, " +
+			"so destroying it leaves the settings as they are.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -183,7 +184,11 @@ func (r *releaseOrgPipelineSettingsResource) restore(ctx context.Context, privat
 	var diags diag.Diagnostics
 	encoded, d := private.GetKey(ctx, releaseOrgPipelineSettingsOriginalKey)
 	diags.Append(d...)
-	if diags.HasError() || len(encoded) == 0 {
+	if diags.HasError() {
+		return diags
+	}
+	if len(encoded) == 0 {
+		diags.Append(adoption.NoRecord("release pipeline settings of the organization")...)
 		return diags
 	}
 	var original bool

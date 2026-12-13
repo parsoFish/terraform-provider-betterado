@@ -58,7 +58,7 @@ func environmentResourceKubernetesAPI() *taskagent.KubernetesResource {
 func environmentResourceKubernetesFixture(t *testing.T) (*EnvironmentResourceKubernetes, *azdosdkmocks.MockTaskagentClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockTaskagentClient(gomock.NewController(t))
-	return &EnvironmentResourceKubernetes{client: &client.AggregatedClient{TaskAgentClient: m, Ctx: context.Background()}}, m
+	return &EnvironmentResourceKubernetes{client: &client.AggregatedClient{TaskAgentClient: m}}, m
 }
 
 func environmentResourceKubernetesSchema(t *testing.T) rschema.Schema {
@@ -361,7 +361,7 @@ func environmentResourceKubernetesDataConfig(t *testing.T, resourceID *int64, na
 func environmentResourceKubernetesDataFixture(t *testing.T) (*EnvironmentResourceKubernetesDataSource, *azdosdkmocks.MockTaskagentClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockTaskagentClient(gomock.NewController(t))
-	return &EnvironmentResourceKubernetesDataSource{client: &client.AggregatedClient{TaskAgentClient: m, Ctx: context.Background()}}, m
+	return &EnvironmentResourceKubernetesDataSource{client: &client.AggregatedClient{TaskAgentClient: m}}, m
 }
 
 func environmentResourceKubernetesDataRead(t *testing.T, d *EnvironmentResourceKubernetesDataSource, resourceID *int64, name *string) (*datasource.ReadResponse, environmentResourceKubernetesDataModel) {

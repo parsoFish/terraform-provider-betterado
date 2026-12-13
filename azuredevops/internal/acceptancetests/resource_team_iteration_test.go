@@ -33,11 +33,10 @@ const teamIterationAccAnyTimeFrame = "*"
 // identifiers, the name, the path, the dates and the time frame it computes.
 func teamIterationAccCheckLive(tfNode, iterationNode, wantTimeFrame string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		got, url, err := teamIterationAccLive(s, tfNode)
+		got, err := teamIterationAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-team-iteration", url, got)
 		iteration, ok := s.RootModule().Resources[iterationNode]
 		if !ok {
 			return fmt.Errorf("resource %s not found in state", iterationNode)
@@ -100,6 +99,7 @@ func teamIterationAccImportID(tfNode string) resource.ImportStateIdFunc {
 // project's default team and asserts what the team sees, then replaces it with an iteration in the past (every
 // argument forces a new resource) and asserts the dates and the time frame follow, and imports it.
 func TestAccTeamIterationResource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	futureName := testutils.GenerateResourceName()
 	pastName := testutils.GenerateResourceName()
 	future, past := teamIterationAccDates()
@@ -191,6 +191,7 @@ resource "betterado_team_iteration" "later" {
 // TestAccTeamIterationResource_undated adds an iteration that has no dates: the team inherits
 // none, so the dates are null, and the service still computes a time frame for it.
 func TestAccTeamIterationResource_undated(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	iterationName := testutils.GenerateResourceName()
 	tf := "betterado_team_iteration.test"
 	config := fmt.Sprintf(`
@@ -229,7 +230,7 @@ resource "betterado_team_iteration" "test" {
 					resource.TestCheckNoResourceAttr(tf, "finish_date"),
 					resource.TestCheckResourceAttrSet(tf, "time_frame"),
 					func(s *terraform.State) error {
-						got, _, err := teamIterationAccLive(s, tf)
+						got, err := teamIterationAccLive(s, tf)
 						if err != nil {
 							return err
 						}
@@ -259,6 +260,7 @@ resource "betterado_team_iteration" "test" {
 // configuration that lists the sprints of a release does: Terraform creates them side by side,
 // and every one must be on the team afterwards.
 func TestAccTeamIterationResource_several(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	names := []string{testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()}
 	base := time.Now().UTC().Truncate(24*time.Hour).AddDate(6, 0, 0)
 	var iterations, memberships strings.Builder

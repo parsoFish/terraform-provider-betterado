@@ -8,6 +8,7 @@ import (
 
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
@@ -52,26 +53,17 @@ func feedRetentionPolicyComplete(p *feedapi.FeedRetentionPolicy) bool {
 // feedRetentionPolicySettle polls the read until it reflects the written
 // values, the context ends or the timeout passes.
 func feedRetentionPolicySettle(ctx context.Context, c feedapi.Client, feedID, projectID string, wantCount, wantDays int, interval, timeout time.Duration) (*feedapi.FeedRetentionPolicy, error) {
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for {
+	return retry.UntilValue(ctx, retry.Options{
+		What: fmt.Sprintf("the retention policy of feed %s to reflect count_limit=%d, days_to_keep_recently_downloaded_packages=%d",
+			feedID, wantCount, wantDays),
+		Timeout:  timeout,
+		Interval: interval,
+	}, func(ctx context.Context) (*feedapi.FeedRetentionPolicy, bool, error) {
 		got, err := feedRetentionPolicyFetch(ctx, c, feedID, projectID)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if feedRetentionPolicyComplete(got) &&
-			*got.CountLimit == wantCount && *got.DaysToKeepRecentlyDownloadedPackages == wantDays {
-			return got, nil
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for the retention policy of feed %s to reflect count_limit=%d, days_to_keep_recently_downloaded_packages=%d: %w", feedID, wantCount, wantDays, ctx.Err())
-		case <-deadline.C:
-			return nil, fmt.Errorf("timed out after %s waiting for the retention policy of feed %s to reflect count_limit=%d, days_to_keep_recently_downloaded_packages=%d", timeout, feedID, wantCount, wantDays)
-		case <-ticker.C:
-		}
-	}
+		return got, feedRetentionPolicyComplete(got) &&
+			*got.CountLimit == wantCount && *got.DaysToKeepRecentlyDownloadedPackages == wantDays, nil
+	})
 }

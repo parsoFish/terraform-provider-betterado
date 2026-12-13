@@ -112,7 +112,7 @@ func (d *DashboardGroupDataSource) Read(ctx context.Context, req datasource.Read
 		return
 	}
 
-	entries, diags := dashboardGroupFlattenDataEntries(group)
+	entries, diags := dashboardGroupFlattenDataEntries(ctx, group)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

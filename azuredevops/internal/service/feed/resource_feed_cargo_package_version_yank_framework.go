@@ -2,6 +2,7 @@ package feed
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -15,6 +16,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 )
 
@@ -27,7 +32,7 @@ var (
 // sparse index to serve a yank state the registry has just accepted, and for a
 // version that was just published to appear in it.
 var (
-	feedCargoYankPollInterval = 2 * time.Second
+	feedCargoYankPollInterval time.Duration // zero: the retry package's default
 	feedCargoYankPollTimeout  = 90 * time.Second
 )
 
@@ -60,10 +65,11 @@ func (r *feedCargoPackageVersionYankResource) Metadata(_ context.Context, req re
 
 func (r *feedCargoPackageVersionYankResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages the yank state of one published version of a Cargo crate in an Azure Artifacts feed. " +
+		Description: "Adopts the yank state the Cargo crate version already has when it is created (recording whether it is yanked) " +
+			"and puts the recorded state back when it is destroyed; an imported resource has no recorded state, so destroy leaves the version as it is. " +
+			"Manages the yank state of one published version of a Cargo crate in an Azure Artifacts feed. " +
 			"A yanked version stays downloadable for projects that already depend on it but is not chosen for new ones. " +
-			"The version must already be published to the feed. Destroying the resource un-yanks the version, " +
-			"the state of a freshly published one.",
+			"The version must already be published to the feed.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -74,13 +80,13 @@ func (r *feedCargoPackageVersionYankResource) Schema(_ context.Context, _ resour
 				Required:      true,
 				Description:   "The ID (UUID) of the feed. Changing it recreates the resource.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Optional:      true,
 				Description:   "The ID (UUID) of the project the feed belongs to. Omit for an organisation-scoped feed. Changing it recreates the resource.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_name": schema.StringAttribute{
 				Required:      true,
@@ -137,66 +143,61 @@ func feedCargoYankID(v cargo.VersionRef) string {
 // feedCargoYankAwait reads the index until the version is listed with the wanted
 // yank flag. A version that never appears is an error.
 func feedCargoYankAwait(ctx context.Context, c cargo.Client, v cargo.VersionRef, want bool) error {
-	deadline := time.Now().Add(feedCargoYankPollTimeout)
-	for {
-		yanked, found, err := c.IsYanked(ctx, v)
-		if err != nil {
-			return err
+	var yanked, found bool
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("version %s of crate %s to be listed with yanked=%t", v.Version, v.Name, want),
+		Timeout:  feedCargoYankPollTimeout,
+		Interval: feedCargoYankPollInterval,
+	}, func(ctx context.Context) (bool, error) {
+		var err error
+		yanked, found, err = c.IsYanked(ctx, v)
+		return found && yanked == want, err
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		if !found {
+			return fmt.Sprintf("version %s of crate %s is not listed in the feed's index: publish it to the feed first", v.Version, v.Name)
 		}
-		switch {
-		case found && yanked == want:
-			return nil
-		case time.Now().After(deadline) && !found:
-			return fmt.Errorf("version %s of crate %s is not listed in the feed's index: publish it to the feed first", v.Version, v.Name)
-		case time.Now().After(deadline):
-			return fmt.Errorf("the index still serves yanked=%t for version %s of crate %s after %s, want %t", yanked, v.Version, v.Name, feedCargoYankPollTimeout, want)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(feedCargoYankPollInterval):
-		}
-	}
+		return fmt.Sprintf("the index still serves yanked=%t for version %s of crate %s after %s, want %t", yanked, v.Version, v.Name, t.Timeout, want)
+	})
 }
 
 // apply sets the yank state and waits until the index serves it.
 func (r *feedCargoPackageVersionYankResource) apply(ctx context.Context, v cargo.VersionRef, want bool) error {
 	// The version must be listed before it can be yanked; a version published
 	// moments ago can take a while to appear.
-	if err := r.waitListed(ctx, v); err != nil {
+	if _, err := r.waitListed(ctx, v); err != nil {
 		return err
 	}
-	var err error
-	if want {
-		err = r.client.CargoClient.Yank(ctx, v)
-	} else {
-		err = r.client.CargoClient.Unyank(ctx, v)
-	}
-	if err != nil {
+	if err := r.write(ctx, v, want); err != nil {
 		return err
 	}
 	return feedCargoYankAwait(ctx, r.client.CargoClient, v, want)
 }
 
-func (r *feedCargoPackageVersionYankResource) waitListed(ctx context.Context, v cargo.VersionRef) error {
-	deadline := time.Now().Add(feedCargoYankPollTimeout)
-	for {
-		_, found, err := r.client.CargoClient.IsYanked(ctx, v)
-		if err != nil {
-			return err
-		}
-		if found {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("version %s of crate %s is not listed in the feed's index: publish it to the feed first", v.Version, v.Name)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(feedCargoYankPollInterval):
-		}
+// write yanks or un-yanks the version.
+func (r *feedCargoPackageVersionYankResource) write(ctx context.Context, v cargo.VersionRef, yanked bool) error {
+	if yanked {
+		return r.client.CargoClient.Yank(ctx, v)
 	}
+	return r.client.CargoClient.Unyank(ctx, v)
+}
+
+// waitListed waits until the version is in the index and returns its yank flag.
+func (r *feedCargoPackageVersionYankResource) waitListed(ctx context.Context, v cargo.VersionRef) (bool, error) {
+	yanked, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("version %s of crate %s to be listed", v.Version, v.Name),
+		Timeout:  feedCargoYankPollTimeout,
+		Interval: feedCargoYankPollInterval,
+	}, func(ctx context.Context) (bool, bool, error) {
+		yanked, found, err := r.client.CargoClient.IsYanked(ctx, v)
+		return yanked, found, err
+	})
+	if err != nil {
+		return false, retry.Describe(err, func(*retry.TimeoutError) string {
+			return fmt.Sprintf("version %s of crate %s is not listed in the feed's index: publish it to the feed first", v.Version, v.Name)
+		})
+	}
+	return yanked, nil
 }
 
 func (r *feedCargoPackageVersionYankResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -210,11 +211,30 @@ func (r *feedCargoPackageVersionYankResource) Create(ctx context.Context, req re
 		return
 	}
 	v := feedCargoYankRef(plan)
-	if err := r.apply(ctx, v, plan.Yanked.ValueBool()); err != nil {
+	want := plan.Yanked.ValueBool()
+	// The version has a yank flag before Terraform manages it (the version must
+	// be published already): record it so destroying the resource puts it back.
+	prior, err := r.waitListed(ctx, v)
+	if err != nil {
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("setting the yank state of crate %s version %s: %s", v.Name, v.Version, err))
 		return
 	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, feedAdoptionPriorKey, prior)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.write(ctx, v, want); err != nil {
+		resp.Diagnostics.AddError("Create error", fmt.Sprintf("setting the yank state of crate %s version %s: %s", v.Name, v.Version, err))
+		return
+	}
+	// The write is accepted: keep the state (and with it the record) before the
+	// wait for the index to serve it, which can still fail.
 	plan.ID = types.StringValue(feedCargoYankID(v))
+	resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &plan)...)
+	if err := feedCargoYankAwait(ctx, r.client.CargoClient, v, want); err != nil {
+		resp.Diagnostics.AddError("Create error", fmt.Sprintf("setting the yank state of crate %s version %s: %s", v.Name, v.Version, err))
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -263,7 +283,12 @@ func (r *feedCargoPackageVersionYankResource) Update(ctx context.Context, req re
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete un-yanks the version, the state of a freshly published one.
+// errFeedCargoYankNotListed means the version is not in the feed's index, so
+// there is no yank state to restore.
+var errFeedCargoYankNotListed = errors.New("the version is not listed in the feed's index")
+
+// Delete puts back the yank state the version had when the resource adopted it.
+// A resource that was imported has no record and leaves the version as it is.
 func (r *feedCargoPackageVersionYankResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil || r.client.CargoClient == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_feed_cargo_package_version_yank Delete: provider client not configured")
@@ -275,24 +300,29 @@ func (r *feedCargoPackageVersionYankResource) Delete(ctx context.Context, req re
 		return
 	}
 	v := feedCargoYankRef(state)
-	yanked, found, err := r.client.CargoClient.IsYanked(ctx, v)
-	if err != nil && !cargo.IsNotFound(err) {
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("reading the yank state of crate %s version %s: %s", v.Name, v.Version, err))
-		return
-	}
-	if err != nil || !found || !yanked {
-		return // the version or the feed is gone, or the version is not yanked: nothing to undo
-	}
-	if err := r.client.CargoClient.Unyank(ctx, v); err != nil {
-		if cargo.IsNotFound(err) {
-			return
+	read := func(ctx context.Context) (bool, error) {
+		yanked, found, err := r.client.CargoClient.IsYanked(ctx, v)
+		if err == nil && !found {
+			err = errFeedCargoYankNotListed
 		}
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("un-yanking crate %s version %s: %s", v.Name, v.Version, err))
-		return
+		return yanked, err
 	}
-	if err := feedCargoYankAwait(ctx, r.client.CargoClient, v, false); err != nil {
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("waiting for crate %s version %s to be un-yanked: %s", v.Name, v.Version, err))
-	}
+	resp.Diagnostics.Append(adoption.Restore(ctx, req.Private, adoption.Plan[bool]{
+		What: fmt.Sprintf("yank state of crate %s version %s", v.Name, v.Version),
+		Key:  feedAdoptionPriorKey,
+		Put: func(ctx context.Context, want bool) error {
+			if current, err := read(ctx); err != nil || current == want {
+				return err // already in the recorded state, or gone
+			}
+			return r.write(ctx, v, want)
+		},
+		Get:     read,
+		Matches: func(want, got bool) bool { return want == got },
+		Gone: func(err error) bool {
+			return errors.Is(err, errFeedCargoYankNotListed) || utils.ResponseWasNotFound(err)
+		},
+		Timeout: feedCargoYankPollTimeout, Interval: feedCargoYankPollInterval,
+	})...)
 }
 
 // ImportState takes "[<projectId>/]<feedId>/<packageName>/<packageVersion>".

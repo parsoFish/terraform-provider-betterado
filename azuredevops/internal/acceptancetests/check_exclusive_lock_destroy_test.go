@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -28,7 +29,7 @@ func checkExclusiveLockDestroyed(s *terraform.State) error {
 				return fmt.Errorf("check id %q is not an integer: %w", res.Primary.ID, err)
 			}
 			projectID := res.Primary.Attributes["project_id"]
-			_, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(clients.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+			_, err := clients.PipelinesChecksClientExtras.GetCheckConfiguration(context.Background(), pipelineschecksextras.GetCheckConfigurationArgs{
 				Project: &projectID, Id: &id,
 			})
 			if err == nil {

@@ -13,7 +13,7 @@ deploy phases, pre/post-deploy approvals, variables (including secrets), variabl
 groups, build artifacts, workflow tasks, and deployment triggers.
 
 ~> **Note on approvals:** ADO requires both a `pre_deploy_approval` and a
-`post_deploy_approval` block on every environment, even if approvals are
+`post_deploy_approval` attribute on every stage, even if approvals are
 automated. Omitting either block causes a `VS402877` validation error.
 
 ~> **Note on rollbackRedeploy triggers:** A `rollbackRedeploy` environment

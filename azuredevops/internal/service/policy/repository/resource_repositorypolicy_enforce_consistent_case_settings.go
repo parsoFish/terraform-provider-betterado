@@ -3,18 +3,19 @@ package repository
 import (
 	"context"
 	"fmt"
-	"math"
 	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase"
 )
 
 // The "Git repository settings" policy type (7ed39669-...) is a typed settings
@@ -32,78 +33,30 @@ var (
 	caseEnforceVersionRegexp = regexp.MustCompile(caseEnforceVersionPattern)
 )
 
-// caseEnforceBoolSetting maps one boolean settings key to its attribute.
-type caseEnforceBoolSetting struct {
-	attr  string
-	key   string
-	desc  string
-	field func(*enforceConsistentCaseModel) *types.Bool
+// caseEnforceSetting describes one boolean or integer settings key.
+type caseEnforceSetting struct {
+	attr string
+	key  string
+	desc string
 }
 
-var caseEnforceBoolSettings = []caseEnforceBoolSetting{
-	{
-		"copilot_reviewer_enabled", "copilotReviewerEnabled", "Whether the Copilot reviewer is enabled for pull requests.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.CopilotReviewerEnabled },
-	},
-	{
-		"detect_rename_false_positives_by_default", "detectRenameFalsePositivesByDefault", "Whether rename detection filters out false positives by default.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.DetectRenameFalsePositivesByDefault },
-	},
-	{
-		"gvfs_only", "gvfsOnly", "Whether only GVFS (Git Virtual File System) clients may use the repositories.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.GvfsOnly },
-	},
-	{
-		"inherit_pull_request_creation_mode", "inheritPullRequestCreationMode", "Whether repositories inherit the pull request creation mode of the project.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.InheritPullRequestCreationMode },
-	},
-	{
-		"optimized_by_default", "optimizedByDefault", "Whether new repositories are optimized by default.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.OptimizedByDefault },
-	},
-	{
-		"reject_dot_git", "rejectDotGit", "Whether a push that adds a .git folder is rejected.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.RejectDotGit },
-	},
-	{
-		"repo_pull_request_as_draft_by_default", "repoPullRequestAsDraftByDefault", "Whether pull requests are created as drafts by default.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.RepoPullRequestAsDraftByDefault },
-	},
-	{
-		"repo_pull_request_auto_complete_by_default", "repoPullRequestAutoCompleteByDefault", "Whether pull requests are set to auto-complete by default.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.RepoPullRequestAutoCompleteByDefault },
-	},
-	{
-		"revert_enabled", "revertEnabled", "Whether reverting a pull request is enabled.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.RevertEnabled },
-	},
-	{
-		"strict_vote_mode", "strictVoteMode", "Whether strict vote mode is on.",
-		func(m *enforceConsistentCaseModel) *types.Bool { return &m.StrictVoteMode },
-	},
+var caseEnforceBoolSettings = []caseEnforceSetting{
+	{"copilot_reviewer_enabled", "copilotReviewerEnabled", "Whether the Copilot reviewer is enabled for pull requests."},
+	{"detect_rename_false_positives_by_default", "detectRenameFalsePositivesByDefault", "Whether rename detection filters out false positives by default."},
+	{"gvfs_only", "gvfsOnly", "Whether only GVFS (Git Virtual File System) clients may use the repositories."},
+	{"inherit_pull_request_creation_mode", "inheritPullRequestCreationMode", "Whether repositories inherit the pull request creation mode of the project."},
+	{"optimized_by_default", "optimizedByDefault", "Whether new repositories are optimized by default."},
+	{"reject_dot_git", "rejectDotGit", "Whether a push that adds a .git folder is rejected."},
+	{"repo_pull_request_as_draft_by_default", "repoPullRequestAsDraftByDefault", "Whether pull requests are created as drafts by default."},
+	{"repo_pull_request_auto_complete_by_default", "repoPullRequestAutoCompleteByDefault", "Whether pull requests are set to auto-complete by default."},
+	{"revert_enabled", "revertEnabled", "Whether reverting a pull request is enabled."},
+	{"strict_vote_mode", "strictVoteMode", "Whether strict vote mode is on."},
 }
 
-// caseEnforceIntSetting maps one integer settings key to its attribute.
-type caseEnforceIntSetting struct {
-	attr  string
-	key   string
-	desc  string
-	field func(*enforceConsistentCaseModel) *types.Int64
-}
-
-var caseEnforceIntSettings = []caseEnforceIntSetting{
-	{
-		"allowed_fork_targets", "allowedForkTargets", "The service's numeric AllowedForkTargets value, which limits where repositories may be forked. The service does not publish the members of this enumeration.",
-		func(m *enforceConsistentCaseModel) *types.Int64 { return &m.AllowedForkTargets },
-	},
-	{
-		"breadcrumb_days", "breadcrumbDays", "The number of days a breadcrumb is kept.",
-		func(m *enforceConsistentCaseModel) *types.Int64 { return &m.BreadcrumbDays },
-	},
-	{
-		"copilot_review_effort_level", "copilotReviewEffortLevel", "The service's numeric CopilotReviewEffortLevel value. The service does not publish the members of this enumeration.",
-		func(m *enforceConsistentCaseModel) *types.Int64 { return &m.CopilotReviewEffortLevel },
-	},
+var caseEnforceIntSettings = []caseEnforceSetting{
+	{"allowed_fork_targets", "allowedForkTargets", "The service's numeric AllowedForkTargets value, which limits where repositories may be forked. The service does not publish the members of this enumeration."},
+	{"breadcrumb_days", "breadcrumbDays", "The number of days a breadcrumb is kept."},
+	{"copilot_review_effort_level", "copilotReviewEffortLevel", "The service's numeric CopilotReviewEffortLevel value. The service does not publish the members of this enumeration."},
 }
 
 const (
@@ -122,22 +75,23 @@ var caseEnforceVersionRangeType = types.ObjectType{AttrTypes: map[string]attr.Ty
 	"max": types.StringType,
 }}
 
-// caseEnforceResourceSettingsAttributes returns the resource's Optional attributes for the extra settings.
-func caseEnforceResourceSettingsAttributes() map[string]rschema.Attribute {
-	attrs := map[string]rschema.Attribute{}
+// caseEnforceSettingFields are the fields of the extra settings. Each is
+// Optional only: a key a write omits is returned as null, so null means unset.
+func caseEnforceSettingFields() []policybase.Field {
+	fields := make([]policybase.Field, 0, len(caseEnforceBoolSettings)+len(caseEnforceIntSettings)+2)
 	for _, s := range caseEnforceBoolSettings {
-		attrs[s.attr] = rschema.BoolAttribute{Optional: true, Description: s.desc}
+		fields = append(fields, policybase.Field{
+			Attr: s.attr, Key: s.key, Nullable: true,
+			Schema:          rschema.BoolAttribute{Optional: true, Description: s.desc},
+			DataDescription: s.desc,
+		})
 	}
 	for _, s := range caseEnforceIntSettings {
-		attrs[s.attr] = rschema.Int64Attribute{Optional: true, Description: s.desc}
-	}
-	attrs["gvfs_exempt_users"] = rschema.ListAttribute{
-		ElementType: types.StringType,
-		Optional:    true,
-		Description: caseEnforceExemptUsersDesc,
-		Validators: []validator.List{
-			listvalidator.ValueStringsAre(stringvalidator.RegexMatches(caseEnforceGuidRegexp, "must be a lowercase GUID, for example 5f7d94c9-9bbd-4dd1-9ad7-b203eb2e21d9")),
-		},
+		fields = append(fields, policybase.Field{
+			Attr: s.attr, Key: s.key, Nullable: true,
+			Schema:          rschema.Int64Attribute{Optional: true, Description: s.desc},
+			DataDescription: s.desc,
+		})
 	}
 	versionBound := func(which string) rschema.StringAttribute {
 		return rschema.StringAttribute{
@@ -148,121 +102,98 @@ func caseEnforceResourceSettingsAttributes() map[string]rschema.Attribute {
 			},
 		}
 	}
-	attrs["gvfs_allowed_version_ranges"] = rschema.ListNestedAttribute{
-		Optional:    true,
-		Description: caseEnforceVersionRangeDesc,
-		NestedObject: rschema.NestedAttributeObject{
-			Attributes: map[string]rschema.Attribute{
-				"min": versionBound("lowest"),
-				"max": versionBound("highest"),
+	return append(
+		fields,
+		policybase.Field{
+			Attr: "gvfs_exempt_users", Key: "gvfsExemptUsers",
+			Schema: rschema.ListAttribute{
+				ElementType: types.StringType,
+				Optional:    true,
+				Description: caseEnforceExemptUsersDesc,
+				Validators: []validator.List{
+					listvalidator.ValueStringsAre(stringvalidator.RegexMatches(caseEnforceGuidRegexp, "must be a lowercase GUID, for example 5f7d94c9-9bbd-4dd1-9ad7-b203eb2e21d9")),
+				},
 			},
+			DataDescription: caseEnforceExemptUsersDesc,
+			Encode:          caseEnforceEncodeExemptUsers,
+			Decode:          caseEnforceDecodeExemptUsers,
 		},
-	}
-	return attrs
+		policybase.Field{
+			Attr: "gvfs_allowed_version_ranges", Key: "gvfsAllowedVersionRanges",
+			Schema: rschema.ListNestedAttribute{
+				Optional:    true,
+				Description: caseEnforceVersionRangeDesc,
+				NestedObject: rschema.NestedAttributeObject{
+					Attributes: map[string]rschema.Attribute{
+						"min": versionBound("lowest"),
+						"max": versionBound("highest"),
+					},
+				},
+			},
+			DataSchema: dschema.ListNestedAttribute{
+				Computed:    true,
+				Description: caseEnforceVersionRangeDesc,
+				NestedObject: dschema.NestedAttributeObject{
+					Attributes: map[string]dschema.Attribute{
+						"min": dschema.StringAttribute{Computed: true, Description: "The lowest version of the range."},
+						"max": dschema.StringAttribute{Computed: true, Description: "The highest version of the range."},
+					},
+				},
+			},
+			Encode: caseEnforceEncodeVersionRanges,
+			Decode: caseEnforceDecodeVersionRanges,
+		},
+	)
 }
 
-// caseEnforceDataSettingsAttributes returns the data source's Computed attributes for the extra settings.
-func caseEnforceDataSettingsAttributes() map[string]schema.Attribute {
-	attrs := map[string]schema.Attribute{}
-	for _, s := range caseEnforceBoolSettings {
-		attrs[s.attr] = schema.BoolAttribute{Computed: true, Description: s.desc}
-	}
-	for _, s := range caseEnforceIntSettings {
-		attrs[s.attr] = schema.Int64Attribute{Computed: true, Description: s.desc}
-	}
-	attrs["gvfs_exempt_users"] = schema.ListAttribute{
-		ElementType: types.StringType,
-		Computed:    true,
-		Description: caseEnforceExemptUsersDesc,
-	}
-	attrs["gvfs_allowed_version_ranges"] = schema.ListNestedAttribute{
-		Computed:    true,
-		Description: caseEnforceVersionRangeDesc,
-		NestedObject: schema.NestedAttributeObject{
-			Attributes: map[string]schema.Attribute{
-				"min": schema.StringAttribute{Computed: true, Description: "The lowest version of the range."},
-				"max": schema.StringAttribute{Computed: true, Description: "The highest version of the range."},
-			},
-		},
-	}
-	return attrs
-}
-
-// expandEnforceConsistentCaseSettings adds every extra setting that is set to the settings map.
-// An unset attribute is left out, which the service stores as null.
-func expandEnforceConsistentCaseSettings(ctx context.Context, model *enforceConsistentCaseModel, settings map[string]interface{}) diag.Diagnostics {
+// caseEnforceEncodeExemptUsers sends gvfs_exempt_users when it is set.
+func caseEnforceEncodeExemptUsers(ctx context.Context, in policybase.Values, out map[string]any) diag.Diagnostics {
 	var diags diag.Diagnostics
-	for _, s := range caseEnforceBoolSettings {
-		if v := s.field(model); !v.IsNull() && !v.IsUnknown() {
-			settings[s.key] = v.ValueBool()
-		}
+	v := in.List("gvfs_exempt_users")
+	if v.IsNull() || v.IsUnknown() {
+		return diags
 	}
-	for _, s := range caseEnforceIntSettings {
-		if v := s.field(model); !v.IsNull() && !v.IsUnknown() {
-			settings[s.key] = v.ValueInt64()
-		}
+	var users []string
+	diags.Append(v.ElementsAs(ctx, &users, false)...)
+	if users == nil {
+		users = []string{}
 	}
-	if !model.GvfsExemptUsers.IsNull() && !model.GvfsExemptUsers.IsUnknown() {
-		var users []string
-		diags.Append(model.GvfsExemptUsers.ElementsAs(ctx, &users, false)...)
-		if users == nil {
-			users = []string{}
-		}
-		settings["gvfsExemptUsers"] = users
-	}
-	if !model.GvfsAllowedVersionRanges.IsNull() && !model.GvfsAllowedVersionRanges.IsUnknown() {
-		var ranges []caseEnforceVersionRangeModel
-		diags.Append(model.GvfsAllowedVersionRanges.ElementsAs(ctx, &ranges, false)...)
-		out := make([]map[string]interface{}, 0, len(ranges))
-		for _, r := range ranges {
-			bounds := map[string]interface{}{}
-			if !r.Min.IsNull() && !r.Min.IsUnknown() {
-				bounds["min"] = r.Min.ValueString()
-			}
-			if !r.Max.IsNull() && !r.Max.IsUnknown() {
-				bounds["max"] = r.Max.ValueString()
-			}
-			out = append(out, bounds)
-		}
-		settings["gvfsAllowedVersionRanges"] = out
-	}
+	out["gvfsExemptUsers"] = users
 	return diags
 }
 
-// flattenEnforceConsistentCaseSettings reads the extra settings from the raw settings map.
-// A key the service holds as null (or does not return) is null in state.
-func flattenEnforceConsistentCaseSettings(ctx context.Context, model *enforceConsistentCaseModel, raw map[string]interface{}) diag.Diagnostics {
+// caseEnforceEncodeVersionRanges sends gvfs_allowed_version_ranges when it is
+// set; a bound that is unset is left out.
+func caseEnforceEncodeVersionRanges(ctx context.Context, in policybase.Values, out map[string]any) diag.Diagnostics {
 	var diags diag.Diagnostics
-	for _, s := range caseEnforceBoolSettings {
-		target := s.field(model)
-		*target = types.BoolNull()
-		switch v := raw[s.key].(type) {
-		case nil:
-		case bool:
-			*target = types.BoolValue(v)
-		default:
-			diags.AddError("Invalid policy settings", fmt.Sprintf("setting %s is %T, want a boolean", s.key, v))
-		}
+	v := in.List("gvfs_allowed_version_ranges")
+	if v.IsNull() || v.IsUnknown() {
+		return diags
 	}
-	for _, s := range caseEnforceIntSettings {
-		target := s.field(model)
-		*target = types.Int64Null()
-		switch v := raw[s.key].(type) {
-		case nil:
-		case float64:
-			if v != math.Trunc(v) {
-				diags.AddError("Invalid policy settings", fmt.Sprintf("setting %s is %v, want an integer", s.key, v))
-				continue
-			}
-			*target = types.Int64Value(int64(v))
-		default:
-			diags.AddError("Invalid policy settings", fmt.Sprintf("setting %s is %T, want an integer", s.key, v))
+	var ranges []caseEnforceVersionRangeModel
+	diags.Append(v.ElementsAs(ctx, &ranges, false)...)
+	encoded := make([]map[string]interface{}, 0, len(ranges))
+	for _, r := range ranges {
+		bounds := map[string]interface{}{}
+		if !r.Min.IsNull() && !r.Min.IsUnknown() {
+			bounds["min"] = r.Min.ValueString()
 		}
+		if !r.Max.IsNull() && !r.Max.IsUnknown() {
+			bounds["max"] = r.Max.ValueString()
+		}
+		encoded = append(encoded, bounds)
 	}
+	out["gvfsAllowedVersionRanges"] = encoded
+	return diags
+}
 
-	model.GvfsExemptUsers = types.ListNull(types.StringType)
+// caseEnforceDecodeExemptUsers reads gvfsExemptUsers; a key the service holds
+// as null, or does not return, is null.
+func caseEnforceDecodeExemptUsers(ctx context.Context, _ *policy.PolicyConfiguration, raw map[string]any) (attr.Value, diag.Diagnostics) {
+	var diags diag.Diagnostics
 	switch v := raw["gvfsExemptUsers"].(type) {
 	case nil:
+		return types.ListNull(types.StringType), diags
 	case []interface{}:
 		users := make([]string, 0, len(v))
 		for _, u := range v {
@@ -275,14 +206,20 @@ func flattenEnforceConsistentCaseSettings(ctx context.Context, model *enforceCon
 		}
 		list, d := types.ListValueFrom(ctx, types.StringType, users)
 		diags.Append(d...)
-		model.GvfsExemptUsers = list
+		return list, diags
 	default:
 		diags.AddError("Invalid policy settings", fmt.Sprintf("setting gvfsExemptUsers is %T, want a list", v))
+		return types.ListNull(types.StringType), diags
 	}
+}
 
-	model.GvfsAllowedVersionRanges = types.ListNull(caseEnforceVersionRangeType)
+// caseEnforceDecodeVersionRanges reads gvfsAllowedVersionRanges; a key the
+// service holds as null, or does not return, is null.
+func caseEnforceDecodeVersionRanges(ctx context.Context, _ *policy.PolicyConfiguration, raw map[string]any) (attr.Value, diag.Diagnostics) {
+	var diags diag.Diagnostics
 	switch v := raw["gvfsAllowedVersionRanges"].(type) {
 	case nil:
+		return types.ListNull(caseEnforceVersionRangeType), diags
 	case []interface{}:
 		ranges := make([]caseEnforceVersionRangeModel, 0, len(v))
 		for i, item := range v {
@@ -304,11 +241,11 @@ func flattenEnforceConsistentCaseSettings(ctx context.Context, model *enforceCon
 		}
 		list, d := types.ListValueFrom(ctx, caseEnforceVersionRangeType, ranges)
 		diags.Append(d...)
-		model.GvfsAllowedVersionRanges = list
+		return list, diags
 	default:
 		diags.AddError("Invalid policy settings", fmt.Sprintf("setting gvfsAllowedVersionRanges is %T, want a list", v))
+		return types.ListNull(caseEnforceVersionRangeType), diags
 	}
-	return diags
 }
 
 // caseEnforceVersionString renders a version the service returns, either as a

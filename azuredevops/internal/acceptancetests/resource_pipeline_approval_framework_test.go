@@ -75,6 +75,7 @@ resource "betterado_pipeline_approval" "reassigned" {
 // pipeline deploys to an environment with an approval check, and each queued run stops at its
 // approval before any agent is requested.
 func TestAccPipelineApproval(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	name := testutils.GenerateResourceName()
 	me := pipelineApprovalAccCurrentUser(t)
 	infrastructure := pipelineApprovalAccInfrastructure(name, me)
@@ -178,7 +179,6 @@ func TestAccPipelineApproval(t *testing.T) {
 						resource.TestCheckResourceAttr(reassignedNode, "steps.0.history.0.created_by.id", me),
 						resource.TestCheckResourceAttrSet(reassignedNode, "steps.0.history.0.created_on"),
 						func(*terraform.State) error {
-							pipelineApprovalAccCapture("acceptance-resource-pipeline_approval", deferred)
 							return nil
 						},
 					},

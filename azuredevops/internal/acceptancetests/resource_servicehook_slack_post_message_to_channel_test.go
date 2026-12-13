@@ -51,7 +51,6 @@ func TestAccServicehookSlackPostMessageToChannel_basic(t *testing.T) {
 		consumer:     "slack",
 		action:       "postMessageToChannel",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-slack-post-message-to-channel",
 		configA:      slackPostMessageToChannelConfig(projectID, urlA, "first "+name, ""),
 		configB:      slackPostMessageToChannelConfig(projectID, urlB, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

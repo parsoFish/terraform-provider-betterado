@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -31,11 +32,6 @@ var (
 // agentCloudSharedSecretMinLength is the shortest shared secret the service accepts.
 const agentCloudSharedSecretMinLength = 16
 
-const (
-	agentCloudDeleteInterval = 2 * time.Second
-	agentCloudDeleteTimeout  = 2 * time.Minute
-)
-
 // AgentCloudResource is the terraform-plugin-framework implementation of betterado_agent_cloud.
 type AgentCloudResource struct {
 	client *client.AggregatedClient
@@ -43,6 +39,10 @@ type AgentCloudResource struct {
 	// stop being served; zero uses the agentCloudDelete* constants.
 	deleteInterval time.Duration
 	deleteTimeout  time.Duration
+	// settleInterval and settleTimeout bound the wait for an update to show in
+	// a read; zero uses the default pause and agentCloudSettleTimeout.
+	settleInterval time.Duration
+	settleTimeout  time.Duration
 }
 
 // NewAgentCloudResource returns a new resource.Resource for betterado_agent_cloud.
@@ -376,6 +376,15 @@ func (r *AgentCloudResource) Update(ctx context.Context, req resource.UpdateRequ
 		}
 	}
 	state := agentCloudResolveUnknowns(plan, flat)
+	// The service is eventually consistent: a refresh straight after this
+	// update can be answered by a replica that still has the old values and
+	// plan the update again. Return only once reads show what was written.
+	if agentCloudFieldsChanged(plan, prior) {
+		if err := r.waitShows(ctx, id, state); err != nil {
+			resp.Diagnostics.AddError("Error waiting for the agent cloud update", err.Error())
+			return
+		}
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -407,34 +416,68 @@ func (r *AgentCloudResource) Delete(ctx context.Context, req resource.DeleteRequ
 // waitGone reads the cloud until the service stops serving it: after a delete
 // the old object can be returned for a few seconds.
 func (r *AgentCloudResource) waitGone(ctx context.Context, id int) error {
-	interval, timeout := r.deleteInterval, r.deleteTimeout
-	if interval <= 0 {
-		interval = agentCloudDeleteInterval
-	}
-	if timeout <= 0 {
-		timeout = agentCloudDeleteTimeout
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	for {
+	err := retry.UntilGone(ctx, retry.Options{
+		What:     fmt.Sprintf("agent cloud %d to disappear", id),
+		Timeout:  retry.Or(r.deleteTimeout, agentCloudDeleteTimeout),
+		Interval: r.deleteInterval,
+	}, func(ctx context.Context) (bool, error) {
 		cloud, err := agentCloudGet(ctx, r.client.TaskAgentClient, id)
 		if err != nil {
-			return fmt.Errorf("reading agent cloud %d after the delete: %w", id, err)
+			return false, fmt.Errorf("reading agent cloud %d after the delete: %w", id, err)
+		}
+		return cloud != nil, nil
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("agent cloud %d was still served %s after the delete", id, timeout.Timeout)
+	})
+}
+
+// waitShows reads the cloud until two reads in a row show every value the
+// state holds for the fields a write sets. The shared secret is never returned
+// and is not compared.
+func (r *AgentCloudResource) waitShows(ctx context.Context, id int, want agentCloudModel) error {
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     fmt.Sprintf("agent cloud %d to show the update", id),
+		Timeout:  retry.Or(r.settleTimeout, agentCloudSettleTimeout),
+		Interval: r.settleInterval,
+		Stable:   2,
+	}, func(ctx context.Context) (string, error) {
+		cloud, err := agentCloudGet(ctx, r.client.TaskAgentClient, id)
+		if err != nil {
+			return "", fmt.Errorf("reading agent cloud %d after the update: %w", id, err)
 		}
 		if cloud == nil {
-			return nil
+			return "the cloud is not served yet", nil
 		}
-		wait := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return fmt.Errorf("waiting for agent cloud %d to disappear: %w", id, ctx.Err())
-		case <-deadline.C:
-			wait.Stop()
-			return fmt.Errorf("agent cloud %d was still served %s after the delete", id, timeout)
-		case <-wait.C:
+		return agentCloudDifference(want, agentCloudApplyRead(want, cloud)), nil
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("agent cloud %d did not show the update %s after it was written (still different: %s)", id, timeout.Timeout, timeout.LastState)
+	})
+}
+
+// agentCloudDifference names the attributes in which got differs from want,
+// empty when they agree.
+func agentCloudDifference(want, got agentCloudModel) string {
+	var names []string
+	for _, f := range []struct {
+		name string
+		same bool
+	}{
+		{"name", want.Name.Equal(got.Name)},
+		{"acquire_agent_endpoint", want.AcquireAgentEndpoint.Equal(got.AcquireAgentEndpoint)},
+		{"release_agent_endpoint", want.ReleaseAgentEndpoint.Equal(got.ReleaseAgentEndpoint)},
+		{"get_agent_definition_endpoint", want.GetAgentDefinitionEndpoint.Equal(got.GetAgentDefinitionEndpoint)},
+		{"get_agent_request_status_endpoint", want.GetAgentRequestStatusEndpoint.Equal(got.GetAgentRequestStatusEndpoint)},
+		{"get_account_parallelism_endpoint", want.GetAccountParallelismEndpoint.Equal(got.GetAccountParallelismEndpoint)},
+		{"acquisition_timeout", want.AcquisitionTimeout.Equal(got.AcquisitionTimeout)},
+		{"max_parallelism", want.MaxParallelism.Equal(got.MaxParallelism)},
+	} {
+		if !f.same {
+			names = append(names, f.name)
 		}
 	}
+	return strings.Join(names, ", ")
 }
 
 // ImportState accepts the integer agent_cloud_id or the cloud's UUID.
@@ -466,3 +509,11 @@ func (r *AgentCloudResource) ImportState(ctx context.Context, req resource.Impor
 	model := agentCloudApplyRead(agentCloudModel{SharedSecret: types.StringNull()}, cloud)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
+
+// agentCloudDeleteTimeout bounds the wait for a deleted agent cloud to stop being served.
+const agentCloudDeleteTimeout = 2 * time.Minute
+
+// agentCloudSettleTimeout bounds the wait for an update to show in a read: the
+// same bound as the other settle waits of this package, which the service's
+// replicas have needed under load.
+const agentCloudSettleTimeout = 2 * time.Minute

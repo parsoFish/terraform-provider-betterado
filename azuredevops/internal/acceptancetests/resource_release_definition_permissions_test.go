@@ -4,12 +4,9 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/datahelper"
 )
@@ -159,7 +156,6 @@ func TestAccReleaseDefinitionPermissions_AllWritablePermissions(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageReleases", "Allow"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.AdministerReleasePermissions", "Deny"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageDeployments", "Allow"),
-					captureReleaseDefinitionPermissionsEvidence(tfNodeRoot),
 				),
 			},
 			{
@@ -170,33 +166,6 @@ func TestAccReleaseDefinitionPermissions_AllWritablePermissions(t *testing.T) {
 			},
 		},
 	})
-}
-
-// captureReleaseDefinitionPermissionsEvidence writes .forge/live-evidence/acceptance-resource.json
-// with a liveEvidence.url pointing to the real vsrm.dev.azure.com ACL REST endpoint.
-// Best-effort: a capture failure never fails the test.
-func captureReleaseDefinitionPermissionsEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		releaseDefinitionID := res.Primary.Attributes["release_definition_id"]
-		if projectID == "" || releaseDefinitionID == "" {
-			return nil
-		}
-		// Release definition ACL lives on the vsrm host, not dev.azure.com.
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		vsrmURL := strings.Replace(orgURL, "https://dev.azure.com", "https://vsrm.dev.azure.com", 1)
-		url := fmt.Sprintf(
-			"%s/_apis/accesscontrollists/c788c23e-1b46-4162-8f5e-d7585343b5de?token=%s%%2F%s&api-version=7.1",
-			vsrmURL,
-			projectID, releaseDefinitionID,
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource", url, nil)
-		return nil
-	}
 }
 
 // hclReleaseDefinitionPermissions builds HCL for testing betterado_release_definition_permissions.

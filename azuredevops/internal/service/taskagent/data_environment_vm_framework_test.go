@@ -35,7 +35,7 @@ func environmentVMGroupDataConfig(groupID types.Int64, name types.String) enviro
 func readEnvironmentVMGroupDataSource(t *testing.T, fake *environmentVMFake, tasks *azdosdkmocks.MockTaskagentClient, cfg environmentVirtualMachineGroupDataModel) (*datasource.ReadResponse, environmentVirtualMachineGroupDataModel) {
 	t.Helper()
 	d := &EnvironmentVirtualMachineGroupDataSource{client: &client.AggregatedClient{
-		EnvironmentVMClient: fake, TaskAgentClient: tasks, Ctx: context.Background(),
+		EnvironmentVMClient: fake, TaskAgentClient: tasks,
 	}}
 	config, schemaResp := environmentVMDataConfig(t, d, cfg)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
@@ -221,7 +221,7 @@ func TestEnvironmentVMDataSource_Failures(t *testing.T) {
 
 func readAgentCloudTypes(t *testing.T, tasks *azdosdkmocks.MockTaskagentClient) (*datasource.ReadResponse, agentCloudTypesDataModel) {
 	t.Helper()
-	d := &AgentCloudTypesDataSource{client: &client.AggregatedClient{TaskAgentClient: tasks, Ctx: context.Background()}}
+	d := &AgentCloudTypesDataSource{client: &client.AggregatedClient{TaskAgentClient: tasks}}
 	config, schemaResp := environmentVMDataConfig(t, d, agentCloudTypesDataModel{ID: types.StringNull(), CloudTypes: nil})
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: config}, resp)

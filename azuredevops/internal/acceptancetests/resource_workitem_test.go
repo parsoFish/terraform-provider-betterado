@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -18,12 +19,12 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-// getWIDirectClient builds an AggregatedClient directly from AZDO env vars for use
-// in CheckDestroy and evidence helpers (ProtoV6ProviderFactories does not expose Meta).
+// getWIDirectClient builds an AggregatedClient directly from AZDO env vars for use in
+// CheckDestroy and read-back helpers (ProtoV6ProviderFactories does not expose Meta).
 func getWIDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
 // checkWorkItemDestroyed verifies all betterado_workitem resources in state have
@@ -45,7 +46,7 @@ func checkWorkItemDestroyed(s *terraform.State) error {
 		projectID := res.Primary.Attributes["project_id"]
 		// The service can still return a deleted work item for a few seconds.
 		err = testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{
+			_, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{
 				Project: &projectID,
 				Id:      &id,
 			})
@@ -64,45 +65,8 @@ func checkWorkItemDestroyed(s *terraform.State) error {
 	return nil
 }
 
-// captureWorkItemEvidence performs a real live API GET of the created work item
-// and persists the response as forge demo live-evidence (before the resource is
-// destroyed). Best-effort: a capture failure never fails the test.
-func captureWorkItemEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		idStr := res.Primary.ID
-		id, err := strconv.Atoi(idStr)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getWIDirectClient()
-		if err != nil {
-			return nil // best-effort
-		}
-		workItem, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{
-			Project: &projectID,
-			Id:      &id,
-		})
-		if err != nil || workItem == nil {
-			return nil
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if len(orgURL) > 0 && orgURL[len(orgURL)-1] == '/' {
-			orgURL = orgURL[:len(orgURL)-1]
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/workItems/%d?api-version=7.1", orgURL, projectID, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitem", url, workItem)
-		return nil
-	}
-}
-
-// TestAccWorkItem_basic creates a work item in the shared fixture project,
-// asserts a full read-back, captures live evidence, verifies idempotency, then destroys.
-// Uses the muxed provider so the framework resource is reachable.
+// TestAccWorkItem_basic creates a work item in the shared fixture project, asserts a
+// full read-back, verifies idempotency, then destroys.
 func TestAccWorkItem_basic(t *testing.T) {
 	workItemTitle := testutils.GenerateResourceName()
 	tfNode := "betterado_workitem.test"
@@ -120,7 +84,6 @@ func TestAccWorkItem_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "title", workItemTitle),
 					resource.TestCheckResourceAttr(tfNode, "type", "Issue"),
 					resource.TestCheckResourceAttr(tfNode, "state", "Active"),
-					captureWorkItemEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

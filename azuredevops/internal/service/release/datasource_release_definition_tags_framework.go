@@ -84,14 +84,14 @@ func (d *releaseDefinitionTagsDataSource) Read(ctx context.Context, req datasour
 		id   string
 	)
 	if model.ReleaseDefinitionID.IsNull() {
-		tags, err = d.client.ReleaseTrackingClient.GetProjectTags(d.client.Ctx, releasetracking.GetProjectTagsArgs{Project: &projectID})
+		tags, err = d.client.ReleaseTrackingClient.GetProjectTags(ctx, releasetracking.GetProjectTagsArgs{Project: &projectID})
 		id = fmt.Sprintf("release-definition-tags-%s", projectID)
 		if err != nil {
 			err = fmt.Errorf("reading the release definition tags of project %s: %w", projectID, err)
 		}
 	} else {
 		definitionID := int(model.ReleaseDefinitionID.ValueInt64())
-		tags, err = d.client.ReleaseTrackingClient.GetDefinitionTags(d.client.Ctx, releasetracking.GetDefinitionTagsArgs{Project: &projectID, DefinitionID: &definitionID})
+		tags, err = d.client.ReleaseTrackingClient.GetDefinitionTags(ctx, releasetracking.GetDefinitionTagsArgs{Project: &projectID, DefinitionID: &definitionID})
 		id = fmt.Sprintf("release-definition-tags-%s-%d", projectID, definitionID)
 		if err != nil {
 			err = fmt.Errorf("reading the tags of release definition %d (project: %s): %w", definitionID, projectID, err)

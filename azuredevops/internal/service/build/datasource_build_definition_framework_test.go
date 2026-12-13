@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,7 +15,7 @@ import (
 // TestBuildDefinitionDataSourceFramework_Schema calls Schema() on the framework data source and
 // asserts that the schema declares all required attributes with no error diagnostics.
 //
-// This is the quality-gate test; the gate command is:
+// The test is run with:
 //
 //	go test -tags all -run TestBuildDefinitionDataSourceFramework_Schema ./azuredevops/internal/service/build/...
 func TestBuildDefinitionDataSourceFramework_Schema(t *testing.T) {
@@ -32,7 +33,7 @@ func TestBuildDefinitionDataSourceFramework_Schema(t *testing.T) {
 
 	attrs := schemaResp.Schema.Attributes
 
-	// AC1: project_id (Required), name (Required), path (Optional), revision (Computed),
+	// project_id (Required), name (Required), path (Optional), revision (Computed),
 	// repository (Computed), ci_trigger (Computed), pull_request_trigger (Computed),
 	// variable (Computed), agent_pool_name (Computed), agent_specification (Computed),
 	// job_authorization_scope (Computed), queue_status (Computed), schedules (Computed).
@@ -89,4 +90,14 @@ func TestBuildDefinitionDataSourceFramework_Schema(t *testing.T) {
 			assert.True(t, a.IsComputed(), "%q must be Computed", nestedName)
 		}
 	}
+}
+
+// The service never returns the value of a secret variable, so the data source's secret_value is always
+// empty; its description says so rather than promising a secret.
+func TestBuildDefinitionDataSource_SecretValueDescriptionSaysItIsAlwaysEmpty(t *testing.T) {
+	var resp datasource.SchemaResponse
+	NewBuildDefinitionDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
+	variable, ok := resp.Schema.Attributes["variable"].(schema.SetNestedAttribute)
+	require.True(t, ok)
+	require.Contains(t, variable.NestedObject.Attributes["secret_value"].GetDescription(), "Always empty")
 }

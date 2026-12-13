@@ -38,7 +38,6 @@ func TestAccCheckAzureFunction_lifecycle(t *testing.T) {
 					checkTaskLiveInputs(node, checkTaskAzureFunctionDefinitionID,
 						map[string]string{"function": "https://contoso.example/api/gate", "key": "key-one", "method": "POST", "waitForCompletion": "true"},
 						map[string]interface{}{"displayName": displayName}),
-					checkTaskLiveEvidence("acceptance-resource-check-azure-function", node),
 				),
 			},
 			{

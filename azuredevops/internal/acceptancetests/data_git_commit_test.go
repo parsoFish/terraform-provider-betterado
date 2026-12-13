@@ -3,9 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -69,7 +68,7 @@ func checkGitCommitLive(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		commit, err := clients.GitReposClient.GetCommit(clients.Ctx, git.GetCommitArgs{
+		commit, err := clients.GitReposClient.GetCommit(context.Background(), git.GetCommitArgs{
 			RepositoryId: converter.String(rs.Primary.Attributes["repository_id"]),
 			CommitId:     converter.String(rs.Primary.Attributes["commit_id"]),
 			ChangeCount:  converter.Int(1),
@@ -80,9 +79,6 @@ func checkGitCommitLive(tfNode string) resource.TestCheckFunc {
 		if commit.TreeId == nil || *commit.TreeId != rs.Primary.Attributes["tree_id"] {
 			return fmt.Errorf("tree_id is %q in state, the API says %v", rs.Primary.Attributes["tree_id"], commit.TreeId)
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/git/repositories/%s/commits/%s?api-version=7.1", orgURL, rs.Primary.Attributes["repository_id"], rs.Primary.Attributes["commit_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git-commit", url, commit)
 		return nil
 	}
 }

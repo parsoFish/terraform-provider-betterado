@@ -37,7 +37,7 @@ func newTagDefinitionTestResource(t *testing.T) (*TagDefinitionResource, *azdosd
 	t.Helper()
 	m := azdosdkmocks.NewMockTaggingClient(gomock.NewController(t))
 	return &TagDefinitionResource{
-		client:    &client.AggregatedClient{TaggingClient: m, Ctx: context.Background()},
+		client:    &client.AggregatedClient{TaggingClient: m},
 		settleCfg: writeSettleConfig{timeout: time.Second, interval: time.Millisecond, stableReads: 2},
 	}, m
 }

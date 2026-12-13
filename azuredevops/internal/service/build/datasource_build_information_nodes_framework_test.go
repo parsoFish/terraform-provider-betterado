@@ -22,7 +22,7 @@ func build05NodesConfig() *buildInformationNodesModel {
 }
 
 func build05NodesClient(f *build05ExtrasFake) *client.AggregatedClient {
-	return &client.AggregatedClient{BuildRunExtrasClient: f, Ctx: context.Background()}
+	return &client.AggregatedClient{BuildRunExtrasClient: f}
 }
 
 func TestBuildInformationNodes_SchemaAndMetadata(t *testing.T) {

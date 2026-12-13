@@ -188,7 +188,7 @@ func (d *ElasticNodesDataSource) Read(ctx context.Context, req datasource.ReadRe
 		id = fmt.Sprintf("%d/%s", poolID, state)
 	}
 
-	nodes, err := d.client.ElasticClient.GetElasticNodes(d.client.Ctx, args)
+	nodes, err := d.client.ElasticClient.GetElasticNodes(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading elastic nodes",
 			fmt.Sprintf("listing the nodes of elastic pool %d: %+v", poolID, err))

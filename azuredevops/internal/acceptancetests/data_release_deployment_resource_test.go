@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -88,7 +89,7 @@ func checkDataReleaseDeploymentResourceMatchesAPI(tfDataNode string, resourceID 
 			return err
 		}
 		projectID := rs.Primary.Attributes["project_id"]
-		body, err := clients.ReleaseTrackingClient.GetDeploymentResource(clients.Ctx, releasetracking.GetDeploymentResourceArgs{
+		body, err := clients.ReleaseTrackingClient.GetDeploymentResource(context.Background(), releasetracking.GetDeploymentResourceArgs{
 			Project: &projectID, ResourceID: &resourceID,
 		})
 		if err != nil {
@@ -101,8 +102,6 @@ func checkDataReleaseDeploymentResourceMatchesAPI(tfDataNode string, resourceID 
 		if got := rs.Primary.Attributes["json_content"]; got != compact.String() {
 			return fmt.Errorf("json_content = %q, the API says %q", got, compact.String())
 		}
-		url := fmt.Sprintf("%s/%s/_apis/DeploymentTracking/deploymentresources/%d?api-version=7.1-preview.1", releaseTrackingAccVsrmURL(), projectID, resourceID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-deployment-resource", url, string(body))
 		return nil
 	}
 }

@@ -25,7 +25,7 @@ import (
 func notifSubDataTestRead(t *testing.T, mock *azdosdkmocks.MockNotificationClient, id string, flags []string) (notificationSubscriptionDataModel, datasource.ReadResponse) {
 	t.Helper()
 	ctx := context.Background()
-	ds := &notificationSubscriptionDataSource{client: &client.AggregatedClient{NotificationClient: mock, Ctx: ctx}}
+	ds := &notificationSubscriptionDataSource{client: &client.AggregatedClient{NotificationClient: mock}}
 	var schemaResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
 
@@ -69,16 +69,6 @@ func TestNotifSubData_NoQueryFlagsSendsNone(t *testing.T) {
 	flags := notifSubQueryFlags(types.SetValueMust(types.StringType, []attr.Value{types.StringValue("includeFilterDetails")}))
 	require.NotNil(t, flags)
 	assert.Equal(t, "includeFilterDetails", string(*flags))
-}
-
-func TestNotifSubData_QueryFlagsValidator(t *testing.T) {
-	ctx := context.Background()
-	var resp datasource.SchemaResponse
-	NewNotificationSubscriptionDataSource().Schema(ctx, datasource.SchemaRequest{}, &resp)
-	attribute := resp.Schema.Attributes["query_flags"]
-	require.NotNil(t, attribute)
-	assert.True(t, attribute.IsOptional())
-	assert.False(t, attribute.IsComputed())
 }
 
 func TestNotifSubData_NotFoundIsAnError(t *testing.T) {

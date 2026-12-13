@@ -50,7 +50,6 @@ func TestAccServiceEndpointAzureClassic_usernamePassword(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "subscription_name", "first-subscription"),
 					resource.TestCheckResourceAttr(node, "username", "first-user@example.com"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-azure-classic", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

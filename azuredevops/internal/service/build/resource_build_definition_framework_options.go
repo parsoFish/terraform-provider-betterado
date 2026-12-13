@@ -9,13 +9,13 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 )
@@ -44,7 +44,7 @@ func bdFwOptionBlock() schema.Block {
 					Required:    true,
 					Description: "The ID of the build option, as listed by the service.",
 					Validators: []validator.String{
-						stringvalidator.RegexMatches(bdFwUUIDRegexp, "must be a GUID"),
+						validate.UUIDStringCanonical(),
 					},
 				},
 				"enabled": schema.BoolAttribute{

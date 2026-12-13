@@ -23,6 +23,7 @@ data "betterado_workitemtrackingprocess_workitemtype_behavior" "test" {
 
 // Serial: it marks a work item type default, see the resource test.
 func TestAccWorkitemtrackingprocessWorkItemTypeBehavior_DataSource_Get(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	processName := testutils.GenerateResourceName()
 	witName := testutils.GenerateWorkItemTypeName()
 	tfResourceNode := "betterado_workitemtrackingprocess_workitemtype_behavior.test"

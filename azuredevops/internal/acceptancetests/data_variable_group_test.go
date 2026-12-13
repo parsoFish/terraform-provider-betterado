@@ -96,7 +96,7 @@ data "betterado_variable_group" "vg" {
 		config string
 		expect string
 	}{
-		{"invalid project_id", cfg("not-a-uuid", `name = "g"`), `must be a valid UUID`},
+		{"invalid project_id", cfg("not-a-uuid", `name = "g"`), `"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 		{"blank name", cfg(zeroUUID, `name = "  "`), `must not be empty or blank`},
 		{"no lookup key", cfg(zeroUUID, ``), `(?is)(exactly one of|one \(and only one\))`},
 		{"both lookup keys", cfg(zeroUUID, "name = \"g\"\n  variable_group_id = 1"), `(?is)(exactly one of|one \(and only one\))`},

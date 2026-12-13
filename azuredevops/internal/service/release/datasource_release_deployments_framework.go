@@ -233,7 +233,7 @@ func (d *releaseDeploymentsDataSource) Read(ctx context.Context, req datasource.
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing deployments (project: %s): the service still had more after %d pages; narrow the listing with a filter or set top", projectID, releaseDeploymentsMaxPages))
 			return
 		}
-		result, err := d.client.ReleaseClient.GetDeployments(d.client.Ctx, args)
+		result, err := d.client.ReleaseClient.GetDeployments(ctx, args)
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing deployments (project: %s): %+v", projectID, err))
 			return

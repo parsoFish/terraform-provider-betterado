@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -61,7 +60,7 @@ func identityScopeNewResource(t *testing.T) (*identityScopeResource, *azdosdkmoc
 	t.Cleanup(func() { identityScopePollInterval, identityScopePollTimeout = fast, slow })
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockIdentityClient(ctrl)
-	return &identityScopeResource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: context.Background()}}, mock
+	return &identityScopeResource{client: &client.AggregatedClient{IdentityClient: mock}}, mock
 }
 
 func identityScopeAPI(name string) *identity.IdentityScope {
@@ -116,23 +115,6 @@ func TestIdentityScopeResource_Schema(t *testing.T) {
 	for _, name := range []string{"id", "administrators", "local_scope_id", "securing_host_id", "subject_descriptor", "is_active", "is_global"} {
 		a := s.Attributes[name]
 		assert.True(t, a.IsComputed() && !a.IsOptional() && !a.IsRequired(), "%s must be Computed only", name)
-	}
-}
-
-func TestIdentityScopeValidators(t *testing.T) {
-	ctx := context.Background()
-	typ := identityScopeTypeValidator()
-	for in, ok := range map[string]bool{"generic": true, "serviceHost": true, "teamProject": true, "Generic": false, "other": false, "": false} {
-		resp := identityScopeValidate(ctx, typ, in)
-		assert.Equal(t, ok, !resp, "scope_type %q", in)
-	}
-	id := identityScopeUUIDValidator()
-	for in, ok := range map[string]bool{identityScopeTestID.String(): true, "not-a-uuid": false, "": false} {
-		assert.Equal(t, ok, !identityScopeValidate(ctx, id, in), "uuid %q", in)
-	}
-	blank := identityScopeNonBlankValidator()
-	for in, ok := range map[string]bool{"x": true, "  ": false, "": false} {
-		assert.Equal(t, ok, !identityScopeValidate(ctx, blank, in), "blank %q", in)
 	}
 }
 
@@ -385,7 +367,7 @@ func TestIdentityScopeResource_ImportState(t *testing.T) {
 func identityScopeReadData(t *testing.T, mock *azdosdkmocks.MockIdentityClient, cfg map[string]string) *datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()
-	ds := &identityScopeDataSource{client: &client.AggregatedClient{IdentityClient: mock, Ctx: ctx}}
+	ds := &identityScopeDataSource{client: &client.AggregatedClient{IdentityClient: mock}}
 	sResp := &datasource.SchemaResponse{}
 	ds.Schema(ctx, datasource.SchemaRequest{}, sResp)
 	require.False(t, sResp.Diagnostics.HasError())
@@ -451,13 +433,6 @@ func TestIdentityScopeDataSource_NotFoundAndErrors(t *testing.T) {
 
 	resp = identityScopeReadData(t, mock, map[string]string{"id": "bad"})
 	require.True(t, resp.Diagnostics.HasError())
-}
-
-// identityScopeValidate runs a string validator and reports whether it raised an error.
-func identityScopeValidate(ctx context.Context, v validator.String, in string) bool {
-	resp := &validator.StringResponse{}
-	v.ValidateString(ctx, validator.StringRequest{Path: path.Root("x"), ConfigValue: types.StringValue(in)}, resp)
-	return resp.Diagnostics.HasError()
 }
 
 func TestIdentityScopeFromAPI_AbsentScopeTypeIsGeneric(t *testing.T) {

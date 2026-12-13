@@ -8,13 +8,14 @@ import (
 
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The service is eventually consistent after a package version is added to or
 // removed from a view, so both write paths poll the read side until it agrees
 // with what was written. Variables so a unit test can shorten them.
 var (
-	feedPromotionPollInterval = 2 * time.Second
+	feedPromotionPollInterval time.Duration // zero: the retry package's default
 	feedPromotionPollTimeout  = 2 * time.Minute
 )
 
@@ -146,27 +147,12 @@ func feedPromotionResolveView(ctx context.Context, fc feedapi.Client, projectID,
 	return nil, fmt.Errorf("feed %s has no view with the id or name %q (views: %s)", feedID, viewRef, strings.Join(names, ", "))
 }
 
-// feedPromotionPoll calls check every feedPromotionPollInterval until it
-// reports done, returns an error, the context ends or the timeout passes.
+// feedPromotionPoll calls check until it reports done, returns an error, the
+// context ends or the timeout passes.
 func feedPromotionPoll(ctx context.Context, what string, check func() (bool, error)) error {
-	deadline := time.NewTimer(feedPromotionPollTimeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(feedPromotionPollInterval)
-	defer ticker.Stop()
-	for {
-		done, err := check()
-		if err != nil {
-			return err
-		}
-		if done {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for %s: %w", what, ctx.Err())
-		case <-deadline.C:
-			return fmt.Errorf("timed out after %s waiting for %s", feedPromotionPollTimeout, what)
-		case <-ticker.C:
-		}
-	}
+	return retry.Until(ctx, retry.Options{
+		What:     what,
+		Timeout:  feedPromotionPollTimeout,
+		Interval: feedPromotionPollInterval,
+	}, func(context.Context) (bool, error) { return check() })
 }

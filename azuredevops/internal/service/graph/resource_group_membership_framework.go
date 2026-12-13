@@ -16,9 +16,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	schemavalidator "github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ── Default helpers ───────────────────────────────────────────────────────────
@@ -53,12 +53,7 @@ var (
 )
 
 // GroupMembershipResource is the terraform-plugin-framework implementation of
-// betterado_group_membership. The SDKv2 ResourceGroupMembership() export is
-// removed from provider.go and replaced by this.
-//
-// Note: the shared helper functions (applyMembershipUpdate, addMembers,
-// removeMembers, expandGroupMembers, getGroupMemberships, getGroupMembershipSet)
-// remain in resource_group_membership.go because resource_group.go also uses them.
+// betterado_group_membership.
 type GroupMembershipResource struct {
 	client *client.AggregatedClient
 }
@@ -172,7 +167,7 @@ func (r *GroupMembershipResource) Create(ctx context.Context, req resource.Creat
 	// in ADO but are not in the desired set).
 	membersToRemove := []string{}
 	if strings.EqualFold("overwrite", mode) {
-		existing, err := getGroupMemberships(r.client, group)
+		existing, err := getGroupMemberships(ctx, r.client, group)
 		if err != nil {
 			resp.Diagnostics.AddError("Failed to read existing memberships", fmt.Sprintf("reading group memberships during create: %+v", err))
 			return
@@ -187,12 +182,12 @@ func (r *GroupMembershipResource) Create(ctx context.Context, req resource.Creat
 
 	toAdd := expandGroupMembersFromList(group, membersToAdd)
 	toRemove := expandGroupMembersFromList(group, membersToRemove)
-	if err := applyMembershipUpdate(r.client, &toAdd, &toRemove); err != nil {
+	if err := applyMembershipUpdate(ctx, r.client, &toAdd, &toRemove); err != nil {
 		resp.Diagnostics.AddError("Failed to apply membership update", fmt.Sprintf("adding group memberships during create: %+v", err))
 		return
 	}
 
-	if err := r.waitForMembershipSync(group, membersToAdd, membersToRemove, 2); err != nil {
+	if err := r.waitForMembershipSync(ctx, group, membersToAdd, membersToRemove, 2); err != nil {
 		resp.Diagnostics.AddError("Timeout waiting for membership sync", err.Error())
 		return
 	}
@@ -200,7 +195,7 @@ func (r *GroupMembershipResource) Create(ctx context.Context, req resource.Creat
 	// Use the group descriptor as the resource ID (memberships are tied to the group).
 	plan.ID = types.StringValue(group)
 
-	newState, gone, diags := r.readMembershipsIntoModel(ctx, plan)
+	newState, gone, diags := r.settledMembershipsIntoModel(ctx, plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -270,18 +265,18 @@ func (r *GroupMembershipResource) Update(ctx context.Context, req resource.Updat
 
 	toAddList := expandGroupMembersFromList(group, toAdd)
 	toRemoveList := expandGroupMembersFromList(group, toRemove)
-	if err := applyMembershipUpdate(r.client, &toAddList, &toRemoveList); err != nil {
+	if err := applyMembershipUpdate(ctx, r.client, &toAddList, &toRemoveList); err != nil {
 		resp.Diagnostics.AddError("Failed to update group memberships", err.Error())
 		return
 	}
 
-	if err := r.waitForMembershipSync(group, toAdd, toRemove, 3); err != nil {
+	if err := r.waitForMembershipSync(ctx, group, toAdd, toRemove, 3); err != nil {
 		resp.Diagnostics.AddError("Timeout waiting for membership sync", err.Error())
 		return
 	}
 
 	plan.ID = state.ID
-	newState, gone, diags := r.readMembershipsIntoModel(ctx, plan)
+	newState, gone, diags := r.settledMembershipsIntoModel(ctx, plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -311,12 +306,12 @@ func (r *GroupMembershipResource) Delete(ctx context.Context, req resource.Delet
 	}
 
 	toRemove := expandGroupMembersFromList(group, membersToRemove)
-	if err := removeMembers(r.client, &toRemove); err != nil {
+	if err := removeMembers(ctx, r.client, &toRemove); err != nil {
 		resp.Diagnostics.AddError("Failed to remove group memberships", fmt.Sprintf("removing group memberships during delete: %+v", err))
 		return
 	}
 
-	if err := r.waitForMembershipSync(group, nil, membersToRemove, 2); err != nil {
+	if err := r.waitForMembershipSync(ctx, group, nil, membersToRemove, 2); err != nil {
 		resp.Diagnostics.AddError("Timeout waiting for membership sync after delete", err.Error())
 		return
 	}
@@ -331,7 +326,7 @@ func (r *GroupMembershipResource) readMembershipsIntoModel(ctx context.Context, 
 	group := current.Group.ValueString()
 	mode := current.Mode.ValueString()
 
-	actualMemberships, err := getGroupMemberships(r.client, group)
+	actualMemberships, err := getGroupMemberships(ctx, r.client, group)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return groupMembershipResourceModel{}, true, diags
@@ -378,53 +373,72 @@ func (r *GroupMembershipResource) readMembershipsIntoModel(ctx context.Context, 
 	}, false, diags
 }
 
+// settledMembershipsIntoModel reads the memberships after a write until three reads in a row
+// show the planned members: replicas answer one at a time, so the read after the sync wait could
+// still miss a member the wait had seen. Running out of time is not an error here: the last read
+// is returned, and Terraform reports whatever still differs from the plan.
+func (r *GroupMembershipResource) settledMembershipsIntoModel(ctx context.Context, plan groupMembershipResourceModel) (groupMembershipResourceModel, bool, diag.Diagnostics) {
+	var last groupMembershipResourceModel
+	var lastGone bool
+	var lastDiags diag.Diagnostics
+	_, err := retry.UntilValue(ctx, retry.Options{
+		What:   fmt.Sprintf("the memberships of group [%s] to show the planned members", plan.Group.ValueString()),
+		Stable: 3,
+	}, func(ctx context.Context) (bool, bool, error) {
+		last, lastGone, lastDiags = r.readMembershipsIntoModel(ctx, plan)
+		if lastDiags.HasError() || lastGone {
+			return true, true, nil // not a lag: report it as read
+		}
+		return true, last.Members.Equal(plan.Members), nil
+	})
+	if err != nil && !retry.IsTimeout(err) {
+		lastDiags.AddError("Failed to read group memberships", err.Error())
+	}
+	return last, lastGone, lastDiags
+}
+
 // waitForMembershipSync polls ADO until the desired membership changes are reflected
 // or the timeout is reached.
-func (r *GroupMembershipResource) waitForMembershipSync(group string, toAdd, toRemove []string, continuousOccurrences int) error {
+func (r *GroupMembershipResource) waitForMembershipSync(ctx context.Context, group string, toAdd, toRemove []string, continuousOccurrences int) error {
 	toAddSet := toStringSet(toAdd)
 	toRemoveSet := toStringSet(toRemove)
 
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Synched"},
-		Refresh: func() (interface{}, string, error) {
-			actual, err := getGroupMemberships(r.client, group)
-			if err != nil {
-				return nil, "", fmt.Errorf("reading group memberships: %+v", err)
+	err := retry.Until(ctx, retry.Options{
+		What: fmt.Sprintf("memberships of group [%s] to sync", group),
+		// The sync of an Entra ID (AAD) backed group can take many minutes; the 60 minutes were
+		// inherited from the provider this one forked and kept.
+		Timeout:  membershipSyncTimeout,
+		Delay:    5 * time.Second,
+		Interval: 5 * time.Second,
+		Stable:   continuousOccurrences,
+	}, func(context.Context) (bool, error) {
+		actual, err := getGroupMemberships(ctx, r.client, group)
+		if err != nil {
+			return false, fmt.Errorf("reading group memberships: %+v", err)
+		}
+		actualSet := map[string]bool{}
+		for _, m := range *actual {
+			actualSet[*m.MemberDescriptor] = true
+		}
+		// If any member we want to ADD is not yet present, or any member we want to REMOVE
+		// is still present, the memberships are not in sync yet.
+		for mbr := range toAddSet {
+			if !actualSet[mbr] {
+				return false, nil
 			}
-			actualSet := map[string]bool{}
-			for _, m := range *actual {
-				actualSet[*m.MemberDescriptor] = true
+		}
+		for mbr := range toRemoveSet {
+			if actualSet[mbr] {
+				return false, nil
 			}
-
-			syncState := "Synched"
-			// If any member we want to ADD is not yet present — still waiting.
-			for mbr := range toAddSet {
-				if !actualSet[mbr] {
-					syncState = "Waiting"
-					break
-				}
-			}
-			// If any member we want to REMOVE is still present — still waiting.
-			if syncState == "Synched" {
-				for mbr := range toRemoveSet {
-					if actualSet[mbr] {
-						syncState = "Waiting"
-						break
-					}
-				}
-			}
-
-			return syncState, syncState, nil
-		},
-		Timeout:                   60 * time.Minute,
-		MinTimeout:                5 * time.Second,
-		Delay:                     5 * time.Second,
-		ContinuousTargetOccurence: continuousOccurrences,
-	}
-
-	if _, err := stateConf.WaitForStateContext(r.client.Ctx); err != nil {
-		return fmt.Errorf("error waiting for DevOps synching memberships for group [%s]: %+v", group, err)
+		}
+		return true, nil
+	})
+	if err != nil {
+		return retry.Wrapf(err, "error waiting for DevOps synching memberships for group [%s]", group)
 	}
 	return nil
 }
+
+// membershipSyncTimeout bounds how long a membership write waits for the service to show it.
+const membershipSyncTimeout = 60 * time.Minute

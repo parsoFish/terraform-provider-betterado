@@ -189,7 +189,7 @@ func (d *FeatureDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	featureID := model.FeatureID.ValueString()
 	host := model.ServiceHost.ValueString()
 
-	fmClient, err := featureDefinitionClient(d.client, host)
+	fmClient, err := featureDefinitionClient(ctx, d.client, host)
 	if err != nil {
 		resp.Diagnostics.AddError("Error selecting the service host", err.Error())
 		return

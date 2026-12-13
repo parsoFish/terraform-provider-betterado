@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -37,7 +38,7 @@ func TestAccDataTestConfigurations_basic(t *testing.T) {
 					}),
 					resource.TestCheckTypeSetElemAttrPair(ds, "configurations.*.id", "betterado_test_configuration.test", "id"),
 					resource.TestCheckTypeSetElemNestedAttrs(ds, "configurations.*", map[string]string{"is_default": "true"}),
-					dataTestConfigurationsCaptureEvidence("betterado_test_configuration.test"),
+					checkDataTestConfigurationsReadBack("betterado_test_configuration.test"),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -69,8 +70,9 @@ data "betterado_test_configurations" "test" {
 `, name, SharedFixtureProjectName)
 }
 
-// dataTestConfigurationsCaptureEvidence records the live list GET once the resource exists.
-func dataTestConfigurationsCaptureEvidence(node string) resource.TestCheckFunc {
+// checkDataTestConfigurationsReadBack lists the test configurations of the project behind the node
+// through the Azure DevOps API and fails when the list cannot be read.
+func checkDataTestConfigurationsReadBack(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[node]
 		if !ok {
@@ -81,12 +83,10 @@ func dataTestConfigurationsCaptureEvidence(node string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building the direct client: %w", err)
 		}
-		configs, err := clients.TestPlanClient.GetTestConfigurations(clients.Ctx, testplan.GetTestConfigurationsArgs{Project: &projectID})
+		_, err = clients.TestPlanClient.GetTestConfigurations(context.Background(), testplan.GetTestConfigurationsArgs{Project: &projectID})
 		if err != nil {
 			return fmt.Errorf("listing test configurations: %w", err)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Configurations?api-version=7.1", dataTest08OrgURL(), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-configurations", url, configs)
 		return nil
 	}
 }

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -63,7 +64,7 @@ func TestAccDashboardWidget_team(t *testing.T) {
 				return fmt.Errorf("getting client: %w", err)
 			}
 			return testutils.EventuallyGone(func() error {
-				_, err := clients.DashboardClient.GetWidget(clients.Ctx, widgetArgs)
+				_, err := clients.DashboardClient.GetWidget(context.Background(), widgetArgs)
 				if err == nil {
 					return fmt.Errorf("widget %s still exists", widgetArgs.WidgetId)
 				}

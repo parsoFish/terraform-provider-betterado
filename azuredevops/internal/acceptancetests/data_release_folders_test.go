@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -112,7 +112,7 @@ func checkReleaseFoldersDataListing(tfDataNode, name string, descending bool) re
 		if descending {
 			order = releaseapi.FolderPathQueryOrderValues.Descending
 		}
-		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, QueryOrder: &order})
+		folders, err := clients.ReleaseClient.GetFolders(context.Background(), releaseapi.GetFoldersArgs{Project: &projectID, QueryOrder: &order})
 		if err != nil {
 			return err
 		}
@@ -130,8 +130,6 @@ func checkReleaseFoldersDataListing(tfDataNode, name string, descending bool) re
 		if strings.Join(fromAPI, "|") != strings.Join(listed, "|") {
 			return fmt.Errorf("the API orders the test's folders as %v, the data source as %v", fromAPI, listed)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/folders?queryOrder=%s&api-version=7.1", releaseFoldersDataVsrmURL(), projectID, order)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-release-folders", url, folders)
 		return nil
 	}
 }
@@ -150,7 +148,7 @@ func checkReleaseFoldersDataPathListing(tfDataNode, name string) resource.TestCh
 		}
 		projectID := ds.Primary.Attributes["project_id"]
 		path := releaseFoldersDataPath(name, "")
-		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
+		folders, err := clients.ReleaseClient.GetFolders(context.Background(), releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
 		if err != nil {
 			return err
 		}
@@ -194,7 +192,7 @@ func checkReleaseFoldersDataDestroyed(s *terraform.State) error {
 		path := res.Primary.ID
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			folders, err := clients.ReleaseClient.GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
+			folders, err := clients.ReleaseClient.GetFolders(context.Background(), releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil
@@ -214,10 +212,6 @@ func checkReleaseFoldersDataDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-func releaseFoldersDataVsrmURL() string {
-	return strings.Replace(strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), "//dev.azure.com", "//vsrm.dev.azure.com", 1)
 }
 
 // releaseFoldersDataPath is the path of the parent folder (empty suffix) or one of its sub-folders.

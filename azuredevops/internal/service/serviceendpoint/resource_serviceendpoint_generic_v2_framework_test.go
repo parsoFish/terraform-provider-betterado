@@ -5,6 +5,7 @@ package serviceendpoint
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,7 +44,7 @@ func gv2Resource(t *testing.T) (*ServiceEndpointGenericV2Resource, *azdosdkmocks
 	se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
 	co := azdosdkmocks.NewMockCoreClient(ctrl)
 	r := &ServiceEndpointGenericV2Resource{
-		client:          &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co, Ctx: context.Background()},
+		client:          &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co},
 		sharingTimeout:  300 * time.Millisecond,
 		sharingInterval: 10 * time.Millisecond,
 	}
@@ -212,22 +213,6 @@ func TestGenericV2_ServerURLAcceptsAnyScheme(t *testing.T) {
 	}
 	for _, bad := range []string{"", "github.com", "://x", "http:", "1http://x", "https //x"} {
 		assert.True(t, run(bad), "%q", bad)
-	}
-}
-
-func TestGenericV2_SchemaAdditions(t *testing.T) {
-	sch, _ := gv2Schema(t)
-	a := sch.Schema.Attributes
-	assert.True(t, a["shared_project_ids"].IsOptional())
-	assert.False(t, a["shared_project_ids"].IsComputed())
-	for _, n := range []string{"is_ready", "is_shared", "owner", "created_by"} {
-		assert.True(t, a[n].IsComputed(), n)
-		assert.False(t, a[n].IsOptional(), n)
-	}
-	assert.True(t, a["authorization_parameters"].IsSensitive())
-	// no attribute is renamed or removed
-	for _, n := range []string{"id", "project_id", "name", "description", "type", "server_url", "authorization_scheme", "authorization_parameters", "parameters"} {
-		assert.Contains(t, a, n)
 	}
 }
 
@@ -483,4 +468,37 @@ func TestGenericV2_DeleteErrorsAndAlreadyGone(t *testing.T) {
 	resp = &resource.DeleteResponse{}
 	r.Delete(context.Background(), resource.DeleteRequest{State: gv2StateOf(t, gv2Stored(t, types.SetNull(types.StringType)))}, resp)
 	assert.True(t, resp.Diagnostics.HasError())
+}
+
+// A project_id written in any form the validator accepts reaches the service in canonical form.
+func TestGenericV2_ProjectIDReachesTheServiceInCanonicalForm(t *testing.T) {
+	braced := "{" + strings.ToUpper(gv2Owner.String()) + "}"
+	hex32 := strings.ReplaceAll(gv2Owner.String(), "-", "")
+	for name, form := range map[string]string{"braced upper case": braced, "32 hex digits": hex32} {
+		t.Run(name, func(t *testing.T) {
+			r, se := gv2Resource(t)
+			stored := gv2Stored(t, types.SetNull(types.StringType))
+			stored.ProjectID = types.StringValue(form)
+
+			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, a serviceendpoint.GetServiceEndpointDetailsArgs) (*serviceendpoint.ServiceEndpoint, error) {
+					assert.Equal(t, gv2Owner.String(), *a.Project)
+					return nil, gv2NotFind
+				},
+			)
+			read := &resource.ReadResponse{State: gv2StateOf(t, stored)}
+			r.Read(context.Background(), resource.ReadRequest{State: gv2StateOf(t, stored)}, read)
+			require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
+
+			se.EXPECT().DeleteServiceEndpoint(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, a serviceendpoint.DeleteServiceEndpointArgs) error {
+					assert.Equal(t, []string{gv2Owner.String()}, *a.ProjectIds)
+					return nil
+				},
+			)
+			del := &resource.DeleteResponse{}
+			r.Delete(context.Background(), resource.DeleteRequest{State: gv2StateOf(t, stored)}, del)
+			require.False(t, del.Diagnostics.HasError(), "%v", del.Diagnostics)
+		})
+	}
 }

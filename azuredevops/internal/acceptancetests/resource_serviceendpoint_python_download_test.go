@@ -10,8 +10,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-const svcEpPythonDownloadEvidenceLabel = "acceptance-resource-serviceendpoint-python-download"
-
 // TestAccServiceEndpointPythonDownload_complete covers the betterado_serviceendpoint_python_download
 // resource end to end in the shared fixture project: a username and password
 // endpoint with a non-default description, idempotency, an update that renames
@@ -57,7 +55,6 @@ func TestAccServiceEndpointPythonDownload_complete(t *testing.T) {
 						}
 						return nil
 					}),
-					captureSvcEpEvidence(svcEpPythonDownloadEvidenceLabel, node),
 				),
 			},
 			{

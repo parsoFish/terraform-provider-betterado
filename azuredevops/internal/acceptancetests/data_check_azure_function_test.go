@@ -33,7 +33,8 @@ data "betterado_check_azure_function" "test" {
 				resource.TestCheckResourceAttrPair(data, "id", res, "id"),
 				resource.TestCheckResourceAttr(data, "display_name", displayName),
 				resource.TestCheckResourceAttr(data, "function_url", "https://contoso.example/api/other"),
-				resource.TestCheckResourceAttr(data, "function_key", "key-two"),
+				// the service echoes the key; a data source returns no secret value
+				resource.TestCheckNoResourceAttr(data, "function_key"),
 				resource.TestCheckResourceAttr(data, "method", "PUT"),
 				resource.TestCheckResourceAttr(data, "headers", "{\"Content-Type\":\"application/json\"}"),
 				resource.TestCheckResourceAttr(data, "query_parameters", "env=test"),

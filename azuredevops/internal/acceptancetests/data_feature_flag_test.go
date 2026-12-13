@@ -3,9 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -25,14 +25,20 @@ const featureFlagDataTestFeatureID = "ms.vss-releaseManagement-web.selective-art
 // project scope after the resource set it, and at organization scope (scope_name
 // and scope_value omitted).
 func TestAccFeatureFlagDataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	const (
 		projectNode = "data.betterado_feature_flag.project"
 		orgNode     = "data.betterado_feature_flag.organization"
 	)
-	resource.ParallelTest(t, resource.TestCase{
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("TF_ACC not set; skipping live acceptance test")
+	}
+	// The resource in the config adopts the feature; destroy must put its state back.
+	prior := featureFlagAccProjectPrior(t, featureFlagDataTestFeatureID)
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkFeatureFlagDestroyed,
+		CheckDestroy:             checkFeatureFlagDestroyed(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: hclFeatureFlagDataSource(),
@@ -90,7 +96,7 @@ func checkFeatureFlagDataSourceReadBack(tfNode string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building ADO client: %v", err)
 		}
-		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(clients.Ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
+		state, err := clients.FeatureManagementClient.GetFeatureStateForScope(context.Background(), featuremanagementapi.GetFeatureStateForScopeArgs{
 			FeatureId:  converter.String(attrs["feature_id"]),
 			UserScope:  converter.String("host"),
 			ScopeName:  converter.String(attrs["scope_name"]),
@@ -103,10 +109,6 @@ func checkFeatureFlagDataSourceReadBack(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/FeatureManagement/FeatureStates/host/%s/%s/%s?api-version=7.1-preview.1",
-			orgURL, attrs["scope_name"], attrs["scope_value"], attrs["feature_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-feature-flag", url, state)
 		return nil
 	}
 }

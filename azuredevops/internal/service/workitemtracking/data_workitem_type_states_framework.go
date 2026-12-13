@@ -26,7 +26,6 @@ type WorkItemTypeStatesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemTypeStatesDataSource returns the work item type states data source.
 func NewWorkItemTypeStatesDataSource() datasource.DataSource {
 	return &WorkItemTypeStatesDataSource{}
 }

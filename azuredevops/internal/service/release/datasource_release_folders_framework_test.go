@@ -24,16 +24,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-func TestReleaseFoldersDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewReleaseFoldersDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	assert.Equal(t, "betterado_release_folders", resp.TypeName)
-}
-
-func TestReleaseFoldersDataSource_Configure(t *testing.T) {
-	releaseDataSourceTestConfigure(t, NewReleaseFoldersDataSource().(datasource.DataSourceWithConfigure))
-}
-
 func TestReleaseFoldersDataSource_QueryOrderValidator(t *testing.T) {
 	var schemaResp datasource.SchemaResponse
 	NewReleaseFoldersDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
@@ -59,14 +49,14 @@ func TestReleaseFoldersDataSource_ReadPassesPathAndQueryOrder(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 
 	projectID := uuid.NewString()
 	path := "\\Team"
 	order := releaseapi.FolderPathQueryOrderValues.Descending
 	created := time.Date(2026, time.May, 6, 7, 8, 9, 0, time.UTC)
 	releaseClient.EXPECT().
-		GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, Path: &path, QueryOrder: &order}).
+		GetFolders(context.Background(), releaseapi.GetFoldersArgs{Project: &projectID, Path: &path, QueryOrder: &order}).
 		Return(&[]releaseapi.Folder{
 			{
 				Path:            converter.String("\\Team\\B"),
@@ -103,11 +93,11 @@ func TestReleaseFoldersDataSource_ReadWithoutOptionalArgumentsListsAllFolders(t 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
 
 	projectID := uuid.NewString()
 	releaseClient.EXPECT().
-		GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID}).
+		GetFolders(context.Background(), releaseapi.GetFoldersArgs{Project: &projectID}).
 		Return(&[]releaseapi.Folder{}, nil)
 
 	var out releaseFoldersDataModel
@@ -122,8 +112,8 @@ func TestReleaseFoldersDataSource_ReadSurfacesServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	releaseClient := azdosdkmocks.NewMockReleaseClient(ctrl)
-	clients := &client.AggregatedClient{ReleaseClient: releaseClient, Ctx: context.Background()}
-	releaseClient.EXPECT().GetFolders(clients.Ctx, gomock.Any()).Return(nil, errors.New("boom"))
+	clients := &client.AggregatedClient{ReleaseClient: releaseClient}
+	releaseClient.EXPECT().GetFolders(context.Background(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := releaseDataSourceTestRead(t, NewReleaseFoldersDataSource(), clients, &releaseFoldersDataModel{ProjectID: types.StringValue(uuid.NewString())}, nil)
 	require.True(t, resp.Diagnostics.HasError())

@@ -57,7 +57,7 @@ func (client *ClientImpl) ListSecurityRoleDefinitions(ctx context.Context, args 
 
 	queryParams := url.Values{}
 
-	locationId, _ := uuid.Parse("f4cc9a86-453c-48d2-b44d-d3bd5c105f4f")
+	locationId := uuid.MustParse("f4cc9a86-453c-48d2-b44d-d3bd5c105f4f")
 	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.1", routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
@@ -92,7 +92,7 @@ func (client *ClientImpl) ListSecurityRoleAssignments(ctx context.Context, args 
 
 	queryParams := url.Values{}
 
-	locationId, _ := uuid.Parse("9461c234-c84c-4ed2-b918-2f0f92ad0a35")
+	locationId := uuid.MustParse("9461c234-c84c-4ed2-b918-2f0f92ad0a35")
 	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.1", routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
@@ -211,7 +211,7 @@ func (client *ClientImpl) SetSecurityRoleAssignment(ctx context.Context, args *S
 		return marshalErr
 	}
 
-	locationId, _ := uuid.Parse("9461c234-c84c-4ed2-b918-2f0f92ad0a35")
+	locationId := uuid.MustParse("9461c234-c84c-4ed2-b918-2f0f92ad0a35")
 	_, err := client.Client.Send(ctx, http.MethodPut, locationId, "7.1-preview.1", routeValues, nil, bytes.NewReader(body), "application/json", "", nil)
 	if err != nil {
 		return err
@@ -254,7 +254,7 @@ func (client *ClientImpl) DeleteSecurityRoleAssignment(ctx context.Context, args
 		return marshalErr
 	}
 
-	locationId, _ := uuid.Parse("9461c234-c84c-4ed2-b918-2f0f92ad0a35")
+	locationId := uuid.MustParse("9461c234-c84c-4ed2-b918-2f0f92ad0a35")
 	_, err := client.Client.Send(ctx, http.MethodPatch, locationId, "7.1-preview.1", routeValues, nil, bytes.NewReader(body), "application/json", "", nil)
 	if err != nil {
 		return err

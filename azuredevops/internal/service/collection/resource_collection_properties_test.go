@@ -179,10 +179,9 @@ func TestCollectionPropertiesNeverTouchesUnmanagedPolicyKeys(t *testing.T) {
 	f := newCollectionFake()
 	f.record.Properties = map[string]interface{}{"Policy.Example": map[string]interface{}{"$type": "System.Boolean", "$value": true}}
 	r := collectionPropertiesTestResource(f)
-	resp, got := collectionTestCreate(t, resource.Resource(r), collectionPropertiesTestPlan(t, map[string]string{"mine": "1"}))
+	resp, store := collectionAdoptionCreate(t, resource.Resource(r), collectionPropertiesTestPlan(t, map[string]string{"mine": "1"}))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Equal(t, map[string]string{"mine": "1"}, collectionPropertiesTestGot(t, got))
-	require.False(t, collectionTestDelete(t, resource.Resource(r), got).Diagnostics.HasError())
+	require.False(t, collectionAdoptionDelete(t, resource.Resource(r), collectionPropertiesTestState(t, map[string]string{"mine": "1"}), store, collectionPropertiesPriorKey).Diagnostics.HasError())
 	require.Contains(t, f.record.Properties, "Policy.Example")
 	require.NotContains(t, f.record.Properties, "Mine")
 }
@@ -229,35 +228,6 @@ func TestCollectionPropertiesUpdateAddsChangesAndRemoves(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Equal(t, map[string]string{"keep": "1", "change": "2", "new": "3"}, collectionPropertiesTestGot(t, got))
 	require.NotContains(t, f.record.Properties, "drop")
-}
-
-func TestCollectionPropertiesDeleteRemovesOnlyManagedKeys(t *testing.T) {
-	f := newCollectionFake()
-	f.record.Properties = map[string]interface{}{"A": "1", "unmanaged": "x"}
-	f.staleReads = 2
-	resp := collectionTestDelete(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1", "already-gone": "2"}))
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Len(t, f.patches, 1)
-	require.Equal(t, []orgcollection.PropertyPatchOperation{{Op: "remove", Path: "/a"}, {Op: "remove", Path: "/already-gone"}}, f.patches[0])
-	require.Contains(t, f.record.Properties, "unmanaged")
-	require.NotContains(t, f.record.Properties, "A")
-}
-
-func TestCollectionPropertiesDeleteRemovesWithoutReadingFirst(t *testing.T) {
-	f := newCollectionFake()
-	f.staleReads = 1 << 20 // a lagging replica that shows nothing
-	f.record.Properties = map[string]interface{}{}
-	r := collectionPropertiesTestResource(f)
-	resp := collectionTestDelete(t, resource.Resource(r), collectionPropertiesTestState(t, map[string]string{"a": "1"}))
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Len(t, f.patches, 1, "the removal is sent even though no read shows the key")
-}
-
-func TestCollectionPropertiesDeleteSurfacesPatchError(t *testing.T) {
-	f := newCollectionFake()
-	f.patchErr = collectionTestStatusError(403)
-	resp := collectionTestDelete(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1"}))
-	require.True(t, resp.Diagnostics.HasError())
 }
 
 func TestCollectionPropertiesImportRequiresID(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseorgsettings"
 )
 
@@ -25,8 +26,8 @@ const releaseOrgPipelineSettingsOriginalKey = "original_org_enforce_job_auth_sco
 // still return the old value. releaseOrgPipelineSettingsApply trusts the write's own
 // response and polls the read only when that response does not carry the value sent.
 var (
-	releaseOrgPipelineSettingsSettleTimeout  = 30 * time.Second
-	releaseOrgPipelineSettingsSettleInterval = time.Second
+	releaseOrgPipelineSettingsSettleTimeout  time.Duration // zero: the retry package's default
+	releaseOrgPipelineSettingsSettleInterval time.Duration // zero: the retry package's default
 )
 
 // releaseOrgPipelineSettingsModel is the tfsdk model of the resource and the data
@@ -84,30 +85,31 @@ func releaseOrgPipelineSettingsApply(ctx context.Context, c releaseorgsettings.C
 		return &settled, nil
 	}
 
-	deadline := time.Now().Add(releaseOrgPipelineSettingsSettleTimeout)
 	var last *releaseapi.OrgPipelineReleaseSettings
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("the service to apply org_enforce_job_auth_scope = %t", *enforce),
+		Timeout:  releaseOrgPipelineSettingsSettleTimeout,
+		Interval: releaseOrgPipelineSettingsSettleInterval,
+	}, func(context.Context) (*releaseapi.OrgPipelineReleaseSettings, bool, error) {
 		got, err := c.GetOrgPipelineReleaseSettings(ctx)
 		if err != nil {
-			if last == nil { // the write went through: report that, with what it returned
-				last = releaseOrgPipelineSettingsWritten(written)
-			}
-			return last, fmt.Errorf("reading the release pipeline settings after writing them: %w", err)
+			return nil, false, err
 		}
 		last = got
-		if got.OrgEnforceJobAuthScope != nil && *got.OrgEnforceJobAuthScope == *enforce {
-			return got, nil
+		return got, got.OrgEnforceJobAuthScope != nil && *got.OrgEnforceJobAuthScope == *enforce, nil
+	})
+	if err != nil {
+		if last == nil { // the write went through: report that, with what it returned
+			last = releaseOrgPipelineSettingsWritten(written)
 		}
-		if !time.Now().Before(deadline) {
-			return last, fmt.Errorf("the service did not apply org_enforce_job_auth_scope = %t within %s; an organization policy may pin the setting",
-				*enforce, releaseOrgPipelineSettingsSettleTimeout)
+		if retry.IsTimeout(err) {
+			return last, retry.Describe(err, func(t *retry.TimeoutError) string {
+				return fmt.Sprintf("the service did not apply org_enforce_job_auth_scope = %t within %s; an organization policy may pin the setting", *enforce, t.Timeout)
+			})
 		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(releaseOrgPipelineSettingsSettleInterval):
-		}
+		return last, fmt.Errorf("reading the release pipeline settings after writing them: %w", err)
 	}
+	return got, nil
 }
 
 // releaseOrgPipelineSettingsWritten is what a write's response reported, never nil.

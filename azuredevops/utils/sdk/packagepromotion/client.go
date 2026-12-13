@@ -21,6 +21,8 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pypiapi"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/universal"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Protocol names a package ecosystem as the feed API spells it (protocolType).
@@ -89,7 +91,7 @@ func (c *ClientImpl) AddToView(ctx context.Context, args ViewArgs) error {
 		return err
 	}
 	op := webapi.OperationValues.Add
-	patch := &webapi.JsonPatchOperation{Op: &op, Path: ptr(viewsPatchPath), Value: args.ViewID}
+	patch := &webapi.JsonPatchOperation{Op: &op, Path: converter.String(viewsPatchPath), Value: args.ViewID}
 	project := nilIfEmpty(args.Project)
 
 	switch args.Protocol {
@@ -214,8 +216,6 @@ func ignoreEmptyResponse(err error) error {
 	}
 	return err
 }
-
-func ptr(s string) *string { return &s }
 
 func nilIfEmpty(s string) *string {
 	if s == "" {

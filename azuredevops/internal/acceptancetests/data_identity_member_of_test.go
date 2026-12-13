@@ -51,7 +51,6 @@ func TestAccIdentityMemberOfDataSource_basic(t *testing.T) {
 					// a group the member does not belong to
 					resource.TestCheckResourceAttr(other, "is_member_of", "false"),
 					resource.TestCheckResourceAttr(other, "member_of.#", "0"),
-					identityAccCaptureEvidence("acceptance-data-identity-member-of", "betterado_group.container"),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

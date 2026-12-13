@@ -34,7 +34,6 @@ func TestAccBranchPolicyMergeTypes_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "created_by"),
 					resource.TestMatchResourceAttr(node, "created_date", regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T`)),
 					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "false"),
-					captureMergeTypesPolicyEvidence(node),
 				),
 			}, {
 				// Idempotency: the same config plans no change.

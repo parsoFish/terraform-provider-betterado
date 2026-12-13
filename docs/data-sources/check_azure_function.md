@@ -3,12 +3,12 @@
 page_title: "betterado_check_azure_function Data Source - betterado"
 subcategory: ""
 description: |-
-  Reads an Invoke Azure Function check configured on a pipeline resource.
+  Reads an Invoke Azure Function check configured on a pipeline resource. The function key the service returns for the check is not read: no data source returns a secret value.
 ---
 
 # betterado_check_azure_function (Data Source)
 
-Reads an Invoke Azure Function check configured on a pipeline resource.
+Reads an Invoke Azure Function check configured on a pipeline resource. The function key the service returns for the check is not read: no data source returns a secret value.
 
 ## Example Usage
 
@@ -40,9 +40,8 @@ output "function_url" {
 - `body` (String) The request body.
 - `completion_event` (String) `Callback` or `ApiResponse`.
 - `display_name` (String) The name shown for the check.
-- `function_key` (String, Sensitive) The function key, when the service returns it.
 - `function_url` (String) The URL of the Azure Function.
-- `headers` (String) The request headers, as a JSON object.
+- `headers` (String) The request headers, as a JSON object. The service stores and returns them in clear text, so they are shown in state: a credential does not belong here (see `function_key` and `variable_group_name` of the resource).
 - `method` (String) The HTTP method of the request.
 - `query_parameters` (String) The query string appended to the function URL.
 - `retry_interval` (Number) The minutes between evaluations while the check has not passed.

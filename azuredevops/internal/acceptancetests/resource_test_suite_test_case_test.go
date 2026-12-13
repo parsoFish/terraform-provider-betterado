@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -84,7 +85,7 @@ func testSuiteTestCaseAccEntry(attrs map[string]string) (*testplan.TestCase, err
 		return nil, fmt.Errorf("suite_id %q: %w", attrs["suite_id"], err)
 	}
 	projectID, testCaseID := attrs["project_id"], attrs["test_case_id"]
-	list, err := clients.TestPlanClient.GetTestCase(clients.Ctx, testplan.GetTestCaseArgs{
+	list, err := clients.TestPlanClient.GetTestCase(context.Background(), testplan.GetTestCaseArgs{
 		Project: &projectID, PlanId: &planID, SuiteId: &suiteID, TestCaseId: &testCaseID,
 	})
 	if err != nil {
@@ -130,10 +131,6 @@ func testSuiteTestCaseAccCheckLive(tfNode string, configurations int) resource.T
 			sort.Ints(ids)
 			return fmt.Errorf("the service holds configurations %v, want %d of them", ids, configurations)
 		}
-		attrs := res.Primary.Attributes
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Plans/%s/Suites/%s/TestCase/%s?api-version=7.1-preview.3",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], attrs["plan_id"], attrs["suite_id"], attrs["test_case_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-test-suite-test-case", url, entry)
 		return nil
 	}
 }

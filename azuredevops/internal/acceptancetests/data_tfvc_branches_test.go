@@ -4,12 +4,9 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -53,22 +50,8 @@ data "betterado_tfvc_branches" "everything" {}
 					resource.TestCheckResourceAttr(byScope, "branches.#", "0"),
 					resource.TestCheckResourceAttr(everything, "id", "all"),
 					resource.TestCheckResourceAttrSet(everything, "branches.#"),
-					captureTfvcEvidence("acceptance-data-tfvc-branches", "_apis/tfvc/branches?api-version=7.1", byProject),
 				),
 			},
 		},
 	})
-}
-
-// captureTfvcEvidence records the request a data source made and what it read.
-func captureTfvcEvidence(label, route, node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/" + SharedFixtureProjectName + "/" + route
-		_ = testutils.CaptureLiveEvidence(label, url, rs.Primary.Attributes)
-		return nil
-	}
 }

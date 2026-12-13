@@ -3,14 +3,12 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -79,6 +77,12 @@ func TestAccGitPermissions_lifecycle(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclGitPermissionsRepo(repoName, "", `CreateTag  = "deny"`, `ManageNote = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }
@@ -140,6 +144,12 @@ func TestAccGitPermissions_branch(t *testing.T) {
 				ResourceName:      gitPermissionsAccNode,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclGitPermissionsRepo(repoName, `branch_name = "master"`, `ForcePush = "deny"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				// The same branch written with its refs/heads/ prefix is the same token:
@@ -239,8 +249,8 @@ func gitPermissionsLiveACE(s *terraform.State, tfNode string) (*securityhelper.P
 	if err != nil {
 		return nil, "", "", err
 	}
-	ns, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.GitRepositories,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	ns, err := securityhelper.NewSecurityNamespace(context.Background(), clients, securityhelper.SecurityNamespaceIDValues.GitRepositories,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -268,23 +278,9 @@ func checkGitPermissionsLive(tfNode string, want map[string]string) resource.Tes
 					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
 				}
 			}
-			captureGitPermissionsEvidence(token, principal, details)
 			return nil
 		})
 	}
-}
-
-// captureGitPermissionsEvidence persists the real ACL GET as live evidence, once.
-func captureGitPermissionsEvidence(token, _ string, details *securityhelper.PrincipalACEDetails) {
-	gitPermissionsEvidenceOnce.Do(func() { captureGitPermissionsEvidenceNow(token, details) })
-}
-
-var gitPermissionsEvidenceOnce sync.Once
-
-func captureGitPermissionsEvidenceNow(token string, details *securityhelper.PrincipalACEDetails) {
-	url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), gitPermissionsAccNamespace, token)
-	_ = testutils.CaptureLiveEvidence("acceptance-resource-git-permissions", url, details)
 }
 
 // checkGitPermissionsCleared is the CheckDestroy of the tests above: the resource clears

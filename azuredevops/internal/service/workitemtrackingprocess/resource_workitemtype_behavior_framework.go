@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -23,6 +25,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -35,8 +39,8 @@ var (
 // the service to serve an association it has just accepted. The interval is a
 // variable so unit tests do not sleep.
 var (
-	witTypeBehaviorPollTimeout  = 60 * time.Second
-	witTypeBehaviorPollInterval = 2 * time.Second
+	witTypeBehaviorPollTimeout  = retry.DefaultTimeout
+	witTypeBehaviorPollInterval time.Duration // zero: the retry package's default
 )
 
 type workItemTypeBehaviorResource struct {
@@ -79,7 +83,7 @@ func (r *workItemTypeBehaviorResource) Schema(_ context.Context, _ resource.Sche
 			"process_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the process. Changing it forces a new association.",
-				Validators:  []validator.String{processUUIDValidator},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -136,9 +140,10 @@ func (r *workItemTypeBehaviorResource) Configure(_ context.Context, req resource
 	r.client = c
 }
 
-func witTypeBehaviorKeyOf(m workItemTypeBehaviorResourceModel) witTypeBehaviorKey {
+func witTypeBehaviorKeyOf(m workItemTypeBehaviorResourceModel, process *uuid.UUID) witTypeBehaviorKey {
 	return witTypeBehaviorKey{
 		processID:    m.ProcessID.ValueString(),
+		process:      process,
 		workItemType: m.WorkItemTypeID.ValueString(),
 		behavior:     m.BehaviorRefName.ValueString(),
 	}
@@ -190,27 +195,29 @@ const witTypeBehaviorConsecutiveReads = 2
 // witTypeBehaviorSettled polls the association until the service serves it with
 // the wanted default flag (any flag when wantDefault is null or unknown).
 func (r *workItemTypeBehaviorResource) witTypeBehaviorSettled(ctx context.Context, key witTypeBehaviorKey, wantDefault types.Bool) (*workitemtrackingprocess.WorkItemTypeBehavior, error) {
-	res, err := pollUntilConsistent(ctx, witTypeBehaviorPollTimeout, witTypeBehaviorPollInterval, witTypeBehaviorConsecutiveReads, func() (interface{}, string, error) {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:      "the work item type behavior association to be served",
+		Timeout:   retry.Bound(witTypeBehaviorPollTimeout), // zero (a test's way to say "do not wait") is one read, not the default
+		Interval:  witTypeBehaviorPollInterval,
+		Stable:    witTypeBehaviorConsecutiveReads,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*workitemtrackingprocess.WorkItemTypeBehavior, bool, error) {
 		got, err := r.client.WorkItemTrackingProcessClient.GetBehaviorForWorkItemType(ctx, key.getArgs())
 		if err != nil {
-			if utils.ResponseWasNotFound(err) {
-				return nil, "pending", nil
-			}
-			return nil, "", err
+			return nil, false, err
 		}
 		if got == nil {
-			return nil, "pending", nil
+			return nil, false, nil
 		}
 		if !wantDefault.IsNull() && !wantDefault.IsUnknown() && (got.IsDefault == nil || *got.IsDefault != wantDefault.ValueBool()) {
-			return nil, "pending", nil
+			return got, false, nil
 		}
-		return got, "consistent", nil
+		return got, true, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	got, ok := res.(*workitemtrackingprocess.WorkItemTypeBehavior)
-	if !ok || got == nil {
+	if got == nil {
 		return nil, errors.New("association not returned by the service")
 	}
 	return got, nil
@@ -226,10 +233,14 @@ func (r *workItemTypeBehaviorResource) Create(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	key := witTypeBehaviorKeyOf(plan)
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
+	key := witTypeBehaviorKeyOf(plan, processUUID)
 
 	created, err := r.client.WorkItemTrackingProcessClient.AddBehaviorToWorkItemType(ctx, workitemtrackingprocess.AddBehaviorToWorkItemTypeArgs{
-		ProcessId:              converter.UUID(key.processID),
+		ProcessId:              key.process,
 		WitRefNameForBehaviors: converter.String(key.workItemType),
 		Behavior:               witTypeBehaviorBody(key, plan.IsDefault),
 	})
@@ -263,7 +274,11 @@ func (r *workItemTypeBehaviorResource) Read(ctx context.Context, req resource.Re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	key := witTypeBehaviorKeyOf(state)
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), state.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
+	key := witTypeBehaviorKeyOf(state, processUUID)
 
 	got, err := r.client.WorkItemTrackingProcessClient.GetBehaviorForWorkItemType(ctx, key.getArgs())
 	if err != nil {
@@ -293,10 +308,14 @@ func (r *workItemTypeBehaviorResource) Update(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	key := witTypeBehaviorKeyOf(plan)
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
+	key := witTypeBehaviorKeyOf(plan, processUUID)
 
 	updated, err := r.client.WorkItemTrackingProcessClient.UpdateBehaviorToWorkItemType(ctx, workitemtrackingprocess.UpdateBehaviorToWorkItemTypeArgs{
-		ProcessId:              converter.UUID(key.processID),
+		ProcessId:              key.process,
 		WitRefNameForBehaviors: converter.String(key.workItemType),
 		Behavior:               witTypeBehaviorBody(key, plan.IsDefault),
 	})
@@ -326,7 +345,11 @@ func (r *workItemTypeBehaviorResource) Delete(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	key := witTypeBehaviorKeyOf(state)
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), state.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
+	key := witTypeBehaviorKeyOf(state, processUUID)
 
 	if err := r.client.WorkItemTrackingProcessClient.RemoveBehaviorFromWorkItemType(ctx, key.removeArgs()); err != nil {
 		if utils.ResponseWasNotFound(err) {

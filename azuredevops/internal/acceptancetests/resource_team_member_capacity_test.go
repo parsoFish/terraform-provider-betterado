@@ -10,11 +10,18 @@ import (
 )
 
 func TestAccTeamMemberCapacity_basic(t *testing.T) {
-	resource.ParallelTest(t, resource.TestCase{
+	testutils.LockSharedObjects(t)
+	var prior teamMemberCapacityAccPrior
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             teamMemberCapacityAccCheckDestroyed,
+		CheckDestroy:             teamMemberCapacityAccCheckRestored(&prior),
 		Steps: []resource.TestStep{
+			// Record what the member holds before the resource adopts it.
+			{
+				Config: teamMemberCapacityAccBase("Iteration 1"),
+				Check:  teamMemberCapacityAccRecordPrior(t, &prior),
+			},
 			{
 				Config: hclTeamMemberCapacityAcc("Iteration 1", `
   activities = [
@@ -32,7 +39,6 @@ func TestAccTeamMemberCapacity_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(teamMemberCapacityAccNode, "team_member.descriptor"),
 					resource.TestCheckResourceAttr(teamMemberCapacityAccNode, "team_member.is_deleted_in_origin", "false"),
 					teamMemberCapacityAccLiveActivities(teamMemberCapacityAccNode, "Development=6.5", "Testing=2"),
-					teamMemberCapacityAccEvidence(teamMemberCapacityAccNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
@@ -81,6 +87,8 @@ func TestAccTeamMemberCapacity_basic(t *testing.T) {
 // TestAccTeamMemberCapacity_daysOff sets days off with the activities, changes
 // them, and then clears both.
 func TestAccTeamMemberCapacity_daysOff(t *testing.T) {
+	testutils.LockSharedObjects(t)
+	var prior teamMemberCapacityAccPrior
 	first := `
   activities = [
     { name = "Development", capacity_per_day = 4 },
@@ -96,11 +104,16 @@ func TestAccTeamMemberCapacity_daysOff(t *testing.T) {
     { start = "2026-12-14T00:00:00Z", end = "2026-12-15T00:00:00Z" },
     { start = "2026-12-21T00:00:00Z", end = "2026-12-22T00:00:00Z" },
   ]`
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             teamMemberCapacityAccCheckDestroyed,
+		CheckDestroy:             teamMemberCapacityAccCheckRestored(&prior),
 		Steps: []resource.TestStep{
+			// Record what the member holds before the resource adopts it.
+			{
+				Config: teamMemberCapacityAccBase("Iteration 3"),
+				Check:  teamMemberCapacityAccRecordPrior(t, &prior),
+			},
 			{
 				Config: hclTeamMemberCapacityAcc("Iteration 3", first),
 				Check: resource.ComposeTestCheckFunc(

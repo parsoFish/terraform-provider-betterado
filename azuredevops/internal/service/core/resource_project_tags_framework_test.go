@@ -36,7 +36,7 @@ func projectTagsTestProps(names ...string) *[]adocore.ProjectProperty {
 func projectTagsTestResource(t *testing.T) (*ProjectTagsResource, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &ProjectTagsResource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}, mock
+	return &ProjectTagsResource{client: &client.AggregatedClient{CoreClient: mock}}, mock
 }
 
 func projectTagsTestState(t *testing.T, id uuid.UUID, tags ...string) (tfsdk.State, tftypes.Value) {
@@ -119,7 +119,7 @@ func TestProjectTagsResource_CreateWaitsOutStaleReads(t *testing.T) {
 		return nil
 	})
 	gomock.InOrder(
-		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(projectTagsTestProps(), nil).Times(2),
+		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(projectTagsTestProps(), nil).Times(3), // once before the write
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(projectTagsTestProps(projectTagsKeyPrefix+"a"), nil).Times(2),
 	)
 
@@ -136,6 +136,41 @@ func TestProjectTagsResource_CreateWaitsOutStaleReads(t *testing.T) {
 	var got projectTagsModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
 	assert.Equal(t, 1, len(got.Tags.Elements()))
+}
+
+// A create only adds tags, so over tags it does not name it could never read back as planned:
+// it must say so at once and write nothing.
+func TestProjectTagsResource_CreateRefusesOtherTags(t *testing.T) {
+	converge, unmanaged := defaultProjectTagsConverge, projectTagsUnmanagedTimeout
+	defaultProjectTagsConverge = teamConvergeConfig{timeout: time.Second, interval: time.Millisecond, stableReads: 2}
+	projectTagsUnmanagedTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { defaultProjectTagsConverge, projectTagsUnmanagedTimeout = converge, unmanaged })
+
+	create := func(r *ProjectTagsResource) *resource.CreateResponse {
+		state, _ := projectTagsTestState(t, testProjectID, "a")
+		resp := &resource.CreateResponse{State: tfsdk.State{Schema: state.Schema, Raw: tftypes.NewValue(state.Schema.Type().TerraformType(context.Background()), nil)}}
+		r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: state.Schema, Raw: state.Raw}}, resp)
+		return resp
+	}
+	other, planned := projectTagsTestProps(projectTagsKeyPrefix+"a", projectTagsKeyPrefix+"other"), projectTagsTestProps(projectTagsKeyPrefix+"a")
+
+	t.Run("a tag that stays is an error and nothing is written", func(t *testing.T) {
+		r, mock := projectTagsTestResource(t)
+		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(other, nil).MinTimes(1)
+		resp := create(r)
+		require.True(t, resp.Diagnostics.HasError())
+		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "also has: other.")
+	})
+	t.Run("a tag just removed is waited out", func(t *testing.T) {
+		r, mock := projectTagsTestResource(t)
+		gomock.InOrder(
+			mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(other, nil),
+			mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(planned, nil).MinTimes(1),
+		)
+		mock.EXPECT().SetProjectProperties(gomock.Any(), gomock.Any()).Return(nil)
+		resp := create(r)
+		assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	})
 }
 
 func TestWaitForProjectTags_TimesOutWithAClearError(t *testing.T) {
@@ -175,7 +210,7 @@ func TestProjectTagsDataSource_Read(t *testing.T) {
 
 	t.Run("returns the tags", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectTagsDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectTagsDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a adocore.GetProjectPropertiesArgs) (*[]adocore.ProjectProperty, error) {
 			assert.Equal(t, []string{projectTagsKeyPrefix + "*"}, *a.Keys)
 			return projectTagsTestProps(projectTagsKeyPrefix+"x", projectTagsKeyPrefix+"y"), nil
@@ -194,7 +229,7 @@ func TestProjectTagsDataSource_Read(t *testing.T) {
 
 	t.Run("a missing project is an error", func(t *testing.T) {
 		mock := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-		ds := &ProjectTagsDataSource{client: &client.AggregatedClient{CoreClient: mock, Ctx: context.Background()}}
+		ds := &ProjectTagsDataSource{client: &client.AggregatedClient{CoreClient: mock}}
 		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(nil, notFoundErr())
 		resp := &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(rawType, nil)}}
 		ds.Read(context.Background(), datasource.ReadRequest{Config: config(testProjectID.String())}, resp)

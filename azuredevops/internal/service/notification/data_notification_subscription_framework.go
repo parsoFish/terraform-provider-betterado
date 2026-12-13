@@ -228,7 +228,7 @@ func (d *notificationSubscriptionDataSource) Read(ctx context.Context, req datas
 	}
 
 	id := model.ID.ValueString()
-	sub, err := d.client.NotificationClient.GetSubscription(d.client.Ctx, notificationapi.GetSubscriptionArgs{
+	sub, err := d.client.NotificationClient.GetSubscription(ctx, notificationapi.GetSubscriptionArgs{
 		SubscriptionId: &id,
 		QueryFlags:     notifSubQueryFlags(model.QueryFlags),
 	})
@@ -276,7 +276,6 @@ func flattenNotificationSubscriptionData(sub *notificationapi.NotificationSubscr
 		}
 	}
 
-	// Subscriber
 	if sub.Subscriber != nil && sub.Subscriber.Id != nil {
 		model.SubscriberID = types.StringValue(*sub.Subscriber.Id)
 	}
@@ -287,7 +286,6 @@ func flattenNotificationSubscriptionData(sub *notificationapi.NotificationSubscr
 		model.ProjectID = types.StringValue(sub.Scope.Id.String())
 	}
 
-	// Status
 	if sub.Status != nil {
 		model.Status = types.StringValue(string(*sub.Status))
 	}

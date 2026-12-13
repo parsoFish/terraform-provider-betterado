@@ -91,7 +91,7 @@ func newDeploymentGroupTestResource(t *testing.T) (*DeploymentGroupResource, *az
 	ctrl := gomock.NewController(t)
 	agent := azdosdkmocks.NewMockTaskagentClient(ctrl)
 	return &DeploymentGroupResource{
-		client:         &client.AggregatedClient{TaskAgentClient: agent, Ctx: context.Background()},
+		client:         &client.AggregatedClient{TaskAgentClient: agent},
 		settleInterval: time.Millisecond,
 		settleTimeout:  250 * time.Millisecond,
 	}, agent

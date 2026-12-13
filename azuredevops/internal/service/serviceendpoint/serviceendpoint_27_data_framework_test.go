@@ -40,7 +40,7 @@ func se27DataCases() []se27DataCase {
 		{
 			name: "appcenter", newDS: NewServiceEndpointAppCenterDataSource,
 			setClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointAppCenterDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "vsmobilecenter", endpoint: byName["appcenter"].response,
 			wantValues:   map[string]string{"service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "ep-name", "description": "ep description", "url": "https://api.appcenter.ms/v0.1"},
@@ -49,7 +49,7 @@ func se27DataCases() []se27DataCase {
 		{
 			name: "aws_terraform", newDS: NewServiceEndpointAwsTerraformDataSource,
 			setClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointAwsTerraformDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "AWSServiceEndpoint", endpoint: byName["aws_terraform"].response,
 			wantValues:   map[string]string{"service_endpoint_id": importTestEndpointID.String(), "url": "https://s3.amazonaws.com/", "access_key_id": "AKIAEXAMPLE", "region": "eu-west-1"},
@@ -58,7 +58,7 @@ func se27DataCases() []se27DataCase {
 		{
 			name: "azure_classic", newDS: NewServiceEndpointAzureClassicDataSource,
 			setClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointAzureClassicDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "azure", includeFailed: true, endpoint: byName["azure_classic basic"].response,
 			wantValues: map[string]string{
@@ -70,7 +70,7 @@ func se27DataCases() []se27DataCase {
 		{
 			name: "cargo", newDS: NewServiceEndpointCargoDataSource,
 			setClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointCargoDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "externalcargorepository", endpoint: byName["cargo basic"].response,
 			wantValues:   map[string]string{"service_endpoint_id": importTestEndpointID.String(), "url": "https://crates.example.com/index", "username": "alice"},
@@ -79,7 +79,7 @@ func se27DataCases() []se27DataCase {
 		{
 			name: "azuredevops_workload_identity", newDS: NewServiceEndpointAzureDevOpsWorkloadIdentityDataSource,
 			setClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointAzureDevOpsWorkloadIdentityDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "workloadidentityuser", includeFailed: true, endpoint: byName["azuredevops_workload_identity"].response,
 			wantValues: map[string]string{
@@ -198,7 +198,7 @@ func TestServiceEndpoint27DataSource_ReadByIDAndName(t *testing.T) {
 func TestServiceEndpoint27DataSource_WorkloadIdentityFlags(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(se27DataCases()[4].endpoint(), nil)
-	ds := &ServiceEndpointAzureDevOpsWorkloadIdentityDataSource{client: agg}
+	ds := endpointDataSourceWithClient(serviceEndpointAzureDevOpsWorkloadIdentitySpec(), agg)
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.True(t, se27BoolAttr(t, resp.State, "is_draft").ValueBool())
@@ -208,7 +208,7 @@ func TestServiceEndpoint27DataSource_WorkloadIdentityFlags(t *testing.T) {
 	(*bad.Data)["isAutoFICCreationFailed"] = "perhaps"
 	se2, _, agg2 := newImportMocks(t)
 	se2.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(bad, nil)
-	resp = readDS(t, &ServiceEndpointAzureDevOpsWorkloadIdentityDataSource{client: agg2}, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
+	resp = readDS(t, endpointDataSourceWithClient(serviceEndpointAzureDevOpsWorkloadIdentitySpec(), agg2), map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "not a boolean")
 }

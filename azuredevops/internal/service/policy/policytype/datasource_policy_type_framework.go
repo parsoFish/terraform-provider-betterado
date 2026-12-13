@@ -85,7 +85,7 @@ func (d *PolicyTypeDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	}
 	projectID := model.ProjectID.ValueString()
 
-	pt, err := d.client.PolicyClient.GetPolicyType(d.client.Ctx, policy.GetPolicyTypeArgs{
+	pt, err := d.client.PolicyClient.GetPolicyType(ctx, policy.GetPolicyTypeArgs{
 		Project: &projectID,
 		TypeId:  &typeID,
 	})

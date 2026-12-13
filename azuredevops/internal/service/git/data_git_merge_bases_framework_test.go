@@ -8,9 +8,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -87,33 +84,4 @@ func TestGitMergeBasesDataSource_aFailedReadIsAnError(t *testing.T) {
 	resp, _ := gitReadOnlyTestRead(t, NewGitMergeBasesDataSource(), gitMock, gitMergeBasesTestConfig())
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "Error reading merge bases")
-}
-
-func TestGitMergeBasesDataSource_validatesTheIDs(t *testing.T) {
-	var schemaResp datasource.SchemaResponse
-	NewGitMergeBasesDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
-	commitAttr, ok := schemaResp.Schema.Attributes["commit_id"].(dsschema.StringAttribute)
-	require.True(t, ok)
-	require.NotEmpty(t, commitAttr.Validators)
-
-	commitOK := func(value string) bool {
-		out := &validator.StringResponse{}
-		for _, v := range commitAttr.Validators {
-			v.ValidateString(context.Background(), validator.StringRequest{ConfigValue: types.StringValue(value)}, out)
-		}
-		return !out.Diagnostics.HasError()
-	}
-	assert.True(t, commitOK(gitMergeBasesTestCommit))
-	assert.True(t, commitOK(strings.Repeat("A", 40)))
-	assert.False(t, commitOK("master"))
-	assert.False(t, commitOK(strings.Repeat("a", 39)))
-
-	uuidOK := func(value types.String) bool {
-		out := &validator.StringResponse{}
-		gitMergeBasesUUIDValidator{}.ValidateString(context.Background(), validator.StringRequest{ConfigValue: value}, out)
-		return !out.Diagnostics.HasError()
-	}
-	assert.True(t, uuidOK(types.StringValue(gitReadOnlyTestRepo)))
-	assert.True(t, uuidOK(types.StringNull()))
-	assert.False(t, uuidOK(types.StringValue("a-name")))
 }

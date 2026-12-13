@@ -11,9 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -44,7 +42,7 @@ func serviceEndpoint15ResourceCases() []serviceEndpoint15ResourceCase {
 			name:        "azure_service_bus",
 			newResource: NewServiceEndpointAzureServiceBusResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAzureServiceBusResource).client = c
+				r.(*endpointResource).client = c
 			},
 			scheme: "None",
 			endpoint: &serviceendpoint.ServiceEndpoint{
@@ -70,7 +68,7 @@ func serviceEndpoint15ResourceCases() []serviceEndpoint15ResourceCase {
 			name:        "dockerregistry",
 			newResource: NewServiceEndpointDockerRegistryResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointDockerRegistryResource).client = c
+				r.(*endpointResource).client = c
 			},
 			scheme: "UsernamePassword",
 			endpoint: &serviceendpoint.ServiceEndpoint{
@@ -100,13 +98,6 @@ func serviceEndpoint15ResourceCases() []serviceEndpoint15ResourceCase {
 				"registry_type":         "Others",
 			},
 		},
-	}
-}
-
-func TestServiceEndpoint15_ImplementsImportState(t *testing.T) {
-	for _, tc := range serviceEndpoint15ResourceCases() {
-		_, ok := tc.newResource().(resource.ResourceWithImportState)
-		assert.True(t, ok, tc.name)
 	}
 }
 
@@ -162,50 +153,6 @@ func TestServiceEndpoint15_ImportResolvesProjectNameAndRejectsBadInput(t *testin
 	}
 }
 
-func TestServiceEndpoint15_ReadRemovesDeletedEndpoint(t *testing.T) {
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	for _, tc := range serviceEndpoint15ResourceCases() {
-		for name, result := range map[string]struct {
-			ep  *serviceendpoint.ServiceEndpoint
-			err error
-		}{
-			"404":        {err: notFound},
-			"empty body": {ep: nil},
-		} {
-			t.Run(tc.name+"/"+name, func(t *testing.T) {
-				se, _, agg := newImportMocks(t)
-				se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
-				r := tc.newResource()
-				tc.setClient(r, agg)
-				imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-				require.False(t, imp.Diagnostics.HasError())
-
-				read := runReadFrom(t, r, imp.State)
-				require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
-				assert.True(t, read.State.Raw.IsNull(), "a deleted endpoint must be removed from state")
-			})
-		}
-	}
-}
-
-func TestServiceEndpoint15_ReadReturnsOtherErrors(t *testing.T) {
-	for _, tc := range serviceEndpoint15ResourceCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
-				Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
-			r := tc.newResource()
-			tc.setClient(r, agg)
-			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
-			require.False(t, imp.Diagnostics.HasError())
-
-			read := runReadFrom(t, r, imp.State)
-			assert.True(t, read.Diagnostics.HasError(), "a 500 must be a diagnostic, never treated as gone")
-			assert.False(t, read.State.Raw.IsNull())
-		})
-	}
-}
-
 // ── data sources ──────────────────────────────────────────────────────────────
 
 type serviceEndpoint15DataCase struct {
@@ -225,7 +172,7 @@ func serviceEndpoint15DataCases() []serviceEndpoint15DataCase {
 			name:  "azure_service_bus",
 			newDS: NewServiceEndpointAzureServiceBusDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointAzureServiceBusDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "AzureServiceBus",
 			scheme:   "None",
@@ -243,53 +190,6 @@ func serviceEndpoint15DataCases() []serviceEndpoint15DataCase {
 			},
 			computedOnly: []string{"description", "queue_name", "authorization"},
 		},
-	}
-}
-
-func TestServiceEndpoint15_DataSourceSchema(t *testing.T) {
-	for _, tc := range serviceEndpoint15DataCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			sResp, _ := dataSourceSchemaAndType(t, tc.newDS())
-			attrs := sResp.Schema.Attributes
-			assert.True(t, attrs["project_id"].IsRequired())
-			for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-				assert.True(t, attrs[n].IsOptional(), n)
-				assert.True(t, attrs[n].IsComputed(), n)
-			}
-			for _, n := range tc.computedOnly {
-				a, ok := attrs[n]
-				require.True(t, ok, n)
-				assert.True(t, a.IsComputed(), n)
-				assert.False(t, a.IsOptional(), n)
-			}
-			_, hasSecret := attrs["connection_string"]
-			assert.False(t, hasSecret, "the API never returns the connection string, so the data source must not expose one")
-
-			var meta datasource.MetadataResponse
-			tc.newDS().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+tc.name, meta.TypeName)
-		})
-	}
-}
-
-func TestServiceEndpoint15_DataSourceExactlyOneOfIDAndName(t *testing.T) {
-	for _, tc := range serviceEndpoint15DataCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			ds := tc.newDS()
-			validate := func(values map[string]string) bool {
-				failed := false
-				for _, v := range ds.(datasource.DataSourceWithConfigValidators).ConfigValidators(context.Background()) {
-					resp := &datasource.ValidateConfigResponse{}
-					v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, values)}, resp)
-					failed = failed || resp.Diagnostics.HasError()
-				}
-				return failed
-			}
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}))
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_name": "n"}))
-			assert.True(t, validate(map[string]string{"project_id": "p"}))
-			assert.True(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "n"}))
-		})
 	}
 }
 
@@ -333,60 +233,6 @@ func TestServiceEndpoint15_DataSourceReadByIDAndName(t *testing.T) {
 	}
 }
 
-func TestServiceEndpoint15_DataSourceErrors(t *testing.T) {
-	for _, tc := range serviceEndpoint15DataCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			byID := map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}
-			wrongType := tc.endpoint()
-			wrongType.Type = converter.String("someothertype")
-
-			cases := map[string]struct {
-				cfg   map[string]string
-				setup func(se *azdosdkmocks.MockServiceendpointClient)
-				want  string
-			}{
-				"invalid id": {
-					cfg:   map[string]string{"project_id": "p", "service_endpoint_id": "nope"},
-					setup: func(*azdosdkmocks.MockServiceendpointClient) {},
-					want:  "invalid service endpoint ID",
-				},
-				"404 by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
-					},
-					want: "no service endpoint with ID",
-				},
-				"wrong type by id": {
-					cfg: byID,
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(wrongType, nil)
-					},
-					want: "someothertype",
-				},
-				"no match by name": {
-					cfg: map[string]string{"project_id": "p", "service_endpoint_name": "n"},
-					setup: func(se *azdosdkmocks.MockServiceendpointClient) {
-						se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(&[]serviceendpoint.ServiceEndpoint{}, nil)
-					},
-					want: "found in project",
-				},
-			}
-			for name, c := range cases {
-				t.Run(name, func(t *testing.T) {
-					se, _, agg := newImportMocks(t)
-					c.setup(se)
-					ds := tc.newDS()
-					tc.setClient(ds, agg)
-					resp := readDS(t, ds, c.cfg)
-					require.True(t, resp.Diagnostics.HasError())
-					assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
-				})
-			}
-		})
-	}
-}
-
 func TestServiceEndpoint15_DockerRegistryDataSourceExposesDescription(t *testing.T) {
 	ds := NewServiceEndpointDockerRegistryDataSource()
 	sResp, _ := dataSourceSchemaAndType(t, ds)
@@ -397,17 +243,25 @@ func TestServiceEndpoint15_DockerRegistryDataSourceExposesDescription(t *testing
 
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(&serviceendpoint.ServiceEndpoint{
-		Id: &importTestEndpointID, Name: converter.String("ep-docker"), Description: converter.String("docker desc"),
+		Id: &importTestEndpointID, Name: converter.String("ep-docker"), Type: converter.String("dockerregistry"), Description: converter.String("docker desc"),
 		Authorization: &serviceendpoint.EndpointAuthorization{
 			Scheme:     converter.String("UsernamePassword"),
 			Parameters: &map[string]string{"registry": "https://r.example.com", "username": "u", "email": "e@example.com"},
 		},
 		Data: &map[string]string{"registrytype": "Others"},
 	}, nil)
-	ds.(*ServiceEndpointDockerRegistryDataSource).client = agg
+	ds.(*endpointDataSource).client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, "docker desc", stringAttr(t, resp.State, "description").ValueString())
 	assert.Equal(t, "Others", stringAttr(t, resp.State, "registry_type").ValueString())
+}
+
+// The service never returns the password of a Docker registry connection, so the data source's
+// docker_password is always empty; its description says so rather than promising a secret.
+func TestServiceEndpointDockerRegistryDataSource_PasswordDescriptionSaysItIsAlwaysEmpty(t *testing.T) {
+	var resp datasource.SchemaResponse
+	NewServiceEndpointDockerRegistryDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
+	require.Contains(t, resp.Schema.Attributes["docker_password"].GetDescription(), "Always empty")
 }

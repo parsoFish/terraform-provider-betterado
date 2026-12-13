@@ -134,7 +134,6 @@ func TestAccBuildDefinition_Framework_classicJobs(t *testing.T) {
 						}
 						return nil
 					}),
-					captureBuildDefinitionEvidence(tfNode),
 				),
 			},
 			{
@@ -277,6 +276,7 @@ resource "betterado_build_definition" "classic" {
 // TestAccBuildDefinition_Framework_classicJobsValidation checks, at plan time, the rules the
 // provider enforces before any request reaches the service. It creates nothing.
 func TestAccBuildDefinition_Framework_classicJobsValidation(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	const agentJob = `
   jobs {
     name     = "A"
@@ -345,7 +345,7 @@ func TestAccBuildDefinition_Framework_classicJobsValidation(t *testing.T) {
       task_version_spec = "1.*"
     }
   }`,
-			wantErr: "task_id must be a GUID",
+			wantErr: `"nope" given for "jobs[0].steps[0].task_id" is not a UUID`,
 		},
 	}
 	for label, c := range cases {

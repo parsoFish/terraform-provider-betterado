@@ -3,7 +3,6 @@ package notification
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -19,6 +18,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // ── Plan modifier helpers ─────────────────────────────────────────────────────
@@ -77,9 +77,6 @@ var (
 	_ resource.ResourceWithValidateConfig = &notificationSubscriptionResource{}
 )
 
-// notifSubUUIDPattern matches the canonical textual form of a UUID.
-var notifSubUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // notificationSubscriptionResource is the terraform-plugin-framework implementation of
 // betterado_notification_subscription.
 type notificationSubscriptionResource struct {
@@ -135,13 +132,9 @@ type notificationSubscriptionModel struct {
 	UserSettings                    types.Object `tfsdk:"user_settings"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (r *notificationSubscriptionResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_notification_subscription"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -159,7 +152,7 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 				Description: "The ID (UUID) of the Azure DevOps project that scopes this subscription. Omit it for a " +
 					"subscription scoped to the whole organization. Changing it forces a new subscription.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(notifSubUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					notifSubScopeRequiresReplace(),
@@ -178,7 +171,7 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 				Description: "The identity ID (UUID, not the descriptor) of the user, group or team that receives the notifications. " +
 					"The service cannot change the subscriber of a subscription, so changing it forces a new subscription.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(notifSubUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					notifRequiresReplace(),
@@ -270,8 +263,6 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (r *notificationSubscriptionResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -320,7 +311,7 @@ func (r *notificationSubscriptionResource) Create(ctx context.Context, req resou
 
 	// The state is built from the write's own response: the service is eventually consistent and
 	// a read issued straight after the write can still return the previous state.
-	created, err := r.client.NotificationClient.CreateSubscription(r.client.Ctx, notificationapi.CreateSubscriptionArgs{
+	created, err := r.client.NotificationClient.CreateSubscription(ctx, notificationapi.CreateSubscriptionArgs{
 		CreateParameters: expandNotificationSubscription(&model),
 	})
 	if err != nil {
@@ -335,7 +326,7 @@ func (r *notificationSubscriptionResource) Create(ctx context.Context, req resou
 	// The create call carries no admin settings, status or status message; apply them with a
 	// follow-up update when asked.
 	if followUp := notifSubCreateFollowUp(created, &model); followUp != nil {
-		updated, updErr := r.client.NotificationClient.UpdateSubscription(r.client.Ctx, notificationapi.UpdateSubscriptionArgs{
+		updated, updErr := r.client.NotificationClient.UpdateSubscription(ctx, notificationapi.UpdateSubscriptionArgs{
 			UpdateParameters: followUp,
 			SubscriptionId:   created.Id,
 		})
@@ -369,7 +360,7 @@ func (r *notificationSubscriptionResource) Read(ctx context.Context, req resourc
 	}
 
 	id := model.ID.ValueString()
-	sub, err := r.client.NotificationClient.GetSubscription(r.client.Ctx, notificationapi.GetSubscriptionArgs{
+	sub, err := r.client.NotificationClient.GetSubscription(ctx, notificationapi.GetSubscriptionArgs{
 		SubscriptionId: &id,
 	})
 	if err != nil {
@@ -415,7 +406,7 @@ func (r *notificationSubscriptionResource) Update(ctx context.Context, req resou
 
 	id := stateModel.ID.ValueString()
 	updateParams := expandNotificationSubscriptionUpdate(&model)
-	updated, err := r.client.NotificationClient.UpdateSubscription(r.client.Ctx, notificationapi.UpdateSubscriptionArgs{
+	updated, err := r.client.NotificationClient.UpdateSubscription(ctx, notificationapi.UpdateSubscriptionArgs{
 		UpdateParameters: updateParams,
 		SubscriptionId:   &id,
 	})
@@ -447,7 +438,7 @@ func (r *notificationSubscriptionResource) Delete(ctx context.Context, req resou
 	}
 
 	id := model.ID.ValueString()
-	err := r.client.NotificationClient.DeleteSubscription(r.client.Ctx, notificationapi.DeleteSubscriptionArgs{
+	err := r.client.NotificationClient.DeleteSubscription(ctx, notificationapi.DeleteSubscriptionArgs{
 		SubscriptionId: &id,
 	})
 	if err != nil {
@@ -690,7 +681,6 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 	notifSubFlattenCriteria(sub.Filter, model)
 	notifSubFlattenFilterDetails(sub.Filter, model)
 
-	// Subscriber
 	if sub.Subscriber != nil && sub.Subscriber.Id != nil {
 		model.SubscriberID = types.StringValue(*sub.Subscriber.Id)
 	}
@@ -698,7 +688,6 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 	// Scope → project_id
 	notifSubFlattenProjectID(sub.Scope, model)
 
-	// Status
 	if sub.Status != nil {
 		model.Status = types.StringValue(string(*sub.Status))
 	} else if model.Status.IsUnknown() {

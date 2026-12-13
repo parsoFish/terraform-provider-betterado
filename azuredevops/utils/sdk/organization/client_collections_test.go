@@ -66,54 +66,6 @@ func TestGetCurrentOrganization(t *testing.T) {
 	assert.Error(t, err, "a malformed account is an error")
 }
 
-func TestCollectionWrites(t *testing.T) {
-	var got organizationRecordedRequest
-	client := organizationCollectionsTestClient(t, http.StatusOK, "application/json", `{"id":"col-1","name":"Fabrikam"}`, &got)
-
-	created, err := client.CreateCollection(context.Background(), CreateCollectionArgs{Collection: &CollectionSpec{Name: organizationString("Fabrikam"), PreferredRegion: organizationString("EAU")}})
-	require.NoError(t, err)
-	assert.Equal(t, http.MethodPost, got.Method)
-	assert.Equal(t, "/_apis/Organization/Collections", got.Path)
-	assert.JSONEq(t, `{"name":"Fabrikam","preferredRegion":"EAU"}`, string(got.Body))
-	assert.Equal(t, "Fabrikam", *created.Name)
-
-	updated, err := client.UpdateCollection(context.Background(), UpdateCollectionArgs{CollectionId: organizationString("col-1"), Collection: &CollectionSpec{Owner: organizationString("owner-1")}})
-	require.NoError(t, err)
-	assert.Equal(t, http.MethodPatch, got.Method)
-	assert.Equal(t, "/_apis/Organization/Collections/col-1", got.Path)
-	assert.JSONEq(t, `{"owner":"owner-1"}`, string(got.Body), "a nil field is not sent")
-	assert.Equal(t, "col-1", *updated.Id)
-
-	require.NoError(t, client.DeleteCollection(context.Background(), DeleteCollectionArgs{CollectionId: organizationString("col-1")}))
-	assert.Equal(t, http.MethodDelete, got.Method)
-	assert.Equal(t, "/_apis/Organization/Collections/col-1", got.Path)
-}
-
-func TestCollectionWrites_EmptyAnswerAndArguments(t *testing.T) {
-	var got organizationRecordedRequest
-	client := organizationCollectionsTestClient(t, http.StatusNoContent, "", ``, &got)
-	updated, err := client.UpdateCollection(context.Background(), UpdateCollectionArgs{CollectionId: organizationString("col-1"), Collection: &CollectionSpec{Name: organizationString("x")}})
-	require.NoError(t, err)
-	assert.Nil(t, updated, "an empty answer is no collection")
-
-	_, err = client.CreateCollection(context.Background(), CreateCollectionArgs{})
-	assert.Error(t, err)
-	_, err = client.CreateCollection(context.Background(), CreateCollectionArgs{Collection: &CollectionSpec{Name: organizationString(" ")}})
-	assert.Error(t, err)
-	_, err = client.UpdateCollection(context.Background(), UpdateCollectionArgs{Collection: &CollectionSpec{}})
-	assert.Error(t, err)
-	_, err = client.UpdateCollection(context.Background(), UpdateCollectionArgs{CollectionId: organizationString("c")})
-	assert.Error(t, err)
-	assert.Error(t, client.DeleteCollection(context.Background(), DeleteCollectionArgs{}))
-}
-
-func TestCollectionWrites_ServiceErrorIsReturned(t *testing.T) {
-	var got organizationRecordedRequest
-	client := organizationCollectionsTestClient(t, http.StatusForbidden, "application/json", `{"message":"no"}`, &got)
-	err := client.DeleteCollection(context.Background(), DeleteCollectionArgs{CollectionId: organizationString("col-1")})
-	assert.Equal(t, http.StatusForbidden, azuredevops.StatusCodeOf(err))
-}
-
 func TestPropertyUpdates_SendAJsonPatch(t *testing.T) {
 	var got organizationRecordedRequest
 	client := organizationCollectionsTestClient(t, http.StatusOK, "application/json", `{}`, &got)

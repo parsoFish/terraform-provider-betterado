@@ -148,7 +148,7 @@ func (d *ResourceAreasDataSource) Read(ctx context.Context, req datasource.ReadR
 	if !model.Host.IsNull() && !model.Host.IsUnknown() && model.Host.ValueString() != "" {
 		host = model.Host.ValueString()
 	}
-	locationClient, err := d.client.LocationHostClient(host)
+	locationClient, err := d.client.LocationHostClient(ctx, host)
 	if err != nil {
 		resp.Diagnostics.AddError("Error preparing the location client", err.Error())
 		return

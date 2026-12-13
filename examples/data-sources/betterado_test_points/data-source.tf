@@ -7,3 +7,18 @@ data "betterado_test_points" "suite" {
 output "point_testers" {
   value = { for point in data.betterado_test_points.suite.points : point.id => point.tester_display_name }
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}
+
+variable "plan_id" {
+  type        = string
+  description = "Id of the test plan."
+}
+
+variable "suite_id" {
+  type        = string
+  description = "Id of the test suite."
+}

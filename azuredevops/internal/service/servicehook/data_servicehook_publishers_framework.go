@@ -106,7 +106,7 @@ func (d *servicehookPublishersDataSource) Read(ctx context.Context, req datasour
 	}
 	sort.Strings(ids)
 
-	publishers, err := publishersListAll(d.client, ids, inputs)
+	publishers, err := publishersListAll(ctx, d.client, ids, inputs)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -125,7 +125,7 @@ func (d *servicehookPublishersDataSource) Read(ctx context.Context, req datasour
 // release host. A publisher served by both is returned once, from the
 // organisation host. With a filter it runs the publishers query on each host,
 // without one it lists them. The result is ordered by publisher id.
-func publishersListAll(c *client.AggregatedClient, ids []string, inputs map[string]string) ([]servicehooks.Publisher, error) {
+func publishersListAll(ctx context.Context, c *client.AggregatedClient, ids []string, inputs map[string]string) ([]servicehooks.Publisher, error) {
 	if c.ServiceHooksClient == nil {
 		return nil, fmt.Errorf("provider has no service hooks client")
 	}
@@ -143,7 +143,7 @@ func publishersListAll(c *client.AggregatedClient, ids []string, inputs map[stri
 	seen := map[string]struct{}{}
 	var out []servicehooks.Publisher
 	for _, host := range hosts {
-		found, err := publishersOf(c, host.client, ids, inputs)
+		found, err := publishersOf(ctx, host.client, ids, inputs)
 		if err != nil {
 			return nil, fmt.Errorf("reading the publishers of the %s host: %w", host.name, err)
 		}
@@ -162,9 +162,9 @@ func publishersListAll(c *client.AggregatedClient, ids []string, inputs map[stri
 	return out, nil
 }
 
-func publishersOf(c *client.AggregatedClient, hooks servicehooks.Client, ids []string, inputs map[string]string) ([]servicehooks.Publisher, error) {
+func publishersOf(ctx context.Context, hooks servicehooks.Client, ids []string, inputs map[string]string) ([]servicehooks.Publisher, error) {
 	if len(ids) == 0 && len(inputs) == 0 {
-		listed, err := hooks.ListPublishers(c.Ctx, servicehooks.ListPublishersArgs{})
+		listed, err := hooks.ListPublishers(ctx, servicehooks.ListPublishersArgs{})
 		if err != nil {
 			return nil, err
 		}
@@ -180,7 +180,7 @@ func publishersOf(c *client.AggregatedClient, hooks servicehooks.Client, ids []s
 	if len(inputs) > 0 {
 		query.PublisherInputs = &inputs
 	}
-	result, err := hooks.QueryPublishers(c.Ctx, servicehooks.QueryPublishersArgs{Query: query})
+	result, err := hooks.QueryPublishers(ctx, servicehooks.QueryPublishersArgs{Query: query})
 	if err != nil {
 		return nil, err
 	}

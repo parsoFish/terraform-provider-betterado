@@ -22,24 +22,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-func TestBuildSourceWebhooksDataSource_Metadata(t *testing.T) {
-	resp := &datasource.MetadataResponse{}
-	NewBuildSourceWebhooksDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_build_source_webhooks", resp.TypeName)
-}
-
-func TestBuildSourceWebhooksDataSource_Schema(t *testing.T) {
-	resp := &datasource.SchemaResponse{}
-	NewBuildSourceWebhooksDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	attrs := resp.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	assert.True(t, attrs["provider_name"].IsRequired())
-	assert.True(t, attrs["service_endpoint_id"].IsOptional())
-	assert.True(t, attrs["repository"].IsOptional())
-	assert.True(t, attrs["webhooks"].IsComputed())
-}
-
 func TestBuildSourceWebhooksDataSource_ServiceEndpointIDMustBeUUID(t *testing.T) {
 	resp := &datasource.SchemaResponse{}
 	NewBuildSourceWebhooksDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
@@ -81,7 +63,7 @@ func TestBuildSourceWebhooksDataSource_ReadListsWebhooks(t *testing.T) {
 	}, nil)
 
 	ds := NewBuildSourceWebhooksDataSource().(*BuildSourceWebhooksDataSource)
-	ds.client = &client.AggregatedClient{BuildClient: bc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{BuildClient: bc}
 	resp := buildListDSTestRead(t, ds, map[string]tftypes.Value{
 		"project_id":          buildListDSTestString("proj-1"),
 		"provider_name":       buildListDSTestString("github"),
@@ -114,7 +96,7 @@ func TestBuildSourceWebhooksDataSource_ReadWithoutOptionalArguments(t *testing.T
 	}).Return(&[]build.RepositoryWebhook{}, nil)
 
 	ds := NewBuildSourceWebhooksDataSource().(*BuildSourceWebhooksDataSource)
-	ds.client = &client.AggregatedClient{BuildClient: bc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{BuildClient: bc}
 	resp := buildListDSTestRead(t, ds, map[string]tftypes.Value{
 		"project_id":    buildListDSTestString("p"),
 		"provider_name": buildListDSTestString("TfsGit"),
@@ -134,7 +116,7 @@ func TestBuildSourceWebhooksDataSource_ReadError(t *testing.T) {
 	bc.EXPECT().ListWebhooks(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	ds := NewBuildSourceWebhooksDataSource().(*BuildSourceWebhooksDataSource)
-	ds.client = &client.AggregatedClient{BuildClient: bc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{BuildClient: bc}
 	resp := buildListDSTestRead(t, ds, map[string]tftypes.Value{
 		"project_id":    buildListDSTestString("p"),
 		"provider_name": buildListDSTestString("github"),

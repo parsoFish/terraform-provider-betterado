@@ -114,6 +114,9 @@ func (r *securityRoleAssignmentFrameworkResource) Create(ctx context.Context, re
 		return
 	}
 
+	// This timeout is the length of the write-convergence wait, applied by the retry
+	// helper under the request context. It is not a deadline on the whole operation:
+	// that would end the wait with a context error instead of its "timed out" report.
 	timeout, diags := plan.Timeouts.Create(ctx, defaultAssignmentTimeout)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {

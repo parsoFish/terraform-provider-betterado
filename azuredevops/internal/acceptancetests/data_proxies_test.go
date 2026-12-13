@@ -4,7 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -34,6 +33,7 @@ data "betterado_proxies" "one" {
 
 // TestAccProxies_DataSource_basic registers a proxy and lists it, unfiltered and by URL.
 func TestAccProxies_DataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	name := testutils.GenerateResourceName()
 	url := proxyTestURL(name)
 
@@ -57,8 +57,6 @@ func TestAccProxies_DataSource_basic(t *testing.T) {
 						}
 						for key, value := range all.Primary.Attributes {
 							if strings.HasPrefix(key, "proxies.") && strings.HasSuffix(key, ".url") && value == url {
-								apiURL := fmt.Sprintf("%s/_apis/proxies", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"))
-								_ = testutils.CaptureLiveEvidence("acceptance-data-proxies", apiURL, all.Primary.Attributes)
 								return nil
 							}
 						}

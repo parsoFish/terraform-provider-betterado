@@ -12,6 +12,7 @@ import (
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -26,7 +27,6 @@ type BoardCardSettingsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewBoardCardSettingsDataSource returns a new datasource.DataSource.
 func NewBoardCardSettingsDataSource() datasource.DataSource {
 	return &BoardCardSettingsDataSource{}
 }
@@ -44,7 +44,7 @@ func (d *BoardCardSettingsDataSource) Metadata(_ context.Context, _ datasource.M
 }
 
 func (d *BoardCardSettingsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(boardCardSettingsUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read which fields are shown on the cards of one Kanban board of an Azure DevOps team.",
 		Attributes: map[string]schema.Attribute{
@@ -105,7 +105,7 @@ func (d *BoardCardSettingsDataSource) Read(ctx context.Context, req datasource.R
 	}
 
 	project, team, board := cfg.ProjectID.ValueString(), cfg.TeamID.ValueString(), cfg.Board.ValueString()
-	got, err := d.client.WorkClient.GetBoardCardSettings(d.client.Ctx, adowork.GetBoardCardSettingsArgs{
+	got, err := d.client.WorkClient.GetBoardCardSettings(ctx, adowork.GetBoardCardSettingsArgs{
 		Project: converter.String(project),
 		Team:    converter.String(team),
 		Board:   converter.String(board),

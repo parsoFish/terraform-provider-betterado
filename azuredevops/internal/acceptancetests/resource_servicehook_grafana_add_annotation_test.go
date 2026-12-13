@@ -56,7 +56,6 @@ func TestAccServicehookGrafanaAddAnnotation_basic(t *testing.T) {
 		consumer:     "grafana",
 		action:       "addAnnotation",
 		eventType:    grafanaEventType,
-		evidence:     "acceptance-resource-servicehook-grafana-add-annotation",
 		configA:      grafanaAddAnnotationConfig(projectID, "https://"+name+".example.com", "token-a", "release,"+name, true, "first "+name, "dash-a", ""),
 		configB:      grafanaAddAnnotationConfig(projectID, "https://"+name+"-b.example.com", "token-b", "deploy,"+name, false, "second "+name, "dash-b", "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

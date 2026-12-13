@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -105,7 +105,7 @@ func testPlansCountMatchesLive(tfNode string, activeOnly bool) resource.TestChec
 		}
 		live := 0
 		for {
-			page, err := clients.TestPlanClient.GetTestPlans(clients.Ctx, args)
+			page, err := clients.TestPlanClient.GetTestPlans(context.Background(), args)
 			if err != nil {
 				return fmt.Errorf("testPlansCountMatchesLive: listing the plans: %w", err)
 			}
@@ -116,8 +116,6 @@ func testPlansCountMatchesLive(tfNode string, activeOnly bool) resource.TestChec
 			token := page.ContinuationToken
 			args.ContinuationToken = &token
 		}
-		url := fmt.Sprintf("%s/%s/_apis/testplan/Plans?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-test-plans", url, map[string]int{"count": live})
 
 		if got := res.Primary.Attributes["plans.#"]; got != strconv.Itoa(live) {
 			return fmt.Errorf("data source lists %s test plans, the service %d", got, live)
@@ -171,7 +169,7 @@ func testPlansCheckPlansGone(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			plan, err := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{Project: &projectID, PlanId: &planID})
+			plan, err := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{Project: &projectID, PlanId: &planID})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

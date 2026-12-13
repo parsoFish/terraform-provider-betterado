@@ -106,7 +106,7 @@ func TestReleaseDefinitionTask_gateTaskAttributes(t *testing.T) {
 		Environment:             releaseDefinitionTaskTestMap(map[string]string{"G": "1"}),
 		OverrideInputs:          releaseDefinitionTaskTestMap(map[string]string{"TimeoutInMinutes": "9"}),
 	}
-	tasks, err := expandGateTasksFramework(ctx, []gateTaskModel{model})
+	tasks, err := expandWorkflowTasksFramework(ctx, []gateTaskModel{model})
 	require.NoError(t, err)
 	require.Len(t, tasks, 1)
 	require.NotNil(t, tasks[0].ContinueOnError)
@@ -117,7 +117,7 @@ func TestReleaseDefinitionTask_gateTaskAttributes(t *testing.T) {
 
 	// The default (continue on error false) is still sent as false.
 	model.ContinueOnError = types.BoolValue(false)
-	tasks, err = expandGateTasksFramework(ctx, []gateTaskModel{model})
+	tasks, err = expandWorkflowTasksFramework(ctx, []gateTaskModel{model})
 	require.NoError(t, err)
 	require.NotNil(t, tasks[0].ContinueOnError)
 	assert.False(t, *tasks[0].ContinueOnError)

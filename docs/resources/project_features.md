@@ -3,12 +3,12 @@
 page_title: "betterado_project_features Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages which Azure DevOps services (boards, repositories, pipelines, test plans, artifacts) are enabled in a project. Every project has these feature states, so creating the resource adopts them (it records the current state of each feature it manages) and destroying it restores the recorded states; a resource that was imported has no recorded states and leaves the features as they are.
 ---
 
 # betterado_project_features (Resource)
 
-
+Manages which Azure DevOps services (boards, repositories, pipelines, test plans, artifacts) are enabled in a project. Every project has these feature states, so creating the resource adopts them (it records the current state of each feature it manages) and destroying it restores the recorded states; a resource that was imported has no recorded states and leaves the features as they are.
 
 ## Example Usage
 

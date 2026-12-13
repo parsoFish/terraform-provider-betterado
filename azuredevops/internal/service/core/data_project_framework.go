@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -16,6 +15,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -56,16 +56,9 @@ type projectDataModel struct {
 	DefaultTeamImageURL types.String `tfsdk:"default_team_image_url"`
 }
 
-// projectIDPattern matches a project id (a UUID).
-var projectIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *ProjectDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_project"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *ProjectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -79,7 +72,7 @@ func (d *ProjectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Description: "The project ID to look up. Exactly one of project_id and name must be set.",
 				Validators: []validator.String{
 					stringvalidator.ExactlyOneOf(path.MatchRoot("name")),
-					stringvalidator.RegexMatches(projectIDPattern, "must be a project id (a UUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -141,8 +134,6 @@ func (d *ProjectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *ProjectDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -157,8 +148,6 @@ func (d *ProjectDataSource) Configure(_ context.Context, req datasource.Configur
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *ProjectDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	var model projectDataModel
@@ -176,7 +165,7 @@ func (d *ProjectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	project, err := d.client.CoreClient.GetProject(d.client.Ctx, core.GetProjectArgs{
+	project, err := d.client.CoreClient.GetProject(ctx, core.GetProjectArgs{
 		ProjectId:           &identifier,
 		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),
@@ -213,7 +202,7 @@ func (d *ProjectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 			ptID := pt["templateTypeId"]
 			model.ProcessTemplateID = types.StringValue(ptID)
 			if ptID != "" {
-				name, err := lookupProcessTemplateName(d.client, ptID)
+				name, err := lookupProcessTemplateName(ctx, d.client, ptID)
 				if err != nil {
 					resp.Diagnostics.AddWarning("resolving work_item_template", err.Error())
 				} else {
@@ -223,7 +212,7 @@ func (d *ProjectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		}
 	}
 
-	info, err := readProjectInfo(d.client, project)
+	info, err := readProjectInfo(ctx, d.client, project)
 	if err != nil {
 		resp.Diagnostics.AddError("reading project details", err.Error())
 		return

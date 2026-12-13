@@ -88,7 +88,7 @@ func (d *policyConfigurationRevisionDataSource) Read(ctx context.Context, req da
 	configurationID := int(model.ConfigurationID.ValueInt64())
 	revision := int(model.Revision.ValueInt64())
 
-	pc, err := d.client.PolicyClient.GetPolicyConfigurationRevision(d.client.Ctx, policy.GetPolicyConfigurationRevisionArgs{
+	pc, err := d.client.PolicyClient.GetPolicyConfigurationRevision(ctx, policy.GetPolicyConfigurationRevisionArgs{
 		Project: &projectID, ConfigurationId: &configurationID, RevisionId: &revision,
 	})
 	if utils.ResponseWasNotFound(err) {

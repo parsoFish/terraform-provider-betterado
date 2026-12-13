@@ -3,10 +3,7 @@ package build
 // datasource_build_definition_framework.go — terraform-plugin-framework implementation of
 // data.betterado_build_definition.
 //
-// The SDKv2 DataBuildDefinition() in data_build_definition.go remains in place
-// but its "betterado_build_definition" entry is removed from provider.go DataSourcesMap
-// (commented with a migration note) to avoid "Invalid Provider Server Combination".
-// The framework data source is registered in framework_provider.go DataSources().
+// The data source is registered in framework_provider_datasources.go.
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 
@@ -44,8 +41,6 @@ type BuildDefinitionDataSource struct {
 func NewBuildDefinitionDataSource() datasource.DataSource {
 	return &BuildDefinitionDataSource{}
 }
-
-// ── Model ────────────────────────────────────────────────────────────────────
 
 // buildDefinitionDataSourceModel is the tfsdk model for the data source.
 type buildDefinitionDataSourceModel struct {
@@ -211,7 +206,7 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 						"secret_value": schema.StringAttribute{
 							Computed:    true,
 							Sensitive:   true,
-							Description: "The secret value of the variable.",
+							Description: "The secret value of the variable. Always empty: the service does not return the value of a secret variable.",
 						},
 						"is_secret": schema.BoolAttribute{
 							Computed:    true,
@@ -254,8 +249,6 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *BuildDefinitionDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -271,8 +264,6 @@ func (d *BuildDefinitionDataSource) Configure(_ context.Context, req datasource.
 	d.client = c
 }
 
-// ── Read ─────────────────────────────────────────────────────────────────────
-
 func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "data.betterado_build_definition Read: provider client not configured")
@@ -286,7 +277,7 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 	}
 
 	projectID := model.ProjectID.ValueString()
-	def, findDiags := d.bddsDsFindDefinition(model)
+	def, findDiags := d.bddsDsFindDefinition(ctx, model)
 	resp.Diagnostics.Append(findDiags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -323,14 +314,12 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		model.AgentSpecification = spec
 	}
 
-	// Job authorization scope.
 	if def.JobAuthorizationScope != nil {
 		model.JobAuthorizationScope = types.StringValue(string(*def.JobAuthorizationScope))
 	} else {
 		model.JobAuthorizationScope = types.StringValue("")
 	}
 
-	// Queue status.
 	if def.QueueStatus != nil {
 		model.QueueStatus = types.StringValue(string(*def.QueueStatus))
 	} else {
@@ -388,7 +377,6 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		return
 	}
 
-	// Variables.
 	varObjType := bddsDsVariableObjectType()
 	varValues := []attr.Value{}
 	if def.Variables != nil {

@@ -3,10 +3,10 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -18,49 +18,77 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtreads"
 )
 
-// dataExtensionStatesCheckAgainstAPI asserts the data source lists exactly the
-// states the service lists for the same filters, and that the first one
-// round-trips its attributes.
+// extensionStatesChurned names the extensions other acceptance tests install and
+// remove while this one runs. The organisation's list changes under them between
+// two reads, so they are left out of the comparison.
+var extensionStatesChurned = map[string]bool{
+	extensionTestPublisher + "." + extensionTestName: true,
+	"ms-devlabs.vsts-extensions-multivalue-control":  true,
+}
+
+type extensionStateView struct{ version, flags string }
+
+// dataExtensionStatesCheckAgainstAPI asserts the data source lists the states the
+// service lists for the same filters: every extension other than the churned ones is on
+// both sides, with the same version and flags. The two reads are taken at different
+// moments, so the totals are not compared.
 func dataExtensionStatesCheckAgainstAPI(dsNode string, args extensionmgmtreads.GetExtensionStatesArgs) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[dsNode]
 		if !ok {
 			return fmt.Errorf("%s not found in state", dsNode)
 		}
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		clients, err := client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 		if err != nil {
 			return fmt.Errorf("creating client: %w", err)
 		}
-		states, err := clients.ExtensionMgmtReadsClient.GetExtensionStates(clients.Ctx, args)
+		states, err := clients.ExtensionMgmtReadsClient.GetExtensionStates(context.Background(), args)
 		if err != nil {
 			return fmt.Errorf("listing extension states: %w", err)
 		}
 		if states == nil || len(*states) == 0 {
 			return fmt.Errorf("the organisation lists no extension states to compare with")
 		}
-		url := fmt.Sprintf("%s/_apis/extensionmanagement/extensionstates?api-version=7.1-preview.2", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"))
-		_ = testutils.CaptureLiveEvidence("acceptance-data-extension-states", url, states)
 
-		got, err := strconv.Atoi(res.Primary.Attributes["states.#"])
+		want := map[string]extensionStateView{}
+		for _, st := range *states {
+			key := converter.ToString(st.PublisherName, "") + "." + converter.ToString(st.ExtensionName, "")
+			flags := ""
+			if st.Flags != nil {
+				flags = string(*st.Flags)
+			}
+			want[key] = extensionStateView{version: converter.ToString(st.Version, ""), flags: flags}
+		}
+
+		count, err := strconv.Atoi(res.Primary.Attributes["states.#"])
 		if err != nil {
 			return fmt.Errorf("reading states.#: %w", err)
 		}
-		if got != len(*states) {
-			return fmt.Errorf("states.# = %d, the service lists %d", got, len(*states))
+		got := map[string]extensionStateView{}
+		for i := 0; i < count; i++ {
+			prefix := fmt.Sprintf("states.%d.", i)
+			key := res.Primary.Attributes[prefix+"publisher_name"] + "." + res.Primary.Attributes[prefix+"extension_name"]
+			got[key] = extensionStateView{version: res.Primary.Attributes[prefix+"version"], flags: res.Primary.Attributes[prefix+"flags"]}
 		}
-		first := (*states)[0]
-		flags := ""
-		if first.Flags != nil {
-			flags = string(*first.Flags)
+		if len(got) != count {
+			return fmt.Errorf("states lists %d entries for %d distinct extensions", count, len(got))
 		}
-		for attribute, want := range map[string]string{
-			"states.0.publisher_name": converter.ToString(first.PublisherName, ""),
-			"states.0.extension_name": converter.ToString(first.ExtensionName, ""),
-			"states.0.version":        converter.ToString(first.Version, ""),
-			"states.0.flags":          flags,
-		} {
-			if res.Primary.Attributes[attribute] != want {
-				return fmt.Errorf("%s = %q, the service returns %q", attribute, res.Primary.Attributes[attribute], want)
+
+		for key, w := range want {
+			if extensionStatesChurned[key] {
+				continue
+			}
+			g, ok := got[key]
+			if !ok {
+				return fmt.Errorf("the service lists %s, the data source does not", key)
+			}
+			if g != w {
+				return fmt.Errorf("%s: data source has %+v, the service returns %+v", key, g, w)
+			}
+		}
+		for key := range got {
+			if _, ok := want[key]; !ok && !extensionStatesChurned[key] {
+				return fmt.Errorf("the data source lists %s, the service does not", key)
 			}
 		}
 		return nil

@@ -21,7 +21,7 @@ import (
 )
 
 func feedProtocolAggregated(fake *feedPackageFakeClient) *client.AggregatedClient {
-	return &client.AggregatedClient{FeedPackagesClient: fake, Ctx: context.Background()}
+	return &client.AggregatedClient{FeedPackagesClient: fake}
 }
 
 func feedProtocolSourceChain() *[]packagingshared.UpstreamSourceInfo {

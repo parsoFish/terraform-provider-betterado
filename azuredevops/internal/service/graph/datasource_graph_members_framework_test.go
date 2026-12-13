@@ -101,7 +101,7 @@ func graphMembersStringSet(t *testing.T, vals ...string) types.Set {
 
 func runGraphMembers(t *testing.T, fake graphmembers.Client, cfg graphMembersDataSourceModel) (*datasource.ReadResponse, graphMembersDataSourceModel, []graphMembersItemModel) {
 	t.Helper()
-	d := &graphMembersDataSource{client: &client.AggregatedClient{GraphMembersClient: fake, Ctx: context.Background()}}
+	d := &graphMembersDataSource{client: &client.AggregatedClient{GraphMembersClient: fake}}
 	s := graphMembersSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: graphMembersConfig(t, cfg)}, resp)

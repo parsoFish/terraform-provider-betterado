@@ -15,11 +15,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
-	deliveryPlanNonBlank    = regexp.MustCompile(`\S`)
-	deliveryPlanUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	deliveryPlanNonBlank = regexp.MustCompile(`\S`)
 
 	// deliveryPlanTypes are the plan types the API knows.
 	deliveryPlanTypes = []string{string(azwork.PlanTypeValues.DeliveryTimelineView)}
@@ -34,10 +34,6 @@ var (
 
 func deliveryPlanNonBlankValidator() validator.String {
 	return stringvalidator.RegexMatches(deliveryPlanNonBlank, "must not be empty or blank")
-}
-
-func deliveryPlanUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(deliveryPlanUUIDPattern, "must be a valid UUID")
 }
 
 func deliveryPlanBoolAttribute(description string) schema.BoolAttribute {
@@ -142,7 +138,7 @@ func deliveryPlanResourceSchema() schema.Schema {
 						"team_id": schema.StringAttribute{
 							Required:    true,
 							Description: "The ID of the team.",
-							Validators:  []validator.String{deliveryPlanUUIDValidator()},
+							Validators:  []validator.String{validate.UUIDStringCanonical()},
 						},
 						"category_reference_name": schema.StringAttribute{
 							Required:    true,

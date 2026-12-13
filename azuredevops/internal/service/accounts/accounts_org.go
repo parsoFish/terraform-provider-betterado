@@ -2,8 +2,9 @@ package accounts
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 )
 
 // accountsOrganization is an Azure DevOps Services organisation as named by the
@@ -16,37 +17,21 @@ type accountsOrganization struct {
 	vsspsURL string
 }
 
-const (
-	accountsModernHost        = "dev.azure.com"
-	accountsModernVSSPSHost   = "vssps.dev.azure.com"
-	accountsLegacyHostSuffix  = ".visualstudio.com"
-	accountsLegacyVSSPSSuffix = ".vssps.visualstudio.com"
-)
-
 // accountsOrganizationFromURL derives the organisation and its VSSPS host from
 // the organisation URL of the connection. Both Azure DevOps Services shapes are
 // recognised: https://dev.azure.com/<org> and https://<org>.visualstudio.com.
 // Any other URL (an on-premises server) is an error: it has no VSSPS host.
 func accountsOrganizationFromURL(orgURL string) (accountsOrganization, error) {
-	parsed, err := url.Parse(strings.TrimSpace(orgURL))
+	org, err := orgurl.Parse(orgURL)
 	if err != nil {
-		return accountsOrganization{}, fmt.Errorf("parsing organization URL: %w", err)
+		return accountsOrganization{}, err
 	}
-	host := strings.ToLower(parsed.Hostname())
-	switch {
-	case host == accountsModernHost:
-		name := strings.ToLower(strings.Split(strings.Trim(parsed.Path, "/"), "/")[0])
-		if name == "" {
-			return accountsOrganization{}, fmt.Errorf("organization URL %q names no organization (expected https://%s/<organization>)", orgURL, accountsModernHost)
-		}
-		return accountsOrganization{name: name, vsspsURL: "https://" + accountsModernVSSPSHost + "/" + name}, nil
-	case strings.HasSuffix(host, accountsLegacyHostSuffix):
-		name := strings.TrimSuffix(host, accountsLegacyHostSuffix)
-		if name == "" || strings.Contains(name, ".") {
-			return accountsOrganization{}, fmt.Errorf("organization URL %q is not of the form https://<organization>%s", orgURL, accountsLegacyHostSuffix)
-		}
-		return accountsOrganization{name: name, vsspsURL: "https://" + name + accountsLegacyVSSPSSuffix}, nil
-	default:
-		return accountsOrganization{}, fmt.Errorf("organization URL %q is not an Azure DevOps Services URL, so it has no VSSPS host", orgURL)
+	if org.Sub != "" {
+		return accountsOrganization{}, fmt.Errorf("organization URL %q is not of the form %s", orgURL, org.URL())
 	}
+	vsspsURL, err := org.ServiceURL("vssps")
+	if err != nil {
+		return accountsOrganization{}, err
+	}
+	return accountsOrganization{name: strings.ToLower(org.Name), vsspsURL: strings.ToLower(vsspsURL)}, nil
 }

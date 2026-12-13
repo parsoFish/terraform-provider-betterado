@@ -159,12 +159,6 @@ func connectionDataValidateInt64(t *testing.T, a dsschema.Attribute, v int64) di
 	return diags
 }
 
-func TestConnectionDataSchema_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewConnectionDataDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	require.Equal(t, "betterado_connection_data", resp.TypeName)
-}
-
 func TestConnectionDataSchema_Attributes(t *testing.T) {
 	attrs := connectionDataSchema(t).Schema.Attributes
 	for _, name := range []string{"connect_options", "last_change_id64"} {

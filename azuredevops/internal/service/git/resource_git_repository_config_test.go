@@ -4,6 +4,7 @@ package git
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -267,30 +268,60 @@ func TestGitRepositorySchema_sourceRefAndSourceTypeValidators(t *testing.T) {
 	}
 }
 
-func TestGitRepositorySchema_parentRepositoryIDForcesReplacement(t *testing.T) {
+// repoPlanModifierData builds the state and plan a parent_repository_id modifier sees: one
+// repository, fork or not, with the given parent in state and in plan and the given init_type
+// in the plan.
+func repoPlanModifierData(t *testing.T, fork bool, statedParent, plannedParent types.String, initType string) (tfsdk.State, tfsdk.Plan) {
+	t.Helper()
+	s := repoSchema(t)
+	objType := s.Type().TerraformType(context.Background())
+	st := tfsdk.State{Schema: s, Raw: tftypes.NewValue(objType, nil)}
+	stateModel := nullRepoModel()
+	stateModel.IsFork = types.BoolValue(fork)
+	stateModel.ParentRepositoryID = statedParent
+	stateModel.Initialization = initList(t, nullInit(initType))
+	require.False(t, st.Set(context.Background(), &stateModel).HasError())
+
+	pl := tfsdk.Plan{Schema: s, Raw: tftypes.NewValue(objType, nil)}
+	planModel := stateModel
+	planModel.ParentRepositoryID = plannedParent
+	require.False(t, pl.Set(context.Background(), &planModel).HasError())
+	return st, pl
+}
+
+func TestGitRepositorySchema_parentRepositoryIDForcesReplacementOnlyWhenTheForkChanges(t *testing.T) {
 	sa, ok := repoSchema(t).Attributes["parent_repository_id"].(schema.StringAttribute)
 	require.True(t, ok)
 	require.NotEmpty(t, sa.PlanModifiers)
 
-	run := func(state, plan types.String) bool {
-		raw := func(v types.String) tftypes.Value { return tftypes.NewValue(tftypes.String, v.ValueString()) }
+	run := func(fork bool, state, plan types.String, initType string) bool {
+		st, pl := repoPlanModifierData(t, fork, state, plan, initType)
 		req := planmodifier.StringRequest{
 			Path:        path.Root("parent_repository_id"),
 			PlanValue:   plan,
 			StateValue:  state,
 			ConfigValue: plan,
-			State:       tfsdk.State{Raw: raw(state)},
-			Plan:        tfsdk.Plan{Raw: raw(plan)},
+			State:       st,
+			Plan:        pl,
 		}
 		resp := &planmodifier.StringResponse{PlanValue: plan}
 		for _, m := range sa.PlanModifiers {
 			m.PlanModifyString(context.Background(), req, resp)
 		}
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		return resp.RequiresReplace
 	}
-	assert.True(t, run(types.StringValue(testParentUUID.String()), types.StringValue(testRepoUUID.String())),
-		"another parent must replace the repository")
-	assert.False(t, run(types.StringValue(testParentUUID.String()), types.StringValue(testParentUUID.String())))
+	parent := types.StringValue(testParentUUID.String())
+	other := types.StringValue(testRepoUUID.String())
+
+	assert.True(t, run(true, parent, other, "Fork"), "another parent must replace a fork")
+	assert.False(t, run(true, parent, parent, "Fork"))
+	assert.False(t, run(true, parent, types.StringValue(strings.ToUpper(testParentUUID.String())), "Fork"),
+		"the spelling of an id is not another parent")
+	assert.True(t, run(false, types.StringNull(), parent, "Fork"), "a repository that becomes a fork is replaced")
+	assert.False(t, run(false, parent, other, "Clean"), "a parent the service never stored replaces nothing")
+	assert.False(t, run(false, types.StringNull(), parent, "Clean"))
+	assert.False(t, run(false, parent, types.StringNull(), "Clean"))
 }
 
 func TestGitRepositorySchema_computedAttributes(t *testing.T) {
@@ -309,13 +340,46 @@ func TestGitRepositorySchema_computedAttributes(t *testing.T) {
 		assert.True(t, a.IsOptional(), name)
 		assert.False(t, a.IsComputed(), name)
 	}
-	// the clone URLs embed the repository name, so they are not carried over on a rename
-	for _, name := range []string{"remote_url", "ssh_url", "web_url", "valid_remote_urls"} {
-		switch a := s.Attributes[name].(type) {
-		case schema.StringAttribute:
-			assert.Empty(t, a.PlanModifiers, name)
-		case schema.ListAttribute:
-			assert.Empty(t, a.PlanModifiers, name)
+}
+
+// The clone URLs embed the repository name: they are carried over from state by every update
+// except a rename.
+func TestGitRepositorySchema_cloneURLsAreCarriedOverUnlessRenamed(t *testing.T) {
+	s := repoSchema(t)
+	ctx := context.Background()
+	objType := s.Type().TerraformType(ctx)
+	build := func(name string, urls types.List, remote types.String) (tfsdk.State, tfsdk.Plan) {
+		m := nullRepoModel()
+		m.Name = types.StringValue(name)
+		m.RemoteURL = remote
+		m.ValidRemoteURLs = urls
+		m.Initialization = initList(t, nullInit("Clean"))
+		st := tfsdk.State{Schema: s, Raw: tftypes.NewValue(objType, nil)}
+		require.False(t, st.Set(ctx, &m).HasError())
+		return st, tfsdk.Plan{Schema: s, Raw: st.Raw}
+	}
+	urls := types.ListValueMust(types.StringType, []attr.Value{types.StringValue("https://example.test/_git/old")})
+	remote := types.StringValue("https://example.test/_git/old")
+
+	for _, tc := range []struct {
+		name    string
+		renamed bool
+	}{{"old", false}, {"new", true}} {
+		st, _ := build("old", urls, remote)
+		_, pl := build(tc.name, urls, remote)
+
+		sa := s.Attributes["remote_url"].(schema.StringAttribute)
+		sresp := &planmodifier.StringResponse{PlanValue: types.StringUnknown()}
+		for _, m := range sa.PlanModifiers {
+			m.PlanModifyString(ctx, planmodifier.StringRequest{PlanValue: types.StringUnknown(), StateValue: remote, State: st, Plan: pl}, sresp)
 		}
+		assert.Equal(t, tc.renamed, sresp.PlanValue.IsUnknown(), "remote_url, renamed=%v", tc.renamed)
+
+		la := s.Attributes["valid_remote_urls"].(schema.ListAttribute)
+		lresp := &planmodifier.ListResponse{PlanValue: types.ListUnknown(types.StringType)}
+		for _, m := range la.PlanModifiers {
+			m.PlanModifyList(ctx, planmodifier.ListRequest{PlanValue: types.ListUnknown(types.StringType), StateValue: urls, State: st, Plan: pl}, lresp)
+		}
+		assert.Equal(t, tc.renamed, lresp.PlanValue.IsUnknown(), "valid_remote_urls, renamed=%v", tc.renamed)
 	}
 }

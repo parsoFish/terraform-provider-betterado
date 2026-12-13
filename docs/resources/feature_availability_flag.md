@@ -3,12 +3,12 @@
 page_title: "betterado_feature_availability_flag Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the explicit state of an Azure DevOps service feature availability flag (_apis/FeatureFlags/{name}). Flags are defined by the service and cannot be created or deleted: this resource sets the flag's explicit state, and destroying it sets the explicit state back to Undefined. Writing a flag needs the feature flag management privilege.
+  Manages the explicit state of an Azure DevOps service feature availability flag (_apis/FeatureFlags/{name}). Flags are defined by the service and cannot be created or deleted, so creating this resource adopts the flag (its current explicit state is recorded) and destroying it puts the recorded explicit state back. An imported resource has no recorded state: destroying it leaves the flag as it is. Writing a flag needs the feature flag management privilege.
 ---
 
 # betterado_feature_availability_flag (Resource)
 
-Manages the explicit state of an Azure DevOps service feature availability flag (`_apis/FeatureFlags/{name}`). Flags are defined by the service and cannot be created or deleted: this resource sets the flag's explicit state, and destroying it sets the explicit state back to `Undefined`. Writing a flag needs the feature flag management privilege.
+Manages the explicit state of an Azure DevOps service feature availability flag (`_apis/FeatureFlags/{name}`). Flags are defined by the service and cannot be created or deleted, so creating this resource adopts the flag (its current explicit state is recorded) and destroying it puts the recorded explicit state back. An imported resource has no recorded state: destroying it leaves the flag as it is. Writing a flag needs the feature flag management privilege.
 
 ## Example Usage
 

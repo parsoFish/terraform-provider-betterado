@@ -38,7 +38,6 @@ func newVariableGroupVariableTestResource(t *testing.T) (*VariableGroupVariableR
 	taskMock := azdosdkmocks.NewMockTaskagentClient(ctrl)
 	return &VariableGroupVariableResource{client: &client.AggregatedClient{
 		TaskAgentClient: taskMock,
-		Ctx:             context.Background(),
 	}}, taskMock
 }
 

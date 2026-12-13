@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -68,7 +69,7 @@ func checkPipelineDetectedBuildFrameworksAgainstTheService(s *terraform.State) e
 	}
 	repositoryType, branch := attrs["repository_type"], attrs["branch"]
 	detection := cix.BuildFrameworkDetectionTypeValues.Full
-	frameworks, err := clients.CixClient.GetDetectedBuildFrameworks(clients.Ctx, cix.GetDetectedBuildFrameworksArgs{
+	frameworks, err := clients.CixClient.GetDetectedBuildFrameworks(context.Background(), cix.GetDetectedBuildFrameworksArgs{
 		Project: pipelineRepoAnalysisStringPtr(attrs["project_id"]), RepositoryType: &repositoryType, RepositoryId: pipelineRepoAnalysisStringPtr(attrs["repository_id"]),
 		Branch: &branch, DetectionType: &detection,
 	})
@@ -91,7 +92,5 @@ func checkPipelineDetectedBuildFrameworksAgainstTheService(s *terraform.State) e
 			return fmt.Errorf("framework %d: the data source has %s build targets, the service %d", i, attrs[prefix+"build_targets.#"], targets)
 		}
 	}
-	_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline_detected_build_frameworks",
-		pipelineRepoAnalysisEvidenceURL(attrs["project_id"], "RepositoryAnalysis/detectedbuildframeworks", attrs["repository_id"]), frameworks)
 	return nil
 }

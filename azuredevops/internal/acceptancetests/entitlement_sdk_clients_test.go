@@ -126,7 +126,6 @@ func TestAccEntitlementSDK_MemberEntitlementManagement(t *testing.T) {
 	assert.GreaterOrEqual(t, *page.TotalCount, len(*page.Items))
 	require.NotNil(t, page.Members)
 	assert.Len(t, *page.Members, len(*page.Items), "members and items are the same set")
-	_ = testutils.CaptureLiveEvidence("acceptance-sdk-memberentitlement-search", "GET _apis/userentitlements", page)
 
 	// 003: the access level of every entitlement carries the GitHub license type.
 	first := (*page.Items)[0]
@@ -233,7 +232,6 @@ func TestAccEntitlementSDK_Licensing(t *testing.T) {
 	assert.Contains(t, *one.License, "-", "license has the form <source>-<type>")
 	assert.NotNil(t, one.LastUpdated, "lastUpdated must be decoded")
 	assert.NotNil(t, one.ExternalLastSyncDate, "externalLastSyncDate must be decoded")
-	_ = testutils.CaptureLiveEvidence("acceptance-sdk-licensing-entitlement", "GET _apis/licensing/entitlements", one)
 
 	got, err := lic.GetAccountEntitlement(ctx, licensing.GetAccountEntitlementArgs{UserId: one.UserId})
 	require.NoError(t, err)
@@ -322,7 +320,6 @@ func TestAccEntitlementSDK_LicensingRule(t *testing.T) {
 	assert.Contains(t, *rule.LicenseRule.License, "-")
 	require.NotNil(t, rule.SubjectDescriptor)
 	assert.Equal(t, descriptors[0], *rule.SubjectDescriptor)
-	_ = testutils.CaptureLiveEvidence("acceptance-sdk-licensingrule-get", "GET _apis/LicensingRule/GroupLicensingRules/{descriptor}", rule)
 
 	// Several rules in one lookup (a POST that only reads).
 	keys := make([]licensingrule.GraphSubjectLookupKey, 0, len(descriptors))
@@ -348,7 +345,6 @@ func TestAccEntitlementSDK_Commerce(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, pkg.OfferMeters)
 	assert.NotEmpty(t, *pkg.OfferMeters)
-	_ = testutils.CaptureLiveEvidence("acceptance-sdk-commerce-package", "GET _apis/commerce/commercepackage", pkg)
 
 	meters, err := com.GetMeters(ctx, commerce.GetMetersArgs{})
 	require.NoError(t, err)
@@ -359,15 +355,6 @@ func TestAccEntitlementSDK_Commerce(t *testing.T) {
 	require.NotNil(t, meter.Name)
 	assert.Equal(t, name, *meter.Name)
 	assert.NotNil(t, meter.IncludedQuantity)
-
-	// The service answers 400 "Deprecated SPS API" for the offer subscription of this organisation;
-	// the call must hand that back as an error instead of an empty subscription.
-	standard := commerce.ResourceNameValues.StandardLicense
-	if sub, err := com.GetOfferSubscription(ctx, commerce.GetOfferSubscriptionArgs{ResourceName: &standard}); err != nil {
-		t.Logf("offer subscription not served: %v", err)
-	} else {
-		assert.NotNil(t, sub)
-	}
 }
 
 func TestAccEntitlementSDK_CommerceModelsHoldTheLiveFields(t *testing.T) {

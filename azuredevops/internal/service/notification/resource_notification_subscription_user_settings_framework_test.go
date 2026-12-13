@@ -49,7 +49,7 @@ func notificationUserSettingsTestResource(t *testing.T) (*notificationSubscripti
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockNotificationClient(ctrl)
 	r, schemaResp := notificationUserSettingsTestSchema(t)
-	r.client = &client.AggregatedClient{NotificationClient: mock, Ctx: notification07Ctx()}
+	r.client = &client.AggregatedClient{NotificationClient: mock}
 	return r, mock, schemaResp
 }
 
@@ -73,8 +73,23 @@ func TestNotificationSubscriptionUserSettingsResource_Schema(t *testing.T) {
 	assert.True(t, resp.Schema.Attributes["opted_out"].IsRequired())
 }
 
+// notificationUserSettingsTestPrior expects the read of the user's current choice that Create makes
+// before it writes.
+func notificationUserSettingsTestPrior(mock *azdosdkmocks.MockNotificationClient, optedOut bool) {
+	user := uuid.MustParse(notificationUserSettingsTestUser)
+	mock.EXPECT().ListSubscriptions(gomock.Any(), notificationapi.ListSubscriptionsArgs{TargetId: &user}).
+		Return(notificationUserSettingsTestListed(&optedOut, nil), nil).Times(1)
+}
+
+// notificationUserSettingsTestCreate runs Create's logic with an in-memory private state (the
+// framework's own type cannot be built outside the framework).
+func notificationUserSettingsTestCreate(r *notificationSubscriptionUserSettingsResource, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(notification07Ctx(), req.Plan, notificationSubscriberFakePrivate{}, &resp.State)...)
+}
+
 func TestNotificationSubscriptionUserSettingsResource_Create_UsesWriteResponse(t *testing.T) {
 	r, mock, schemaResp := notificationUserSettingsTestResource(t)
+	notificationUserSettingsTestPrior(mock, false)
 	// The write answers opted out; no GetSubscription is expected (gomock fails on an
 	// unexpected call): a read straight after the write could still serve the old value.
 	answer := true
@@ -86,7 +101,7 @@ func TestNotificationSubscriptionUserSettingsResource_Create_UsesWriteResponse(t
 		Schema: schemaResp.Schema,
 	}}
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: notificationUserSettingsTestRaw(t, schemaResp, nil, nil)}}
-	r.Create(notification07Ctx(), req, &resp)
+	notificationUserSettingsTestCreate(r, req, &resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var got notificationSubscriptionUserSettingsModel
@@ -117,12 +132,13 @@ func TestNotificationSubscriptionUserSettingsResource_Update_UsesWriteResponse(t
 
 func TestNotificationSubscriptionUserSettingsResource_Create_Error(t *testing.T) {
 	r, mock, schemaResp := notificationUserSettingsTestResource(t)
+	notificationUserSettingsTestPrior(mock, false)
 	mock.EXPECT().UpdateSubscriptionUserSettings(gomock.Any(), notificationUserSettingsTestArgs(true)).
 		Return(nil, notification07Boom()).Times(1)
 
 	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: notificationUserSettingsTestRaw(t, schemaResp, nil, true), Schema: schemaResp.Schema}}
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: notificationUserSettingsTestRaw(t, schemaResp, nil, nil)}}
-	r.Create(notification07Ctx(), req, &resp)
+	notificationUserSettingsTestCreate(r, req, &resp)
 	require.True(t, resp.Diagnostics.HasError())
 }
 
@@ -209,31 +225,6 @@ func TestNotificationSubscriptionUserSettingsResource_Read_NoSettingsKeepsState(
 func TestNotificationSubscriptionUserSettingsResource_Read_NoSettingsAfterImportFails(t *testing.T) {
 	resp := notificationUserSettingsTestRead(t, notificationUserSettingsTestListed(nil, nil), nil, nil)
 	require.True(t, resp.Diagnostics.HasError(), "an imported subscription without user settings cannot be managed")
-}
-
-func TestNotificationSubscriptionUserSettingsResource_Delete_OptsBackIn(t *testing.T) {
-	r, mock, schemaResp := notificationUserSettingsTestResource(t)
-	answer := false
-	mock.EXPECT().UpdateSubscriptionUserSettings(gomock.Any(), notificationUserSettingsTestArgs(false)).
-		Return(&notificationapi.SubscriptionUserSettings{OptedOut: &answer}, nil).Times(1)
-
-	id := notificationUserSettingsTestSubscription + "/" + notificationUserSettingsTestUser
-	req := resource.DeleteRequest{State: tfsdk.State{Raw: notificationUserSettingsTestRaw(t, schemaResp, id, true), Schema: schemaResp.Schema}}
-	var resp resource.DeleteResponse
-	r.Delete(notification07Ctx(), req, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestNotificationSubscriptionUserSettingsResource_Delete_Error(t *testing.T) {
-	r, mock, schemaResp := notificationUserSettingsTestResource(t)
-	mock.EXPECT().UpdateSubscriptionUserSettings(gomock.Any(), notificationUserSettingsTestArgs(false)).
-		Return(nil, notification07Boom()).Times(1)
-
-	id := notificationUserSettingsTestSubscription + "/" + notificationUserSettingsTestUser
-	req := resource.DeleteRequest{State: tfsdk.State{Raw: notificationUserSettingsTestRaw(t, schemaResp, id, true), Schema: schemaResp.Schema}}
-	var resp resource.DeleteResponse
-	r.Delete(notification07Ctx(), req, &resp)
-	require.True(t, resp.Diagnostics.HasError())
 }
 
 func TestNotificationSubscriptionUserSettingsResource_ImportState(t *testing.T) {

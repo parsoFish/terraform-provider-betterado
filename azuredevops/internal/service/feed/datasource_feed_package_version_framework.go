@@ -15,6 +15,7 @@ import (
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance at compile time.
@@ -50,18 +51,18 @@ func (d *feedPackageVersionDataSource) Schema(_ context.Context, _ datasource.Sc
 	attrs["project_id"] = schema.StringAttribute{
 		Optional:    true,
 		Description: "The ID of the project for a project-scoped feed. Omit for an organisation-scoped feed.",
-		Validators:  []validator.String{stringIsUUID()},
+		Validators:  []validator.String{validate.UUIDStringCanonical()},
 	}
 	attrs["package_id"] = schema.StringAttribute{
 		Required:    true,
 		Description: "The ID (UUID) of the package, as `betterado_feed_packages` reports it. It is not the package name.",
-		Validators:  []validator.String{stringIsUUID()},
+		Validators:  []validator.String{validate.UUIDStringCanonical()},
 	}
 	attrs["package_version_id"] = schema.StringAttribute{
 		Optional:    true,
 		Computed:    true,
 		Description: "The ID (UUID) of the package version. Exactly one of `package_version_id` and `version` must be set.",
-		Validators:  []validator.String{stringIsUUID()},
+		Validators:  []validator.String{validate.UUIDStringCanonical()},
 	}
 	attrs["version"] = schema.StringAttribute{
 		Optional:    true,

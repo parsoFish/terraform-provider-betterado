@@ -146,7 +146,7 @@ func (d *releaseEnvironmentDataSource) Read(ctx context.Context, req datasource.
 	projectID := model.ProjectID.ValueString()
 	releaseID := int(model.ReleaseID.ValueInt64())
 	environmentID := int(model.EnvironmentID.ValueInt64())
-	environment, err := d.client.ReleaseClient.GetReleaseEnvironment(d.client.Ctx, releaseapi.GetReleaseEnvironmentArgs{
+	environment, err := d.client.ReleaseClient.GetReleaseEnvironment(ctx, releaseapi.GetReleaseEnvironmentArgs{
 		Project:       &projectID,
 		ReleaseId:     &releaseID,
 		EnvironmentId: &environmentID,

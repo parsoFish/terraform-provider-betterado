@@ -19,7 +19,7 @@ import (
 // ── stringNotWhiteSpace ───────────────────────────────────────────────────────
 
 // stringNotWhiteSpace rejects values that are empty or consist entirely of
-// whitespace, matching the SDKv2 StringIsNotWhiteSpace helper.
+// whitespace, as provider 2.0.2 did.
 // There is no equivalent in terraform-plugin-framework-validators, so we
 // keep this as a minimal inline implementation.
 type stringNotWhiteSpaceValidator struct{}
@@ -51,15 +51,6 @@ func (v stringNotWhiteSpaceValidator) ValidateString(_ context.Context, req vali
 // ── stringIsUUID ──────────────────────────────────────────────────────────────
 
 var uuidRegexp = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-
-// stringIsUUID returns a validator.String that rejects non-UUID values.
-// Uses stringvalidator.RegexMatches from terraform-plugin-framework-validators.
-func stringIsUUID() validator.String {
-	return stringvalidator.RegexMatches(
-		uuidRegexp,
-		"value must be a valid UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
-	)
-}
 
 // ── stringOneOf ───────────────────────────────────────────────────────────────
 

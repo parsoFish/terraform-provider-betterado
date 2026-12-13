@@ -230,14 +230,12 @@ resource "betterado_serviceendpoint_github_enterprise" "serviceendpoint" {
 	return fmt.Sprintf("%s\n%s", projectResource, serviceEndpointResource)
 }
 
-const svcEpGitHubEnterpriseEvidenceLabel = "acceptance-resource-serviceendpoint_github_enterprise"
-
 // checkSvcEpGitHubEnterpriseAPI reads the endpoint from the API and asserts its
 // authorization scheme, its acceptUntrustedCerts data key and, when wantUsername
 // is not empty, the username parameter.
 func checkSvcEpGitHubEnterpriseAPI(tfNode, wantScheme, wantUntrustedCerts, wantUsername string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		_, ep, ok := fetchSvcEpForEvidence(s, tfNode)
+		ep, ok := fetchSvcEp(s, tfNode)
 		if !ok {
 			return fmt.Errorf("could not read the service endpoint behind %s from the API", tfNode)
 		}
@@ -288,7 +286,6 @@ func TestAccServiceEndpointGitHubEnterprise_basicAuthImport(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
 					checkSvcEpGitHubEnterpriseAPI(node, "UsernamePassword", "true", "first-user"),
-					captureSvcEpEvidence(svcEpGitHubEnterpriseEvidenceLabel, node),
 				),
 			},
 			{

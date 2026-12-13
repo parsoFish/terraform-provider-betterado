@@ -68,7 +68,7 @@ func (f *testFailureTypeFake) DeleteFailureType(_ context.Context, args testresu
 
 func newTestFailureTypeResourceFor(fake *testFailureTypeFake) *TestFailureTypeResource {
 	return &TestFailureTypeResource{
-		client:         &client.AggregatedClient{TestResultsClient: fake, Ctx: context.Background()},
+		client:         &client.AggregatedClient{TestResultsClient: fake},
 		settleTimeout:  200 * time.Millisecond,
 		settleInterval: 10 * time.Millisecond,
 	}
@@ -99,26 +99,6 @@ func testFailureTypeCreate(t *testing.T, r *TestFailureTypeResource, project, na
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: st.Schema, Raw: tftypes.NewValue(st.Schema.Type().TerraformType(context.Background()), nil)}}
 	r.Create(context.Background(), req, resp)
 	return resp
-}
-
-func TestUnitTestFailureType_Schema(t *testing.T) {
-	ctx := context.Background()
-	r := NewTestFailureTypeResource()
-
-	var meta resource.MetadataResponse
-	r.Metadata(ctx, resource.MetadataRequest{}, &meta)
-	assert.Equal(t, "betterado_test_failure_type", meta.TypeName)
-
-	var resp resource.SchemaResponse
-	r.Schema(ctx, resource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "Schema() must not emit diagnostics: %v", resp.Diagnostics)
-	for _, attr := range []string{"id", "project_id", "name"} {
-		_, ok := resp.Schema.Attributes[attr]
-		assert.True(t, ok, "attribute %q must exist", attr)
-	}
-	require.NotNil(t, resp.Schema.Attributes["name"])
-	assert.True(t, resp.Schema.Attributes["name"].IsRequired())
-	assert.True(t, resp.Schema.Attributes["id"].IsComputed())
 }
 
 // TestUnitTestFailureType_CreateTrustsTheWriteResponseAndWaitsForTheList covers the

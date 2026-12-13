@@ -151,7 +151,7 @@ func (r *ExclusiveLockResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 	check := expandExclusiveLockFW(&model)
-	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(r.client.Ctx, pipelineschecksextras.AddCheckConfigurationArgs{
+	created, err := r.client.PipelinesChecksClientExtras.AddCheckConfiguration(ctx, pipelineschecksextras.AddCheckConfigurationArgs{
 		Project: converter.String(model.ProjectID.ValueString()), Configuration: check,
 	})
 	if err != nil {
@@ -198,7 +198,7 @@ func (r *ExclusiveLockResource) Update(ctx context.Context, req resource.UpdateR
 	plan.ID = state.ID
 	plan.Version = state.Version
 	check := expandExclusiveLockFW(&plan)
-	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
+	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
 		Project: converter.String(plan.ProjectID.ValueString()), Configuration: check, Id: check.Id,
 	})
 	if err != nil {
@@ -225,7 +225,7 @@ func (r *ExclusiveLockResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 	projectID := model.ProjectID.ValueString()
-	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(r.client.Ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
+	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 	}); err != nil {
 		// A 404 means the check is already gone, which is what Delete is asked for.
@@ -239,7 +239,7 @@ func (r *ExclusiveLockResource) ImportState(ctx context.Context, req resource.Im
 	importCheckState(ctx, req, resp)
 }
 
-func (r *ExclusiveLockResource) readIntoModel(_ context.Context, model *exclusiveLockModel) diag.Diagnostics {
+func (r *ExclusiveLockResource) readIntoModel(ctx context.Context, model *exclusiveLockModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	id, err := strconv.Atoi(model.ID.ValueString())
 	if err != nil {
@@ -248,7 +248,7 @@ func (r *ExclusiveLockResource) readIntoModel(_ context.Context, model *exclusiv
 	}
 	projectID := model.ProjectID.ValueString()
 	expand := pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings
-	check, err := r.client.PipelinesChecksClientExtras.GetCheckConfiguration(r.client.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+	check, err := r.client.PipelinesChecksClientExtras.GetCheckConfiguration(ctx, pipelineschecksextras.GetCheckConfigurationArgs{
 		Project: &projectID, Id: &id, Expand: &expand,
 	})
 	if err != nil {
@@ -320,9 +320,9 @@ func flattenExclusiveLockFW(model *exclusiveLockModel, check *pipelineschecksext
 	return nil
 }
 
-func readCheckFromAPI(c *client.AggregatedClient, projectID string, checkID int) (*pipelineschecksextras.CheckConfiguration, bool, error) {
+func readCheckFromAPI(ctx context.Context, c *client.AggregatedClient, projectID string, checkID int) (*pipelineschecksextras.CheckConfiguration, bool, error) {
 	expand := pipelineschecksextras.CheckConfigurationExpandParameterValues.Settings
-	check, err := c.PipelinesChecksClientExtras.GetCheckConfiguration(c.Ctx, pipelineschecksextras.GetCheckConfigurationArgs{
+	check, err := c.PipelinesChecksClientExtras.GetCheckConfiguration(ctx, pipelineschecksextras.GetCheckConfigurationArgs{
 		Project: &projectID, Id: &checkID, Expand: &expand,
 	})
 	if err != nil {

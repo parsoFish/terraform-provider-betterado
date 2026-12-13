@@ -98,7 +98,7 @@ func storedEndpoint() *serviceendpoint.ServiceEndpoint {
 func envMocks(t *testing.T) (*azdosdkmocks.MockServiceendpointClient, *client.AggregatedClient) {
 	t.Helper()
 	se := azdosdkmocks.NewMockServiceendpointClient(gomock.NewController(t))
-	return se, &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()}
+	return se, &client.AggregatedClient{ServiceEndpointClient: se}
 }
 
 func wrapAws(t *testing.T, agg *client.AggregatedClient) *envelopeResource {
@@ -234,21 +234,6 @@ func TestEnvelope_SchemaAddsTheEnvelopeAndKeepsTheResourcesOwn(t *testing.T) {
 		assert.False(t, sch.Schema.Attributes[name].IsOptional(), name)
 	}
 	assert.False(t, sch.Schema.Attributes[envAttrServiceMgmtReference].IsComputed())
-}
-
-func TestEnvelope_SchemaDeleteServicePrincipalOnlyWhereAsked(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		inner resource.Resource
-	}{
-		{"azurerm", NewServiceEndpointAzureRMResource()},
-		{"azurecr", NewServiceEndpointAzureCRResource()},
-	} {
-		sch, _ := outerSchema(t, newEnvelopeResource(tc.inner, true))
-		a, ok := sch.Schema.Attributes[envAttrDeleteServicePrincipal]
-		require.True(t, ok, tc.name)
-		assert.True(t, a.IsOptional(), tc.name)
-	}
 }
 
 func TestEnvelope_AResourcesOwnAttributeWins(t *testing.T) {

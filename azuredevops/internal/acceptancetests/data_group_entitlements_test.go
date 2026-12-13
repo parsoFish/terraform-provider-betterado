@@ -56,7 +56,6 @@ func checkGroupEntitlementsAgainstService(tf string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-group-entitlements", licensingAccServiceURL("vsaex", "_apis/groupentitlements"), all)
 		if n == 0 {
 			if len(all) != 0 {
 				return fmt.Errorf("the data source listed no group entitlement, the service lists %d", len(all))

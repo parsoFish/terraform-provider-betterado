@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -220,8 +221,9 @@ func bdFwCoreAttributes() map[string]schema.Attribute {
 			Description: "The creation timestamp (RFC 3339) of the current revision of the definition.",
 		},
 		"draft_of": schema.SingleNestedAttribute{
-			Computed:    true,
-			Description: "The definition this definition is a draft of, if it is a draft.",
+			Computed:      true,
+			Description:   "The definition this definition is a draft of, if it is a draft.",
+			PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 			Attributes: map[string]schema.Attribute{
 				"id":   schema.Int64Attribute{Computed: true, Description: "The referenced definition ID."},
 				"name": schema.StringAttribute{Computed: true, Description: "The referenced definition name."},
@@ -231,7 +233,8 @@ func bdFwCoreAttributes() map[string]schema.Attribute {
 			Computed: true,
 			Description: "The most recent build of the definition (any state), null until the definition has been run. " +
 				"Refreshed on every read; it is not a setting.",
-			Attributes: bdFwLatestBuildAttributes(),
+			Attributes:    bdFwLatestBuildAttributes(),
+			PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 		},
 		"drafts": schema.ListNestedAttribute{
 			Computed:    true,

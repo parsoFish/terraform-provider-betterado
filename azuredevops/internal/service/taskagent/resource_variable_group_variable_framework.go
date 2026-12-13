@@ -18,6 +18,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -40,7 +41,6 @@ type VariableGroupVariableResource struct {
 	client *client.AggregatedClient
 }
 
-// NewVariableGroupVariableResource returns a new resource.Resource.
 func NewVariableGroupVariableResource() resource.Resource {
 	return &VariableGroupVariableResource{}
 }
@@ -74,7 +74,7 @@ func (r *VariableGroupVariableResource) Schema(_ context.Context, _ resource.Sch
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{variableGroupUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -190,7 +190,7 @@ func (r *VariableGroupVariableResource) Create(ctx context.Context, req resource
 		Variables:                      &vars,
 	}
 
-	if _, err := updateVariableGroup(r.client, &params, &variableGroupID); err != nil {
+	if _, err := updateVariableGroup(ctx, r.client, &params, &variableGroupID); err != nil {
 		resp.Diagnostics.AddError("Error updating variable group", fmt.Sprintf("updateVariableGroup: %v", err))
 		return
 	}
@@ -322,7 +322,7 @@ func (r *VariableGroupVariableResource) Update(ctx context.Context, req resource
 		Variables:                      &vars,
 	}
 
-	if _, err := updateVariableGroup(r.client, &params, &variableGroupID); err != nil {
+	if _, err := updateVariableGroup(ctx, r.client, &params, &variableGroupID); err != nil {
 		resp.Diagnostics.AddError("Error updating variable group", fmt.Sprintf("updateVariableGroup: %v", err))
 		return
 	}
@@ -381,7 +381,7 @@ func (r *VariableGroupVariableResource) Delete(ctx context.Context, req resource
 		Variables:                      &vars,
 	}
 
-	if _, err := updateVariableGroup(r.client, &params, &variableGroupID); err != nil {
+	if _, err := updateVariableGroup(ctx, r.client, &params, &variableGroupID); err != nil {
 		resp.Diagnostics.AddError("Error updating variable group", fmt.Sprintf("updateVariableGroup: %v", err))
 		return
 	}

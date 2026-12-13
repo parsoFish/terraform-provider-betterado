@@ -16,6 +16,7 @@ import (
 // fixture project and compares them with what the API returns. It is serial: the
 // resource test changes the same project's settings.
 func TestAccDataTestFlakySettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	dsNode := "data.betterado_test_flaky_settings.test"
 
 	resource.Test(t, resource.TestCase{

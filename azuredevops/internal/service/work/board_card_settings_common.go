@@ -3,7 +3,6 @@ package work
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -16,8 +15,6 @@ import (
 
 // boardCardSettingsIDSeparator joins project, team and board in the resource id.
 const boardCardSettingsIDSeparator = "/"
-
-var boardCardSettingsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // boardCardSettingsFieldModel is one field shown on the cards of one work item
 // type. The service keeps the fields in a map keyed by work item type;

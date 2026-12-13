@@ -17,7 +17,7 @@ import (
 )
 
 // ResourceAreaId is the Licensing resource area.
-var ResourceAreaId, _ = uuid.Parse("c73a23a1-59bb-458c-8ce3-02c83215e015") //nolint:errcheck
+var ResourceAreaId = uuid.MustParse("c73a23a1-59bb-458c-8ce3-02c83215e015")
 
 const (
 	entitlementByUserLocationID = "6490e566-b299-49a7-a4e4-28749752581f"

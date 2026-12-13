@@ -52,7 +52,7 @@ func newElasticPoolHarness(t *testing.T) elasticPoolHarness {
 	NewElasticPoolResource().Schema(context.Background(), resource.SchemaRequest{}, &sch)
 	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)
 	r := &ElasticPoolResource{
-		client:         &client.AggregatedClient{ElasticClient: ec, TaskAgentClient: ta, Ctx: context.Background()},
+		client:         &client.AggregatedClient{ElasticClient: ec, TaskAgentClient: ta},
 		settleInterval: time.Millisecond,
 		settleTimeout:  2 * time.Second,
 	}
@@ -724,14 +724,6 @@ func TestUnitElasticPool_Validators(t *testing.T) {
 		assert.False(t, validateString("orchestration_type", "flexible"))
 		assert.True(t, validateString("orchestration_type", "scaleset"))
 	})
-}
-
-func TestUnitElasticPool_ValidatorsSkipUnknownAndNull(t *testing.T) {
-	for _, val := range []types.String{types.StringUnknown(), types.StringNull()} {
-		var resp validator.StringResponse
-		elasticPoolUUID().ValidateString(context.Background(), validator.StringRequest{ConfigValue: val}, &resp)
-		assert.False(t, resp.Diagnostics.HasError())
-	}
 }
 
 func TestUnitElasticPool_ExpectationOnlyChecksWhatWasWritten(t *testing.T) {

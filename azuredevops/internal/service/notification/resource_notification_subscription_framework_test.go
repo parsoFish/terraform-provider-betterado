@@ -181,25 +181,18 @@ func TestNotificationSubscriptionResource_Read(t *testing.T) {
 
 	flattenNotificationSubscription(got, &model)
 
-	// subscription_type
 	assert.Equal(t, eventType, model.SubscriptionType.ValueString(),
 		"subscription_type must be flattened from filter.EventType")
-	// channel_type
 	assert.Equal(t, channelType, model.ChannelType.ValueString(),
 		"channel_type must be flattened from channel.Type")
-	// filter_type
 	assert.Equal(t, filterType, model.FilterType.ValueString(),
 		"filter_type must be flattened from filter.Type")
-	// subscriber_id
 	assert.Equal(t, subscriberID, model.SubscriberID.ValueString(),
 		"subscriber_id must be flattened from subscriber.Id")
-	// project_id
 	assert.Equal(t, projectID.String(), model.ProjectID.ValueString(),
 		"project_id must be flattened from scope.Id")
-	// id
 	assert.Equal(t, subID, model.ID.ValueString(),
 		"id must be flattened from subscription.Id")
-	// status
 	assert.Equal(t, "enabled", model.Status.ValueString(),
 		"status must be flattened from subscription.Status")
 

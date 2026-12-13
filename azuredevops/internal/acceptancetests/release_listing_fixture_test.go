@@ -11,6 +11,7 @@ package acceptancetests
 // release with it, which is what the cleanup does.
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -44,6 +45,7 @@ func releaseInstanceFixture(t *testing.T) releaseInstanceFixtureResult {
 	testutils.PreCheck(t, nil)
 
 	clients, err := client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
 		os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
@@ -74,7 +76,7 @@ func releaseInstanceFixture(t *testing.T) releaseInstanceFixtureResult {
 		EnvironmentOptions:  environmentOptions("OnlyOnFailure", false, false, false),
 		ExecutionPolicy:     executionPolicy(1, 0),
 	}
-	definition, err := clients.ReleaseClient.CreateReleaseDefinition(clients.Ctx, releaseapi.CreateReleaseDefinitionArgs{
+	definition, err := clients.ReleaseClient.CreateReleaseDefinition(context.Background(), releaseapi.CreateReleaseDefinitionArgs{
 		Project: &projectID,
 		ReleaseDefinition: &releaseapi.ReleaseDefinition{
 			Name:              converter.String(defName),
@@ -91,7 +93,7 @@ func releaseInstanceFixture(t *testing.T) releaseInstanceFixtureResult {
 	}
 	definitionID := *definition.Id
 	t.Cleanup(func() {
-		if err := clients.ReleaseClient.DeleteReleaseDefinition(clients.Ctx, releaseapi.DeleteReleaseDefinitionArgs{
+		if err := clients.ReleaseClient.DeleteReleaseDefinition(context.Background(), releaseapi.DeleteReleaseDefinitionArgs{
 			Project:      &projectID,
 			DefinitionId: &definitionID,
 			ForceDelete:  converter.Bool(true),
@@ -103,7 +105,7 @@ func releaseInstanceFixture(t *testing.T) releaseInstanceFixtureResult {
 	description := "betterado release data source fixture"
 	startRelease := func(what string) *releaseapi.Release {
 		reason := releaseapi.ReleaseReasonValues.Manual
-		created, err := clients.ReleaseClient.CreateRelease(clients.Ctx, releaseapi.CreateReleaseArgs{
+		created, err := clients.ReleaseClient.CreateRelease(context.Background(), releaseapi.CreateReleaseArgs{
 			Project: &projectID,
 			ReleaseStartMetadata: &releaseapi.ReleaseStartMetadata{
 				DefinitionId:       &definitionID,

@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -56,7 +57,7 @@ func (d *servicehookNotificationsDataSource) Schema(_ context.Context, _ datasou
 				Required:    true,
 				Description: "The ID (a UUID) of the subscription.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "subscription_id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"max_results": schema.Int64Attribute{
@@ -128,7 +129,7 @@ func (d *servicehookNotificationsDataSource) Read(ctx context.Context, req datas
 	}
 
 	found, err := onSubscriptionHosts(d.client, func(hooks servicehooks.Client) (*[]servicehooks.Notification, error) {
-		return hooks.GetNotifications(d.client.Ctx, args)
+		return hooks.GetNotifications(ctx, args)
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {

@@ -106,7 +106,7 @@ func (d *releaseDefinitionRevisionDataSource) Read(ctx context.Context, req data
 	defID := int(model.ReleaseDefinitionID.ValueInt64())
 	rev := int(model.Revision.ValueInt64())
 
-	rc, err := d.client.ReleaseClient.GetDefinitionRevision(d.client.Ctx, releaseapi.GetDefinitionRevisionArgs{
+	rc, err := d.client.ReleaseClient.GetDefinitionRevision(ctx, releaseapi.GetDefinitionRevisionArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
 		Revision:     &rev,

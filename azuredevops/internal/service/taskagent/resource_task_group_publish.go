@@ -60,7 +60,7 @@ func (r *TaskGroupResource) publishTaskGroup(ctx context.Context, projectID stri
 		param.Comment = converter.String(model.Comment.ValueString())
 	}
 
-	published, err := r.client.TaskAgentClient.PublishPreviewTaskGroup(r.client.Ctx, taskagent.PublishPreviewTaskGroupArgs{
+	published, err := r.client.TaskAgentClient.PublishPreviewTaskGroup(ctx, taskagent.PublishPreviewTaskGroupArgs{
 		TaskGroup:   param,
 		Project:     &projectID,
 		TaskGroupId: &tgID,

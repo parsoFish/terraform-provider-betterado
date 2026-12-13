@@ -38,7 +38,6 @@ type ServiceEndpointOAuthConfigurationResource struct {
 	client *client.AggregatedClient
 }
 
-// NewServiceEndpointOAuthConfigurationResource returns a new resource.Resource.
 func NewServiceEndpointOAuthConfigurationResource() resource.Resource {
 	return &ServiceEndpointOAuthConfigurationResource{}
 }

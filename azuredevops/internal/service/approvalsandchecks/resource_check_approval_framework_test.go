@@ -61,7 +61,7 @@ func (f *approvalFakeClient) GetCheckConfigurationsOnResource(_ context.Context,
 }
 
 func approvalTestAggregated(f *approvalFakeClient) *client.AggregatedClient {
-	return &client.AggregatedClient{PipelinesChecksClientExtras: f, Ctx: context.Background()}
+	return &client.AggregatedClient{PipelinesChecksClientExtras: f}
 }
 
 func approvalNotFoundErr() error {

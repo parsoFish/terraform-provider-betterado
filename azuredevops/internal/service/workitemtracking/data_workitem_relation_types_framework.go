@@ -27,7 +27,6 @@ type WorkItemRelationTypesDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewWorkItemRelationTypesDataSource returns the work item relation types data source.
 func NewWorkItemRelationTypesDataSource() datasource.DataSource {
 	return &WorkItemRelationTypesDataSource{}
 }
@@ -153,7 +152,7 @@ func (d *WorkItemRelationTypesDataSource) Read(ctx context.Context, req datasour
 
 	var relationTypes []workitemtracking.WorkItemRelationType
 	if refName := model.ReferenceName.ValueString(); !model.ReferenceName.IsNull() {
-		relationType, err := d.client.WorkItemTrackingClient.GetRelationType(d.client.Ctx, workitemtracking.GetRelationTypeArgs{Relation: &refName})
+		relationType, err := d.client.WorkItemTrackingClient.GetRelationType(ctx, workitemtracking.GetRelationTypeArgs{Relation: &refName})
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading work item relation type %q: %+v", refName, err))
 			return
@@ -165,7 +164,7 @@ func (d *WorkItemRelationTypesDataSource) Read(ctx context.Context, req datasour
 		relationTypes = []workitemtracking.WorkItemRelationType{*relationType}
 		model.ID = types.StringValue(refName)
 	} else {
-		list, err := d.client.WorkItemTrackingClient.GetRelationTypes(d.client.Ctx, workitemtracking.GetRelationTypesArgs{})
+		list, err := d.client.WorkItemTrackingClient.GetRelationTypes(ctx, workitemtracking.GetRelationTypesArgs{})
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing work item relation types: %+v", err))
 			return

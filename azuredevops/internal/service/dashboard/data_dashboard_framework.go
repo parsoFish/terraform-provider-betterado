@@ -162,7 +162,7 @@ func (d *dashboardDataSource) Read(ctx context.Context, req datasource.ReadReque
 		args.Team = converter.String(config.TeamID.ValueString())
 	}
 
-	apiResp, err := d.client.DashboardClient.GetDashboard(d.client.Ctx, args)
+	apiResp, err := d.client.DashboardClient.GetDashboard(ctx, args)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Dashboard not found", fmt.Sprintf("Dashboard %s was not found in project %s", dashboardID, projectID))

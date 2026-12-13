@@ -12,9 +12,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // regexpHTTPSURL matches an http:// or https:// URL, or an empty string (for optional fields).
@@ -26,9 +26,6 @@ var regexpRepoName = regexp.MustCompile(`^\S(.*\S)?$`)
 
 // regexpBranchRef requires a fully qualified branch ref.
 var regexpBranchRef = regexp.MustCompile(`^refs/heads/\S+$`)
-
-// regexpUUIDOrEmpty matches a UUID, or an empty string (the attribute default).
-var regexpUUIDOrEmpty = regexp.MustCompile(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$`)
 
 // ---- validators (via terraform-plugin-framework-validators) -----------------
 // Hand-rolled custom validators replaced with the official library:
@@ -91,13 +88,9 @@ type gitRepositoryModel struct {
 	ParentRepository   types.Object `tfsdk:"parent_repository"`
 }
 
-// ---- Metadata ---------------------------------------------------------------
-
 func (r *gitRepositoryResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_repository"
 }
-
-// ---- Schema -----------------------------------------------------------------
 
 func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -109,6 +102,7 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{validate.UUIDString()},
 				Description:   "The ID of the project the repository belongs to.",
 				PlanModifiers: []planmodifier.String{gitRequiresReplace()},
 			},
@@ -121,8 +115,8 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"parent_repository_id": schema.StringAttribute{
 				Optional:      true,
-				Description:   "The ID of a Git repository from which a fork is to be created. Changing it forces a new repository. It is refreshed from the service, so an imported fork reports its parent.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description:   "The ID of a Git repository from which a fork is to be created. Only `initialization.init_type = \"Fork\"` uses it: for a repository that is not a fork the service ignores it, state keeps the value configured and the plan warns. For a fork it is refreshed from the service, so an imported fork reports its parent. Changing the parent of a fork, or making a repository a fork, forces a new repository; changing it on a repository that is not a fork does not.",
+				PlanModifiers: []planmodifier.String{gitParentRequiresReplace()},
 			},
 			"default_branch": schema.StringAttribute{
 				Optional:    true,
@@ -145,8 +139,9 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 				PlanModifiers: []planmodifier.Bool{gitStateBool()},
 			},
 			"remote_url": schema.StringAttribute{
-				Computed:    true,
-				Description: "Git HTTPS clone URL.",
+				Computed:      true,
+				Description:   "Git HTTPS clone URL.",
+				PlanModifiers: []planmodifier.String{gitKeepURLUnlessRenamed()},
 			},
 			"size": schema.Int64Attribute{
 				Computed:      true,
@@ -154,8 +149,9 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 				PlanModifiers: []planmodifier.Int64{gitStateInt64()},
 			},
 			"ssh_url": schema.StringAttribute{
-				Computed:    true,
-				Description: "Git SSH clone URL.",
+				Computed:      true,
+				Description:   "Git SSH clone URL.",
+				PlanModifiers: []planmodifier.String{gitKeepURLUnlessRenamed()},
 			},
 			"url": schema.StringAttribute{
 				Computed:      true,
@@ -163,8 +159,9 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 				PlanModifiers: []planmodifier.String{gitStateString()},
 			},
 			"web_url": schema.StringAttribute{
-				Computed:    true,
-				Description: "Web URL for the repository.",
+				Computed:      true,
+				Description:   "Web URL for the repository.",
+				PlanModifiers: []planmodifier.String{gitKeepURLUnlessRenamed()},
 			},
 			"project_name": schema.StringAttribute{
 				Computed:      true,
@@ -177,9 +174,10 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 				PlanModifiers: []planmodifier.Bool{gitStateBool()},
 			},
 			"valid_remote_urls": schema.ListAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				Description: "The clone URLs the service accepts for the repository.",
+				Computed:      true,
+				ElementType:   types.StringType,
+				Description:   "The clone URLs the service accepts for the repository.",
+				PlanModifiers: []planmodifier.List{gitKeepURLsUnlessRenamed()},
 			},
 			"parent_repository": schema.SingleNestedAttribute{
 				Computed:      true,
@@ -243,7 +241,7 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 							Default:     gitDefaultString(""),
 							Description: "The ID of a service connection for authentication when importing. Required with `source_url` and `source_type`. Conflicts with `username` and `password`.",
 							Validators: []validator.String{
-								stringvalidator.RegexMatches(regexpUUIDOrEmpty, "must be a valid UUID"),
+								validate.UUIDStringCanonicalOrEmpty(),
 							},
 						},
 						"username": schema.StringAttribute{

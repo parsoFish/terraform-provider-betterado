@@ -74,7 +74,6 @@ func routeValues(project *string, buildID *int) (map[string]string, error) {
 	return map[string]string{"project": *project, "buildId": strconv.Itoa(*buildID)}, nil
 }
 
-// GetInformationNodes returns the information nodes of a build.
 func (c *ClientImpl) GetInformationNodes(ctx context.Context, args GetInformationNodesArgs) (*[]build.InformationNode, error) {
 	values, err := routeValues(args.Project, args.BuildID)
 	if err != nil {

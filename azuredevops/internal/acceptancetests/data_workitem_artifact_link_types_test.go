@@ -4,7 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -42,8 +41,6 @@ func TestAccWorkItemArtifactLinkTypesDataSource_basic(t *testing.T) {
 									return fmt.Errorf("Fixed in Commit has artifact_type %q and tool_type %q, want Commit and Git",
 										res.Primary.Attributes[prefix+".artifact_type"], res.Primary.Attributes[prefix+".tool_type"])
 								}
-								url := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/") + "/_apis/wit/artifactlinktypes?api-version=7.1-preview.1"
-								_ = testutils.CaptureLiveEvidence("acceptance-data-workitem_artifact_link_types", url, res.Primary.Attributes)
 								return nil
 							}
 						}

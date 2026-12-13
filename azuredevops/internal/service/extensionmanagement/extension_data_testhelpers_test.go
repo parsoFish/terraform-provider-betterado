@@ -29,8 +29,6 @@ func extmgmtTestStatusErr(status int) error {
 
 func extmgmtTestStr(s string) tftypes.Value { return tftypes.NewValue(tftypes.String, s) }
 
-func extmgmtTestNull(t tftypes.Type) tftypes.Value { return tftypes.NewValue(t, nil) }
-
 // extmgmtTestObjectValue fills every attribute of obj that vals does not name with null.
 func extmgmtTestObjectValue(obj tftypes.Object, vals map[string]tftypes.Value) tftypes.Value {
 	all := map[string]tftypes.Value{}

@@ -82,6 +82,14 @@ func envelopeResourceIdentityAttribute(description string) rschema.Attribute {
 	}
 }
 
+// envelopeResourceStableIdentityAttribute is an identity an update never changes, so a plan that
+// updates the endpoint keeps it from state instead of showing "known after apply".
+func envelopeResourceStableIdentityAttribute(description string) rschema.Attribute {
+	a := envelopeResourceIdentityAttribute(description).(rschema.SingleNestedAttribute)
+	a.PlanModifiers = []planmodifier.Object{objectplanmodifier.UseStateForUnknown()}
+	return a
+}
+
 // envelopeResourceAttributes returns the envelope attributes of a resource.
 // withDeleteServicePrincipal adds the delete-time option of the Azure resource
 // manager and container registry connections.
@@ -94,8 +102,9 @@ func envelopeResourceAttributes(withDeleteServicePrincipal bool) map[string]rsch
 			Description: "Whether the service endpoint is ready for use. Create and update wait for it to become ready.",
 		},
 		envAttrIsShared: rschema.BoolAttribute{
-			Computed:    true,
-			Description: "Whether the service endpoint is shared with other projects.",
+			Computed:      true,
+			Description:   "Whether the service endpoint is shared with other projects.",
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 		},
 		envAttrIsOutdated: rschema.BoolAttribute{
 			Computed:    true,
@@ -125,7 +134,7 @@ func envelopeResourceAttributes(withDeleteServicePrincipal bool) map[string]rsch
 		envAttrModifiedBy: envelopeResourceIdentityAttribute(
 			"The identity that last modified the service endpoint. Null until the endpoint has been modified.",
 		),
-		envAttrReadersGroup: envelopeResourceIdentityAttribute(
+		envAttrReadersGroup: envelopeResourceStableIdentityAttribute(
 			"The readers group of the service endpoint, usable as a role assignment principal. May be null.",
 		),
 		envAttrOperationStatus: rschema.SingleNestedAttribute{

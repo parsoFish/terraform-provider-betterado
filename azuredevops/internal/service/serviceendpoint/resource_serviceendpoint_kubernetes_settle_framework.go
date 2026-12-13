@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
@@ -21,7 +23,7 @@ const (
 // description. Create therefore waits for the operation to end. These are
 // variables so a unit test can shorten them.
 var (
-	seKubernetesOperationPollInterval = time.Second
+	seKubernetesOperationPollInterval time.Duration // zero: the retry package's default
 	seKubernetesOperationTimeout      = 2 * time.Minute
 )
 
@@ -48,31 +50,30 @@ func seKubernetesAwaitOperation(ctx context.Context, c serviceendpoint.Client, e
 		return state, message, nil
 	}
 
-	deadline := time.NewTimer(seKubernetesOperationTimeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(seKubernetesOperationPollInterval)
-	defer ticker.Stop()
-
-	for state == seKubernetesOperationInProgress {
-		select {
-		case <-ctx.Done():
-			return state, message, ctx.Err()
-		case <-deadline.C:
-			return state, message, fmt.Errorf("the service endpoint operation was still in progress after %s", seKubernetesOperationTimeout)
-		case <-ticker.C:
-		}
-
+	// The first read waits: the write's answer says the operation is in progress.
+	err = retry.Until(ctx, retry.Options{
+		What:     "the service endpoint operation to finish",
+		Timeout:  seKubernetesOperationTimeout, // the operation runs in the background of the service
+		Delay:    seKubernetesOperationPollInterval,
+		Interval: seKubernetesOperationPollInterval,
+	}, func(ctx context.Context) (bool, error) {
 		ep, getErr := c.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
 			EndpointId: &endpointID,
 			Project:    &projectID,
 		})
 		if getErr != nil {
-			return state, message, getErr
+			return false, getErr
 		}
 		if ep == nil {
-			return state, message, fmt.Errorf("the service endpoint %s was not returned while waiting for its operation", endpointID)
+			return false, fmt.Errorf("the service endpoint %s was not returned while waiting for its operation", endpointID)
 		}
 		state, message = seKubernetesOperationOutcome(ep.OperationStatus)
+		return state != seKubernetesOperationInProgress, nil
+	})
+	if err != nil {
+		return state, message, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("the service endpoint operation was still in progress after %s", t.Timeout)
+		})
 	}
 	return state, message, nil
 }

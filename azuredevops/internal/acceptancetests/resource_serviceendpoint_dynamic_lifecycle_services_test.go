@@ -232,7 +232,6 @@ func TestAccServiceEndpointDynamicLifecycleServices_importAndDataSource(t *testi
 					resource.TestCheckResourceAttr(node, "client_id", "00000000-0000-0000-0000-000000000001"),
 					resource.TestCheckResourceAttr(node, "username", "first-user"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
-					captureSvcEpEvidence("acceptance-resource-dynamics-lifecycle-services", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

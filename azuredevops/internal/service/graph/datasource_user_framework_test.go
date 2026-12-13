@@ -44,7 +44,7 @@ func runUserDS(t *testing.T, mock *azdosdkmocks.MockGraphClient) (*datasource.Re
 	}
 	require.False(t, cfgState.Set(context.Background(), &cfg).HasError())
 
-	d := &userDataSource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}
+	d := &userDataSource{client: &client.AggregatedClient{GraphClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: raw}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: cfgState.Raw}}, resp)
 	var got userDataSourceModel

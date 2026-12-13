@@ -17,6 +17,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
 )
 
@@ -80,13 +82,13 @@ func (r *feedNpmPackageDistTagResource) Schema(_ context.Context, _ resource.Sch
 				Required:      true,
 				Description:   "The ID of the feed that holds the package.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Optional:      true,
 				Description:   "The ID of the project the feed belongs to. Omit for an organisation-scoped feed.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_name": schema.StringAttribute{
 				Required:      true,
@@ -172,7 +174,7 @@ func (r *feedNpmPackageDistTagResource) apply(ctx context.Context, plan feedNpmP
 	want := plan.Version.ValueString()
 	pc := r.client.FeedPackagesClient
 
-	if err := pc.SetNpmDistTag(r.client.Ctx, args, want); err != nil {
+	if err := pc.SetNpmDistTag(ctx, args, want); err != nil {
 		diags.AddError("Error setting the dist-tag", fmt.Sprintf("setting dist-tag %q of %s to %s: %s", args.Tag, args.PackageName, want, err))
 		return plan
 	}
@@ -189,27 +191,26 @@ func (r *feedNpmPackageDistTagResource) apply(ctx context.Context, plan feedNpmP
 // waitForTag polls the dist-tags of the package until done reports true, the
 // context ends or the settle timeout passes.
 func (r *feedNpmPackageDistTagResource) waitForTag(ctx context.Context, args feedpackages.DistTagArgs, done func(map[string]string) bool) (map[string]string, error) {
-	deadline := time.NewTimer(r.settleTimeout)
-	defer deadline.Stop()
 	var last map[string]string
 	var lastErr error
-	for {
-		tags, err := r.client.FeedPackagesClient.GetNpmDistTags(r.client.Ctx, args)
-		if err == nil && done(tags) {
-			return tags, nil
-		}
+	tags, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the dist-tags to show the write",
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
+	}, func(ctx context.Context) (map[string]string, bool, error) {
+		tags, err := r.client.FeedPackagesClient.GetNpmDistTags(ctx, args)
 		last, lastErr = tags, err
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-deadline.C:
+		return tags, err == nil && done(tags), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
 			if lastErr != nil {
-				return nil, fmt.Errorf("timed out after %s: %w", r.settleTimeout, lastErr)
+				return fmt.Sprintf("timed out after %s: %v", t.Timeout, lastErr)
 			}
-			return nil, fmt.Errorf("timed out after %s; the registry reports %v", r.settleTimeout, last)
-		case <-time.After(r.settleInterval):
-		}
+			return fmt.Sprintf("timed out after %s; the registry reports %v", t.Timeout, last)
+		})
 	}
+	return tags, nil
 }
 
 func (r *feedNpmPackageDistTagResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -224,7 +225,7 @@ func (r *feedNpmPackageDistTagResource) Read(ctx context.Context, req resource.R
 	}
 
 	args := feedNpmDistTagArgs(state)
-	tags, err := r.client.FeedPackagesClient.GetNpmDistTags(r.client.Ctx, args)
+	tags, err := r.client.FeedPackagesClient.GetNpmDistTags(ctx, args)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -254,7 +255,7 @@ func (r *feedNpmPackageDistTagResource) Delete(ctx context.Context, req resource
 		return
 	}
 	args := feedNpmDistTagArgs(state)
-	if err := r.client.FeedPackagesClient.DeleteNpmDistTag(r.client.Ctx, args); err != nil {
+	if err := r.client.FeedPackagesClient.DeleteNpmDistTag(ctx, args); err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return
 		}

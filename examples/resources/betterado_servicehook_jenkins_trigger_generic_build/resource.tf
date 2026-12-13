@@ -19,3 +19,9 @@ resource "betterado_servicehook_jenkins_trigger_generic_build" "example" {
   build_parameterized = true
   build_params        = "branch:main\nenvironment:production"
 }
+
+variable "jenkins_api_token" {
+  type        = string
+  description = "Jenkins API token of the user."
+  sensitive   = true
+}

@@ -63,7 +63,6 @@ type ListSecureFilesArgs struct {
 	ActionFilter *taskagent.SecureFileActionFilter
 }
 
-// ListSecureFiles implements Client.
 func (client *ClientImpl) ListSecureFiles(ctx context.Context, args *ListSecureFilesArgs) (*[]taskagent.SecureFile, error) {
 	if args == nil {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args"}
@@ -95,7 +94,6 @@ type ListTaskDefinitionsArgs struct {
 	ScopeLocal *bool
 }
 
-// ListTaskDefinitions implements Client.
 func (client *ClientImpl) ListTaskDefinitions(ctx context.Context, args *ListTaskDefinitionsArgs) (*[]taskagent.TaskDefinition, error) {
 	if args == nil {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args"}
@@ -128,7 +126,6 @@ type ListTaskGroupRevisionsArgs struct {
 	TaskGroupID *uuid.UUID
 }
 
-// ListTaskGroupRevisions implements Client.
 func (client *ClientImpl) ListTaskGroupRevisions(ctx context.Context, args *ListTaskGroupRevisionsArgs) (*[]taskagent.TaskGroupRevision, error) {
 	if args == nil {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args"}

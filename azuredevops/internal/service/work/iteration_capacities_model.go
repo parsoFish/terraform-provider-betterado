@@ -2,7 +2,6 @@ package work
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 
 	"github.com/google/uuid"
@@ -10,9 +9,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 )
-
-// iterationCapacitiesUUIDPattern matches the canonical form of a UUID.
-var iterationCapacitiesUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // iterationCapacitiesTeamAttrTypes is the object type of one entry of the teams list.
 var iterationCapacitiesTeamAttrTypes = map[string]attr.Type{

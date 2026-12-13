@@ -3,18 +3,13 @@ package build
 // resource_build_folder_framework.go — terraform-plugin-framework implementation of
 // betterado_build_folder.
 //
-// The SDKv2 ResourceBuildFolder() in resource_build_folder.go remains in place for
-// state-file compatibility. The mux serves new apply/plan calls through this
-// framework resource once it is registered in framework_provider.go Resources().
-// The SDKv2 "betterado_build_folder" entry in provider.go ResourcesMap is removed
-// (commented with a migration note) to avoid "Invalid Provider Server Combination".
-//
 // No build tag on this production file — only _test.go files carry //go:build.
 
 import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -24,6 +19,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -45,8 +42,6 @@ type BuildFolderResource struct {
 func NewBuildFolderResource() resource.Resource {
 	return &BuildFolderResource{}
 }
-
-// ── Model ────────────────────────────────────────────────────────────────────
 
 type buildFolderModel struct {
 	ID              types.String `tfsdk:"id"`
@@ -84,6 +79,7 @@ func (r *BuildFolderResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the project the build folder belongs to.",
 				PlanModifiers: []planmodifier.String{
 					bfRequiresReplace(),
@@ -143,8 +139,6 @@ func (r *BuildFolderResource) Configure(_ context.Context, req resource.Configur
 	r.client = c
 }
 
-// ── Create ───────────────────────────────────────────────────────────────────
-
 func (r *BuildFolderResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_folder Create: provider client not configured")
@@ -161,7 +155,7 @@ func (r *BuildFolderResource) Create(ctx context.Context, req resource.CreateReq
 	path := model.Path.ValueString()
 	description := model.Description.ValueString()
 
-	created, err := createBuildFolder(r.client, path, projectID, description)
+	created, err := createBuildFolder(ctx, r.client, path, projectID, description)
 	if err != nil {
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("creating build folder: %s", err))
 		return
@@ -196,8 +190,6 @@ func (r *BuildFolderResource) Create(ctx context.Context, req resource.CreateReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ─────────────────────────────────────────────────────────────────────
-
 func (r *BuildFolderResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_folder Read: provider client not configured")
@@ -213,7 +205,7 @@ func (r *BuildFolderResource) Read(ctx context.Context, req resource.ReadRequest
 	projectID := model.ProjectID.ValueString()
 	path := model.Path.ValueString()
 
-	folder, err := buildFolderGet(r.client, projectID, path)
+	folder, err := buildFolderGet(ctx, r.client, projectID, path)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading build folder (path: %s): %s", path, err))
 		return
@@ -242,8 +234,6 @@ func (r *BuildFolderResource) Read(ctx context.Context, req resource.ReadRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Update ───────────────────────────────────────────────────────────────────
-
 func (r *BuildFolderResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_folder Update: provider client not configured")
@@ -267,7 +257,7 @@ func (r *BuildFolderResource) Update(ctx context.Context, req resource.UpdateReq
 	newPath := plan.Path.ValueString()
 	description := plan.Description.ValueString()
 
-	updated, err := r.client.BuildClient.UpdateFolder(r.client.Ctx, build.UpdateFolderArgs{
+	updated, err := r.client.BuildClient.UpdateFolder(ctx, build.UpdateFolderArgs{
 		Project: &projectID,
 		Path:    converter.String(oldPath),
 		Folder: &build.Folder{
@@ -317,8 +307,6 @@ func (r *BuildFolderResource) Update(ctx context.Context, req resource.UpdateReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// ── Delete ───────────────────────────────────────────────────────────────────
-
 func (r *BuildFolderResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_build_folder Delete: provider client not configured")
@@ -334,15 +322,13 @@ func (r *BuildFolderResource) Delete(ctx context.Context, req resource.DeleteReq
 	projectID := model.ProjectID.ValueString()
 	path := model.Path.ValueString()
 
-	if err := r.client.BuildClient.DeleteFolder(r.client.Ctx, build.DeleteFolderArgs{
+	if err := r.client.BuildClient.DeleteFolder(ctx, build.DeleteFolderArgs{
 		Project: converter.ToPtr(projectID),
 		Path:    converter.ToPtr(path),
 	}); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting build folder (path: %s): %s", path, err))
 	}
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports `terraform import betterado_build_folder.x "<project_id>/<path>"`.
 func (r *BuildFolderResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -379,8 +365,7 @@ func (r *BuildFolderResource) ImportState(ctx context.Context, req resource.Impo
 
 // ── Inline plan-modifiers & defaults ─────────────────────────────────────────
 // Mirrors the pattern in azuredevops/internal/service/release/framework_defaults.go.
-// Sub-packages like stringplanmodifier / stringdefault are not vendored, so we
-// implement the minimal interfaces inline here.
+// The minimal interfaces are implemented inline here.
 
 // bfStaticStringImpl is a minimal defaults.String that returns a constant.
 type bfStaticStringImpl struct{ value string }
@@ -420,4 +405,26 @@ func (bfRequiresReplaceImpl) PlanModifyString(_ context.Context, req planmodifie
 		return
 	}
 	resp.RequiresReplace = true
+}
+
+// create a Folder object to pass to the API
+func createBuildFolder(ctx context.Context, clients *client.AggregatedClient, path string, project string, description string) (*build.Folder, error) {
+	projectUuid, err := uuid.Parse(project)
+	if err != nil {
+		return nil, err
+	}
+
+	createdBuild, err := clients.BuildClient.CreateFolder(ctx, build.CreateFolderArgs{
+		Folder: &build.Folder{
+			Description: &description,
+			Path:        &path,
+			Project: &core.TeamProjectReference{
+				Id: &projectUuid,
+			},
+		},
+		Project: &project,
+		Path:    &path,
+	})
+
+	return createdBuild, err
 }

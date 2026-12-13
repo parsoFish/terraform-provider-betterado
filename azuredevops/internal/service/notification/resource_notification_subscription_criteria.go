@@ -153,7 +153,7 @@ func notifSubCriteriaNormalizeGroups(groups []notifSubCriteriaCanonicalGroup) ([
 // fills an unfiltered subscription with one empty clause, and refuses that clause when it is sent back.
 func notifSubCriteriaIsPlaceholder(model *notificationapi.ExpressionFilterModel) bool {
 	for _, c := range notifSubCriteriaToCanonical(model).Clauses {
-		if c.FieldName != "" || c.Value != "" {
+		if c.FieldName != "" || c.Value != "" || c.LogicalOperator != "" || c.Operator != notifSubCriteriaDefaultOperator {
 			return false
 		}
 	}
@@ -194,21 +194,28 @@ func notifSubCriteriaCanonicalJSON(model *notificationapi.ExpressionFilterModel)
 }
 
 // notifSubCriteriaSemanticallyEqual reports whether the configured JSON describes the same
-// criteria as the service's reading, ignoring key order, whitespace and defaulted fields.
+// criteria as the service's reading, ignoring key order, whitespace and defaulted fields. The
+// service fills a subscription that has no condition with one empty placeholder clause, so
+// criteria with no clause and the service's placeholder are the same criteria.
 func notifSubCriteriaSemanticallyEqual(configured string, actual *notificationapi.ExpressionFilterModel) bool {
 	parsed, err := notifSubCriteriaParse(configured)
 	if err != nil {
 		return false
 	}
-	want, err := notifSubCriteriaCanonicalJSON(parsed)
+	want := notifSubCriteriaToCanonical(parsed)
+	got := notifSubCriteriaToCanonical(actual)
+	if notifSubCriteriaIsPlaceholder(parsed) && notifSubCriteriaIsPlaceholder(actual) {
+		want.Clauses, got.Clauses = []notifSubCriteriaCanonicalClause{}, []notifSubCriteriaCanonicalClause{}
+	}
+	wantJSON, err := json.Marshal(want)
 	if err != nil {
 		return false
 	}
-	got, err := notifSubCriteriaCanonicalJSON(actual)
+	gotJSON, err := json.Marshal(got)
 	if err != nil {
 		return false
 	}
-	return want == got
+	return string(wantJSON) == string(gotJSON)
 }
 
 type notifSubCriteriaValidatorImpl struct{}

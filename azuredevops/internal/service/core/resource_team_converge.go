@@ -10,6 +10,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
@@ -20,17 +22,14 @@ const (
 	// teamConvergeInterval is the pause between those reads.
 	teamConvergeInterval = 2 * time.Second
 	// teamConvergeStableReads is how many reads in a row must show the write.
-	// Reads served by different replicas can flip between the old and the new
-	// value for a short while, so one matching read is not proof.
-	teamConvergeStableReads = 3
+	// Reads are served by replicas that answer a few seconds apart and can flip
+	// between the old and the new value; three agreeing reads were still
+	// followed by a stale one in the acceptance runs.
+	teamConvergeStableReads = 6
 )
 
-// teamConvergeConfig bounds how a write waits for the service's reads to show it.
-type teamConvergeConfig struct {
-	timeout     time.Duration
-	interval    time.Duration
-	stableReads int
-}
+// teamConvergeConfig is the bound of a team write's wait: the same as every other settle.
+type teamConvergeConfig = writeSettleConfig
 
 // defaultTeamConverge is the configuration the resource uses.
 var defaultTeamConverge = teamConvergeConfig{
@@ -122,37 +121,30 @@ func settleTeamAfterWrite(ctx context.Context, model *teamModel, written teamWri
 		needStable = 1
 	}
 
-	deadline := time.Now().Add(cfg.timeout)
-	stable := 0
-	for {
+	o := cfg.options("the team to show what was written")
+	o.Stable = needStable
+	err := retry.UntilDiff(ctx, o, func(ctx context.Context) (string, error) {
 		latest := *model
 		var differing []string
 		if err := read(ctx, &latest); errors.Is(err, errTeamNotListed) {
 			// The list has not shown the team yet: keep waiting.
 			differing = []string{"the team's presence in the list"}
 		} else if err != nil {
-			return err
+			return "", err
 		} else {
 			*model = latest
 			differing = teamMismatches(latest, want)
 		}
 		if len(differing) == 0 {
-			stable++
-		} else {
-			stable = 0
+			return "", nil
 		}
-		if stable >= needStable {
-			break
-		}
-		if !time.Now().Add(cfg.interval).Before(deadline) {
-			return fmt.Errorf("after waiting %s the service still shows %s different from what was written; apply again once it has caught up",
-				cfg.timeout, describeTeamAttributes(differing))
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for the team to show what was written: %w", ctx.Err())
-		case <-time.After(cfg.interval):
-		}
+		return describeTeamAttributes(differing), nil
+	})
+	if err != nil {
+		return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("after waiting %s the service still shows %s different from what was written; apply again once it has caught up",
+				cfg.timeout, timeout.LastState)
+		})
 	}
 
 	if !written.Name.IsNull() && !written.Name.IsUnknown() {

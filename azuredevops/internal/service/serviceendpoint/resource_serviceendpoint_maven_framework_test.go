@@ -34,10 +34,10 @@ func serviceEndpointMavenTestEndpoint(scheme string) *serviceendpoint.ServiceEnd
 	}
 }
 
-func serviceEndpointMavenResource(t *testing.T) (*ServiceEndpointMavenResource, *serviceendpoint.ServiceEndpoint, func(*serviceendpoint.ServiceEndpoint, error)) {
+func serviceEndpointMavenResource(t *testing.T) (*endpointResource, *serviceendpoint.ServiceEndpoint, func(*serviceendpoint.ServiceEndpoint, error)) {
 	t.Helper()
 	se, _, agg := newImportMocks(t)
-	r := &ServiceEndpointMavenResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointMavenSpec(), agg)
 	ep := serviceEndpointMavenTestEndpoint("Token")
 	expect := func(result *serviceendpoint.ServiceEndpoint, err error) {
 		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), serviceendpoint.GetServiceEndpointDetailsArgs{
@@ -89,7 +89,7 @@ func TestServiceEndpointMaven_ImportThenRead(t *testing.T) {
 func TestServiceEndpointMaven_ImportResolvesProjectName(t *testing.T) {
 	_, co, agg := newImportMocks(t)
 	co.EXPECT().GetProject(gomock.Any(), gomock.Any()).Return(&core.TeamProject{Id: &importTestProjectID}, nil)
-	r := &ServiceEndpointMavenResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointMavenSpec(), agg)
 	imp := runImport(t, r, "my project/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
 	assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, "project_id").ValueString())
@@ -98,7 +98,7 @@ func TestServiceEndpointMaven_ImportResolvesProjectName(t *testing.T) {
 
 func TestServiceEndpointMaven_ImportRejectsBadIDs(t *testing.T) {
 	_, _, agg := newImportMocks(t)
-	r := &ServiceEndpointMavenResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointMavenSpec(), agg)
 	// No API call is expected for a malformed ID: the mocks fail the test on any call.
 	for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid", "p/" + importTestEndpointID.String() + "/x"} {
 		assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)

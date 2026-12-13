@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -21,6 +22,7 @@ import (
 // created has been deleted.
 func checkWorkItemQueryDataDestroyed(s *terraform.State) error {
 	clients, err := client.GetAzdoClient(
+		context.Background(),
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"),
 	)
 	if err != nil {
@@ -32,7 +34,7 @@ func checkWorkItemQueryDataDestroyed(s *terraform.State) error {
 		}
 		id, projectID := res.Primary.ID, res.Primary.Attributes["project_id"]
 		err := testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{Project: &projectID, Query: &id})
+			_, err := clients.WorkItemTrackingClient.GetQuery(context.Background(), workitemtracking.GetQueryArgs{Project: &projectID, Query: &id})
 			if err != nil {
 				if utils.ResponseWasNotFound(err) {
 					return nil

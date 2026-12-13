@@ -48,7 +48,6 @@ func TestAccServiceEndpointMaven_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "repository_id", "first-repository"),
 					resource.TestCheckResourceAttr(node, "description", "first description"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
-					captureSvcEpEvidence("acceptance-resource-maven", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -142,6 +141,7 @@ func TestAccServiceEndpointMaven_importBasicAuth(t *testing.T) {
 // is rejected at validate time, before any API call, unless exactly one
 // authentication block is set.
 func TestAccServiceEndpointMaven_authBlocksValidated(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	both := `
   authentication_token {
     token = "t"

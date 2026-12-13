@@ -24,7 +24,7 @@ func tagDefinitionsRead(t *testing.T, projectID string, includeInactive *bool, s
 	t.Helper()
 	m := azdosdkmocks.NewMockTaggingClient(gomock.NewController(t))
 	setup(m)
-	d := &TagDefinitionsDataSource{client: &client.AggregatedClient{TaggingClient: m, Ctx: context.Background()}}
+	d := &TagDefinitionsDataSource{client: &client.AggregatedClient{TaggingClient: m}}
 
 	schemaResp := &datasource.SchemaResponse{}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, schemaResp)
@@ -91,15 +91,4 @@ func TestTagDefinitionsDataSource_ServiceErrorIsReturned(t *testing.T) {
 	})
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
-}
-
-func TestTagDefinitionsDataSource_ProjectIDMustBeAUUID(t *testing.T) {
-	t.Parallel()
-	resp := &datasource.SchemaResponse{}
-	NewTagDefinitionsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError())
-	attr := resp.Schema.Attributes["project_id"]
-	assert.True(t, attr.IsRequired())
-	assert.True(t, tagDefinitionUUIDPattern.MatchString(uuid.NewString()))
-	assert.False(t, tagDefinitionUUIDPattern.MatchString("my-project"))
 }

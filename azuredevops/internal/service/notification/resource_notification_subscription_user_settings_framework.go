@@ -2,6 +2,7 @@ package notification
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -15,9 +16,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -30,9 +35,17 @@ var (
 // into the resource id and the import address.
 const notificationUserSettingsIDSeparator = "/"
 
-// notificationUserSettingsOptedOutDefault is the value a deleted resource
-// restores: a shared subscription delivers to every member unless opted out.
-const notificationUserSettingsOptedOutDefault = false
+// notificationUserSettingsPriorKey is the private-state key that holds the choice the user had
+// when the resource adopted it.
+const notificationUserSettingsPriorKey = "prior_choice"
+
+// notificationUserSettingsPrior is the adoption record.
+type notificationUserSettingsPrior struct {
+	OptedOut bool `json:"opted_out"`
+}
+
+// errNotificationUserSettingsGone means the user's list no longer holds the subscription.
+var errNotificationUserSettingsGone = errors.New("the subscription is not in the user's list")
 
 // notificationUserSettingsUUIDPattern matches the canonical form of an identity id.
 var notificationUserSettingsUUIDPattern = regexp.MustCompile(
@@ -66,8 +79,9 @@ func (r *notificationSubscriptionUserSettingsResource) Metadata(_ context.Contex
 func (r *notificationSubscriptionUserSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages one user's opt-in or opt-out of a shared (team or default) Azure DevOps " +
-			"notification subscription. The service has no delete for these settings: destroying the " +
-			"resource opts the user back in.",
+			"notification subscription. The choice always exists, so creating the resource adopts it (the " +
+			"current choice is recorded) and destroying the resource puts the recorded choice back. An imported " +
+			"resource has no recorded choice: destroying it leaves the choice as it is.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -88,7 +102,7 @@ func (r *notificationSubscriptionUserSettingsResource) Schema(_ context.Context,
 				Required:    true,
 				Description: "The identity id (a GUID) of the user the setting applies to.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(notificationUserSettingsUUIDPattern, "must be a GUID"),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -116,17 +130,57 @@ func (r *notificationSubscriptionUserSettingsResource) Configure(_ context.Conte
 }
 
 func (r *notificationSubscriptionUserSettingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(ctx, req.Plan, resp.Private, &resp.State)...)
+}
+
+// create adopts the user's choice: it records the choice the user has now, then writes the plan.
+// The write answers the new value, so no step after it can fail before the state is saved.
+func (r *notificationSubscriptionUserSettingsResource) create(ctx context.Context, planned tfsdk.Plan, private adoption.Store, state *tfsdk.State) diag.Diagnostics {
+	var diags diag.Diagnostics
 	var plan notificationSubscriptionUserSettingsModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
+	diags.Append(planned.Get(ctx, &plan)...)
+	if diags.HasError() {
+		return diags
 	}
-	state, diags := r.write(plan, plan.OptedOut.ValueBool())
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
+	if r.client == nil {
+		diags.AddError("Provider not configured", "NotificationClient is nil; cannot write.")
+		return diags
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	current, err := r.currentChoice(ctx, plan)
+	if err != nil {
+		diags.AddError("Error reading the notification subscription user settings before adopting them", err.Error())
+		return diags
+	}
+	diags.Append(adoption.Record(ctx, private, notificationUserSettingsPriorKey, notificationUserSettingsPrior{OptedOut: current})...)
+	if diags.HasError() {
+		return diags
+	}
+	written, writeDiags := r.write(ctx, plan, plan.OptedOut.ValueBool())
+	diags.Append(writeDiags...)
+	if diags.HasError() {
+		return diags
+	}
+	diags.Append(state.Set(ctx, &written)...)
+	return diags
+}
+
+// currentChoice reads the choice the user has now from the user's subscription list.
+func (r *notificationSubscriptionUserSettingsResource) currentChoice(ctx context.Context, model notificationSubscriptionUserSettingsModel) (bool, error) {
+	userID, err := uuid.Parse(model.UserID.ValueString())
+	if err != nil {
+		return false, fmt.Errorf("invalid user_id: %w", err)
+	}
+	sub, err := notificationUserSettingsFind(ctx, r.client, model.SubscriptionID.ValueString(), userID)
+	if err != nil {
+		return false, err
+	}
+	if sub == nil {
+		return false, fmt.Errorf("%w: subscription %q is not served to user %s", errNotificationUserSettingsGone, model.SubscriptionID.ValueString(), userID)
+	}
+	if sub.UserSettings == nil || sub.UserSettings.OptedOut == nil {
+		return false, fmt.Errorf("the service serves no user settings for subscription %q and user %s, so there is no choice to adopt", model.SubscriptionID.ValueString(), userID)
+	}
+	return *sub.UserSettings.OptedOut, nil
 }
 
 func (r *notificationSubscriptionUserSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -149,7 +203,7 @@ func (r *notificationSubscriptionUserSettingsResource) Read(ctx context.Context,
 
 	// A GET of the subscription serves the default view of its user settings, never
 	// one user's choice: the per-user view is the subscription list of that user.
-	sub, err := notificationUserSettingsFind(r.client, subscriptionID, userID)
+	sub, err := notificationUserSettingsFind(ctx, r.client, subscriptionID, userID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading notification subscription user settings", err.Error())
 		return
@@ -179,7 +233,7 @@ func (r *notificationSubscriptionUserSettingsResource) Update(ctx context.Contex
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, diags := r.write(plan, plan.OptedOut.ValueBool())
+	state, diags := r.write(ctx, plan, plan.OptedOut.ValueBool())
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -187,15 +241,48 @@ func (r *notificationSubscriptionUserSettingsResource) Update(ctx context.Contex
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete opts the user back in: the service offers no way to remove the setting.
+// Delete puts the user's choice back to what it was when the resource adopted it. A resource
+// without that record (an imported one) leaves the choice as it is.
 func (r *notificationSubscriptionUserSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state notificationSubscriptionUserSettingsModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, diags := r.write(state, notificationUserSettingsOptedOutDefault)
-	resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(r.restore(ctx, state, req.Private)...)
+}
+
+func (r *notificationSubscriptionUserSettingsResource) restore(ctx context.Context, state notificationSubscriptionUserSettingsModel, private adoption.Store) diag.Diagnostics {
+	if r.client == nil {
+		var diags diag.Diagnostics
+		diags.AddError("Provider not configured", "NotificationClient is nil; cannot delete.")
+		return diags
+	}
+	return adoption.Restore(ctx, private, adoption.Plan[notificationUserSettingsPrior]{
+		What: "notification subscription user settings (" + state.ID.ValueString() + ")",
+		Key:  notificationUserSettingsPriorKey,
+		Put: func(_ context.Context, want notificationUserSettingsPrior) error {
+			userID, err := uuid.Parse(state.UserID.ValueString())
+			if err != nil {
+				return fmt.Errorf("invalid user_id: %w", err)
+			}
+			subscriptionID, optedOut := state.SubscriptionID.ValueString(), want.OptedOut
+			_, err = r.client.NotificationClient.UpdateSubscriptionUserSettings(ctx, notificationapi.UpdateSubscriptionUserSettingsArgs{
+				SubscriptionId: &subscriptionID,
+				UserId:         &userID,
+				UserSettings:   &notificationapi.SubscriptionUserSettings{OptedOut: &optedOut},
+			})
+			return err
+		},
+		Get: func(context.Context) (notificationUserSettingsPrior, error) {
+			choice, err := r.currentChoice(ctx, state)
+			return notificationUserSettingsPrior{OptedOut: choice}, err
+		},
+		Matches: func(want, got notificationUserSettingsPrior) bool { return want == got },
+		Gone: func(err error) bool {
+			return utils.ResponseWasNotFound(err) || errors.Is(err, errNotificationUserSettingsGone)
+		},
+	})
 }
 
 func (r *notificationSubscriptionUserSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -212,7 +299,7 @@ func (r *notificationSubscriptionUserSettingsResource) ImportState(ctx context.C
 // write PUTs the setting and builds the new state from the response of the
 // write itself; the subscription read that follows a write can still serve the
 // old value.
-func (r *notificationSubscriptionUserSettingsResource) write(model notificationSubscriptionUserSettingsModel, optedOut bool) (notificationSubscriptionUserSettingsModel, diag.Diagnostics) {
+func (r *notificationSubscriptionUserSettingsResource) write(ctx context.Context, model notificationSubscriptionUserSettingsModel, optedOut bool) (notificationSubscriptionUserSettingsModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	if r.client == nil {
 		diags.AddError("Provider not configured", "NotificationClient is nil; cannot write.")
@@ -224,7 +311,7 @@ func (r *notificationSubscriptionUserSettingsResource) write(model notificationS
 		diags.AddError("Invalid user_id", err.Error())
 		return model, diags
 	}
-	out, err := r.client.NotificationClient.UpdateSubscriptionUserSettings(r.client.Ctx, notificationapi.UpdateSubscriptionUserSettingsArgs{
+	out, err := r.client.NotificationClient.UpdateSubscriptionUserSettings(ctx, notificationapi.UpdateSubscriptionUserSettingsArgs{
 		SubscriptionId: &subscriptionID,
 		UserId:         &userID,
 		UserSettings:   &notificationapi.SubscriptionUserSettings{OptedOut: &optedOut},
@@ -266,8 +353,8 @@ func notificationUserSettingsParseID(id string) (subscriptionID, userID string, 
 
 // notificationUserSettingsFind returns the subscription as the list of one user serves it, which
 // carries that user's settings, or nil when the list does not hold it.
-func notificationUserSettingsFind(c *client.AggregatedClient, subscriptionID string, userID uuid.UUID) (*notificationapi.NotificationSubscription, error) {
-	subs, err := c.NotificationClient.ListSubscriptions(c.Ctx, notificationapi.ListSubscriptionsArgs{TargetId: &userID})
+func notificationUserSettingsFind(ctx context.Context, c *client.AggregatedClient, subscriptionID string, userID uuid.UUID) (*notificationapi.NotificationSubscription, error) {
+	subs, err := c.NotificationClient.ListSubscriptions(ctx, notificationapi.ListSubscriptionsArgs{TargetId: &userID})
 	if err != nil {
 		return nil, err
 	}

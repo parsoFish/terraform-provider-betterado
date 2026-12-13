@@ -1,11 +1,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -30,7 +30,7 @@ func statusCheckFetchPolicy(projectID, id string) (*policy.PolicyConfiguration, 
 	if err != nil {
 		return nil, fmt.Errorf("policy id %q is not a number: %w", id, err)
 	}
-	return clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+	return clients.PolicyClient.GetPolicyConfiguration(context.Background(), policy.GetPolicyConfigurationArgs{
 		Project: converter.String(projectID), ConfigurationId: &policyID,
 	})
 }
@@ -59,8 +59,7 @@ func statusCheckCheckDestroy(s *terraform.State) error {
 	return nil
 }
 
-// statusCheckCheckAgainstAPI asserts the state's envelope attributes equal what the API serves and
-// records the response as live evidence.
+// statusCheckCheckAgainstAPI asserts the state's envelope attributes equal what the API serves.
 func statusCheckCheckAgainstAPI(tfNode string, wantEnterprise bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -87,9 +86,6 @@ func statusCheckCheckAgainstAPI(tfNode string, wantEnterprise bool) resource.Tes
 		if pc.IsEnterpriseManaged != nil && *pc.IsEnterpriseManaged != wantEnterprise {
 			return fmt.Errorf("is_enterprise_managed: API %t, want %t", *pc.IsEnterpriseManaged, wantEnterprise)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/policy/configurations/%s?api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-branch-policy-status-check", url, pc)
 		return nil
 	}
 }
@@ -212,6 +208,7 @@ func TestAccBranchPolicyStatusCheck_invalidConfig(t *testing.T) {
 }
 
 func TestAccBranchPolicyStatusCheck_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	statusCheckTfNode := "betterado_branch_policy_status_check.p"
 	repoName := testutils.GenerateResourceName()
@@ -236,6 +233,7 @@ func TestAccBranchPolicyStatusCheck_basic(t *testing.T) {
 }
 
 func TestAccBranchPolicyStatusCheck_complete(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	statusCheckTfNode := "betterado_branch_policy_status_check.p"
 	repoName := testutils.GenerateResourceName()
@@ -264,6 +262,7 @@ func TestAccBranchPolicyStatusCheck_complete(t *testing.T) {
 }
 
 func TestAccBranchPolicyStatusCheckUpdate(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	statusCheckTfNode := "betterado_branch_policy_status_check.p"
 	repoName := testutils.GenerateResourceName()

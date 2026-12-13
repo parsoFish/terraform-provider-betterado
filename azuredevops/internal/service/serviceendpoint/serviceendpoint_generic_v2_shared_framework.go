@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Pieces shared by the betterado_serviceendpoint_generic_v2 resource and data
@@ -25,10 +26,6 @@ import (
 
 // Defaults for the wait for the service to report a sharing change. Azure
 // DevOps is eventually consistent after a write.
-const (
-	seGenericV2SharingTimeout  = 60 * time.Second
-	seGenericV2SharingInterval = 2 * time.Second
-)
 
 // seGenericV2CreatedByAttrTypes is the shape of the created_by object, the
 // subset of the API's IdentityRef that identifies a person without links.
@@ -98,18 +95,18 @@ func seGenericV2SharedProjectIDs(ep *serviceendpoint.ServiceEndpoint, ownerProje
 // data source and for a Read. prior is the value held in state: when nothing
 // is shared, a null prior stays null (the attribute was never set) and any
 // other prior becomes an empty set.
-func seGenericV2SharedProjectSet(ep *serviceendpoint.ServiceEndpoint, ownerProject string, priorSet types.Set) (types.Set, diag.Diagnostics) {
+func seGenericV2SharedProjectSet(ctx context.Context, ep *serviceendpoint.ServiceEndpoint, ownerProject string, priorSet types.Set) (types.Set, diag.Diagnostics) {
 	ids := seGenericV2SharedProjectIDs(ep, ownerProject)
 	if len(ids) == 0 && priorSet.IsNull() {
 		return types.SetNull(types.StringType), nil
 	}
 	// Keep the configured spelling (letter case) when the same projects are shared.
 	if !priorSet.IsNull() && !priorSet.IsUnknown() {
-		if priorIDs, _ := seGenericV2PlannedSharedIDs(context.Background(), priorSet); seGenericV2SameIDs(priorIDs, ids) {
+		if priorIDs, _ := seGenericV2PlannedSharedIDs(ctx, priorSet); seGenericV2SameIDs(priorIDs, ids) {
 			return priorSet, nil
 		}
 	}
-	return types.SetValueFrom(context.Background(), types.StringType, ids)
+	return types.SetValueFrom(ctx, types.StringType, ids)
 }
 
 // seGenericV2PlannedSharedIDs returns the normalised project IDs of a
@@ -221,37 +218,35 @@ func seGenericV2AwaitSharing(
 	if seGenericV2SharingReflected(seen, project, want) {
 		return seen, nil
 	}
-	if timeout <= 0 {
-		timeout = seGenericV2SharingTimeout
-	}
-	if interval <= 0 {
-		interval = seGenericV2SharingInterval
-	}
-	deadline := time.Now().Add(timeout)
 	var got []string
-	for {
+	ep, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("the projects service endpoint %s is shared with to equal %v", endpointID, want),
+		Timeout:   timeout,
+		Interval:  interval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*serviceendpoint.ServiceEndpoint, bool, error) {
 		ep, err := c.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
 			EndpointId: &endpointID,
 			Project:    &project,
 		})
-		switch {
-		case err != nil && !utils.ResponseWasNotFound(err):
-			return nil, fmt.Errorf("reading service endpoint %s: %w", endpointID, err)
-		case err == nil && ep != nil && ep.Id != nil:
-			got = seGenericV2SharedProjectIDs(ep, project)
-			if seGenericV2SharingReflected(ep, project, want) {
-				return ep, nil
+		if err != nil {
+			if utils.ResponseWasNotFound(err) {
+				return nil, false, err
 			}
+			return nil, false, fmt.Errorf("reading service endpoint %s: %w", endpointID, err)
 		}
-		if !time.Now().Add(interval).Before(deadline) {
-			return nil, fmt.Errorf("service endpoint %s: shared projects are %v after %s, expected %v", endpointID, got, timeout, want)
+		if ep == nil || ep.Id == nil {
+			return nil, false, nil
 		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(interval):
-		}
+		got = seGenericV2SharedProjectIDs(ep, project)
+		return ep, seGenericV2SharingReflected(ep, project, want), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("service endpoint %s: shared projects are %v after %s, expected %v", endpointID, got, t.Timeout, want)
+		})
 	}
+	return ep, nil
 }
 
 // ── plan modifier for the created_by object ───────────────────────────────────

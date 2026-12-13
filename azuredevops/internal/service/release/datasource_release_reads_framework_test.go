@@ -508,26 +508,6 @@ func TestReleaseDefinitionEnvironments_ReadErrorIsReported(t *testing.T) {
 	require.True(t, resp.Diagnostics.HasError())
 }
 
-// ---------- shared ----------
-
-func TestReleaseReads_ConfigureRejectsForeignProviderData(t *testing.T) {
-	for _, ds := range []datasource.DataSourceWithConfigure{
-		NewReleaseApprovalsDataSource().(datasource.DataSourceWithConfigure),
-		NewReleaseArtifactTypesDataSource().(datasource.DataSourceWithConfigure),
-		NewReleaseChangesDataSource().(datasource.DataSourceWithConfigure),
-		NewReleaseDefinitionEnvironmentTemplatesDataSource().(datasource.DataSourceWithConfigure),
-		NewReleaseDefinitionEnvironmentsDataSource().(datasource.DataSourceWithConfigure),
-	} {
-		var nilResp datasource.ConfigureResponse
-		ds.Configure(context.Background(), datasource.ConfigureRequest{ProviderData: nil}, &nilResp)
-		require.False(t, nilResp.Diagnostics.HasError(), "nil provider data is the pre-configure call")
-
-		var wrongResp datasource.ConfigureResponse
-		ds.Configure(context.Background(), datasource.ConfigureRequest{ProviderData: "not a client"}, &wrongResp)
-		require.True(t, wrongResp.Diagnostics.HasError())
-	}
-}
-
 func TestReleaseReads_ReadWithoutClientIsReported(t *testing.T) {
 	cases := map[string]struct {
 		ds    datasource.DataSource

@@ -115,7 +115,7 @@ func TestVariableGroupsDataSource_Read_byIDsAsksTheIDRoute(t *testing.T) {
 			return &[]taskagent.VariableGroup{variableGroupsListGroup(12, "twelve"), variableGroupsListGroup(3, "three")}, nil
 		},
 	)
-	ds := &VariableGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: taskMock, Ctx: context.Background()}}
+	ds := &VariableGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: taskMock}}
 
 	resp := taskAgentLibraryRead(t, ds, variableGroupsListConfig(t, map[string]tftypes.Value{"ids": taskAgentLibraryNumberList(12, 3)}))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

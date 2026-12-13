@@ -96,7 +96,6 @@ func gitPullRequestParseProperties(raw interface{}) (map[string]string, error) {
 	return out, nil
 }
 
-// getPullRequestProperties reads the properties of the pull request.
 func (r *gitPullRequestResource) getPullRequestProperties(ctx context.Context, ref gitPullRequestRef) (map[string]string, error) {
 	args := git.GetPullRequestPropertiesArgs{
 		RepositoryId:  converter.String(ref.repo),

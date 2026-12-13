@@ -36,15 +36,6 @@ var seServiceFabricAuthBlocks = []string{
 	seServiceFabricBlockNone,
 }
 
-var _ resource.ResourceWithConfigValidators = (*ServiceEndpointServiceFabricResource)(nil)
-
-// ConfigValidators rejects at plan time what the builder would otherwise reject at apply time (no
-// authentication block, more than one) and a server certificate lookup that lacks the value it
-// needs or carries the one it ignores.
-func (r *ServiceEndpointServiceFabricResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
-	return []resource.ConfigValidator{seServiceFabricAuthValidator{}}
-}
-
 type seServiceFabricAuthValidator struct{}
 
 func (seServiceFabricAuthValidator) Description(_ context.Context) string {
@@ -179,56 +170,64 @@ func seServiceFabricReadString(ep *serviceendpoint.ServiceEndpoint, name string,
 	return types.StringValue(v)
 }
 
-// seServiceFabricApplyReadAuth sets the authentication blocks of state from what the service
-// returns. The scheme picks the block; secrets are never returned, so they keep their prior
-// values (null after an import). A block present in state is updated in place.
-func seServiceFabricApplyReadAuth(state *serviceEndpointServiceFabricModel, ep *serviceendpoint.ServiceEndpoint, scheme string) {
+// seServiceFabricApplyReadAuth fills the block of the scheme the service reports from its parameters, and
+// empties the other two. A value the service never returns (the certificate, the passwords) is kept from
+// state.
+func seServiceFabricApplyReadAuth(state endpointValues, ep *serviceendpoint.ServiceEndpoint, scheme string) endpointValues {
+	blockTypes := serviceEndpointServiceFabricSpec().resourceAttrTypes()
+	block := func(name string, fill func(prior endpointValues) map[string]attr.Value) attr.Value {
+		elem := blockTypes[name].(types.ListType).ElemType.(types.ObjectType)
+		prior, _ := state.first(name)
+		return types.ListValueMust(elem, []attr.Value{types.ObjectValueMust(elem.AttrTypes, fill(prior))})
+	}
+	empty := func(name string) attr.Value { return types.ListNull(blockTypes[name].(types.ListType).ElemType) }
+	lookup := func(prior endpointValues) map[string]attr.Value {
+		return map[string]attr.Value{
+			"server_certificate_lookup":      seServiceFabricReadString(ep, "certLookup", prior.str("server_certificate_lookup")),
+			"server_certificate_thumbprint":  seServiceFabricReadString(ep, "servercertthumbprint", prior.str("server_certificate_thumbprint")),
+			"server_certificate_common_name": seServiceFabricReadString(ep, "servercertcommonname", prior.str("server_certificate_common_name")),
+		}
+	}
 	switch scheme {
 	case seServiceFabricSchemeCertificate:
-		cert := seServiceFabricCertModel{
-			ServerCertificateLookup:     types.StringNull(),
-			ServerCertificateThumbprint: types.StringNull(),
-			ServerCertificateCommonName: types.StringNull(),
-			ClientCertificate:           types.StringNull(),
-			ClientCertificatePassword:   types.StringNull(),
-		}
-		if len(state.Certificate) > 0 {
-			cert = state.Certificate[0]
-		}
-		cert.ServerCertificateLookup = seServiceFabricReadString(ep, "certLookup", cert.ServerCertificateLookup)
-		cert.ServerCertificateThumbprint = seServiceFabricReadString(ep, "servercertthumbprint", cert.ServerCertificateThumbprint)
-		cert.ServerCertificateCommonName = seServiceFabricReadString(ep, "servercertcommonname", cert.ServerCertificateCommonName)
-		state.Certificate = []seServiceFabricCertModel{cert}
-		state.AzureActiveDirectory, state.None = nil, nil
+		return state.
+			with(seServiceFabricBlockCertificate, block(seServiceFabricBlockCertificate, func(prior endpointValues) map[string]attr.Value {
+				v := lookup(prior)
+				v["client_certificate"] = prior.str("client_certificate")
+				v["client_certificate_password"] = prior.str("client_certificate_password")
+				return v
+			})).
+			with(seServiceFabricBlockAAD, empty(seServiceFabricBlockAAD)).
+			with(seServiceFabricBlockNone, empty(seServiceFabricBlockNone))
 	case seServiceFabricSchemeUsernamePassword:
-		aad := seServiceFabricAADModel{
-			ServerCertificateLookup:     types.StringNull(),
-			ServerCertificateThumbprint: types.StringNull(),
-			ServerCertificateCommonName: types.StringNull(),
-			Username:                    types.StringNull(),
-			Password:                    types.StringNull(),
-		}
-		if len(state.AzureActiveDirectory) > 0 {
-			aad = state.AzureActiveDirectory[0]
-		}
-		aad.ServerCertificateLookup = seServiceFabricReadString(ep, "certLookup", aad.ServerCertificateLookup)
-		aad.ServerCertificateThumbprint = seServiceFabricReadString(ep, "servercertthumbprint", aad.ServerCertificateThumbprint)
-		aad.ServerCertificateCommonName = seServiceFabricReadString(ep, "servercertcommonname", aad.ServerCertificateCommonName)
-		aad.Username = seServiceFabricReadString(ep, "username", aad.Username)
-		state.AzureActiveDirectory = []seServiceFabricAADModel{aad}
-		state.Certificate, state.None = nil, nil
+		return state.
+			with(seServiceFabricBlockAAD, block(seServiceFabricBlockAAD, func(prior endpointValues) map[string]attr.Value {
+				v := lookup(prior)
+				v["username"] = seServiceFabricReadString(ep, "username", prior.str("username"))
+				v["password"] = prior.str("password")
+				return v
+			})).
+			with(seServiceFabricBlockCertificate, empty(seServiceFabricBlockCertificate)).
+			with(seServiceFabricBlockNone, empty(seServiceFabricBlockNone))
 	case seServiceFabricSchemeNone:
-		none := seServiceFabricNoneModel{Unsecured: types.BoolValue(false), ClusterSPN: types.StringNull()}
-		if len(state.None) > 0 {
-			none = state.None[0]
-		}
-		if v, ok := seServiceFabricAuthParam(ep, "Unsecured"); ok {
-			if unsecured, err := strconv.ParseBool(v); err == nil {
-				none.Unsecured = types.BoolValue(unsecured)
-			}
-		}
-		none.ClusterSPN = seServiceFabricReadString(ep, "ClusterSpn", none.ClusterSPN)
-		state.None = []seServiceFabricNoneModel{none}
-		state.Certificate, state.AzureActiveDirectory = nil, nil
+		return state.
+			with(seServiceFabricBlockNone, block(seServiceFabricBlockNone, func(prior endpointValues) map[string]attr.Value {
+				unsecured := types.BoolValue(false)
+				if _, ok := state.first(seServiceFabricBlockNone); ok {
+					unsecured = prior.boolean("unsecured")
+				}
+				if v, ok := seServiceFabricAuthParam(ep, "Unsecured"); ok {
+					if parsed, err := strconv.ParseBool(v); err == nil {
+						unsecured = types.BoolValue(parsed)
+					}
+				}
+				return map[string]attr.Value{
+					"unsecured":   unsecured,
+					"cluster_spn": seServiceFabricReadString(ep, "ClusterSpn", prior.str("cluster_spn")),
+				}
+			})).
+			with(seServiceFabricBlockCertificate, empty(seServiceFabricBlockCertificate)).
+			with(seServiceFabricBlockAAD, empty(seServiceFabricBlockAAD))
 	}
+	return state
 }

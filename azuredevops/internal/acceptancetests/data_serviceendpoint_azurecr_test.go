@@ -11,7 +11,11 @@ import (
 
 // TestAccServiceEndpointAzureCR_dataSource reads a manually created connection
 // by ID and by name and compares every attribute with the resource. It needs no
-// Azure subscription: a manual connection is stored without calling Azure.
+// Azure subscription and no real principal: a manual WorkloadIdentityFederation
+// connection carries no secret, so the service accepts a throwaway principal id.
+// (A ServicePrincipal connection with a key is validated by the service when it
+// is created, so that scheme is read back by the manualServicePrincipal test,
+// which needs a real principal.)
 func TestAccServiceEndpointAzureCR_dataSource(t *testing.T) {
 	f := newAzureCRFixture()
 	name := testutils.GenerateResourceName()
@@ -20,14 +24,16 @@ func TestAccServiceEndpointAzureCR_dataSource(t *testing.T) {
 	dsByID := "data.betterado_serviceendpoint_azurecr.by_id"
 	dsByName := "data.betterado_serviceendpoint_azurecr.by_name"
 
+	credentials := f.federationCredentials()
+
 	// The lookup by name is eventually consistent: the data sources are added in a step after the create.
 	created := f.hcl(azureCRManualConfig{
 		name: name, description: "data source description", resourceGroup: "rg-data", subscriptionName: "data-sub",
-		credentials: f.keyCredentials("data-key"),
+		scheme: "WorkloadIdentityFederation", credentials: credentials,
 	})
 	config := f.hcl(azureCRManualConfig{
 		name: name, description: "data source description", resourceGroup: "rg-data", subscriptionName: "data-sub",
-		credentials: f.keyCredentials("data-key"), extra: azureCRDataSources(),
+		scheme: "WorkloadIdentityFederation", credentials: credentials, extra: azureCRDataSources(),
 	})
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -50,7 +56,9 @@ func TestAccServiceEndpointAzureCR_dataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(dsByID, "resource_group", "rg-data"),
 					resource.TestCheckResourceAttr(dsByID, "azurecr_name", f.registryName),
 					resource.TestCheckResourceAttr(dsByID, "service_principal_id", f.principalID),
-					resource.TestCheckResourceAttr(dsByID, "service_endpoint_authentication_scheme", "ServicePrincipal"),
+					resource.TestCheckResourceAttr(dsByID, "service_endpoint_authentication_scheme", "WorkloadIdentityFederation"),
+					resource.TestCheckResourceAttrPair(dsByID, "workload_identity_federation_issuer", node, "workload_identity_federation_issuer"),
+					resource.TestCheckResourceAttrPair(dsByID, "workload_identity_federation_subject", node, "workload_identity_federation_subject"),
 					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
 					resource.TestCheckResourceAttr(dsByName, "description", "data source description"),
 					resource.TestCheckResourceAttr(dsByName, "azurecr_name", f.registryName),

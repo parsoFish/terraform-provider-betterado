@@ -44,13 +44,9 @@ type featureFlagDataModel struct {
 	Reason     types.String `tfsdk:"reason"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *FeatureFlagDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_feature_flag"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *FeatureFlagDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -98,8 +94,6 @@ func (d *FeatureFlagDataSource) ValidateConfig(ctx context.Context, req datasour
 	resp.Diagnostics.Append(featureFlagValidateScope(name, value)...)
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *FeatureFlagDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -114,8 +108,6 @@ func (d *FeatureFlagDataSource) Configure(_ context.Context, req datasource.Conf
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *FeatureFlagDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

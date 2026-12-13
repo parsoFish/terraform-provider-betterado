@@ -63,7 +63,6 @@ func limitedRefCriteriaRoute(project, repositoryID *string) (map[string]string, 
 	return routeValues, nil
 }
 
-// GetLimitedRefCriteria implements Client.
 func (c *ClientImpl) GetLimitedRefCriteria(ctx context.Context, args GetLimitedRefCriteriaArgs) (*LimitedRefCriteria, error) {
 	routeValues, err := limitedRefCriteriaRoute(args.Project, args.RepositoryID)
 	if err != nil {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -21,7 +22,7 @@ func TestAccDataNotificationSettings_basic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	settings, err := clients.NotificationClient.GetSettings(clients.Ctx, notificationapi.GetSettingsArgs{})
+	settings, err := clients.NotificationClient.GetSettings(context.Background(), notificationapi.GetSettingsArgs{})
 	if err != nil || settings == nil || settings.DefaultGroupDeliveryPreference == nil {
 		t.Fatalf("reading the notification settings: %v", err)
 	}

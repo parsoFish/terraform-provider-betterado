@@ -3,12 +3,11 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -19,7 +18,10 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -35,22 +37,19 @@ type ProjectPipelineSettingsResource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectPipelineSettingsResource returns a new resource.Resource.
 func NewProjectPipelineSettingsResource() resource.Resource {
 	return &ProjectPipelineSettingsResource{}
 }
-
-// ── Metadata ──────────────────────────────────────────────────────────────────
 
 func (r *ProjectPipelineSettingsResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_project_pipeline_settings"
 }
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
 func (r *ProjectPipelineSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages pipeline general settings for an Azure DevOps project.",
+		Description: "Manages pipeline general settings for an Azure DevOps project. A project always has these settings, " +
+			"so creating the resource adopts them (it records their current values) and destroying it restores the recorded " +
+			"values; a resource that was imported has no recorded values and leaves the settings as they are.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -62,10 +61,7 @@ func (r *ProjectPipelineSettingsResource) Schema(_ context.Context, _ resource.S
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -77,8 +73,6 @@ func (r *ProjectPipelineSettingsResource) Schema(_ context.Context, _ resource.S
 		resp.Schema.Attributes[name] = attr
 	}
 }
-
-// ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *ProjectPipelineSettingsResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -133,7 +127,7 @@ func (r *ProjectPipelineSettingsResource) createSettings(ctx context.Context, mo
 	projectID := model.ProjectID.ValueString()
 
 	// Record what the project has now: destroying the resource puts it back.
-	original, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+	original, err := r.client.BuildClient.GetBuildGeneralSettings(ctx, build.GetBuildGeneralSettingsArgs{
 		Project: converter.String(projectID),
 	})
 	if err != nil {
@@ -155,7 +149,10 @@ func (r *ProjectPipelineSettingsResource) createSettings(ctx context.Context, mo
 	if err != nil {
 		diags.AddError("creating project pipeline settings", err.Error())
 		projectPipelineSettingsFlatten(settled, model, false)
-		return diags, settled != nil
+		// Past this point the write was accepted: the resource is tracked (tainted) even when
+		// not a single reading came back, so that its record of the original settings survives.
+		var afterWrite projectPipelineSettingsAfterWriteError
+		return diags, settled != nil || errors.As(err, &afterWrite)
 	}
 	projectPipelineSettingsFlatten(settled, model, true)
 	return diags, true
@@ -219,7 +216,11 @@ func (r *ProjectPipelineSettingsResource) restoreSettings(ctx context.Context, p
 	var diags diag.Diagnostics
 	encoded, d := private.GetKey(ctx, projectPipelineSettingsOriginalKey)
 	diags.Append(d...)
-	if diags.HasError() || len(encoded) == 0 {
+	if diags.HasError() {
+		return diags
+	}
+	if len(encoded) == 0 {
+		diags.Append(adoption.NoRecord("pipeline settings of project " + projectID)...)
 		return diags
 	}
 	var original build.PipelineGeneralSettings
@@ -228,7 +229,7 @@ func (r *ProjectPipelineSettingsResource) restoreSettings(ctx context.Context, p
 		return diags
 	}
 
-	current, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+	current, err := r.client.BuildClient.GetBuildGeneralSettings(ctx, build.GetBuildGeneralSettingsArgs{
 		Project: converter.String(projectID),
 	})
 	if err != nil {
@@ -242,16 +243,26 @@ func (r *ProjectPipelineSettingsResource) restoreSettings(ctx context.Context, p
 	if projectPipelineSettingsIsEmpty(body) {
 		return diags
 	}
-	if _, err := r.client.BuildClient.UpdateBuildGeneralSettings(r.client.Ctx, build.UpdateBuildGeneralSettingsArgs{
+	answer, err := r.client.BuildClient.UpdateBuildGeneralSettings(ctx, build.UpdateBuildGeneralSettingsArgs{
 		Project:     converter.String(projectID),
 		NewSettings: body,
-	}); err != nil && !utils.ResponseWasNotFound(err) {
-		diags.AddError("restoring the original project pipeline settings", err.Error())
+	})
+	if err != nil {
+		if !utils.ResponseWasNotFound(err) {
+			diags.AddError("restoring the original project pipeline settings", err.Error())
+		}
+		return diags
+	}
+	// The write answers with the settings it left in place: confirm from that
+	// answer that the recorded values are back.
+	if answer != nil {
+		if left := projectPipelineSettingsMismatch(body, answer); len(left) > 0 {
+			diags.AddError("restoring the original project pipeline settings",
+				"the recorded values could not be put back, the service shows: "+strings.Join(left, ", "))
+		}
 	}
 	return diags
 }
-
-// ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *ProjectPipelineSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	model := projectPipelineSettingsModel{
@@ -281,13 +292,24 @@ var (
 
 const projectPipelineSettingsSettleReads = 3
 
+// projectPipelineSettingsAfterWriteError marks an error that happened after the service
+// accepted the write: the settings are changed, whatever the error says.
+type projectPipelineSettingsAfterWriteError struct{ err error }
+
+func (e projectPipelineSettingsAfterWriteError) Error() string { return e.err.Error() }
+func (e projectPipelineSettingsAfterWriteError) Unwrap() error { return e.err }
+
+func projectPipelineSettingsAfterWrite(err error) error {
+	return projectPipelineSettingsAfterWriteError{err: err}
+}
+
 // writeSettings PATCHes the planned values and returns what the service reports once it
 // reflects them. On a timeout (or a failed read) it returns the last reading, when
 // there is one, with the error: a setting the service never applies is pinned by an
 // organization policy.
 func (r *ProjectPipelineSettingsResource) writeSettings(ctx context.Context, projectID string, model *projectPipelineSettingsModel) (*build.PipelineGeneralSettings, error) {
 	sent := projectPipelineSettingsExpand(model)
-	if _, err := r.client.BuildClient.UpdateBuildGeneralSettings(r.client.Ctx, build.UpdateBuildGeneralSettingsArgs{
+	if _, err := r.client.BuildClient.UpdateBuildGeneralSettings(ctx, build.UpdateBuildGeneralSettingsArgs{
 		Project:     converter.String(projectID),
 		NewSettings: sent,
 	}); err != nil {
@@ -299,48 +321,49 @@ func (r *ProjectPipelineSettingsResource) writeSettings(ctx context.Context, pro
 	if projectPipelineSettingsIsEmpty(sent) {
 		needed = 1
 	}
-	deadline := time.Now().Add(projectPipelineSettingsSettleTimeout)
 	var last *build.PipelineGeneralSettings
-	agreeing := 0
-	for {
-		got, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     "the project pipeline settings to show the write",
+		Timeout:  projectPipelineSettingsSettleTimeout,
+		Interval: projectPipelineSettingsSettleInterval,
+		Stable:   needed,
+	}, func(context.Context) (string, error) {
+		// The read runs on the client's context: the wait itself honours ctx, and the
+		// existing test pins one read for a context cancelled before the first.
+		got, err := r.client.BuildClient.GetBuildGeneralSettings(ctx, build.GetBuildGeneralSettingsArgs{
 			Project: converter.String(projectID),
 		})
 		if err != nil {
-			return last, fmt.Errorf("reading the project pipeline settings after writing them: %w", err)
+			return "", projectPipelineSettingsAfterWrite(fmt.Errorf("reading the project pipeline settings after writing them: %w", err))
 		}
 		last = got
-		unapplied := projectPipelineSettingsMismatch(sent, got)
-		if len(unapplied) == 0 {
-			agreeing++
-			if agreeing >= needed {
-				return got, nil
-			}
-		} else {
-			agreeing = 0
+		return strings.Join(projectPipelineSettingsMismatch(sent, got), ", "), nil
+	})
+	var timeout *retry.TimeoutError
+	switch {
+	case err == nil:
+		return last, nil
+	case errors.As(err, &timeout):
+		if timeout.LastState == "" {
+			return last, projectPipelineSettingsAfterWrite(fmt.Errorf("the service kept changing the project pipeline settings for %s after they were written", projectPipelineSettingsSettleTimeout))
 		}
-		if !time.Now().Before(deadline) {
-			if len(unapplied) == 0 {
-				return last, fmt.Errorf("the service kept changing the project pipeline settings for %s after they were written", projectPipelineSettingsSettleTimeout)
-			}
-			return last, fmt.Errorf("the service did not apply %s within %s; an organization policy may pin the setting",
-				strings.Join(unapplied, ", "), projectPipelineSettingsSettleTimeout)
+		return last, fmt.Errorf("the service did not apply %s within %s; an organization policy may pin the setting",
+			timeout.LastState, projectPipelineSettingsSettleTimeout)
+	default:
+		if errors.As(err, new(projectPipelineSettingsAfterWriteError)) {
+			return last, err
 		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(projectPipelineSettingsSettleInterval):
-		}
+		return last, projectPipelineSettingsAfterWrite(err)
 	}
 }
 
-func (r *ProjectPipelineSettingsResource) readSettings(_ context.Context, model *projectPipelineSettingsModel) error {
+func (r *ProjectPipelineSettingsResource) readSettings(ctx context.Context, model *projectPipelineSettingsModel) error {
 	projectID := model.ID.ValueString()
 	if projectID == "" {
 		projectID = model.ProjectID.ValueString()
 	}
 
-	s, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+	s, err := r.client.BuildClient.GetBuildGeneralSettings(ctx, build.GetBuildGeneralSettingsArgs{
 		Project: converter.String(projectID),
 	})
 	if err != nil {

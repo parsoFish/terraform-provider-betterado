@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -40,7 +41,7 @@ data "betterado_workitem_types" "test" {
 					witTypeAccEntryAttrMatches(tfNode, "work_item_types", "name", "Bug", "description", regexp.MustCompile(`\S`)),
 					witTypeAccEntryAttrMatches(tfNode, "work_item_types", "name", "Bug", "icon_url", regexp.MustCompile(`icon_insect`)),
 					witTypeAccEntryAttrMatches(tfNode, "work_item_types", "name", "Bug", "xml_form", regexp.MustCompile(`^<FORM>`)),
-					captureWorkitemTypesEvidence(tfNode),
+					checkWorkitemTypesReadBack(tfNode),
 				),
 			},
 			// Idempotency, no perpetual diff.
@@ -70,9 +71,9 @@ data "betterado_workitem_types" "test" {
 	})
 }
 
-// captureWorkitemTypesEvidence records what the service returns for the
-// project's work item types.
-func captureWorkitemTypesEvidence(tfNode string) resource.TestCheckFunc {
+// checkWorkitemTypesReadBack lists the work item types of the project behind the node through the
+// Azure DevOps API and fails when they cannot be read.
+func checkWorkitemTypesReadBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -83,11 +84,10 @@ func captureWorkitemTypesEvidence(tfNode string) resource.TestCheckFunc {
 			return err
 		}
 		project := res.Primary.Attributes["project_id"]
-		apiResponse, err := agg.WorkItemTrackingClient.GetWorkItemTypes(agg.Ctx, workitemtracking.GetWorkItemTypesArgs{Project: &project})
+		_, err = agg.WorkItemTrackingClient.GetWorkItemTypes(context.Background(), workitemtracking.GetWorkItemTypesArgs{Project: &project})
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-types", witTypeAccAPIURL("wit/workitemtypes?api-version=7.1-preview.2"), apiResponse)
 		return nil
 	}
 }

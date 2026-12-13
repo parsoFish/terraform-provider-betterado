@@ -22,7 +22,6 @@ type TaskboardColumnsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewTaskboardColumnsDataSource returns a new datasource.DataSource.
 func NewTaskboardColumnsDataSource() datasource.DataSource {
 	return &TaskboardColumnsDataSource{}
 }

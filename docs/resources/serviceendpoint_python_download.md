@@ -41,7 +41,7 @@ resource "betterado_serviceendpoint_python_download" "token" {
 
 ### Required
 
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The Service Endpoint name.
 - `url` (String) The download URL of the Python feed.
 
@@ -57,7 +57,7 @@ resource "betterado_serviceendpoint_python_download" "token" {
 
 ### Read-Only
 
-- `authorization` (Map of String) The authorization scheme the service recorded (`UsernamePassword` or `Token`).
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.

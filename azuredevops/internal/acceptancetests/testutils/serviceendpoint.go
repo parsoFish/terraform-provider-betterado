@@ -7,7 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 // CheckServiceEndpointExistsWithName verifies that a service endpoint of a particular type exists in the state,
@@ -76,7 +75,6 @@ func serviceEndpointStillExists(poolOn bool, lookup func() (*serviceendpoint.Ser
 	return fmt.Errorf("Unexpectedly found a service endpoint that should have been deleted")
 }
 
-// given a resource from the state, return a service endpoint (and error)
 func getSvcEndpointFromState(resource *terraform.ResourceState) (*serviceendpoint.ServiceEndpoint, error) {
 	serviceEndpointDefID, err := uuid.Parse(resource.Primary.ID)
 	if err != nil {
@@ -84,8 +82,8 @@ func getSvcEndpointFromState(resource *terraform.ResourceState) (*serviceendpoin
 	}
 
 	projectID := resource.Primary.Attributes["project_id"]
-	clients := GetProvider().Meta().(*client.AggregatedClient)
-	return clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
+	clients := GetCheckClient()
+	return clients.ServiceEndpointClient.GetServiceEndpointDetails(checkContext(), serviceendpoint.GetServiceEndpointDetailsArgs{
 		Project:    &projectID,
 		EndpointId: &serviceEndpointDefID,
 	})

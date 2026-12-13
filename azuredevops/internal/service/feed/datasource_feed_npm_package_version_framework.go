@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
 )
 
@@ -54,7 +55,7 @@ func (d *feedNpmPackageVersionDataSource) Schema(_ context.Context, _ datasource
 			},
 			"project_id": schema.StringAttribute{
 				Optional: true, Description: "The ID of the project the feed belongs to. Omit for an organisation-scoped feed.",
-				Validators: []validator.String{stringIsUUID()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_name": schema.StringAttribute{
 				Required: true, Description: "The name of the npm package, with its scope for a scoped package (\"@scope/name\").",
@@ -88,7 +89,7 @@ func (d *feedNpmPackageVersionDataSource) Read(ctx context.Context, req datasour
 		return
 	}
 
-	pkg, err := d.client.FeedPackagesClient.GetNpmPackageVersion(d.client.Ctx, feedpackages.NpmVersionArgs{
+	pkg, err := d.client.FeedPackagesClient.GetNpmPackageVersion(ctx, feedpackages.NpmVersionArgs{
 		Project:     state.ProjectID.ValueString(),
 		FeedID:      state.FeedID.ValueString(),
 		PackageName: state.PackageName.ValueString(),

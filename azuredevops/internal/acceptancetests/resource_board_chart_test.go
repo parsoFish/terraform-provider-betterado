@@ -27,11 +27,10 @@ resource "betterado_board_chart" "test" {
 // checkBoardChartLive asserts the settings the service holds against the wanted values.
 func checkBoardChartLive(tfNode, wantStart string, wantHideIn, wantHideOut bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		chart, url, err := boardChartAccLive(s, tfNode)
+		chart, _, err := boardChartAccLive(s, tfNode)
 		if err != nil {
 			return err
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-board-chart", url, chart)
 		start, hideIn, hideOut, err := boardChartAccLiveSettings(chart)
 		if err != nil {
 			return err
@@ -46,9 +45,12 @@ func checkBoardChartLive(tfNode, wantStart string, wantHideIn, wantHideOut bool)
 
 // TestAccBoardChartResource_basic sets every setting of the cumulative flow chart of the Epics
 // board of the fixture project's default team to a value that is not the default, changes them,
-// clears the start date, and imports the chart.
+// clears the start date, and imports the chart. Destroying the resource puts back the settings the
+// chart held before the test, which the destroy check reads through the API.
 func TestAccBoardChartResource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	tf := "betterado_board_chart.test"
+	prior := boardChartAccRecord(t, boardChartAccResourceBoard)
 
 	const (
 		firstStart  = "2026-02-02T00:00:00Z"
@@ -58,10 +60,10 @@ func TestAccBoardChartResource_basic(t *testing.T) {
 	second := fmt.Sprintf("  start_date           = %q\n  hide_outgoing_column = true\n", secondStart)
 	third := "  hide_outgoing_column = true\n"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkBoardChartDestroyed,
+		CheckDestroy:             checkBoardChartRestored(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: hclBoardChartResource(first),

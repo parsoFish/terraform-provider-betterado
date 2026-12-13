@@ -22,6 +22,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -123,8 +124,6 @@ func (v listTypeValidator) ValidateString(_ context.Context, req validator.Strin
 	}
 }
 
-// ── resource struct ────────────────────────────────────────────────────────────
-
 type listResource struct {
 	client *client.AggregatedClient
 }
@@ -133,8 +132,6 @@ type listResource struct {
 func NewListResource() resource.Resource {
 	return &listResource{}
 }
-
-// ── Model ──────────────────────────────────────────────────────────────────────
 
 type listResourceModel struct {
 	ID          types.String `tfsdk:"id"`
@@ -145,13 +142,9 @@ type listResourceModel struct {
 	URL         types.String `tfsdk:"url"`
 }
 
-// ── Metadata ───────────────────────────────────────────────────────────────────
-
 func (r *listResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemtrackingprocess_list"
 }
-
-// ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *listResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -202,8 +195,6 @@ func (r *listResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 	}
 }
 
-// ── Configure ──────────────────────────────────────────────────────────────────
-
 func (r *listResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -215,8 +206,6 @@ func (r *listResource) Configure(_ context.Context, req resource.ConfigureReques
 	}
 	r.client = c
 }
-
-// ── Create ─────────────────────────────────────────────────────────────────────
 
 func (r *listResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
@@ -271,8 +260,6 @@ func (r *listResource) Create(ctx context.Context, req resource.CreateRequest, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Read ───────────────────────────────────────────────────────────────────────
-
 func (r *listResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_list Read: provider client not configured")
@@ -313,8 +300,6 @@ func (r *listResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
-
-// ── Update ─────────────────────────────────────────────────────────────────────
 
 func (r *listResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
@@ -373,32 +358,31 @@ func (r *listResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		Items:       &desiredItems,
 	}
 
-	result, err := pollUntilConsistent(ctx, 10*time.Minute, 1*time.Second, 3, func() (interface{}, string, error) {
+	result, err := retry.UntilValue(ctx, retry.Options{
+		What:    fmt.Sprintf("list %s to be consistent", state.ID.ValueString()),
+		Timeout: listSettleTimeout,
+		Stable:  3, // the service flaps between replicas, so three reads in a row must agree
+	}, func(ctx context.Context) (*workitemtrackingprocess.PickList, bool, error) {
 		readList, err := r.client.WorkItemTrackingProcessClient.GetList(ctx, workitemtrackingprocess.GetListArgs{
 			ListId: &listID,
 		})
 		if err != nil {
-			return nil, "", err
+			return nil, false, err
 		}
-		if !listPickListsEqual(desired, readList) {
-			return nil, "inconsistent", nil
-		}
-		return readList, "consistent", nil
+		return readList, listPickListsEqual(desired, readList), nil
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Update error", fmt.Sprintf("waiting for list %s to be consistent: %s", state.ID.ValueString(), err))
+		resp.Diagnostics.AddError("Update error", retry.Wrapf(err, "waiting for list %s to be consistent", state.ID.ValueString()).Error())
 		return
 	}
 
 	plan.ID = state.ID
-	resp.Diagnostics.Append(flattenListFramework(ctx, &plan, result.(*workitemtrackingprocess.PickList))...)
+	resp.Diagnostics.Append(flattenListFramework(ctx, &plan, result)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
-
-// ── Delete ─────────────────────────────────────────────────────────────────────
 
 func (r *listResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
@@ -428,8 +412,6 @@ func (r *listResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting list %s: %s", model.ID.ValueString(), err))
 	}
 }
-
-// ── ImportState ────────────────────────────────────────────────────────────────
 
 func (r *listResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if _, err := uuid.Parse(req.ID); err != nil {
@@ -526,3 +508,6 @@ func listPickListsEqual(a, b *workitemtrackingprocess.PickList) bool {
 	}
 	return true
 }
+
+// listSettleTimeout bounds how long an update waits for the list to read back as written.
+const listSettleTimeout = 10 * time.Minute

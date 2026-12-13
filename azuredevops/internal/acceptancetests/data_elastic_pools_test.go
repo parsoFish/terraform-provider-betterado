@@ -6,9 +6,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/elastic"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 // TestAccElasticPools_dataSource lists the elastic pools of the organization. Creating one needs an
@@ -27,10 +25,6 @@ func TestAccElasticPools_dataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(dsNode, "id", "elastic-pools"),
 					resource.TestCheckResourceAttrSet(dsNode, "elastic_pools.#"),
 					taskagent23ElasticPoolsMatchApi(dsNode),
-					taskagent23CaptureEvidence("acceptance-data-elastic-pools", "_apis/distributedtask/elasticpools?api-version=7.1-preview.1",
-						func(c *client.AggregatedClient) (interface{}, error) {
-							return c.ElasticClient.GetElasticPools(c.Ctx, elastic.GetElasticPoolsArgs{})
-						}),
 				),
 			},
 			{

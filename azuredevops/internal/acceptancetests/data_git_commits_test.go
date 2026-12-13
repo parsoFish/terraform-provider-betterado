@@ -3,9 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -89,7 +88,7 @@ func checkGitCommitsAgainstTheService() resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("building direct client: %w", err)
 		}
-		commits, err := clients.GitReposClient.GetCommits(clients.Ctx, git.GetCommitsArgs{
+		commits, err := clients.GitReposClient.GetCommits(context.Background(), git.GetCommitsArgs{
 			Project:      converter.String(attrs["project_id"]),
 			RepositoryId: converter.String(attrs["repository_id"]),
 			SearchCriteria: &git.GitQueryCommitsCriteria{
@@ -107,9 +106,6 @@ func checkGitCommitsAgainstTheService() resource.TestCheckFunc {
 				return fmt.Errorf("commit %d: the service says %v, the data source %s", i, c.CommitId, got)
 			}
 		}
-		url := fmt.Sprintf("%s/%s/_apis/git/repositories/%s/commits?searchCriteria.itemVersion.version=feature&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), attrs["project_id"], attrs["repository_id"])
-		_ = testutils.CaptureLiveEvidence("acceptance-data-git_commits", url, commits)
 		return nil
 	}
 }

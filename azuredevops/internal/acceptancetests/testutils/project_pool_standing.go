@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ProjectPoolSizeEnvVar sets how many standing projects the range holds (1 to
@@ -25,20 +27,17 @@ const (
 	poolDefaultSize = 24
 	poolMaxSize     = 99
 	// poolStandingPrefix starts the name of every standing project. It shares nothing
-	// with the fixture pattern ("test-acc-...") or the sweeper's "AccTest" prefix.
+	// with the fixture pattern ("test-acc-...").
 	poolStandingPrefix = "betterado-acc-pool-"
 	// poolMaxIndex is the highest number a standing name can carry (three digits).
 	poolMaxIndex = 999
-	// poolOrgProjectLimit is Azure DevOps' limit of projects per organisation,
-	// soft-deleted ones included. A real create is never attempted at or above it.
-	poolOrgProjectLimit = 1000
 )
 
 // poolStandingNameRE is the name of a standing project: the prefix and two or three digits.
 var poolStandingNameRE = regexp.MustCompile(`^` + regexp.QuoteMeta(poolStandingPrefix) + `[0-9]{2,3}$`)
 
 // IsStandingProjectName reports whether name is that of a standing project of the
-// pool's range. The sweeper uses it to keep them.
+// pool's range.
 func IsStandingProjectName(name string) bool {
 	return poolStandingNameRE.MatchString(name)
 }
@@ -49,8 +48,7 @@ func poolStandingName(n int) string {
 }
 
 // isPoolManagedName reports whether the pool may handle a project of this name at all:
-// a standing project, or a (leased or soft-deleted) fixture. Nothing else is ever
-// renamed, restored or deleted by this code.
+// a standing project, or a leased fixture. Nothing else is ever renamed by this code.
 func isPoolManagedName(name string) bool {
 	return IsStandingProjectName(name) || isPoolFixtureName(name)
 }
@@ -99,10 +97,6 @@ func (l poolLiveProjects) leased() []poolProject {
 	return out
 }
 
-// errPoolSeed says no standing project is free and the range is below its size: the
-// caller seeds the range by restoring a soft-deleted fixture straight into the lease.
-var errPoolSeed = errors.New("no standing project is free and the range is below its size")
-
 // errPoolForeignName says a project is not named like anything the pool may touch.
 var errPoolForeignName = errors.New("the project is not named like a standing project or a fixture")
 
@@ -110,7 +104,6 @@ type poolClaimOutcome int
 
 const (
 	poolClaimed poolClaimOutcome = iota
-	poolClaimSeed
 	poolClaimFull
 )
 
@@ -118,16 +111,16 @@ const (
 type poolClaimResult struct {
 	Project poolProject
 	Outcome poolClaimOutcome
-	// Standing and Leased count the free standing projects and the leased (fixture-named) ones seen.
+	// Standing and Leased count the standing projects and the leased (fixture-named) ones seen.
 	Standing, Leased int
 }
 
 // poolLeaseStanding claims a free standing project for name: it renames the project to
 // name under the file lock and reads the rename back; a claim another process won is
-// retried with the next free project. With none free and the range below opts.Size it
-// returns errPoolSeed. With the range full it waits, up to opts.LeaseWait, for a
-// release, then fails with an error that names the cause. Projects in exclude (found
-// unusable) are never chosen. The same opts.LeaseWait bounds the wait for the file
+// retried with the next free project. With none free, however many standing projects
+// exist, it waits up to opts.LeaseWait for a release, then fails with an error that
+// names the cause and how many standing projects exist: the range is enlarged by hand,
+// never by this code. Projects in exclude (found unusable) are never chosen. The same opts.LeaseWait bounds the wait for the file
 // lock: a busy lock is waited for until the lease's own deadline, not given up on.
 func poolLeaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, name string, exclude map[uuid.UUID]struct{}, opts poolOptions) (poolProject, error) {
 	if !isPoolFixtureName(name) {
@@ -135,35 +128,47 @@ func poolLeaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, nam
 	}
 	deadline := time.Now().Add(opts.LeaseWait)
 	failed := map[uuid.UUID]struct{}{}
-	for {
-		if err := ctx.Err(); err != nil {
-			return poolProject{}, fmt.Errorf("project pool: %w", err)
-		}
+	var last poolClaimResult
+	var lockErr error // set when the file lock stayed busy: it is the answer, however the wait ends
+	claimed, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("a standing project to be free for %s", name),
+		Timeout:  retry.Bound(opts.LeaseWait), // a zero wait is one real try, not the default
+		Interval: opts.LeasePoll,
+	}, func(context.Context) (poolProject, bool, error) {
+		// The claim runs on the caller's context: its lock wait tells its own deadline
+		// from the caller's, which the wait's context would blur.
 		res, err := poolTryClaim(ctx, api, lock, name, poolMergeIDs(exclude, failed), failed, deadline, opts)
 		if err != nil {
-			return poolProject{}, err
+			if errors.Is(err, errPoolLockTimeout) {
+				lockErr = err
+			}
+			return poolProject{}, false, err
 		}
-		switch res.Outcome {
-		case poolClaimed:
-			return res.Project, nil
-		case poolClaimSeed:
-			return poolProject{}, errPoolSeed
-		case poolClaimFull:
-			// wait for a release below
+		if res.Outcome == poolClaimed {
+			return res.Project, true, nil
 		}
-		if !time.Now().Before(deadline) {
-			return poolProject{}, fmt.Errorf("project pool: every standing project is leased (%d free, %d leased, size %d) and none was released within %s; "+
-				"too many tests at once for %s=%d, or leased projects were left behind by tests that died (TestAccProjectPoolRelease returns them)",
-				res.Standing, res.Leased, opts.Size, opts.LeaseWait, ProjectPoolSizeEnvVar, opts.Size)
-		}
+		last = res
 		if len(failed) > 0 {
 			// every free project failed a claim: give the service time before trying them again
 			failed = map[uuid.UUID]struct{}{}
 		}
-		if err := poolSleep(ctx, opts.LeasePoll); err != nil {
-			return poolProject{}, fmt.Errorf("project pool: waiting for a release: %w", err)
-		}
+		return poolProject{}, false, nil
+	})
+	var timedOut *retry.TimeoutError
+	switch {
+	case err == nil:
+		return claimed, nil
+	case lockErr != nil:
+		return poolProject{}, lockErr
+	case errors.As(err, &timedOut) && !timedOut.ByContext:
+		return poolProject{}, fmt.Errorf("project pool: no standing project is free for %q (%d standing projects exist, %d fixture-named projects are leased, configured size %d) and none was released within %s; "+
+			"too many tests at once for the range, or leased projects were left behind by tests that died (TestAccProjectPoolRelease returns them). "+
+			"No project is created or restored: enlarge the range by hand (betterado-acc-pool-NN) and set %s to match",
+			name, last.Standing, last.Leased, opts.Size, opts.LeaseWait, ProjectPoolSizeEnvVar)
+	case ctx.Err() != nil:
+		return poolProject{}, fmt.Errorf("project pool: waiting for a release: %w", err)
 	}
+	return poolProject{}, err
 }
 
 // poolTryClaim makes one pass over the free standing projects. The list is read outside
@@ -200,11 +205,7 @@ func poolTryClaim(ctx context.Context, api poolAPI, lock *poolFileLock, name str
 		log.Printf("[pool] leased %s (was %s) as %s", claimed.ID, pick.Name, name)
 		return poolClaimResult{Project: claimed, Outcome: poolClaimed, Standing: len(standing), Leased: len(leased)}, nil
 	}
-	res := poolClaimResult{Outcome: poolClaimFull, Standing: len(standing), Leased: len(leased)}
-	if len(open) == 0 && len(standing)+len(leased) < opts.Size {
-		res.Outcome = poolClaimSeed
-	}
-	return res, nil
+	return poolClaimResult{Outcome: poolClaimFull, Standing: len(standing), Leased: len(leased)}, nil
 }
 
 // poolClaimOne renames one standing project to name under the file lock and reads the
@@ -241,7 +242,7 @@ func poolClaimOne(ctx context.Context, api poolAPI, lock *poolFileLock, pick poo
 // poolClaimOptions are the options of the read-back of a rename done under the lock: it
 // is bounded by ClaimWait and polled at ClaimPoll, to keep the lock held briefly.
 func poolClaimOptions(opts poolOptions) poolOptions {
-	opts.RestoreWait = opts.ClaimWait
+	opts.ReadBackWait = opts.ClaimWait
 	opts.PollInterval = opts.ClaimPoll
 	return opts
 }
@@ -251,6 +252,7 @@ func poolClaimOptions(opts poolOptions) poolOptions {
 // back to its standing name. A project seen under any other name is not touched, and a
 // failure is logged with the id (TestAccProjectPoolRelease returns it).
 func poolUndoClaim(api poolAPI, pick poolProject, name string, opts poolOptions) {
+	// No request: the project pool serves a test fixture outside any Terraform operation.
 	ctx, cancel := context.WithTimeout(context.Background(), opts.ClaimWait)
 	defer cancel()
 	info, err := api.Get(ctx, pick.ID)
@@ -323,25 +325,31 @@ func poolReleaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, i
 // retried until opts.RenameWait after the first refusal.
 func poolRenameToFreeStanding(ctx context.Context, api poolAPI, lock *poolFileLock, id uuid.UUID, leasedName string, opts poolOptions) (string, error) {
 	lockDeadline := time.Now().Add(opts.LeaseWait)
-	var firstFailure time.Time
-	for {
-		standingName, err := poolTryRename(ctx, api, lock, id, leasedName, lockDeadline, opts)
-		if err == nil {
-			return standingName, nil
-		}
+	var lockErr error // set when the file lock stayed busy: it is the answer, however the wait ends
+	standingName, err := retry.UntilValue(ctx, retry.Options{
+		What: fmt.Sprintf("project %s to be returned to the range", id),
+		// A rename the service refuses is retried for RenameWait; a busy lock ends the wait at once.
+		Timeout:   retry.Bound(opts.RenameWait), // a zero wait is one real try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(err error) bool { return !errors.Is(err, errPoolLockTimeout) },
+	}, func(context.Context) (string, bool, error) {
+		// On the caller's context, for the same reason as the claim above.
+		name, err := poolTryRename(ctx, api, lock, id, leasedName, lockDeadline, opts)
 		if errors.Is(err, errPoolLockTimeout) {
-			return "", fmt.Errorf("project pool: %s was not returned to the range: %w", id, err)
+			lockErr = err
 		}
-		if firstFailure.IsZero() {
-			firstFailure = time.Now()
-		}
-		if !time.Now().Before(firstFailure.Add(opts.RenameWait)) {
-			return "", fmt.Errorf("project pool: %s was not returned to the range within %s: %w", id, opts.RenameWait, err)
-		}
-		if sleepErr := poolSleep(ctx, opts.PollInterval); sleepErr != nil {
-			return "", errors.Join(err, sleepErr)
-		}
+		return name, err == nil, err
+	})
+	var timedOut *retry.TimeoutError
+	switch {
+	case err == nil:
+		return standingName, nil
+	case lockErr != nil:
+		return "", fmt.Errorf("project pool: %s was not returned to the range: %w", id, lockErr)
+	case errors.As(err, &timedOut) && !timedOut.ByContext:
+		return "", fmt.Errorf("project pool: %s was not returned to the range within %s: %w", id, opts.RenameWait, timedOut.LastError)
 	}
+	return "", err
 }
 
 func poolTryRename(ctx context.Context, api poolAPI, lock *poolFileLock, id uuid.UUID, leasedName string, lockDeadline time.Time, opts poolOptions) (string, error) {
@@ -382,25 +390,29 @@ func poolTryRename(ctx context.Context, api poolAPI, lock *poolFileLock, id uuid
 // name: some group carries "[<name>]\" and none carries "[<was>]\". A fresh project has
 // them at once, and a test may look a group up by that name straight after the create.
 func poolWaitGroupsRenamed(ctx context.Context, api poolAPI, id uuid.UUID, name, was string, opts poolOptions) error {
-	deadline := time.Now().Add(opts.GroupWait)
-	var lastErr error
-	for {
+	lastErr := errors.New("the groups still carry the old name")
+	err := retry.Until(ctx, retry.Options{
+		What:      fmt.Sprintf("the identity groups of project %s to carry the name %q", id, name),
+		Timeout:   retry.Bound(opts.GroupWait), // a zero wait is one real try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(error) bool { return true },
+	}, func(ctx context.Context) (bool, error) {
 		names, err := api.GroupNames(ctx, id)
-		switch {
-		case err != nil:
+		if err != nil {
 			lastErr = err
-		case poolGroupsCarryName(names, name, was):
-			return nil
-		default:
-			lastErr = errors.New("the groups still carry the old name")
+			return false, err
 		}
-		if !time.Now().Before(deadline) {
-			return fmt.Errorf("the identity groups of project %s do not carry the name %q within %s (last: %v)", id, name, opts.GroupWait, lastErr)
+		if poolGroupsCarryName(names, name, was) {
+			return true, nil
 		}
-		if err := poolSleep(ctx, opts.PollInterval); err != nil {
-			return err
-		}
+		lastErr = errors.New("the groups still carry the old name")
+		return false, nil
+	})
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) && !timedOut.ByContext {
+		return fmt.Errorf("the identity groups of project %s do not carry the name %q within %s (last: %v)", id, name, opts.GroupWait, lastErr)
 	}
+	return err
 }
 
 // poolGroupsCarryName reports whether some group name starts with "[<name>]\" and none

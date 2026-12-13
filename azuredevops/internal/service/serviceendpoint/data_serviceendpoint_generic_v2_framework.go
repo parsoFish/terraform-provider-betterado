@@ -5,14 +5,15 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -66,6 +67,7 @@ func (d *ServiceEndpointGenericV2DataSource) Schema(_ context.Context, _ datasou
 			},
 			"id": schema.StringAttribute{
 				Optional:    true,
+				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
 				Computed:    true,
 				Description: "The ID of the service endpoint. Exactly one of id or name must be specified.",
 			},
@@ -150,7 +152,7 @@ func (d *ServiceEndpointGenericV2DataSource) Configure(_ context.Context, req da
 	}
 	c, ok := req.ProviderData.(*client.AggregatedClient)
 	if !ok {
-		resp.Diagnostics.AddError("Unexpected provider data type",
+		resp.Diagnostics.AddError("Unexpected Provider Data",
 			fmt.Sprintf("Expected *client.AggregatedClient, got %T", req.ProviderData))
 		return
 	}
@@ -183,9 +185,8 @@ func (d *ServiceEndpointGenericV2DataSource) Read(ctx context.Context, req datas
 	var lookupErr error
 
 	if hasID {
-		endpointID, parseErr := uuid.Parse(config.ID.ValueString())
-		if parseErr != nil {
-			resp.Diagnostics.AddError("Invalid service endpoint ID", parseErr.Error())
+		endpointID, ok := parseAsAttribute("id", &resp.Diagnostics, config.ID.ValueString())
+		if !ok {
 			return
 		}
 		ep, lookupErr = d.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx,
@@ -264,7 +265,7 @@ func (d *ServiceEndpointGenericV2DataSource) Read(ctx context.Context, req datas
 	config.Data = dataMap
 	config.Parameters = dataMap
 
-	shared, diags := seGenericV2SharedProjectSet(ep, projectID, types.SetValueMust(types.StringType, nil))
+	shared, diags := seGenericV2SharedProjectSet(ctx, ep, projectID, types.SetValueMust(types.StringType, nil))
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

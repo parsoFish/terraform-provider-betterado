@@ -343,6 +343,23 @@ func TestSettleTeamAfterWrite_WaitsForMembersTheServiceLags(t *testing.T) {
 	assert.GreaterOrEqual(t, calls, 4, "two stable matching reads were required after the lag")
 }
 
+// Three agreeing reads were followed by a stale one in a live run, and the next plan added the
+// member again: the wait the resource uses must not end before such a read.
+func TestSettleTeamAfterWrite_DefaultOutlastsAStaleReadAfterThreeAgreeingOnes(t *testing.T) {
+	t.Parallel()
+	written := teamModel{Members: teamStringSet(t, "m1")}
+	stale := teamModel{Members: teamStringSet(t)}
+	cfg := defaultTeamConverge
+	cfg.interval = time.Millisecond
+
+	calls := 0
+	model := teamModel{}
+	reads := []teamModel{written, written, written, stale, written}
+	require.NoError(t, settleTeamAfterWrite(context.Background(), &model, teamWritten{}, written, fakeTeamReader(reads, &calls), cfg))
+	assert.Greater(t, calls, 4, "the wait ended before the stale read")
+	assert.True(t, model.Members.Equal(written.Members))
+}
+
 func TestSettleTeamAfterWrite_TimesOutWithAClearError(t *testing.T) {
 	t.Parallel()
 	lagging := teamModel{Name: types.StringValue("n"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m1")}

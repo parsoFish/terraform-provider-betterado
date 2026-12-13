@@ -46,7 +46,7 @@ output "tagging_effective_permissions" {
 ### Read-Only
 
 - `effective_permissions` (Map of String) Every tagging action the principal effectively holds after inheritance is resolved.
-- `id` (String) `<token>/<principal>`, the id `betterado_tagging_permissions` is imported with.
+- `id` (String) `<acl token>/<principal>`, the same ID `betterado_tagging_permissions` uses.
 - `inherit_permissions` (Boolean) Whether the token inherits permissions from its parent.
 - `inherited_permissions` (Map of String) Every tagging action the principal inherits on the token.
 - `permissions` (Map of String) Every tagging action the principal sets explicitly on the token: `allow`, `deny` or `notset`.

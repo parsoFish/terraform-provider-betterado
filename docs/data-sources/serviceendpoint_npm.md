@@ -48,11 +48,11 @@ output "service_endpoint_id" {
 
 ### Read-Only
 
-- `authorization` (Map of String) Specifies the authorization scheme.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it.
-- `description` (String) The service endpoint description.
+- `description` (String) The Service Endpoint description.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled.
 - `is_outdated` (Boolean) Whether the service connection is outdated and needs to be re-authorized or migrated.
 - `is_ready` (Boolean) Whether the service endpoint is ready for use.

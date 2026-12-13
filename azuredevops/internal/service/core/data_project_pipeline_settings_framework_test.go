@@ -25,7 +25,7 @@ func projectPipelineSettingsDataTestSetup(t *testing.T) (*ProjectPipelineSetting
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockBuildClient(ctrl)
-	d := &ProjectPipelineSettingsDataSource{client: &client.AggregatedClient{BuildClient: mock, Ctx: context.Background()}}
+	d := &ProjectPipelineSettingsDataSource{client: &client.AggregatedClient{BuildClient: mock}}
 	var resp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

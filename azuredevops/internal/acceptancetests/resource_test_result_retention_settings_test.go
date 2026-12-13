@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -29,7 +28,7 @@ func testResultRetentionAccRead(projectID string) (*test.ResultRetentionSettings
 	if err != nil {
 		return nil, err
 	}
-	return clients.TestClient.GetResultRetentionSettings(clients.Ctx, test.GetResultRetentionSettingsArgs{Project: converter.String(projectID)})
+	return clients.TestClient.GetResultRetentionSettings(context.Background(), test.GetResultRetentionSettingsArgs{Project: converter.String(projectID)})
 }
 
 // testResultRetentionAccRecord reads the settings the fixture project holds now.
@@ -50,6 +49,7 @@ func testResultRetentionAccRecord(t *testing.T, original *testResultRetentionAcc
 // checks that destroying the resource puts the original values back. It is serial:
 // two tests changing one project's singleton must never overlap.
 func TestAccTestResultRetentionSettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	tfNode := "betterado_test_result_retention_settings.test"
 	dsNode := "data.betterado_test_result_retention_settings.test"
 	var original testResultRetentionAccOriginal
@@ -108,8 +108,6 @@ func testResultRetentionAccCheckLive(tfNode string, automated, manual int) resou
 		if got.ManualResultsRetentionDuration == nil || *got.ManualResultsRetentionDuration != manual {
 			return fmt.Errorf("the service holds manual retention %v, want %d", got.ManualResultsRetentionDuration, manual)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/test/ResultRetentionSettings?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-test-result-retention-settings", url, got)
 		return nil
 	}
 }

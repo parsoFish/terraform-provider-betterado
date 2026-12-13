@@ -68,7 +68,7 @@ func tfsTestResource(t *testing.T) (*servicehookWebhookTfsResource, *azdosdkmock
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
 	m := azdosdkmocks.NewMockServicehooksClient(ctrl)
-	return &servicehookWebhookTfsResource{client: &client.AggregatedClient{ServiceHooksClient: m, Ctx: context.Background()}}, m
+	return &servicehookWebhookTfsResource{client: &client.AggregatedClient{ServiceHooksClient: m}}, m
 }
 
 func tfsPlan(t *testing.T, vals map[string]tftypes.Value) tfsdk.Plan {

@@ -110,7 +110,6 @@ func templateIDQuery(id *uuid.UUID) (url.Values, error) {
 	return url.Values{"templateId": {id.String()}}, nil
 }
 
-// CreateTemplate implements Client.
 func (c *ClientImpl) CreateTemplate(ctx context.Context, args CreateTemplateArgs) (*release.ReleaseDefinitionEnvironmentTemplate, error) {
 	if args.Template == nil {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Template"}
@@ -132,7 +131,6 @@ func (c *ClientImpl) CreateTemplate(ctx context.Context, args CreateTemplateArgs
 	return &out, err
 }
 
-// GetTemplate implements Client.
 func (c *ClientImpl) GetTemplate(ctx context.Context, args GetTemplateArgs) (*release.ReleaseDefinitionEnvironmentTemplate, error) {
 	routeValues, err := projectRoute(args.Project)
 	if err != nil {
@@ -151,7 +149,6 @@ func (c *ClientImpl) GetTemplate(ctx context.Context, args GetTemplateArgs) (*re
 	return &out, err
 }
 
-// ListTemplates implements Client.
 func (c *ClientImpl) ListTemplates(ctx context.Context, args ListTemplatesArgs) (*[]release.ReleaseDefinitionEnvironmentTemplate, error) {
 	routeValues, err := projectRoute(args.Project)
 	if err != nil {
@@ -170,7 +167,6 @@ func (c *ClientImpl) ListTemplates(ctx context.Context, args ListTemplatesArgs) 
 	return &out, err
 }
 
-// DeleteTemplate implements Client.
 func (c *ClientImpl) DeleteTemplate(ctx context.Context, args DeleteTemplateArgs) error {
 	routeValues, err := projectRoute(args.Project)
 	if err != nil {
@@ -184,7 +180,6 @@ func (c *ClientImpl) DeleteTemplate(ctx context.Context, args DeleteTemplateArgs
 	return err
 }
 
-// UndeleteTemplate implements Client.
 func (c *ClientImpl) UndeleteTemplate(ctx context.Context, args UndeleteTemplateArgs) (*release.ReleaseDefinitionEnvironmentTemplate, error) {
 	routeValues, err := projectRoute(args.Project)
 	if err != nil {

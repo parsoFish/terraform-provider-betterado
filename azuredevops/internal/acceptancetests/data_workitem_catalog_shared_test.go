@@ -3,11 +3,11 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -16,14 +16,9 @@ import (
 )
 
 // witCatalogAccClient builds an AggregatedClient from the AZDO env vars for the
-// read-back and evidence helpers (ProtoV6ProviderFactories does not expose Meta).
+// read-back helpers (ProtoV6ProviderFactories does not expose Meta).
 func witCatalogAccClient() (*client.AggregatedClient, error) {
-	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
-}
-
-// witCatalogAccOrgURL is the organisation URL without a trailing slash.
-func witCatalogAccOrgURL() string {
-	return strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
+	return client.GetAzdoClient(context.Background(), azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
 // witCatalogAccProject is HCL looking up the shared fixture project.

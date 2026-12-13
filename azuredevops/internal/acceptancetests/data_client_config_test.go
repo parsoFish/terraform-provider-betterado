@@ -90,7 +90,7 @@ func clientConfigGetCollection(orgURL string) (string, map[string]interface{}, e
 }
 
 // clientConfigMatchesAPI compares every attribute with a live read of the
-// collection and captures the evidence with the person and tenant fields removed.
+// collection with the person and tenant fields removed.
 func clientConfigMatchesAPI() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[clientConfigNode]
@@ -98,7 +98,7 @@ func clientConfigMatchesAPI() resource.TestCheckFunc {
 			return fmt.Errorf("%s not in state", clientConfigNode)
 		}
 		attrs := rs.Primary.Attributes
-		apiURL, coll, err := clientConfigGetCollection(attrs["organization_url"])
+		_, coll, err := clientConfigGetCollection(attrs["organization_url"])
 		if err != nil {
 			return fmt.Errorf("reading the organization collection: %w", err)
 		}
@@ -135,7 +135,6 @@ func clientConfigMatchesAPI() resource.TestCheckFunc {
 			}
 			redacted[k] = v
 		}
-		_ = testutils.CaptureLiveEvidence("data-client-config", apiURL, redacted)
 		return nil
 	}
 }

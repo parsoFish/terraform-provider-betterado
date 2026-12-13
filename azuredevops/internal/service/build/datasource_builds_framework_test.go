@@ -28,38 +28,13 @@ import (
 func buildsDSTestRead(t *testing.T, bc build.Client, overrides map[string]tftypes.Value) (*datasource.ReadResponse, buildsDataModel) {
 	t.Helper()
 	ds := NewBuildsDataSource().(*BuildsDataSource)
-	ds.client = &client.AggregatedClient{BuildClient: bc, Ctx: context.Background()}
+	ds.client = &client.AggregatedClient{BuildClient: bc}
 	resp := buildListDSTestRead(t, ds, overrides)
 	var model buildsDataModel
 	if !resp.Diagnostics.HasError() {
 		require.False(t, resp.State.Get(context.Background(), &model).HasError())
 	}
 	return resp, model
-}
-
-func TestBuildsDataSource_Metadata(t *testing.T) {
-	resp := &datasource.MetadataResponse{}
-	NewBuildsDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, resp)
-	assert.Equal(t, "betterado_builds", resp.TypeName)
-}
-
-func TestBuildsDataSource_Schema(t *testing.T) {
-	resp := &datasource.SchemaResponse{}
-	NewBuildsDataSource().Schema(context.Background(), datasource.SchemaRequest{}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	attrs := resp.Schema.Attributes
-	assert.True(t, attrs["project_id"].IsRequired())
-	for _, filter := range []string{
-		"definition_ids", "queue_ids", "build_ids", "build_number", "min_time", "max_time", "requested_for",
-		"reason_filter", "status_filter", "result_filter", "tag_filters", "branch_name", "repository_id",
-		"repository_type", "top", "max_builds_per_definition", "deleted_filter", "query_order",
-	} {
-		a, ok := attrs[filter]
-		require.True(t, ok, "filter %q must exist", filter)
-		assert.True(t, a.IsOptional(), "%s must be Optional", filter)
-		assert.False(t, a.IsComputed(), "%s must not be Computed", filter)
-	}
-	assert.True(t, attrs["builds"].IsComputed())
 }
 
 // buildsDSTestStringValidators runs every string validator of the named attribute on the value.

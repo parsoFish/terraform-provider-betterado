@@ -24,7 +24,7 @@ func listedTeam(id uuid.UUID, name, description string) adocore.WebApiTeam {
 func newTeamListClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &client.AggregatedClient{CoreClient: m, Ctx: context.Background()}, m
+	return &client.AggregatedClient{CoreClient: m}, m
 }
 
 // The team list answers with the new name straight after a rename while a GET
@@ -39,7 +39,7 @@ func TestFindListedTeam_ReturnsTheListedEntry(t *testing.T) {
 		listedTeam(id, "renamed", "new description"),
 	}, nil)
 
-	got, err := findListedTeam(agg, "project", id.String())
+	got, err := findListedTeam(context.Background(), agg, "project", id.String())
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	assert.Equal(t, "renamed", *got.Name)
@@ -66,7 +66,7 @@ func TestFindListedTeam_PagesThroughTheList(t *testing.T) {
 		}),
 	)
 
-	got, err := findListedTeam(agg, "project", id.String())
+	got, err := findListedTeam(context.Background(), agg, "project", id.String())
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	assert.Equal(t, "on page two", *got.Name)
@@ -77,7 +77,7 @@ func TestFindListedTeam_AbsentIsErrTeamNotListed(t *testing.T) {
 	agg, m := newTeamListClient(t)
 	m.EXPECT().GetTeams(gomock.Any(), gomock.Any()).Return(&[]adocore.WebApiTeam{listedTeam(uuid.New(), "other", "")}, nil)
 
-	got, err := findListedTeam(agg, "project", uuid.NewString())
+	got, err := findListedTeam(context.Background(), agg, "project", uuid.NewString())
 	assert.Nil(t, got)
 	assert.ErrorIs(t, err, errTeamNotListed)
 }
@@ -88,7 +88,7 @@ func TestFindListedTeam_ListErrorIsReturned(t *testing.T) {
 	boom := errors.New("boom")
 	m.EXPECT().GetTeams(gomock.Any(), gomock.Any()).Return(nil, boom)
 
-	_, err := findListedTeam(agg, "project", uuid.NewString())
+	_, err := findListedTeam(context.Background(), agg, "project", uuid.NewString())
 	assert.ErrorIs(t, err, boom)
 	assert.NotErrorIs(t, err, errTeamNotListed)
 }

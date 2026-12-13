@@ -154,7 +154,7 @@ func (r *EnvironmentResourceVirtualMachineResource) Create(ctx context.Context, 
 		machine.Agent.OsDescription = converter.String(plan.AgentOS.ValueString())
 	}
 	project, environmentID := plan.ProjectID.ValueString(), int(plan.EnvironmentID.ValueInt64())
-	created, err := r.client.EnvironmentVMClient.CreateVirtualMachineResource(r.client.Ctx, project, environmentID, machine)
+	created, err := r.client.EnvironmentVMClient.CreateVirtualMachineResource(ctx, project, environmentID, machine)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating virtual machine resource",
 			fmt.Sprintf("creating %q in environment %d: %+v", plan.Name.ValueString(), environmentID, err))
@@ -229,7 +229,7 @@ func (r *EnvironmentResourceVirtualMachineResource) Update(ctx context.Context, 
 	if !prior.AgentID.IsNull() {
 		agent.Id = converter.Int(int(prior.AgentID.ValueInt64()))
 	}
-	updated, err := r.client.EnvironmentVMClient.UpdateVirtualMachineResourceTags(r.client.Ctx,
+	updated, err := r.client.EnvironmentVMClient.UpdateVirtualMachineResourceTags(ctx,
 		prior.ProjectID.ValueString(), int(prior.EnvironmentID.ValueInt64()), resourceID, prior.Name.ValueString(), tags, agent)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating virtual machine resource",
@@ -266,7 +266,7 @@ func (r *EnvironmentResourceVirtualMachineResource) Delete(ctx context.Context, 
 	}
 	project, environmentID := state.ProjectID.ValueString(), int(state.EnvironmentID.ValueInt64())
 
-	if err := r.client.EnvironmentVMClient.DeleteVirtualMachineResource(r.client.Ctx, project, environmentID, resourceID); err != nil {
+	if err := r.client.EnvironmentVMClient.DeleteVirtualMachineResource(ctx, project, environmentID, resourceID); err != nil {
 		if environmentVMIsNotFound(err) {
 			return
 		}
@@ -275,7 +275,7 @@ func (r *EnvironmentResourceVirtualMachineResource) Delete(ctx context.Context, 
 	}
 	err = environmentVMWaitUntil(ctx, r.settleInterval, r.settleTimeout,
 		fmt.Sprintf("virtual machine resource %d to be gone", resourceID), func() (bool, error) {
-			_, getErr := r.client.EnvironmentVMClient.GetVirtualMachineResource(r.client.Ctx, project, environmentID, resourceID)
+			_, getErr := r.client.EnvironmentVMClient.GetVirtualMachineResource(ctx, project, environmentID, resourceID)
 			if getErr == nil {
 				return false, nil
 			}
@@ -310,7 +310,7 @@ func (r *EnvironmentResourceVirtualMachineResource) readIntoModel(ctx context.Co
 		return false, diags
 	}
 	project, environmentID := model.ProjectID.ValueString(), int(model.EnvironmentID.ValueInt64())
-	got, err := r.client.EnvironmentVMClient.GetVirtualMachineResource(r.client.Ctx, project, environmentID, resourceID)
+	got, err := r.client.EnvironmentVMClient.GetVirtualMachineResource(ctx, project, environmentID, resourceID)
 	if err != nil {
 		if environmentVMIsNotFound(err) {
 			return false, diags
@@ -324,7 +324,7 @@ func (r *EnvironmentResourceVirtualMachineResource) readIntoModel(ctx context.Co
 		return false, diags
 	}
 
-	pool, err := r.client.EnvironmentVMClient.GetVirtualMachinePool(r.client.Ctx, project, environmentID)
+	pool, err := r.client.EnvironmentVMClient.GetVirtualMachinePool(ctx, project, environmentID)
 	switch {
 	case err == nil && pool != nil && pool.Id != nil:
 		model.PoolID = types.Int64Value(int64(*pool.Id))

@@ -3,8 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -24,7 +24,7 @@ import (
 //	(2) TF state values are set
 //	(3) Environment can be queried by ID and has expected name
 //	(4) TF apply updates environment with new name
-//	(5) Environment can be queried by ID and has expected name (live evidence captured)
+//	(5) Environment can be queried by ID and has expected name
 //	(6) Idempotency re-plan produces no diff
 //	(7) Import round-trip succeeds
 //	(8) TF destroy deletes environment
@@ -67,7 +67,6 @@ func TestAccEnvironment_CreateAndUpdate(t *testing.T) {
 					checkEnvironmentComputedFieldsMatchAPI(tfNode),
 					resource.TestCheckResourceAttrPtr(tfNode, "created_on", &firstCreatedOn),
 					checkNotBefore(tfNode, "last_modified_on", &firstModifiedOn),
-					captureEnvironmentEvidence(tfNode),
 				),
 			},
 			// Idempotency — no perpetual diff
@@ -121,7 +120,7 @@ func checkEnvironmentExists(expectedName string) resource.TestCheckFunc {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 
-		environment, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+		environment, err := clients.TaskAgentClient.GetEnvironmentById(context.Background(), taskagent.GetEnvironmentByIdArgs{
 			Project:       converter.String(projectID),
 			EnvironmentId: &id,
 		})
@@ -157,7 +156,7 @@ func checkEnvironmentDestroyed(s *terraform.State) error {
 
 		// indicates the environment still exists - this should fail the test
 		if err := testutils.EventuallyGone(func() error {
-			if _, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+			if _, err := clients.TaskAgentClient.GetEnvironmentById(context.Background(), taskagent.GetEnvironmentByIdArgs{
 				Project:       converter.String(projectID),
 				EnvironmentId: &id,
 			}); err == nil {
@@ -170,39 +169,6 @@ func checkEnvironmentDestroyed(s *terraform.State) error {
 	}
 
 	return nil
-}
-
-// captureEnvironmentEvidence performs a real live API GET and writes forge demo
-// live-evidence to .forge/live-evidence/acceptance-resource-environment.json (AC3).
-// Best-effort: never fails the test.
-func captureEnvironmentEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		envIDStr := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-		envID, err := strconv.Atoi(envIDStr)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		env, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
-			EnvironmentId: &envID,
-			Project:       &projectID,
-		})
-		if err != nil || env == nil {
-			return nil
-		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/distributedtask/environments/%s?api-version=7.1", orgURL, projectID, envIDStr)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-environment", url, env)
-		return nil
-	}
 }
 
 // checkEnvironmentComputedFieldsMatchAPI compares the computed attributes in state with a direct API read.
@@ -221,7 +187,7 @@ func checkEnvironmentComputedFieldsMatchAPI(tfNode string) resource.TestCheckFun
 			return fmt.Errorf("parse ID error, ID: %v. Error= %v", res.Primary.ID, err)
 		}
 		expand := taskagent.EnvironmentExpandsValues.ResourceReferences
-		env, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+		env, err := clients.TaskAgentClient.GetEnvironmentById(context.Background(), taskagent.GetEnvironmentByIdArgs{
 			Project:       converter.String(res.Primary.Attributes["project_id"]),
 			EnvironmentId: &id,
 			Expands:       &expand,
@@ -304,7 +270,7 @@ func TestAccEnvironment_invalidArguments(t *testing.T) {
 		"name with a forbidden character": {projectID, "bad/name", `(?s)Invalid environment name`},
 		"empty name":                      {projectID, "", `(?s)must not be empty`},
 		"name too long":                   {projectID, strings.Repeat("a", 128), `(?s)Invalid environment name`},
-		"project id not a uuid":           {"not-a-uuid", "fine", `(?s)must be a project id \(a UUID\)`},
+		"project id not a uuid":           {"not-a-uuid", "fine", `"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 	}
 	for label, tc := range cases {
 		t.Run(label, func(t *testing.T) {

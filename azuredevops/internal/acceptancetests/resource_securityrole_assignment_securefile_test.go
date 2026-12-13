@@ -86,5 +86,5 @@ func TestAccSecurityRoleAssignmentResource_secureFileRole(t *testing.T) {
 		resourceIDExpr: fmt.Sprintf("%q", projectID+"$"+fileID),
 		roleA:          "Reader",
 		roleB:          "User",
-	}, false)
+	})
 }

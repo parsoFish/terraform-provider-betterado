@@ -3,16 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -24,7 +22,7 @@ func censusLongtail01SharedProjectID(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("build client: %v", err)
 	}
-	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	project, err := clients.CoreClient.GetProject(context.Background(), core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
 	if err != nil || project == nil || project.Id == nil {
 		t.Fatalf("looking up the shared fixture project %q: %v", SharedFixtureProjectName, err)
 	}
@@ -41,9 +39,8 @@ func advancedSecurityBoolText(v *bool) string {
 }
 
 // checkAdvancedSecurityRepositoryMatchesTheAPI compares the settings of a
-// repository (data source or resource) with what the API returns and stores the
-// response as live evidence.
-func checkAdvancedSecurityRepositoryMatchesTheAPI(node, evidenceLabel string) resource.TestCheckFunc {
+// repository (data source or resource) with what the API returns.
+func checkAdvancedSecurityRepositoryMatchesTheAPI(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
 		if err != nil {
@@ -55,13 +52,10 @@ func checkAdvancedSecurityRepositoryMatchesTheAPI(node, evidenceLabel string) re
 		}
 		attrs := res.Primary.Attributes
 		project, repository := attrs["project_id"], attrs["repository_id"]
-		got, err := clients.AdvancedSecurityClient.GetRepositoryEnablement(clients.Ctx, project, repository)
+		got, err := clients.AdvancedSecurityClient.GetRepositoryEnablement(context.Background(), project, repository)
 		if err != nil {
 			return fmt.Errorf("reading the repository enablement: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(evidenceLabel,
-			strings.Replace(os.Getenv("AZDO_ORG_SERVICE_URL"), "https://dev.azure.com/", "https://advsec.dev.azure.com/", 1)+
-				"/"+project+"/_apis/management/repositories/"+repository+"/enablement?api-version=7.2-preview.3", got)
 
 		if got.SecretProtectionFeatures == nil || got.CodeSecurityFeatures == nil {
 			return fmt.Errorf("the API returned no feature blocks")

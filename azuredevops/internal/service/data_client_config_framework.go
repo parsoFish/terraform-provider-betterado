@@ -4,14 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/orgurl"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
 
@@ -27,7 +26,6 @@ type ClientConfigDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewClientConfigDataSource returns a new datasource.DataSource.
 func NewClientConfigDataSource() datasource.DataSource {
 	return &ClientConfigDataSource{}
 }
@@ -48,17 +46,13 @@ type clientConfigModel struct {
 	Data               types.Map    `tfsdk:"data"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *ClientConfigDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = "betterado_client_config"
 }
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
 func (d *ClientConfigDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Use this data source to access the configuration of the AzureDevOps provider.",
+		Description: "Reads the organization the provider is configured for: its name and URL, and the owner, status, tenant, region, creation and update times and property bags the service holds for it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -113,8 +107,6 @@ func (d *ClientConfigDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *ClientConfigDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -130,8 +122,6 @@ func (d *ClientConfigDataSource) Configure(_ context.Context, req datasource.Con
 	d.client = agg
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
 func (d *ClientConfigDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil || d.client.OrganizationClient == nil {
 		resp.Diagnostics.AddError("client not configured", "betterado_client_config: the provider client is not configured")
@@ -144,7 +134,7 @@ func (d *ClientConfigDataSource) Read(ctx context.Context, _ datasource.ReadRequ
 		return
 	}
 
-	orgMeta, err := d.client.OrganizationClient.GetOrganization(d.client.Ctx, orgName)
+	orgMeta, err := d.client.OrganizationClient.GetOrganization(ctx, orgName)
 	if err != nil {
 		resp.Diagnostics.AddError("reading organization metadata", err.Error())
 		return
@@ -158,18 +148,14 @@ func (d *ClientConfigDataSource) Read(ctx context.Context, _ datasource.ReadRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// clientConfigOrganizationName returns the organization name, the first path
-// segment of the organization URL (https://dev.azure.com/{org}).
+// clientConfigOrganizationName returns the organization name of the organization URL, in
+// either form (https://dev.azure.com/{org} or https://{org}.visualstudio.com).
 func clientConfigOrganizationName(organizationURL string) (string, error) {
-	u, err := url.Parse(organizationURL)
+	org, err := orgurl.Parse(organizationURL)
 	if err != nil {
 		return "", fmt.Errorf("unexpected format %q: %w", organizationURL, err)
 	}
-	name := strings.SplitN(strings.Trim(u.Path, "/"), "/", 2)[0]
-	if u.Host == "" || name == "" {
-		return "", fmt.Errorf("unexpected format %q: expected https://<host>/<organization>", organizationURL)
-	}
-	return name, nil
+	return org.Name, nil
 }
 
 // clientConfigFlatten maps the organization collection to the data source model.

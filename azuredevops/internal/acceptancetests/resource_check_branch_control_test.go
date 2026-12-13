@@ -5,10 +5,8 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -65,7 +63,7 @@ func checkBranchControlDestroyed(resourceType string) resource.TestCheckFunc {
 }
 
 // checkBranchControlLive asserts the check read back from the service matches what the
-// state holds, and captures the response once as live evidence.
+// state holds.
 func checkBranchControlLive(tfNode, displayName string, retryInterval int, linkedVariableGroup string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
@@ -76,9 +74,6 @@ func checkBranchControlLive(tfNode, displayName string, retryInterval int, linke
 		if err != nil {
 			return err
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/%s/_apis/pipelines/checks/configurations/%s?$expand=settings&api-version=7.1-preview.1", orgURL, res.Primary.Attributes["project_id"], res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-check_branch_control", url, check)
 
 		settings, ok := check.Settings.(map[string]interface{})
 		if !ok {

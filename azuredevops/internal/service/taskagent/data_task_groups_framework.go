@@ -3,7 +3,6 @@ package taskagent
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -74,7 +74,7 @@ func (d *taskGroupsDataSource) Metadata(_ context.Context, req datasource.Metada
 }
 
 func (d *taskGroupsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidRule := stringvalidator.RegexMatches(regexp.MustCompile(taskDefinitionUUIDPattern), "must be a UUID")
+	uuidRule := validate.UUIDStringCanonical()
 	top := path.MatchRoot("top")
 	resp.Schema = schema.Schema{
 		Description: "Lists the task groups of a project, optionally filtered. " +

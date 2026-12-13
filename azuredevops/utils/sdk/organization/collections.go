@@ -32,68 +32,6 @@ func (c ClientImpl) GetCurrentOrganization(ctx context.Context) (*Account, error
 	return &account, nil
 }
 
-// Arguments for the CreateCollection function
-type CreateCollectionArgs struct {
-	// (required) The collection to create; Name is required.
-	Collection *CollectionSpec
-}
-
-func (c ClientImpl) CreateCollection(ctx context.Context, args CreateCollectionArgs) (*Organization, error) {
-	if args.Collection == nil || args.Collection.Name == nil || strings.TrimSpace(*args.Collection.Name) == "" {
-		return nil, &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "args.Collection.Name"}
-	}
-	return c.sendCollection(ctx, http.MethodPost, c.VsspsUrl+collectionsPath, args.Collection)
-}
-
-// Arguments for the UpdateCollection function
-type UpdateCollectionArgs struct {
-	// (required) The collection id.
-	CollectionId *string
-	// (required) The fields to change; a nil field is left as it is.
-	Collection *CollectionSpec
-}
-
-func (c ClientImpl) UpdateCollection(ctx context.Context, args UpdateCollectionArgs) (*Organization, error) {
-	if err := requireId("args.CollectionId", args.CollectionId); err != nil {
-		return nil, err
-	}
-	if args.Collection == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Collection"}
-	}
-	return c.sendCollection(ctx, http.MethodPatch, c.collectionUrl(*args.CollectionId, ""), args.Collection)
-}
-
-// Arguments for the DeleteCollection function
-type DeleteCollectionArgs struct {
-	// (required) The collection id.
-	CollectionId *string
-}
-
-func (c ClientImpl) DeleteCollection(ctx context.Context, args DeleteCollectionArgs) error {
-	if err := requireId("args.CollectionId", args.CollectionId); err != nil {
-		return err
-	}
-	_, err := c.Vssps.SendJson(ctx, http.MethodDelete, c.collectionUrl(*args.CollectionId, ""), organizationRoutesAPIVersion, nil)
-	return err
-}
-
-// sendCollection sends a collection write and decodes the collection in the
-// answer; nil when the service answers with no body.
-func (c ClientImpl) sendCollection(ctx context.Context, method, target string, spec *CollectionSpec) (*Organization, error) {
-	raw, err := c.Vssps.SendJson(ctx, method, target, organizationRoutesAPIVersion, spec)
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) == 0 {
-		return nil, nil
-	}
-	var collection Organization
-	if err := json.Unmarshal(raw, &collection); err != nil {
-		return nil, fmt.Errorf("decoding the collection: %w", err)
-	}
-	return &collection, nil
-}
-
 func (c ClientImpl) collectionUrl(id, suffix string) string {
 	return c.VsspsUrl + collectionsPath + "/" + url.PathEscape(id) + suffix
 }

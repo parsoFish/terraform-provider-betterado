@@ -64,7 +64,7 @@ func (d *notificationSettingsDataSource) Read(ctx context.Context, _ datasource.
 		resp.Diagnostics.AddError("Provider not configured", "NotificationClient is nil; cannot read.")
 		return
 	}
-	settings, err := d.client.NotificationClient.GetSettings(d.client.Ctx, notificationapi.GetSettingsArgs{})
+	settings, err := d.client.NotificationClient.GetSettings(ctx, notificationapi.GetSettingsArgs{})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading notification settings", err.Error())
 		return

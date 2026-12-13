@@ -31,7 +31,7 @@ const testSuiteTestCaseProject = "44444444-4444-4444-4444-444444444444"
 func testSuiteTestCaseResource(t *testing.T) (*TestSuiteTestCaseResource, *azdosdkmocks.MockTestplanClient) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
-	return &TestSuiteTestCaseResource{client: &client.AggregatedClient{TestPlanClient: mock, Ctx: context.Background()}}, mock
+	return &TestSuiteTestCaseResource{client: &client.AggregatedClient{TestPlanClient: mock}}, mock
 }
 
 func testSuiteTestCaseFastSettle(t *testing.T) {
@@ -39,10 +39,6 @@ func testSuiteTestCaseFastSettle(t *testing.T) {
 	timeout, interval := testSuiteTestCaseSettleTimeout, testSuiteTestCaseSettleInterval
 	testSuiteTestCaseSettleTimeout, testSuiteTestCaseSettleInterval = 50*time.Millisecond, time.Millisecond
 	t.Cleanup(func() { testSuiteTestCaseSettleTimeout, testSuiteTestCaseSettleInterval = timeout, interval })
-}
-
-func testSuiteTestCaseKeyFixture() testSuiteTestCaseKey {
-	return testSuiteTestCaseKey{project: testSuiteTestCaseProject, planID: 5, suiteID: 7, testCaseID: 42}
 }
 
 // testSuiteTestCaseServed is the suite's entry for test case 42 with one point per configuration.

@@ -3,12 +3,12 @@
 page_title: "betterado_taskboard_card_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the fields shown on the cards of a team's taskboard. The service accepts these settings but cannot return them, so this resource is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, cannot be imported, and destroying it leaves the settings on the service as they are.
+  Manages the fields shown on the cards of a team's taskboard. The service cannot return these settings, so this resource cannot adopt them on create or restore them on destroy: nothing is recorded, and destroying the resource leaves the last written settings in place. It is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, and cannot be imported.
 ---
 
 # betterado_taskboard_card_settings (Resource)
 
-Manages the fields shown on the cards of a team's taskboard. The service accepts these settings but cannot return them, so this resource is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, cannot be imported, and destroying it leaves the settings on the service as they are.
+Manages the fields shown on the cards of a team's taskboard. The service cannot return these settings, so this resource cannot adopt them on create or restore them on destroy: nothing is recorded, and destroying the resource leaves the last written settings in place. It is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, and cannot be imported.
 
 ## Example Usage
 

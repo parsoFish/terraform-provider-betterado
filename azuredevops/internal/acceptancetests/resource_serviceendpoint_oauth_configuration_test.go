@@ -45,7 +45,6 @@ func TestAccServiceEndpointOAuthConfiguration_complete(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "created_by"),
 					resource.TestCheckResourceAttrSet(node, "created_on"),
 					resource.TestCheckResourceAttrWith(node, "id", func(v string) error { firstID = v; return nil }),
-					se28CaptureOAuthConfigurationEvidence("acceptance-resource-serviceendpoint-oauth-configuration", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

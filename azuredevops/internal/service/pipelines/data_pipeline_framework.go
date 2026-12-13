@@ -22,8 +22,6 @@ import (
 
 var _ datasource.DataSource = (*PipelineDataSource)(nil)
 
-// ── Data source struct ────────────────────────────────────────────────────────
-
 // PipelineDataSource is the terraform-plugin-framework data source for betterado_pipeline.
 type PipelineDataSource struct {
 	client *client.AggregatedClient
@@ -53,13 +51,9 @@ type pipelineDataModel struct {
 	WebURL            types.String `tfsdk:"web_url"`
 }
 
-// ── Metadata ──────────────────────────────────────────────────────────────────
-
 func (d *PipelineDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_pipeline"
 }
-
-// ── Schema ────────────────────────────────────────────────────────────────────
 
 func (d *PipelineDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
@@ -137,8 +131,6 @@ func (d *PipelineDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *PipelineDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -153,8 +145,6 @@ func (d *PipelineDataSource) Configure(_ context.Context, req datasource.Configu
 	}
 	d.client = agg
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *PipelineDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

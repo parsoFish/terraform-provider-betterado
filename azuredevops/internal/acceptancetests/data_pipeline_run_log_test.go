@@ -3,17 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
-
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
 const pipelineRunLogNode = "data.betterado_pipeline_run_log.test"
@@ -47,7 +44,7 @@ data "betterado_pipeline_run_log" "test" {
 				if err != nil {
 					return fmt.Errorf("building the direct client: %w", err)
 				}
-				l, err := clients.PipelinesClient.GetLog(clients.Ctx, adoPipelines.GetLogArgs{
+				l, err := clients.PipelinesClient.GetLog(context.Background(), adoPipelines.GetLogArgs{
 					Project: &fixture.projectID, PipelineId: &fixture.pipelineID, RunId: &fixture.runID, LogId: &logID,
 				})
 				if err != nil {
@@ -59,9 +56,6 @@ data "betterado_pipeline_run_log" "test" {
 				if attrs["created_on"] == "" || attrs["last_changed_on"] == "" {
 					return fmt.Errorf("the data source has no timestamps: %v", attrs)
 				}
-				orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-				url := fmt.Sprintf("%s/%s/_apis/pipelines/%d/runs/%d/logs/%d?api-version=7.1-preview.1", orgURL, fixture.projectID, fixture.pipelineID, fixture.runID, logID)
-				_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline_run_log", url, l)
 				return nil
 			}
 		})

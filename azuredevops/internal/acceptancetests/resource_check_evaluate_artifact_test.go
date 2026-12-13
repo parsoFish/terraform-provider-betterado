@@ -65,7 +65,6 @@ func TestAccCheckEvaluateArtifact_lifecycle(t *testing.T) {
 					checkTaskLiveInputs(node, checkEvaluateArtifactDefinitionID,
 						map[string]string{"PolicyContent": checkEvaluateArtifactPolicyOne},
 						map[string]interface{}{"displayName": displayName}),
-					checkTaskLiveEvidence("acceptance-resource-check-evaluate-artifact", node),
 				),
 			},
 			{

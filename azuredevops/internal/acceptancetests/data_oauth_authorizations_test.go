@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -12,8 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-const oauthAuthorizationsEvidenceLabel = "acceptance-data-oauth-authorizations"
 
 // oauthAuthorizationsUnknownUser is a user id nobody holds: the service answers
 // an empty list for it, which shows that user_id selects the user.
@@ -63,23 +62,21 @@ data "betterado_oauth_authorizations" "other" {
 }
 
 // checkOAuthAuthorizationsMatchTheAPI compares the data source with the list the
-// API returns for the signed-in user and stores the API response as live evidence.
+// API returns for the signed-in user.
 func checkOAuthAuthorizationsMatchTheAPI(node string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := getDirectClient()
 		if err != nil {
 			return fmt.Errorf("build client: %w", err)
 		}
-		user, err := clients.OAuthAuthorizationsClient.CurrentUserID(clients.Ctx)
+		user, err := clients.OAuthAuthorizationsClient.CurrentUserID(context.Background())
 		if err != nil {
 			return fmt.Errorf("resolving the user: %w", err)
 		}
-		found, err := clients.OAuthAuthorizationsClient.ListAuthorizations(clients.Ctx, user)
+		found, err := clients.OAuthAuthorizationsClient.ListAuthorizations(context.Background(), user)
 		if err != nil {
 			return fmt.Errorf("listing OAuth authorizations: %w", err)
 		}
-		_ = testutils.CaptureLiveEvidence(oauthAuthorizationsEvidenceLabel,
-			"https://vssps.dev.azure.com/{organization}/_apis/DelegatedAuth/Authorizations/{userId}?api-version=7.1", found)
 
 		res, ok := s.RootModule().Resources[node]
 		if !ok {

@@ -4,8 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
-	"strings"
 )
 
 // gitPRStatusFixtureFileContent is the content of the one file the fixture commits to its branch.
@@ -55,10 +53,4 @@ resource "betterado_git_pull_request" "test" {
   depends_on    = [betterado_git_repository_file.change]
 }
 `
-}
-
-// gitPRStatusFixtureEvidenceURL is the REST URL of a path below the repository the fixture creates.
-func gitPRStatusFixtureEvidenceURL(projectID, repositoryID, rest string) string {
-	return fmt.Sprintf("%s/%s/_apis/git/repositories/%s/%s",
-		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, repositoryID, rest)
 }

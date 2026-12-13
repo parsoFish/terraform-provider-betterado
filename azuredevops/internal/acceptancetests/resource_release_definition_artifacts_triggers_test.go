@@ -186,7 +186,6 @@ func TestAccReleaseDefinition_artifactExtras(t *testing.T) {
 						}
 						return nil
 					},
-					captureReleaseEvidence(releaseDefinitionExtNode),
 				),
 			},
 			{Config: config("Build", "AdventureWorks-ci"), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -306,7 +305,6 @@ func TestAccReleaseDefinition_triggerExtras(t *testing.T) {
 							"refs/heads/main": {"main-tag"}, "refs/heads/dev": {"dev-a", "dev-b"},
 						})
 					},
-					captureReleaseEvidence(releaseDefinitionExtNode),
 				),
 			},
 			{Config: config(`["dev-a", "dev-b"]`, "release-pr-status", 15), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -521,7 +519,6 @@ data "betterado_agent_queue" "test" {
 						}
 						return nil
 					},
-					captureReleaseEvidence(releaseDefinitionExtNode),
 				),
 			},
 			{Config: config("myphase", "Selective", `["drop/a.txt"]`, true), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -609,7 +606,6 @@ resource "betterado_deployment_group" "test" {
 					resource.TestCheckResourceAttr(releaseDefinitionExtNode, input+"health_percent", "60"),
 					resource.TestCheckResourceAttr(releaseDefinitionExtNode, input+"tags.#", "2"),
 					resource.TestCheckResourceAttr(releaseDefinitionExtNode, input+"tags.0", "web"),
-					captureReleaseEvidence(releaseDefinitionExtNode),
 				),
 			},
 			{Config: config(60, `["web", "db"]`), PlanOnly: true, ExpectNonEmptyPlan: false},

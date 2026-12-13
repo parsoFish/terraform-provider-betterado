@@ -8,13 +8,16 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Defaults of the waits that follow a pull request write.
-const (
-	gitPullRequestPollInterval  = 2 * time.Second
-	gitPullRequestMergeTimeout  = 2 * time.Minute
-	gitPullRequestNotSetGrace   = 10 * time.Second
+var (
+	gitPullRequestPollInterval time.Duration // zero: the retry package's default
+	// The merge job of a pull request runs on the service and can queue behind others.
+	gitPullRequestMergeTimeout = 2 * time.Minute
+	gitPullRequestNotSetGrace  = 10 * time.Second
+	// gitPullRequestSettleTimeout bounds the wait for a read to show a pull request write.
 	gitPullRequestSettleTimeout = 2 * time.Minute
 )
 
@@ -64,26 +67,24 @@ func (r *gitPullRequestResource) pollPullRequest(
 	ctx context.Context, ref gitPullRequestRef, timeout time.Duration, done func(pr *git.GitPullRequest, waited time.Duration) bool,
 ) (*git.GitPullRequest, bool, error) {
 	start := time.Now()
-	for {
+	pr, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("pull request %s", ref),
+		Timeout:  timeout,
+		Interval: r.pollInterval,
+	}, func(ctx context.Context) (*git.GitPullRequest, bool, error) {
 		pr, err := r.getPullRequest(ctx, ref)
 		if err != nil {
 			return nil, false, fmt.Errorf("reading pull request %s: %w", ref, err)
 		}
-		waited := time.Since(start)
-		if done(pr, waited) {
-			return pr, true, nil
-		}
-		if waited >= timeout {
-			return pr, false, nil
-		}
-		timer := time.NewTimer(r.pollInterval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return pr, false, fmt.Errorf("waiting for pull request %s: %w", ref, ctx.Err())
-		case <-timer.C:
-		}
+		return pr, done(pr, time.Since(start)), nil
+	})
+	switch {
+	case err == nil:
+		return pr, true, nil
+	case retry.IsTimeout(err) && !retry.ContextEnded(err):
+		return pr, false, nil // a pull request that never settled is the caller's to describe
 	}
+	return pr, false, err
 }
 
 // waitForMerge waits for the merge job of a new pull request. The returned pull request is the last

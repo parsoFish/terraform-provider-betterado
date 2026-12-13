@@ -89,7 +89,7 @@ func newDeploymentTargetResource(t *testing.T) (*DeploymentTargetResource, *azdo
 	ctrl := gomock.NewController(t)
 	agent := azdosdkmocks.NewMockTaskagentClient(ctrl)
 	return &DeploymentTargetResource{
-		client:         &client.AggregatedClient{TaskAgentClient: agent, Ctx: context.Background()},
+		client:         &client.AggregatedClient{TaskAgentClient: agent},
 		settleInterval: time.Millisecond,
 		settleTimeout:  50 * time.Millisecond,
 	}, agent
@@ -511,7 +511,7 @@ func deploymentTargetDataConfig(t *testing.T, targetID types.Int64, name types.S
 
 func runDeploymentTargetDataRead(t *testing.T, agent *azdosdkmocks.MockTaskagentClient, cfg tfsdk.Config) (*datasource.ReadResponse, deploymentTargetDataModel) {
 	t.Helper()
-	d := &DeploymentTargetDataSource{client: &client.AggregatedClient{TaskAgentClient: agent, Ctx: context.Background()}}
+	d := &DeploymentTargetDataSource{client: &client.AggregatedClient{TaskAgentClient: agent}}
 	s := deploymentTargetDataSchema(t).Schema
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)

@@ -15,16 +15,19 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // errPageNotFound means the page (or its work item type) no longer exists.
 var errPageNotFound = errors.New("page not found")
 
 var (
-	// pageSettleTimeout bounds the wait for a written page to show in the layout.
+	// pageSettleTimeout bounds the wait for a written page to show in the layout; the
+	// zero values are the retry package's defaults.
 	pageSettleTimeout = 2 * time.Minute
 	// pageSettleInterval is the pause between those reads.
-	pageSettleInterval = 2 * time.Second
+	pageSettleInterval time.Duration
 )
 
 var pageGroupObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{
@@ -82,27 +85,31 @@ func (r *pageResource) pageStateAfterWrite(ctx context.Context, want pageResourc
 		return flattenPageIntoModel(want, written)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, pageSettleTimeout)
-	defer cancel()
-	var lastErr error
-	for {
+	var last string
+	state, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("page %s to reach the written state", want.ID.ValueString()),
+		Timeout:   pageSettleTimeout,
+		Interval:  pageSettleInterval,
+		Retryable: func(err error) bool { return errors.Is(err, errPageNotFound) },
+	}, func(ctx context.Context) (pageResourceModel, bool, error) {
 		state, err := r.readPage(ctx, want)
 		switch {
 		case err == nil && pageReflectsWrite(want, state):
-			return state, nil
+			return state, true, nil
 		case err == nil:
-			lastErr = fmt.Errorf("page %s still shows its previous values", want.ID.ValueString())
+			last = fmt.Sprintf("page %s still shows its previous values", want.ID.ValueString())
 		case errors.Is(err, errPageNotFound):
-			lastErr = fmt.Errorf("page %s is not in the work item type layout yet", want.ID.ValueString())
-		default:
-			return pageResourceModel{}, err
+			last = fmt.Sprintf("page %s is not in the work item type layout yet", want.ID.ValueString())
 		}
-		select {
-		case <-ctx.Done():
-			return pageResourceModel{}, fmt.Errorf("page %s did not reach the written state: %w (last: %s)", want.ID.ValueString(), ctx.Err(), lastErr)
-		case <-time.After(pageSettleInterval):
+		return state, false, err
+	})
+	if err != nil {
+		if retry.IsTimeout(err) {
+			return pageResourceModel{}, fmt.Errorf("page %s did not reach the written state: %w (last: %s)", want.ID.ValueString(), err, last)
 		}
+		return pageResourceModel{}, err
 	}
+	return state, nil
 }
 
 // pageReflectsWrite reports whether the page read back carries every value the
@@ -125,7 +132,10 @@ func pageReflectsWrite(want, got pageResourceModel) bool {
 // It returns errPageNotFound only when the page or its work item type is gone;
 // every other failure is returned as is.
 func (r *pageResource) readPage(ctx context.Context, model pageResourceModel) (pageResourceModel, error) {
-	processID := converter.UUID(model.ProcessID.ValueString())
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return pageResourceModel{}, uuidErr
+	}
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	workItemType, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{

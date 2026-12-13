@@ -80,7 +80,7 @@ func (d *servicehookConsumerActionsDataSource) Read(ctx context.Context, req dat
 	if !state.PublisherID.IsNull() && !state.PublisherID.IsUnknown() {
 		args.PublisherId = converter.String(state.PublisherID.ValueString())
 	}
-	actions, err := d.client.ServiceHooksClient.ListConsumerActions(d.client.Ctx, args)
+	actions, err := d.client.ServiceHooksClient.ListConsumerActions(ctx, args)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Consumer not found", "no service hooks consumer (or publisher) found for consumer "+state.ConsumerID.ValueString()+": "+err.Error())

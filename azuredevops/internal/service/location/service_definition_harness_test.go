@@ -12,8 +12,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
-	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -40,6 +38,7 @@ type serviceDefinitionFake struct {
 	getErr     error
 	patchErr   error
 	deleted    []string
+	previews   []*bool
 }
 
 func newServiceDefinitionFake() *serviceDefinitionFake {
@@ -74,6 +73,8 @@ func (f *serviceDefinitionFake) UpdateServiceDefinitions(_ context.Context, args
 		if err := json.Unmarshal(raw, &def); err != nil {
 			return err
 		}
+		// The service accepts these two on a write and never serves them.
+		def.Status, def.InheritLevel = nil, nil
 		key := serviceDefinitionID(*def.ServiceType, *def.Identifier)
 		if old, ok := f.current[key]; ok {
 			f.previous[key] = old
@@ -132,6 +133,7 @@ func serviceDefinitionFakeMerge(old, patch location.ServiceDefinition, raw map[s
 func (f *serviceDefinitionFake) GetServiceDefinition(_ context.Context, args location.GetServiceDefinitionArgs) (*location.ServiceDefinition, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.previews = append(f.previews, args.PreviewFaultIn)
 	if f.getErr != nil {
 		return nil, f.getErr
 	}
@@ -201,13 +203,6 @@ func serviceDefinitionNullModel() serviceDefinitionModel {
 		InheritLevel: nullStr(), Status: nullStr(), ParentServiceType: nullStr(), ParentIdentifier: nullStr(),
 		LocationMappings: mappings, Properties: nullMap(), ResourceVersion: nullInt(), MinVersion: nullStr(), MaxVersion: nullStr(), ReleasedVersion: nullStr(),
 	}
-}
-
-func serviceDefinitionRawFor(t *testing.T, sr resource.SchemaResponse, m serviceDefinitionModel) tftypes.Value {
-	t.Helper()
-	st := tfsdk.State{Schema: sr.Schema, Raw: tftypes.NewValue(sr.Schema.Type().TerraformType(context.Background()), nil)}
-	require.False(t, st.Set(context.Background(), &m).HasError())
-	return st.Raw
 }
 
 func serviceDefinitionIdentifier() uuid.UUID {

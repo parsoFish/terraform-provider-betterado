@@ -13,3 +13,9 @@ resource "betterado_servicehook_teams_post_message_to_team" "example" {
 
   teams_url = var.teams_connector_url
 }
+
+variable "teams_connector_url" {
+  type        = string
+  description = "Webhook URL of the Microsoft Teams connector."
+  sensitive   = true
+}

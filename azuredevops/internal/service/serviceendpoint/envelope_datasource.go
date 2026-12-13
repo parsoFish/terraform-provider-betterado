@@ -26,13 +26,13 @@ var (
 
 // WithEnvelopeDataSources wraps the data source constructors that read service
 // endpoints; every other constructor is returned as it is.
-func WithEnvelopeDataSources(providerTypeName string, ctors []func() datasource.DataSource) []func() datasource.DataSource {
+func WithEnvelopeDataSources(ctx context.Context, providerTypeName string, ctors []func() datasource.DataSource) []func() datasource.DataSource {
 	out := make([]func() datasource.DataSource, 0, len(ctors))
 	for _, ctor := range ctors {
 		ctor := ctor
 		sample := ctor()
 		var meta datasource.MetadataResponse
-		sample.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: providerTypeName}, &meta)
+		sample.Metadata(ctx, datasource.MetadataRequest{ProviderTypeName: providerTypeName}, &meta)
 		suffix := strings.TrimPrefix(meta.TypeName, providerTypeName+"_")
 		if !envelopeAppliesTo(envelopePackageOf(sample), suffix) {
 			out = append(out, ctor)

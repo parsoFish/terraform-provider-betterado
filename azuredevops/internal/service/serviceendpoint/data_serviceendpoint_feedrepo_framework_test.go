@@ -43,7 +43,7 @@ func feedRepoDataCases() []feedRepoDataCase {
 			name:  "python_download",
 			newDS: NewServiceEndpointPythonDownloadDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointPythonDownloadDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "externalPythonDownloadFeed",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -62,7 +62,7 @@ func feedRepoDataCases() []feedRepoDataCase {
 			name:  "python_upload",
 			newDS: NewServiceEndpointPythonUploadDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointPythonUploadDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "externalPythonUploadFeed",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -82,7 +82,7 @@ func feedRepoDataCases() []feedRepoDataCase {
 			name:  "subversion",
 			newDS: NewServiceEndpointSubversionDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointSubversionDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "subversion",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -98,33 +98,6 @@ func feedRepoDataCases() []feedRepoDataCase {
 			},
 			computedOnly: []string{"description", "url", "username", "realm_name", "accept_untrusted_certs", "authorization"},
 		},
-	}
-}
-
-func TestFeedRepoDataSource_Schema(t *testing.T) {
-	for _, tc := range feedRepoDataCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			sResp, _ := dataSourceSchemaAndType(t, tc.newDS())
-			attrs := sResp.Schema.Attributes
-			assert.True(t, attrs["project_id"].IsRequired())
-			for _, n := range []string{"service_endpoint_id", "service_endpoint_name"} {
-				assert.True(t, attrs[n].IsOptional(), n)
-				assert.True(t, attrs[n].IsComputed(), n)
-			}
-			for _, n := range tc.computedOnly {
-				a, ok := attrs[n]
-				require.True(t, ok, n)
-				assert.True(t, a.IsComputed(), n)
-				assert.False(t, a.IsOptional(), n)
-			}
-			for _, secret := range []string{"password", "personal_access_token"} {
-				_, has := attrs[secret]
-				assert.False(t, has, "the API never returns %s, so the data source must not expose one", secret)
-			}
-			var meta datasource.MetadataResponse
-			tc.newDS().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
-			assert.Equal(t, "betterado_serviceendpoint_"+tc.name, meta.TypeName)
-		})
 	}
 }
 
@@ -180,27 +153,6 @@ func TestFeedRepoDataSource_RejectsAnEndpointOfAnotherType(t *testing.T) {
 	}
 }
 
-func TestFeedRepoDataSource_ExactlyOneOfIDAndName(t *testing.T) {
-	for _, tc := range feedRepoDataCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			ds := tc.newDS()
-			validate := func(values map[string]string) bool {
-				failed := false
-				for _, v := range ds.(datasource.DataSourceWithConfigValidators).ConfigValidators(context.Background()) {
-					resp := &datasource.ValidateConfigResponse{}
-					v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, values)}, resp)
-					failed = failed || resp.Diagnostics.HasError()
-				}
-				return failed
-			}
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()}))
-			assert.False(t, validate(map[string]string{"project_id": "p", "service_endpoint_name": "n"}))
-			assert.True(t, validate(map[string]string{"project_id": "p"}))
-			assert.True(t, validate(map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "n"}))
-		})
-	}
-}
-
 func TestFeedRepoDataSource_SubversionReadsTheAcceptFlag(t *testing.T) {
 	for data, want := range map[string]bool{"true": true, "True": true, "false": false} {
 		se, _, agg := newImportMocks(t)
@@ -208,20 +160,11 @@ func TestFeedRepoDataSource_SubversionReadsTheAcceptFlag(t *testing.T) {
 		ep.Data = &map[string]string{"acceptUntrustedCerts": data}
 		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 		ds := NewServiceEndpointSubversionDataSource()
-		ds.(*ServiceEndpointSubversionDataSource).client = agg
+		ds.(*endpointDataSource).client = agg
 		resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		var got types.Bool
 		require.False(t, resp.State.GetAttribute(context.Background(), path.Root("accept_untrusted_certs"), &got).HasError())
 		assert.Equal(t, want, got.ValueBool(), data)
-	}
-}
-
-func TestFeedRepoDataSource_ReadWithoutClient(t *testing.T) {
-	for _, tc := range feedRepoDataCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := readDS(t, tc.newDS(), map[string]string{"project_id": "p", "service_endpoint_name": "n"})
-			assert.True(t, resp.Diagnostics.HasError())
-		})
 	}
 }

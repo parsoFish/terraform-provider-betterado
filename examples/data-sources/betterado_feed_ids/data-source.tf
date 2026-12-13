@@ -1,3 +1,7 @@
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
 # Every feed in the organisation.
 data "betterado_feed_ids" "organization" {}
 

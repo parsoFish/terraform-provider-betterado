@@ -71,7 +71,7 @@ func (d *notificationSubscriptionTemplatesDataSource) Read(ctx context.Context, 
 		return
 	}
 
-	templates, err := d.client.NotificationClient.GetSubscriptionTemplates(d.client.Ctx, notificationapi.GetSubscriptionTemplatesArgs{})
+	templates, err := d.client.NotificationClient.GetSubscriptionTemplates(ctx, notificationapi.GetSubscriptionTemplatesArgs{})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading notification subscription templates", err.Error())
 		return

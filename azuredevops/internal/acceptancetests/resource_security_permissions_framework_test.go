@@ -3,10 +3,9 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -220,7 +219,7 @@ func securityPermissionsFrameworkACL(s *terraform.State, node string, identityDe
 	}
 	if *identityDescriptor == "" {
 		subject := rs.Primary.Attributes["principal"]
-		identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
+		identities, err := clients.IdentityClient.ReadIdentities(context.Background(), identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
 		if err != nil {
 			return nil, nil, "", fmt.Errorf("resolving principal %s: %w", subject, err)
 		}
@@ -235,7 +234,7 @@ func securityPermissionsFrameworkACL(s *terraform.State, node string, identityDe
 	}
 	token := rs.Primary.Attributes["token"]
 	withExtended := true
-	acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+	acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 		SecurityNamespaceId: &namespaceID,
 		Token:               &token,
 		Descriptors:         identityDescriptor,
@@ -251,7 +250,7 @@ func securityPermissionsFrameworkACL(s *terraform.State, node string, identityDe
 }
 
 // checkSecurityPermissionsFrameworkMatchesAPI asserts the computed attributes
-// against the REST read and captures the response as live evidence.
+// against the REST read.
 func checkSecurityPermissionsFrameworkMatchesAPI(node string, identityDescriptor *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		_, acl, token, err := securityPermissionsFrameworkACL(s, node, identityDescriptor)
@@ -268,9 +267,6 @@ func checkSecurityPermissionsFrameworkMatchesAPI(node string, identityDescriptor
 		if got, want := rs.Primary.Attributes["inherit_permissions"], strconv.FormatBool(*acl.InheritPermissions); got != want {
 			return fmt.Errorf("inherit_permissions is %s, the service says %s", got, want)
 		}
-		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), rs.Primary.Attributes["namespace_id"], token)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-security-permissions", url, acl)
 		return nil
 	}
 }
@@ -288,7 +284,7 @@ func checkSecurityPermissionsFrameworkBits(node string, identityDescriptor *stri
 		if err != nil {
 			return err
 		}
-		namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
+		namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(context.Background(), security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
 		if err != nil || namespaces == nil || len(*namespaces) == 0 || (*namespaces)[0].Actions == nil {
 			return fmt.Errorf("reading the actions of namespace %s: %v", namespaceID, err)
 		}
@@ -355,7 +351,7 @@ func checkSecurityPermissionsFrameworkDestroyed(identityDescriptor *string) reso
 			return err
 		}
 		return testutils.EventuallyGone(func() error {
-			acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+			acls, err := clients.SecurityClient.QueryAccessControlLists(context.Background(), security.QueryAccessControlListsArgs{
 				SecurityNamespaceId: &namespaceID,
 				Token:               &token,
 				Descriptors:         identityDescriptor,

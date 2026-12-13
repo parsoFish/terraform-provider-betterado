@@ -5,3 +5,8 @@ resource "betterado_test_result_retention_settings" "example" {
   automated_results_retention_duration = 60
   manual_results_retention_duration    = 400
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}

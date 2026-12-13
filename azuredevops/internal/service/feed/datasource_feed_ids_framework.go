@@ -2,7 +2,9 @@ package feed
 
 import (
 	"context"
+	"reflect"
 	"sort"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -11,6 +13,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &feedIdsDataSource{}
@@ -65,7 +69,7 @@ func (d *feedIdsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"project_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of a project. When set, only that project's feeds are listed. Omit to list the organisation's feeds, which include the feeds of every project the caller can see.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"feeds": schema.ListNestedAttribute{
 				Computed:    true,
@@ -99,7 +103,17 @@ func (d *feedIdsDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	}
 
 	project := state.ProjectID.ValueString()
-	results, err := d.client.FeedPackagesClient.GetFeedIds(d.client.Ctx, project)
+	// The list is served from replicas that catch up one at a time, so a feed just created can
+	// be missing from one read: read until two reads in a row agree. A wait that runs out is
+	// not an error: the last read is what the service serves.
+	results, err := retry.UntilAgree(ctx, retry.Options{What: "the feed list to read the same twice", Timeout: 30 * time.Second},
+		func(context.Context) ([]feedapi.FeedIdsResult, error) {
+			return d.client.FeedPackagesClient.GetFeedIds(ctx, project)
+		},
+		func(a, b []feedapi.FeedIdsResult) bool { return reflect.DeepEqual(a, b) })
+	if retry.IsTimeout(err) && !retry.ContextEnded(err) {
+		err = nil
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error listing feed ids", err.Error())
 		return

@@ -151,7 +151,7 @@ func (client *ClientImpl) GetChartConfiguration(ctx context.Context, args GetArg
 	if err != nil {
 		return nil, err
 	}
-	return decodeChart(client, resp)
+	return decodeChart(resp)
 }
 
 func (client *ClientImpl) CreateChartConfiguration(ctx context.Context, args WriteArgs) (*ChartConfiguration, error) {
@@ -166,7 +166,7 @@ func (client *ClientImpl) CreateChartConfiguration(ctx context.Context, args Wri
 	if err != nil {
 		return nil, err
 	}
-	return decodeChart(client, resp)
+	return decodeChart(resp)
 }
 
 func (client *ClientImpl) UpdateChartConfiguration(ctx context.Context, args WriteArgs) (*ChartConfiguration, error) {
@@ -184,7 +184,7 @@ func (client *ClientImpl) UpdateChartConfiguration(ctx context.Context, args Wri
 	if err != nil {
 		return nil, err
 	}
-	return decodeChart(client, resp)
+	return decodeChart(resp)
 }
 
 func (client *ClientImpl) DeleteChartConfiguration(ctx context.Context, args GetArgs) error {
@@ -196,7 +196,7 @@ func (client *ClientImpl) DeleteChartConfiguration(ctx context.Context, args Get
 	return err
 }
 
-func decodeChart(client *ClientImpl, resp *http.Response) (*ChartConfiguration, error) {
+func decodeChart(resp *http.Response) (*ChartConfiguration, error) {
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("reading the chart configuration response: %w", err)

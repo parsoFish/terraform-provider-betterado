@@ -39,7 +39,7 @@ func (r *WikiResource) ImportState(ctx context.Context, req resource.ImportState
 		return
 	}
 
-	wikiResp, err := r.client.WikiClient.GetWiki(r.client.Ctx, azwiki.GetWikiArgs{
+	wikiResp, err := r.client.WikiClient.GetWiki(ctx, azwiki.GetWikiArgs{
 		Project:        converter.String(project),
 		WikiIdentifier: converter.String(name),
 	})

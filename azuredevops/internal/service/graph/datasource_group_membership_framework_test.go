@@ -59,7 +59,7 @@ func groupMembershipDSRaw(t *testing.T, m groupMembershipDataSourceModel) tftype
 func groupMembershipDSRead(t *testing.T, mock *azdosdkmocks.MockGraphClient, cfg groupMembershipDataSourceModel) (*datasource.ReadResponse, groupMembershipDataSourceModel) {
 	t.Helper()
 	s := groupMembershipDSSchema(t)
-	d := &groupMembershipDataSource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}
+	d := &groupMembershipDataSource{client: &client.AggregatedClient{GraphClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: groupMembershipDSRaw(t, groupMembershipDSNullModel())}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: groupMembershipDSRaw(t, cfg)}}, resp)
 	var got groupMembershipDataSourceModel

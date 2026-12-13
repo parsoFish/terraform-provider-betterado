@@ -258,7 +258,6 @@ func uetestAggregated(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.Moc
 		MemberEntitleManagementClient: mock,
 		LicensingClient:               &uetestLicensing{entitlement: uetestAccountEntitlement()},
 		IdentityClient:                idMock,
-		Ctx:                           context.Background(),
 	}, mock, idMock
 }
 

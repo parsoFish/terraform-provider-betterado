@@ -1,31 +1,29 @@
 package work
 
 import (
-	"regexp"
-
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-var boardRowsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 const (
 	boardRowsResourceDescription = "Manages the swimlanes (rows) of one board of one Azure DevOps team. " +
-		"The swimlanes are a settings singleton of the team's board, so the resource replaces the whole set on every apply. " +
+		"Every board has swimlanes from the day it is created, so creating the resource adopts them: it records the swimlanes the board has " +
+		"and replaces the set with the one in the configuration. Destroying the resource puts the recorded swimlanes back " +
+		"(a resource that was imported has no record and leaves the swimlanes as they are). " +
 		"The board's default lane is the row without a name: it always exists and cannot be named or removed, but it can be " +
-		"moved among the others and given a colour. Destroying the resource removes every named swimlane " +
-		"(the cards in them fall back to the default lane) and leaves the default lane."
+		"moved among the others and given a colour."
 	boardRowsDataSourceDescription = "Use this data source to read the swimlanes (rows) of one board of an Azure DevOps team."
 	boardRowsBoardDescription      = "The name or the id of the board, for example `Stories`. Changing it forces a new resource."
 	boardRowsRowsDescription       = "The swimlanes, top to bottom. The default lane is the row with no name."
 )
 
 func boardRowsUUIDValidators() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(boardRowsUUIDPattern, "must be a valid UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 func boardRowsResourceSchema() schema.Schema {

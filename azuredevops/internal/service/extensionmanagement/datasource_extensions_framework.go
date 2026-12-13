@@ -188,7 +188,7 @@ func (d *ExtensionsDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		}
 		args.AssetTypes = &assetTypes
 	}
-	installed, err := d.client.ExtensionManagementClient.GetInstalledExtensions(d.client.Ctx, args)
+	installed, err := d.client.ExtensionManagementClient.GetInstalledExtensions(ctx, args)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading installed extensions", err.Error())
 		return

@@ -50,7 +50,7 @@ func usersDSConfig(t *testing.T, m usersDataSourceModel) tfsdk.Config {
 
 func runUsersDS(t *testing.T, mock *azdosdkmocks.MockGraphClient, cfg usersDataSourceModel) (*datasource.ReadResponse, []userItemModel) {
 	t.Helper()
-	d := &usersDataSource{client: &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}}
+	d := &usersDataSource{client: &client.AggregatedClient{GraphClient: mock}}
 	s := usersDSSchema(t)
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: usersDSConfig(t, cfg)}, resp)
@@ -264,9 +264,9 @@ func TestUsersGetPage_EmptyContinuationSliceDoesNotPanic(t *testing.T) {
 	page.ContinuationToken = &[]string{}
 	mock.EXPECT().ListUsers(gomock.Any(), gomock.Any()).Return(page, nil)
 
-	c := &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}
+	c := &client.AggregatedClient{GraphClient: mock}
 	assert.NotPanics(t, func() {
-		users, token, err := getUsersWithContinuationToken(c, nil, "", "")
+		users, token, err := getUsersWithContinuationToken(context.Background(), c, nil, "", "")
 		require.NoError(t, err)
 		assert.Len(t, users, 1)
 		assert.Equal(t, "", token)
@@ -277,8 +277,8 @@ func TestUsersGetPage_NilUsersIsAnEmptyPage(t *testing.T) {
 	mock := usersDSMock(t)
 	mock.EXPECT().ListUsers(gomock.Any(), gomock.Any()).Return(&graph.PagedGraphUsers{}, nil)
 
-	c := &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}
-	users, token, err := getUsersWithContinuationToken(c, nil, "", "")
+	c := &client.AggregatedClient{GraphClient: mock}
+	users, token, err := getUsersWithContinuationToken(context.Background(), c, nil, "", "")
 	require.NoError(t, err)
 	assert.Empty(t, users)
 	assert.Equal(t, "", token)
@@ -288,8 +288,8 @@ func TestUsersGetPage_ListErrorIsReturned(t *testing.T) {
 	mock := usersDSMock(t)
 	mock.EXPECT().ListUsers(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
-	c := &client.AggregatedClient{GraphClient: mock, Ctx: context.Background()}
-	_, _, err := getUsersWithContinuationToken(c, nil, "", "")
+	c := &client.AggregatedClient{GraphClient: mock}
+	_, _, err := getUsersWithContinuationToken(context.Background(), c, nil, "", "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "boom")
 }

@@ -43,7 +43,6 @@ func TestAccDeploymentGroup_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "pool_id"),
 					resource.TestCheckResourceAttr(tfNode, "description", ""),
 					checkDeploymentGroupComputedAttributes(tfNode),
-					captureDeploymentGroupEvidence(tfNode),
 				),
 				ExpectNonEmptyPlan: false,
 			},
@@ -63,8 +62,8 @@ func TestAccDeploymentGroup_basic(t *testing.T) {
 	})
 }
 
-// TestAccDeploymentGroup_validation verifies the plan-time validators the SDKv2 resource
-// carried: project_id must be a UUID and name must not be blank. Nothing is created.
+// TestAccDeploymentGroup_validation verifies the plan-time validators:
+// project_id must be a UUID and name must not be blank. Nothing is created.
 func TestAccDeploymentGroup_validation(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -73,7 +72,7 @@ func TestAccDeploymentGroup_validation(t *testing.T) {
 			{
 				Config:      hclDeploymentGroupLiteral("not-a-uuid", "web"),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`must be a valid UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`),
 			},
 			{
 				Config:      hclDeploymentGroupLiteral("00000000-0000-0000-0000-000000000000", "   "),
@@ -246,7 +245,7 @@ func enableClassicPipelinesForFixtureProject(t *testing.T) {
 
 	// ── 1. SDK-native PATCH (project level, combined flag) ────────────────────
 	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	azdoClients, err := client.GetAzdoClient(authProvider, orgURL)
+	azdoClients, err := client.GetAzdoClient(context.Background(), authProvider, orgURL)
 	if err != nil {
 		t.Fatalf("enableClassicPipelinesForFixtureProject: GetAzdoClient: %v", err)
 	}
@@ -364,47 +363,10 @@ func skipUnlessClassicDeploymentGroupsAllowed(t *testing.T, azdoClients *client.
 
 // readDeploymentGroup looks up a DeploymentGroup by project and ID.
 func readDeploymentGroup(clients *client.AggregatedClient, projectID string, deploymentGroupId int) (*taskagent.DeploymentGroup, error) {
-	return clients.TaskAgentClient.GetDeploymentGroup(clients.Ctx, taskagent.GetDeploymentGroupArgs{
+	return clients.TaskAgentClient.GetDeploymentGroup(context.Background(), taskagent.GetDeploymentGroupArgs{
 		Project:           &projectID,
 		DeploymentGroupId: &deploymentGroupId,
 	})
-}
-
-// captureDeploymentGroupEvidence performs a live API GET of the deployment group and writes
-// forge demo live-evidence to .forge/live-evidence/acceptance-resource-deployment-group.json (AC3).
-// Best-effort: a capture failure never fails the test.
-func captureDeploymentGroupEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		dgIDStr := res.Primary.ID
-		projectID := res.Primary.Attributes["project_id"]
-
-		dgID, parseErr := strconv.Atoi(dgIDStr)
-		if parseErr != nil {
-			return nil //nolint:nilerr // best-effort: parse failure must not fail the test
-		}
-
-		clients, clientErr := testutils.GetDirectClient()
-		if clientErr != nil {
-			return nil //nolint:nilerr // best-effort: client failure must not fail the test
-		}
-
-		dg, readErr := readDeploymentGroup(clients, projectID, dgID)
-		if readErr != nil || dg == nil {
-			return nil //nolint:nilerr // best-effort: API failure must not fail the test
-		}
-
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		url := fmt.Sprintf(
-			"%s/%s/_apis/distributedtask/deploymentgroups/%s?api-version=7.1-preview.1",
-			orgURL, projectID, dgIDStr,
-		)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-deployment-group", url, dg)
-		return nil
-	}
 }
 
 // hclDeploymentGroupBasicFixture creates a deployment group using the standing fixture project.

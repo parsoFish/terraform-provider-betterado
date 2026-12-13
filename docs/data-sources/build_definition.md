@@ -556,5 +556,5 @@ Read-Only:
 - `allow_override` (Boolean) Whether the variable can be overridden at queue time.
 - `is_secret` (Boolean) Whether the variable is secret.
 - `name` (String) The name of the variable.
-- `secret_value` (String, Sensitive) The secret value of the variable.
+- `secret_value` (String, Sensitive) The secret value of the variable. Always empty: the service does not return the value of a secret variable.
 - `value` (String) The value of the variable.

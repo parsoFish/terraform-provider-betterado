@@ -15,3 +15,9 @@ resource "betterado_servicehook_jenkins_trigger_git_build" "example" {
   username        = "ci-user"
   password        = var.jenkins_api_token # kept from this configuration; the service never returns it
 }
+
+variable "jenkins_api_token" {
+  type        = string
+  description = "Jenkins API token of the user."
+  sensitive   = true
+}

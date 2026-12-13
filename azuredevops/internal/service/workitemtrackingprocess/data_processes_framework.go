@@ -28,8 +28,6 @@ func NewProcessesDataSource() datasource.DataSource {
 	return &processesDataSource{}
 }
 
-// ── Model ─────────────────────────────────────────────────────────────────────
-
 type processesDataSourceModel struct {
 	Expand    types.String `tfsdk:"expand"`
 	Processes types.List   `tfsdk:"processes"`
@@ -120,8 +118,6 @@ func (d *processesDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 	}
 }
 
-// ── Configure ─────────────────────────────────────────────────────────────────
-
 func (d *processesDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -136,8 +132,6 @@ func (d *processesDataSource) Configure(_ context.Context, req datasource.Config
 	}
 	d.client = c
 }
-
-// ── Read ──────────────────────────────────────────────────────────────────────
 
 func (d *processesDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {

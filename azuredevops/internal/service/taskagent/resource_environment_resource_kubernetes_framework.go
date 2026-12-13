@@ -3,7 +3,6 @@ package taskagent
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -21,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -98,7 +98,7 @@ func (r *EnvironmentResourceKubernetes) Schema(_ context.Context, _ resource.Sch
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator("project_id")},
+				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -113,7 +113,7 @@ func (r *EnvironmentResourceKubernetes) Schema(_ context.Context, _ resource.Sch
 			"service_endpoint_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the service endpoint (Kubernetes service connection).",
-				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator("service_endpoint_id")},
+				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -220,7 +220,7 @@ func (r *EnvironmentResourceKubernetes) Create(ctx context.Context, req resource
 	projectID := model.ProjectID.ValueString()
 	environmentID := int(model.EnvironmentID.ValueInt64())
 
-	created, err := r.client.TaskAgentClient.AddKubernetesResourcExistingEndpoint(r.client.Ctx,
+	created, err := r.client.TaskAgentClient.AddKubernetesResourcExistingEndpoint(ctx,
 		taskagent.AddKubernetesResourceArgsExistingEndpoint{
 			CreateParameters: &taskagent.KubernetesResourceCreateParametersExistingEndpoint{
 				ClusterName:       converter.String(model.ClusterName.ValueString()),
@@ -305,7 +305,7 @@ func (r *EnvironmentResourceKubernetes) Delete(ctx context.Context, req resource
 	projectID := model.ProjectID.ValueString()
 	environmentID := int(model.EnvironmentID.ValueInt64())
 
-	if err := r.client.TaskAgentClient.DeleteKubernetesResource(r.client.Ctx,
+	if err := r.client.TaskAgentClient.DeleteKubernetesResource(ctx,
 		taskagent.DeleteKubernetesResourceArgs{
 			Project:       &projectID,
 			EnvironmentId: &environmentID,
@@ -330,7 +330,7 @@ func (r *EnvironmentResourceKubernetes) readIntoModel(ctx context.Context, model
 	projectID := model.ProjectID.ValueString()
 	environmentID := int(model.EnvironmentID.ValueInt64())
 
-	fetched, err := r.client.TaskAgentClient.GetKubernetesResource(r.client.Ctx,
+	fetched, err := r.client.TaskAgentClient.GetKubernetesResource(ctx,
 		taskagent.GetKubernetesResourceArgs{
 			Project:       &projectID,
 			EnvironmentId: &environmentID,
@@ -440,12 +440,9 @@ func parseEnvironmentResourceKubernetesImportID(id string) (string, int, int, er
 	return parts[0], environmentID, resourceID, nil
 }
 
-// environmentResourceKubernetesUUIDPattern matches a canonical UUID.
-var environmentResourceKubernetesUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // environmentResourceKubernetesUUIDValidator rejects a value that is not a UUID.
-func environmentResourceKubernetesUUIDValidator(attrName string) validator.String {
-	return stringvalidator.RegexMatches(environmentResourceKubernetesUUIDPattern, attrName+" must be a UUID")
+func environmentResourceKubernetesUUIDValidator() validator.String {
+	return validate.UUIDStringCanonical()
 }
 
 // expandStringSetAttr converts a types.Set of strings to a []string.

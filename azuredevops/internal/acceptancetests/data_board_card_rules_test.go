@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -20,19 +21,22 @@ import (
 // through the data source, once by board name and once by board id. The
 // service's own answer is compared with what the data source reports.
 func TestAccBoardCardRulesDataSource_rules(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
 	projectID := ResolveFixtureProjectID(t)
 	ruleName := testutils.GenerateResourceName()
 	boardID := lookupBoardCardRulesBoardID(t, projectID, "Features")
+	teamID := boardAdoptionAccDefaultTeamID(t, projectID)
+	prior := boardCardRulesAccRecord(t, projectID, teamID, "Features")
 	ds := "data.betterado_board_card_rules.by_name"
 	byID := "data.betterado_board_card_rules.by_id"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkBoardCardRulesDestroyed("Features"),
+		CheckDestroy:             checkBoardCardRulesRestored(projectID, teamID, "Features", prior),
 		Steps: []resource.TestStep{
 			// The rules are written first and read back by the service's own answer,
 			// which waits for the write to show: a data source read in the same apply
@@ -135,14 +139,14 @@ func lookupBoardCardRulesBoardID(t *testing.T, projectID, boardName string) stri
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	team, err := clients.CoreClient.GetTeam(clients.Ctx, core.GetTeamArgs{
+	team, err := clients.CoreClient.GetTeam(context.Background(), core.GetTeamArgs{
 		ProjectId: converter.String(projectID),
 		TeamId:    converter.String(SharedFixtureProjectName + " Team"),
 	})
 	if err != nil || team == nil || team.Id == nil {
 		t.Fatalf("reading the default team of the fixture project: %v", err)
 	}
-	board, err := clients.WorkClient.GetBoard(clients.Ctx, adowork.GetBoardArgs{
+	board, err := clients.WorkClient.GetBoard(context.Background(), adowork.GetBoardArgs{
 		Project: converter.String(projectID),
 		Team:    converter.String(team.Id.String()),
 		Id:      converter.String(boardName),

@@ -22,6 +22,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 const (
@@ -276,47 +277,19 @@ const (
 	typeKeyEnvironmentPoolNotFound     = "EnvironmentPoolNotFoundException"
 )
 
-// wrapped returns the SDK's wrapped service error, which it returns by value
-// or by pointer depending on whether the body was empty.
-func wrapped(err error) *azuredevops.WrappedError {
-	var byPointer *azuredevops.WrappedError
-	if errors.As(err, &byPointer) && byPointer != nil {
-		return byPointer
-	}
-	var byValue azuredevops.WrappedError
-	if errors.As(err, &byValue) {
-		return &byValue
-	}
-	return nil
-}
-
-func hasTypeKey(err error, keys ...string) bool {
-	w := wrapped(err)
-	if w == nil || w.TypeKey == nil {
-		return false
-	}
-	for _, key := range keys {
-		if *w.TypeKey == key {
-			return true
-		}
-	}
-	return false
-}
-
 // IsNotFound reports whether err says the environment, group or machine does
 // not exist: a 404, or the service's 500 with a not-found type key.
 func IsNotFound(err error) bool {
 	if errors.Is(err, ErrResourceNotFound) {
 		return true
 	}
-	if w := wrapped(err); w != nil && w.StatusCode != nil && *w.StatusCode == http.StatusNotFound {
-		return true
-	}
-	return hasTypeKey(err, typeKeyEnvironmentNotFound, typeKeyEnvironmentResourceNotFound)
+	return utils.ResponseWasNotFound(err) ||
+		utils.ResponseWasTypeKey(err, typeKeyEnvironmentNotFound) ||
+		utils.ResponseWasTypeKey(err, typeKeyEnvironmentResourceNotFound)
 }
 
 // IsPoolNotConfigured reports whether err says the environment has no virtual
 // machine pool yet, which the service creates with the first machine.
 func IsPoolNotConfigured(err error) bool {
-	return hasTypeKey(err, typeKeyEnvironmentPoolNotFound)
+	return utils.ResponseWasTypeKey(err, typeKeyEnvironmentPoolNotFound)
 }

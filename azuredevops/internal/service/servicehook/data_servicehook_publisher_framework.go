@@ -74,7 +74,7 @@ func (d *servicehookPublisherDataSource) Read(ctx context.Context, req datasourc
 		return
 	}
 
-	publisher, err := getPublisher(d.client, id.ValueString())
+	publisher, err := getPublisher(ctx, d.client, id.ValueString())
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Publisher not found", fmt.Sprintf("no service hooks publisher with id %q", id.ValueString()))
@@ -103,7 +103,7 @@ func (d *servicehookPublisherDataSource) Read(ctx context.Context, req datasourc
 // that a publisher served by only one of them is found either way. The host
 // that serves a publisher is the one that lists its events (the organisation
 // host also answers for `rm`, with none).
-func getPublisher(c *client.AggregatedClient, id string) (*servicehooks.Publisher, error) {
+func getPublisher(ctx context.Context, c *client.AggregatedClient, id string) (*servicehooks.Publisher, error) {
 	if c.ServiceHooksClient == nil {
 		return nil, fmt.Errorf("provider has no service hooks client")
 	}
@@ -113,11 +113,11 @@ func getPublisher(c *client.AggregatedClient, id string) (*servicehooks.Publishe
 	}
 
 	args := servicehooks.GetPublisherArgs{PublisherId: &id}
-	publisher, err := first.GetPublisher(c.Ctx, args)
+	publisher, err := first.GetPublisher(ctx, args)
 	if err == nil || !utils.ResponseWasNotFound(err) || second == nil {
 		return publisher, err
 	}
-	other, otherErr := second.GetPublisher(c.Ctx, args)
+	other, otherErr := second.GetPublisher(ctx, args)
 	if otherErr != nil {
 		if utils.ResponseWasNotFound(otherErr) {
 			return nil, err // gone on both hosts: report the first host's 404

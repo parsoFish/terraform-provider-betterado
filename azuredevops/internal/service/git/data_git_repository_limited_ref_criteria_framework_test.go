@@ -22,7 +22,7 @@ func TestGitRepositoryLimitedRefCriteriaDataSource_read(t *testing.T) {
 		RefNamespaces:   []string{"refs/heads/x/", "refs/tags/v/"},
 	}}
 	resp := gitCommitTestRead(t, NewGitRepositoryLimitedRefCriteriaDataSource(),
-		&client.AggregatedClient{GitExtrasClient: fake, Ctx: context.Background()},
+		&client.AggregatedClient{GitExtrasClient: fake},
 		map[string]any{"repository_id": gitLimitedRefTestRepo, "project_id": "proj"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
@@ -38,7 +38,7 @@ func TestGitRepositoryLimitedRefCriteriaDataSource_read(t *testing.T) {
 func TestGitRepositoryLimitedRefCriteriaDataSource_readEmptySettings(t *testing.T) {
 	fake := &gitLimitedRefFakeClient{getAnswer: &gitextras.LimitedRefCriteria{}}
 	resp := gitCommitTestRead(t, NewGitRepositoryLimitedRefCriteriaDataSource(),
-		&client.AggregatedClient{GitExtrasClient: fake, Ctx: context.Background()},
+		&client.AggregatedClient{GitExtrasClient: fake},
 		map[string]any{"repository_id": gitLimitedRefTestRepo})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Nil(t, fake.gets[0].Project)
@@ -59,7 +59,7 @@ func TestGitRepositoryLimitedRefCriteriaDataSource_readErrors(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			resp := gitCommitTestRead(t, NewGitRepositoryLimitedRefCriteriaDataSource(),
-				&client.AggregatedClient{GitExtrasClient: &gitLimitedRefFakeClient{getErr: tc.err}, Ctx: context.Background()},
+				&client.AggregatedClient{GitExtrasClient: &gitLimitedRefFakeClient{getErr: tc.err}},
 				map[string]any{"repository_id": gitLimitedRefTestRepo})
 			require.True(t, resp.Diagnostics.HasError())
 			assert.Equal(t, tc.wantSummary, resp.Diagnostics.Errors()[0].Summary())

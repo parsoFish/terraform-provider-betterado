@@ -6,8 +6,10 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -39,9 +41,9 @@ func (d *DashboardWidgetDataSource) Schema(_ context.Context, _ datasource.Schem
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read a widget of an Azure DevOps dashboard.",
 		Attributes: map[string]schema.Attribute{
-			"id":           schema.StringAttribute{Required: true, Description: "The ID of the widget."},
+			"id":           schema.StringAttribute{Required: true, Validators: []validator.String{validate.UUIDString()}, Description: "The ID of the widget."},
 			"project_id":   schema.StringAttribute{Required: true, Description: "The ID of the project that holds the dashboard."},
-			"dashboard_id": schema.StringAttribute{Required: true, Description: "The ID of the dashboard the widget is placed on."},
+			"dashboard_id": schema.StringAttribute{Required: true, Validators: []validator.String{validate.UUIDString()}, Description: "The ID of the dashboard the widget is placed on."},
 			"team_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the team the dashboard belongs to. Leave it unset for a project dashboard.",

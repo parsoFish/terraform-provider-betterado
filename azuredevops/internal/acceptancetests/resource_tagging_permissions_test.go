@@ -19,6 +19,7 @@ const taggingPermissionsNode = "betterado_tagging_permissions.test"
 // A value written as Allow, Deny or NotSet is kept as written and does not diff against
 // the lower case the service holds (security-permissions-100, security-permissions-251).
 func TestAccTaggingPermissions_SetPermissions(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	groupName := testutils.GenerateResourceName()
 	config := taggingPermissionsHCL(groupName, map[string]string{
 		"Enumerate": "Deny",
@@ -49,7 +50,6 @@ func TestAccTaggingPermissions_SetPermissions(t *testing.T) {
 					checkTaggingPermissionsLive(taggingPermissionsNode, map[string]string{
 						"Enumerate": "deny", "Create": "notset", "Update": "deny", "Delete": "deny",
 					}, true),
-					captureTaggingPermissionsEvidence(taggingPermissionsNode, "acceptance-resource-tagging_permissions"),
 				),
 			},
 			// Idempotency: the mixed case must not diff.
@@ -63,6 +63,7 @@ func TestAccTaggingPermissions_SetPermissions(t *testing.T) {
 }
 
 func TestAccTaggingPermissions_UpdatePermissions(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	groupName := testutils.GenerateResourceName()
 	config1 := taggingPermissionsHCL(groupName, map[string]string{
 		"Enumerate": "Allow",
@@ -124,6 +125,7 @@ func TestAccTaggingPermissions_UpdatePermissions(t *testing.T) {
 // The computed attributes, import, and the in-place update of an imported resource
 // (security-permissions-096, -097, -098, -099, -234).
 func TestAccTaggingPermissions_computedAndImport(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	groupName := testutils.GenerateResourceName()
 	config := taggingPermissionsHCL(groupName, map[string]string{
 		"Enumerate": "allow",
@@ -159,6 +161,12 @@ func TestAccTaggingPermissions_computedAndImport(t *testing.T) {
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"timeouts"},
 			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }
@@ -166,6 +174,7 @@ func TestAccTaggingPermissions_computedAndImport(t *testing.T) {
 // replace = false merges and keeps what the configuration does not name; replace = true
 // clears it. Both are asserted against the service (security-permissions-102, -264).
 func TestAccTaggingPermissions_replace(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	groupName := testutils.GenerateResourceName()
 	initial := taggingPermissionsHCL(groupName, map[string]string{
 		"Enumerate": "allow",
@@ -246,6 +255,7 @@ func TestAccTaggingPermissions_replace(t *testing.T) {
 
 // A value that is not allow, deny or notset is refused at plan time (security-permissions-100).
 func TestAccTaggingPermissions_rejectsAnInvalidValue(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	groupName := testutils.GenerateResourceName()
 
 	resource.Test(t, resource.TestCase{

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 )
 
@@ -30,7 +31,7 @@ func NewOrganizationEnablementResource() resource.Resource {
 // implementation of the betterado_advanced_security_organization_enablement
 // resource: what Advanced Security does for repositories created in the
 // organisation from now on. The settings always exist, so the resource adopts
-// them on create and switches both defaults off on destroy.
+// them on create and puts the recorded defaults back on destroy.
 type OrganizationEnablementResource struct {
 	client *client.AggregatedClient
 }
@@ -55,9 +56,11 @@ func (r *OrganizationEnablementResource) Schema(_ context.Context, _ resource.Sc
 		PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 	}
 	resp.Schema = schema.Schema{
-		Description: "Manages whether Advanced Security (GitHub Secret Protection and GitHub Code Security) is enabled on repositories created in the organisation from now on. " +
+		Description: "Adopts the Advanced Security settings the organisation already has when it is created (recording the two on-create defaults) " +
+			"and puts the recorded defaults back when it is destroyed; an imported resource has no recorded defaults, so destroy leaves them as they are. " +
+			"The settings control whether Advanced Security (GitHub Secret Protection and GitHub Code Security) is enabled on repositories created in the organisation from now on. " +
 			"Turning either on bills the organisation per active committer of each repository created afterwards, and needs an Azure subscription linked to it. " +
-			"There is one set of settings per organisation. Destroying the resource switches both defaults off. " +
+			"There is one set of settings per organisation. " +
 			"Enabling the repositories that exist is done per repository with `betterado_advanced_security_repository_enablement`.",
 		Attributes: attributes,
 	}
@@ -89,9 +92,9 @@ func (r *OrganizationEnablementResource) ops() (advsecScopeOps, bool) {
 	}, true
 }
 
-func organizationEnablementFromAPI(organizationURL string, got *advancedsecurity.ScopeEnablement) (organizationEnablementModel, error) {
+func organizationEnablementFromAPI(ctx context.Context, organizationURL string, got *advancedsecurity.ScopeEnablement) (organizationEnablementModel, error) {
 	onCreate := advsecOnCreateFromAPI(got.EnablementOnCreateSettings)
-	repositories, err := advsecRepositoriesList(got.ReposEnablementStatus)
+	repositories, err := advsecRepositoriesList(ctx, got.ReposEnablementStatus)
 	if err != nil {
 		return organizationEnablementModel{}, err
 	}
@@ -111,16 +114,18 @@ func (r *OrganizationEnablementResource) organizationURL() string {
 	return r.client.OrganizationURL
 }
 
-func (r *OrganizationEnablementResource) apply(ctx context.Context, plan organizationEnablementModel) (organizationEnablementModel, error) {
+// apply writes the planned defaults and builds the state from a read that shows them. afterWrite
+// (which may be nil) runs once the write is accepted, before that read is waited for.
+func (r *OrganizationEnablementResource) apply(ctx context.Context, plan organizationEnablementModel, afterWrite func()) (organizationEnablementModel, error) {
 	ops, ok := r.ops()
 	if !ok {
 		return plan, fmt.Errorf("the provider has not been configured")
 	}
-	settled, err := advsecScopeWrite(ctx, "the organisation", ops, plan.EnableSecretProtectionOnCreate, plan.EnableCodeSecurityOnCreate)
+	settled, err := advsecScopeWrite(ctx, "the organisation", ops, plan.EnableSecretProtectionOnCreate, plan.EnableCodeSecurityOnCreate, afterWrite)
 	if err != nil {
 		return plan, err
 	}
-	state, err := organizationEnablementFromAPI(r.organizationURL(), settled)
+	state, err := organizationEnablementFromAPI(ctx, r.organizationURL(), settled)
 	if err != nil {
 		return plan, err
 	}
@@ -133,7 +138,24 @@ func (r *OrganizationEnablementResource) Create(ctx context.Context, req resourc
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.apply(ctx, plan)
+	ops, ok := r.ops()
+	if !ok {
+		resp.Diagnostics.AddError("Error creating Advanced Security organization enablement", "the provider has not been configured")
+		return
+	}
+	// The organisation has these settings before Terraform manages them: record them so
+	// that destroying the resource puts them back.
+	resp.Diagnostics.Append(advsecScopeAdopt(ctx, "the organisation", ops, resp.Private)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	state, err := r.apply(ctx, plan, func() {
+		// The write is accepted: keep the state (and with it the record) before the wait for
+		// the service to show it, which can still fail.
+		kept := plan
+		kept.ID = types.StringValue(r.organizationURL())
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating Advanced Security organization enablement", err.Error())
 		return
@@ -152,7 +174,7 @@ func (r *OrganizationEnablementResource) Read(ctx context.Context, _ resource.Re
 		resp.Diagnostics.AddError("Error reading Advanced Security organization enablement", err.Error())
 		return
 	}
-	state, err := organizationEnablementFromAPI(r.organizationURL(), got)
+	state, err := organizationEnablementFromAPI(ctx, r.organizationURL(), got)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading Advanced Security organization enablement", err.Error())
 		return
@@ -166,7 +188,7 @@ func (r *OrganizationEnablementResource) Update(ctx context.Context, req resourc
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.apply(ctx, plan)
+	state, err := r.apply(ctx, plan, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating Advanced Security organization enablement", err.Error())
 		return
@@ -174,16 +196,15 @@ func (r *OrganizationEnablementResource) Update(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete switches both on-create defaults off: the settings cannot be removed.
-func (r *OrganizationEnablementResource) Delete(ctx context.Context, _ resource.DeleteRequest, resp *resource.DeleteResponse) {
+// Delete puts back the on-create defaults the organisation had when the resource adopted them: the
+// settings cannot be removed. A resource that was imported has no record and leaves them as they are.
+func (r *OrganizationEnablementResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	ops, ok := r.ops()
 	if !ok {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
 		return
 	}
-	if err := advsecScopeDisable(ctx, ops); err != nil {
-		resp.Diagnostics.AddError("Error disabling Advanced Security on create for the organization", err.Error())
-	}
+	resp.Diagnostics.Append(advsecScopeRestore(ctx, "the organisation", ops, req.Private)...)
 }
 
 // ImportState imports the organisation's settings; the import ID is not used

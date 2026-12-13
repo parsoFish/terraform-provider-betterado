@@ -56,7 +56,6 @@ func TestAccServicehookWorkplaceMessagingAppsHttpRequest_basic(t *testing.T) {
 		consumer:     "workplaceMessagingApps",
 		action:       "httpRequest",
 		eventType:    "git.push",
-		evidence:     "acceptance-resource-servicehook-workplace-messaging-apps-http-request",
 		configA:      workplaceMessagingAppsHTTPRequestConfig(projectID, urlA, "user-a", "pass-a-"+name, headersA, "first "+name, ""),
 		configB:      workplaceMessagingAppsHTTPRequestConfig(projectID, urlB, "user-b", "pass-b-"+name, headersB, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

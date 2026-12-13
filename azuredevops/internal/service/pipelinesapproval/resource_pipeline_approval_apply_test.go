@@ -35,7 +35,7 @@ func pipelineApprovalTestResource(t *testing.T) (*PipelineApprovalResource, *azd
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPipelinesapprovalClient(ctrl)
-	return &PipelineApprovalResource{client: &client.AggregatedClient{PipelinesApprovalClient: mock, Ctx: context.Background()}}, mock
+	return &PipelineApprovalResource{client: &client.AggregatedClient{PipelinesApprovalClient: mock}}, mock
 }
 
 func pipelineApprovalFastSettle(t *testing.T) {

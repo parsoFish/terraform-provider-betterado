@@ -44,7 +44,6 @@ func TestAccServiceEndpointAwsTerraform_importAndDataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "region", "us-east-1"),
 					resource.TestCheckResourceAttr(node, "url", "https://s3.amazonaws.com/"),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
-					captureSvcEpEvidence("acceptance-resource-serviceendpoint-aws-terraform", node),
 				),
 			},
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},

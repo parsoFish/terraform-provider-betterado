@@ -52,7 +52,6 @@ func TestAccServicehookMygetPublishPackage_basic(t *testing.T) {
 		consumer:     "myGet",
 		action:       "publishPackage",
 		eventType:    "build.complete",
-		evidence:     "acceptance-resource-servicehook-myget-publish-package",
 		configA:      mygetPublishPackageConfig(projectID, feedA, sourceA, "first "+name, ""),
 		configB:      mygetPublishPackageConfig(projectID, feedB, sourceB, "second "+name, "disabledByUser"),
 		checksA: []resource.TestCheckFunc{

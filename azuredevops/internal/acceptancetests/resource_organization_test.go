@@ -58,7 +58,7 @@ func TestAccOrganizationResource_adoptsTheOrganization(t *testing.T) {
 					organizationAccountCheckSame(tfNode, "preferred_region", dsNode, "preferred_region"),
 					organizationAccountCheckSame(tfNode, "collections.0.id", dsNode, "collections.0.id"),
 					organizationAccountMatchesLive(tfNode),
-					organizationAccountCaptureEvidence("resource-organization", tfNode),
+					checkOrganizationAccountReadsBack(tfNode),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

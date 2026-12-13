@@ -25,7 +25,7 @@ type teamsListRequest struct {
 // whole organisation in a single route (GetAllTeams) when no project is given.
 // It pages until a short page, or until Top teams have been read, so a project
 // with more teams than one page holds is not truncated.
-func listTeamsForDataSource(clients *client.AggregatedClient, req teamsListRequest) ([]adocore.WebApiTeam, error) {
+func listTeamsForDataSource(ctx context.Context, clients *client.AggregatedClient, req teamsListRequest) ([]adocore.WebApiTeam, error) {
 	teams := []adocore.WebApiTeam{}
 	skip := req.Skip
 	for {
@@ -38,7 +38,7 @@ func listTeamsForDataSource(clients *client.AggregatedClient, req teamsListReque
 			pageSize = min(pageSize, remaining)
 		}
 
-		page, err := listTeamsDataSourcePage(clients, req, pageSize, skip)
+		page, err := listTeamsDataSourcePage(ctx, clients, req, pageSize, skip)
 		if err != nil {
 			return nil, err
 		}
@@ -52,14 +52,14 @@ func listTeamsForDataSource(clients *client.AggregatedClient, req teamsListReque
 }
 
 // listTeamsDataSourcePage reads one page of the project or organisation list.
-func listTeamsDataSourcePage(clients *client.AggregatedClient, req teamsListRequest, top, skip int) ([]adocore.WebApiTeam, error) {
+func listTeamsDataSourcePage(ctx context.Context, clients *client.AggregatedClient, req teamsListRequest, top, skip int) ([]adocore.WebApiTeam, error) {
 	var (
 		page  *[]adocore.WebApiTeam
 		err   error
 		scope = "the organisation"
 	)
 	if req.ProjectID == "" {
-		page, err = clients.CoreClient.GetAllTeams(clients.Ctx, adocore.GetAllTeamsArgs{
+		page, err = clients.CoreClient.GetAllTeams(ctx, adocore.GetAllTeamsArgs{
 			Mine:           converter.Bool(req.Mine),
 			Top:            converter.Int(top),
 			Skip:           converter.Int(skip),
@@ -67,7 +67,7 @@ func listTeamsDataSourcePage(clients *client.AggregatedClient, req teamsListRequ
 		})
 	} else {
 		scope = "project " + req.ProjectID
-		page, err = clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+		page, err = clients.CoreClient.GetTeams(ctx, adocore.GetTeamsArgs{
 			ProjectId:      converter.String(req.ProjectID),
 			Mine:           converter.Bool(req.Mine),
 			Top:            converter.Int(top),
@@ -122,13 +122,4 @@ func flattenTeamsDataSourceItem(ctx context.Context, team *adocore.WebApiTeam, d
 	item.ProjectName, item.IdentityURL, item.IdentityDescriptor = flattenTeamIdentityFields(team)
 
 	return types.ObjectValueFrom(ctx, teamItemAttrTypes, item)
-}
-
-// teamsDataSourceStrings returns the string elements of a schema.Set-like list.
-func teamsDataSourceStrings(list []interface{}) []string {
-	out := make([]string, len(list))
-	for i, v := range list {
-		out[i] = v.(string)
-	}
-	return out
 }

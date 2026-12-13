@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -80,7 +81,6 @@ func TestAccWorkItemRecyclebinDataSource_read(t *testing.T) {
 					resource.TestCheckResourceAttrPair(one, "items.0.deleted_by", all, "items.0.deleted_by"),
 					resource.TestCheckResourceAttrPair(one, "items.0.fields.System.Title", all, "items.0.name"),
 					resource.TestCheckResourceAttrSet(one, "items.0.fields.%"),
-					captureWorkItemRecyclebinEvidence(all),
 				),
 			},
 		},
@@ -105,7 +105,7 @@ func checkWorkItemRecyclebinFixtureDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
+			_, err := clients.WorkItemTrackingClient.GetWorkItem(context.Background(), workitemtracking.GetWorkItemArgs{Project: &projectID, Id: &id})
 			if err == nil {
 				return fmt.Errorf("work item %d still exists after destroy", id)
 			}
@@ -118,28 +118,4 @@ func checkWorkItemRecyclebinFixtureDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
-}
-
-// captureWorkItemRecyclebinEvidence persists a live GET of the recycle bin as
-// demo evidence. Best-effort: a failure never fails the test.
-func captureWorkItemRecyclebinEvidence(node string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return nil
-		}
-		clients, err := witCatalogAccClient()
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		project := SharedFixtureProjectName
-		refs, err := clients.WorkItemTrackingClient.GetDeletedWorkItemShallowReferences(clients.Ctx,
-			workitemtracking.GetDeletedWorkItemShallowReferencesArgs{Project: &project})
-		if err != nil || refs == nil {
-			return nil //nolint:nilerr
-		}
-		url := fmt.Sprintf("%s/%s/_apis/wit/recyclebin?api-version=7.1", witCatalogAccOrgURL(), res.Primary.ID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-workitem-recyclebin", url, refs)
-		return nil
-	}
 }

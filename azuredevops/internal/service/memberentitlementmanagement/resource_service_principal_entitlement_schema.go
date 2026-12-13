@@ -2,7 +2,6 @@ package memberentitlementmanagement
 
 import (
 	"context"
-	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -15,13 +14,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-var servicePrincipalEntitlementUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
-func servicePrincipalEntitlementUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(servicePrincipalEntitlementUUIDPattern, "must be a UUID")
-}
 
 // servicePrincipalEntitlementAccountLicenseTypes are the values converter.AccountLicenseType accepts.
 func servicePrincipalEntitlementAccountLicenseTypes() []string {
@@ -210,7 +204,7 @@ func servicePrincipalEntitlementResourceSchema() schema.Schema {
 					Attributes: map[string]schema.Attribute{
 						"project_id": schema.StringAttribute{
 							Required:    true,
-							Validators:  []validator.String{servicePrincipalEntitlementUUIDValidator()},
+							Validators:  []validator.String{validate.UUIDStringCanonical()},
 							Description: "The ID of the project.",
 						},
 						"project_name": schema.StringAttribute{Computed: true, Description: "The name of the project."},
@@ -225,7 +219,7 @@ func servicePrincipalEntitlementResourceSchema() schema.Schema {
 							Computed:    true,
 							ElementType: types.StringType,
 							Validators: []validator.Set{
-								setvalidator.ValueStringsAre(servicePrincipalEntitlementUUIDValidator()),
+								setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 							},
 							Description: "The IDs of the teams in the project the service principal joins.",
 						},
@@ -250,7 +244,7 @@ func servicePrincipalEntitlementDataSourceSchema() dsschema.Schema {
 		Attributes: map[string]dsschema.Attribute{
 			"id": dsschema.StringAttribute{
 				Required:    true,
-				Validators:  []validator.String{servicePrincipalEntitlementUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				Description: "The ID of the service principal entitlement.",
 			},
 			"origin_id":              computed("The AAD object ID of the service principal."),

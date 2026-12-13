@@ -3,9 +3,8 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -82,7 +81,7 @@ func checkTaskDefinitionMatchesTheService(tfNode string) resource.TestCheckFunc 
 			return fmt.Errorf("building the client: %w", err)
 		}
 		version := res.Primary.Attributes["version"]
-		def, err := clients.TaskAgentOrgExtrasClient.GetTaskDefinition(clients.Ctx, uuid.MustParse(taskDefinitionDataPowerShellID), version)
+		def, err := clients.TaskAgentOrgExtrasClient.GetTaskDefinition(context.Background(), uuid.MustParse(taskDefinitionDataPowerShellID), version)
 		if err != nil {
 			return fmt.Errorf("reading version %s of the task: %w", version, err)
 		}
@@ -92,9 +91,6 @@ func checkTaskDefinitionMatchesTheService(tfNode string) resource.TestCheckFunc 
 		if def.MinimumAgentVersion == nil || res.Primary.Attributes["minimum_agent_version"] != *def.MinimumAgentVersion {
 			return fmt.Errorf("minimum_agent_version does not match the service")
 		}
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		_ = testutils.CaptureLiveEvidence("acceptance-data-task-definition",
-			fmt.Sprintf("%s/_apis/distributedtask/tasks/%s/%s?api-version=7.1-preview.1", orgURL, taskDefinitionDataPowerShellID, version), def)
 		return nil
 	}
 }

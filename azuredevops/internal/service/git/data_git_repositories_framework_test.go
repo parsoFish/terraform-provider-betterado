@@ -51,7 +51,7 @@ func readGitRepositoriesDS(t *testing.T, gitMock *azdosdkmocks.MockGitClient, cf
 	t.Helper()
 	d, ok := NewGitRepositoriesDataSource().(*gitRepositoriesDataSource)
 	require.True(t, ok)
-	d.client = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	d.client = &client.AggregatedClient{GitReposClient: gitMock}
 	s := gitRepositoriesDSSchema(t)
 	cfgState := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}
 	require.False(t, cfgState.Set(context.Background(), &cfg).HasError())

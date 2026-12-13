@@ -85,7 +85,7 @@ func teamFieldValuesTestPatch() *adowork.TeamFieldValuesPatch {
 
 func teamFieldValuesTestResource(mock *azdosdkmocks.MockWorkClient) *TeamFieldValuesResource {
 	return &TeamFieldValuesResource{
-		client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()},
+		client: &client.AggregatedClient{WorkClient: mock},
 		settle: teamFieldValuesTestFastSettle,
 	}
 }
@@ -124,7 +124,7 @@ func teamFieldValuesTestPlan(t *testing.T, model teamFieldValuesResourceModel) t
 func teamFieldValuesTestState(t *testing.T) tfsdk.State {
 	t.Helper()
 	s := teamFieldValuesTestSchema(t).Schema
-	model, diags := teamFieldValuesFlattenResource(teamFieldValuesTestProjectID, teamFieldValuesTestTeamID, teamFieldValuesTestServed())
+	model, diags := teamFieldValuesFlattenResource(context.Background(), teamFieldValuesTestProjectID, teamFieldValuesTestTeamID, teamFieldValuesTestServed())
 	require.False(t, diags.HasError(), "%v", diags)
 	state := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}
 	require.False(t, state.Set(context.Background(), &model).HasError())
@@ -135,6 +135,7 @@ func teamFieldValuesTestCreate(t *testing.T, r *TeamFieldValuesResource) *resour
 	t.Helper()
 	s := teamFieldValuesTestSchema(t).Schema
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
+	teamAdoptionTestPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamFieldValuesTestPlan(t, teamFieldValuesTestPlanModel(t))}, resp)
 	return resp
 }
@@ -156,7 +157,7 @@ func TestTeamFieldValuesResource_Create_BuildsStateFromTheWriteResponse(t *testi
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
 	mock.EXPECT().UpdateTeamFieldValues(gomock.Any(), teamFieldValuesTestUpdateArgs(teamFieldValuesTestPatch())).Return(teamFieldValuesTestServed(), nil)
-	mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(teamFieldValuesTestServed(), nil).Times(2)
+	mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(teamFieldValuesTestServed(), nil).Times(3) // the adopted values, then two settling reads
 
 	resp := teamFieldValuesTestCreate(t, teamFieldValuesTestResource(mock))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -184,6 +185,7 @@ func TestTeamFieldValuesResource_Create_WaitsForAStaleRead(t *testing.T) {
 	stale := teamFieldValuesTestWire("")
 	mock.EXPECT().UpdateTeamFieldValues(gomock.Any(), gomock.Any()).Return(stale, nil)
 	gomock.InOrder(
+		mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(stale, nil), // the adopted values
 		mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(stale, nil),
 		mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(nil, teamFieldValuesTestNotFound()),
 		mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(teamFieldValuesTestServed(), nil).Times(2),
@@ -213,6 +215,7 @@ func TestTeamFieldValuesResource_Create_FailsWhenTheServiceNeverShowsTheWrite(t 
 func TestTeamFieldValuesResource_Create_ReportsTheServiceError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(teamFieldValuesTestWire(""), nil)
 	mock.EXPECT().UpdateTeamFieldValues(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := teamFieldValuesTestCreate(t, teamFieldValuesTestResource(mock))
@@ -223,8 +226,11 @@ func TestTeamFieldValuesResource_Create_ReportsTheServiceError(t *testing.T) {
 func TestTeamFieldValuesResource_Create_ReportsAReadErrorWhileSettling(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	mock.EXPECT().UpdateTeamFieldValues(gomock.Any(), gomock.Any()).Return(teamFieldValuesTestServed(), nil)
-	mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(nil, errors.New("denied"))
+	gomock.InOrder(
+		mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(teamFieldValuesTestWire(""), nil),
+		mock.EXPECT().UpdateTeamFieldValues(gomock.Any(), gomock.Any()).Return(teamFieldValuesTestServed(), nil),
+		mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(nil, errors.New("denied")),
+	)
 
 	resp := teamFieldValuesTestCreate(t, teamFieldValuesTestResource(mock))
 	require.True(t, resp.Diagnostics.HasError())
@@ -310,8 +316,8 @@ func TestTeamFieldValuesResource_Update_WritesTheChange(t *testing.T) {
 	assert.Len(t, got.Values.Elements(), 1)
 }
 
-// The service refuses a team without area paths, so Delete only drops the resource from
-// state: the mock has no expectations, any call to the service fails the test.
+// A resource without a record (imported) leaves the area paths on the team: the mock has
+// no expectations, any call to the service fails the test.
 func TestTeamFieldValuesResource_Delete_LeavesTheAreaPathsOnTheTeam(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
@@ -439,7 +445,7 @@ func TestTeamFieldValuesDataSource_Read(t *testing.T) {
 	require.False(t, holder.Set(context.Background(), &cfgModel).HasError())
 	cfg.Raw = holder.Raw
 
-	ds := &TeamFieldValuesDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	ds := &TeamFieldValuesDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	ds.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -471,7 +477,7 @@ func TestTeamFieldValuesDataSource_Read_ReportsAMissingTeam(t *testing.T) {
 	holder := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}
 	require.False(t, holder.Set(context.Background(), &cfgModel).HasError())
 
-	ds := &TeamFieldValuesDataSource{client: &client.AggregatedClient{WorkClient: mock, Ctx: context.Background()}}
+	ds := &TeamFieldValuesDataSource{client: &client.AggregatedClient{WorkClient: mock}}
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	ds.Read(context.Background(), datasource.ReadRequest{Config: tfsdk.Config{Schema: s, Raw: holder.Raw}}, resp)
 	require.True(t, resp.Diagnostics.HasError())

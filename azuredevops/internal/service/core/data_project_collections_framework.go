@@ -33,7 +33,6 @@ type ProjectCollectionsDataSource struct {
 	client *client.AggregatedClient
 }
 
-// NewProjectCollectionsDataSource returns a new datasource.DataSource.
 func NewProjectCollectionsDataSource() datasource.DataSource {
 	return &ProjectCollectionsDataSource{}
 }
@@ -138,7 +137,7 @@ func listProjectCollections(ctx context.Context, agg *client.AggregatedClient) (
 			return nil, err
 		}
 		top, skip := projectCollectionsPageSize, page*projectCollectionsPageSize
-		got, err := agg.CoreClient.GetProjectCollections(agg.Ctx, core.GetProjectCollectionsArgs{Top: &top, Skip: &skip})
+		got, err := agg.CoreClient.GetProjectCollections(ctx, core.GetProjectCollectionsArgs{Top: &top, Skip: &skip})
 		if err != nil {
 			return nil, err
 		}

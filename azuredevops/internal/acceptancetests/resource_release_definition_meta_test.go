@@ -191,7 +191,6 @@ func TestAccReleaseDefinition_definitionMetadata(t *testing.T) {
 						}
 						return resource.TestCheckResourceAttr(releaseDefinitionExtNode, "stages.0.badge_url", badge)(s)
 					},
-					captureReleaseEvidence(releaseDefinitionExtNode),
 				),
 			},
 			{Config: config("initial save", true, `{ owner = "team-a" }`, `["nightly", "release"]`), PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -455,7 +454,6 @@ data "betterado_agent_queue" "test" {
 					// No approvals-and-checks configuration injected a check into the gate task.
 					resource.TestCheckNoResourceAttr(releaseDefinitionExtNode, gate+"check_config.id"),
 					live("build", "staging", 7, true),
-					captureReleaseEvidence(releaseDefinitionExtNode),
 				),
 			},
 			{Config: config("build", "staging", 7, true), PlanOnly: true, ExpectNonEmptyPlan: false},

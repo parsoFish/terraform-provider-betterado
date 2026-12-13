@@ -41,24 +41,6 @@ func resourceAreaLookupState(t *testing.T, resp *datasource.ReadResponse) resour
 	return model
 }
 
-func TestResourceAreaDataSource_Metadata(t *testing.T) {
-	var resp datasource.MetadataResponse
-	NewResourceAreaDataSource().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-	require.Equal(t, "betterado_resource_area", resp.TypeName)
-}
-
-func TestResourceAreaDataSource_Schema(t *testing.T) {
-	var resp datasource.SchemaResponse
-	NewResourceAreaDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	attrs := resp.Schema.Attributes
-	require.True(t, attrs["area_id"].IsRequired())
-	require.True(t, attrs["host_id"].IsOptional())
-	for _, name := range []string{"id", "name", "location_url"} {
-		require.True(t, attrs[name].IsComputed(), name)
-	}
-}
-
 func TestResourceAreaDataSource_ReadByID(t *testing.T) {
 	fake := &locationLookupFakeClient{area: resourceAreaLookupFound()}
 	resp := locationLookupRead(t, NewResourceAreaDataSource(), fake, resourceAreaLookupConfig(resourceAreaLookupTestArea.String(), ""))

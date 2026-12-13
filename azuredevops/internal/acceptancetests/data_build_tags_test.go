@@ -4,38 +4,13 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-// dataBuildTagsCaptureEvidence GETs the project's build tags live and persists the response.
-func dataBuildTagsCaptureEvidence(dsNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[dsNode]
-		if !ok {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		tags, err := clients.BuildClient.GetTags(clients.Ctx, build.GetTagsArgs{Project: converter.String(projectID)})
-		if err != nil || tags == nil {
-			return nil
-		}
-		url := fmt.Sprintf("%s/%s/_apis/build/tags?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-tags", url, tags)
-		return nil
-	}
-}
 
 // TestAccDataBuildTags_basic reads the project's tags before and after a build carries a tag no
 // other object has: the tag is absent first and in the set afterwards. The service lists the
@@ -88,7 +63,6 @@ data "betterado_build_tags" "test" {
 				Config: hcl,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckTypeSetElemAttr(ds, "tags.*", tag),
-					dataBuildTagsCaptureEvidence(ds),
 				),
 			},
 			{Config: hcl, PlanOnly: true, ExpectNonEmptyPlan: false},

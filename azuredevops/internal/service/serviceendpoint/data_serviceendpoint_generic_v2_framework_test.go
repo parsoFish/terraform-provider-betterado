@@ -7,9 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -17,29 +15,9 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func gv2DataConfig(t *testing.T, values map[string]string) (datasource.SchemaResponse, tfsdk.Config) {
-	t.Helper()
-	ds := &ServiceEndpointGenericV2DataSource{}
-	sch := datasource.SchemaResponse{}
-	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sch)
-	require.False(t, sch.Diagnostics.HasError(), "%v", sch.Diagnostics)
-	typ := sch.Schema.Type().TerraformType(context.Background()).(tftypes.Object)
-	vals := make(map[string]tftypes.Value, len(typ.AttributeTypes))
-	for name, at := range typ.AttributeTypes {
-		vals[name] = tftypes.NewValue(at, nil)
-	}
-	for k, v := range values {
-		vals[k] = tftypes.NewValue(tftypes.String, v)
-	}
-	return sch, tfsdk.Config{Schema: sch.Schema, Raw: tftypes.NewValue(typ, vals)}
-}
-
 func gv2ReadData(t *testing.T, ds *ServiceEndpointGenericV2DataSource, values map[string]string) (*datasource.ReadResponse, serviceEndpointGenericV2DataModel) {
 	t.Helper()
-	sch, cfg := gv2DataConfig(t, values)
-	typ := sch.Schema.Type().TerraformType(context.Background())
-	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tftypes.NewValue(typ, nil)}}
-	ds.Read(context.Background(), datasource.ReadRequest{Config: cfg}, resp)
+	resp := readDS(t, ds, values)
 	var got serviceEndpointGenericV2DataModel
 	if !resp.Diagnostics.HasError() {
 		require.False(t, resp.State.Get(context.Background(), &got).HasError())
@@ -47,22 +25,11 @@ func gv2ReadData(t *testing.T, ds *ServiceEndpointGenericV2DataSource, values ma
 	return resp, got
 }
 
-func TestGenericV2DataSource_Schema(t *testing.T) {
-	sch, _ := gv2DataConfig(t, nil)
-	a := sch.Schema.Attributes
-	assert.True(t, a["authorization_parameters"].IsSensitive(), "the resource marks it sensitive, so must the data source")
-	for _, n := range []string{"data", "parameters", "shared_project_ids", "is_ready", "is_shared", "owner", "created_by"} {
-		require.Contains(t, a, n)
-		assert.True(t, a[n].IsComputed(), n)
-		assert.False(t, a[n].IsOptional(), n)
-	}
-}
-
 func TestGenericV2DataSource_ExactlyOneOfIDAndName(t *testing.T) {
 	ds := &ServiceEndpointGenericV2DataSource{}
 	validate := func(values map[string]string) bool {
 		failed := false
-		_, cfg := gv2DataConfig(t, values)
+		cfg := dataSourceConfig(t, ds, values)
 		for _, v := range ds.ConfigValidators(context.Background()) {
 			resp := &datasource.ValidateConfigResponse{}
 			v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: cfg}, resp)

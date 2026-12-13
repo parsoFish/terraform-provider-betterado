@@ -14,3 +14,9 @@ resource "betterado_servicehook_azuqua_post_event_to_flo" "example" {
   webhook_id   = "example-webhook-id"
   client_token = var.azuqua_client_token # kept from this configuration; the service never returns it
 }
+
+variable "azuqua_client_token" {
+  type        = string
+  description = "Client token of the Azuqua FLO."
+  sensitive   = true
+}

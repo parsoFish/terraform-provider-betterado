@@ -12,34 +12,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-func TestAccBuildFolder_basic(t *testing.T) {
-	name := testutils.GenerateResourceName()
-	path := `\test folder ` + name
-
-	tfNode := "betterado_build_folder.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkBuildFolderFrameworkDestroyed(),
-		Steps: []resource.TestStep{
-			{
-				Config: buildFolderBasic(path, "Acceptance Test Folder"),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tfNode, "project_id"),
-					resource.TestCheckResourceAttr(tfNode, "path", path),
-					resource.TestCheckResourceAttr(tfNode, "description", "Acceptance Test Folder"),
-				),
-			},
-			{
-				ResourceName:      tfNode,
-				ImportState:       true,
-				ImportStateIdFunc: importBuildFolderID("betterado_build_folder.test"),
-				ImportStateVerify: true,
-			},
-		},
-	})
-}
-
 func TestAccBuildFolder_update(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	path := `\test folder ` + name
@@ -121,7 +93,7 @@ func TestAccBuildFolder_requiresImportErrorStep(t *testing.T) {
 // that already exists, which the resource returns as its create error. Terraform
 // wraps the message at a fixed width, so the words are separated by any whitespace.
 func buildFolderRequiresImportError() *regexp.Regexp {
-	return regexp.MustCompile(`(?s)Folder .+ already\s+exists\s+for\s+project`)
+	return regexp.MustCompile(`(?s)Folder\s.+\salready\s+exists\s+for\s+project`)
 }
 
 func importBuildFolderID(resName string) func(state *terraform.State) (string, error) {

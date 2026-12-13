@@ -79,7 +79,7 @@ func (d *GroupLicensingRuleDataSource) Read(ctx context.Context, req datasource.
 	}
 
 	descriptor := cfg.SubjectDescriptor.ValueString()
-	rule, err := d.client.LicensingRuleClient.GetGroupLicensingRule(d.client.Ctx, licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: &descriptor})
+	rule, err := d.client.LicensingRuleClient.GetGroupLicensingRule(ctx, licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: &descriptor})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Group not found", fmt.Sprintf("The service knows no group with descriptor %q: %s", descriptor, err))
