@@ -26,6 +26,7 @@ import (
 // for it the service refuses every board read (TF400497). The rules of a board
 // are one singleton, so the test runs serially.
 func TestAccBoardCardRulesResource_rules(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}

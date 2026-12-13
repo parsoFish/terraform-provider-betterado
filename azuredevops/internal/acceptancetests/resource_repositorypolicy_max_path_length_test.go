@@ -24,6 +24,7 @@ func TestAccRepositoryPolicyPathLength(t *testing.T) {
 }
 
 func testAccRepoPolicyPathLengthBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	pathLengthTfNode := "betterado_repository_policy_max_path_length.test"
 	repoName := testutils.GenerateResourceName()
@@ -81,6 +82,7 @@ func testAccRepoPolicyPathLengthUpdate(t *testing.T) {
 }
 
 func testAccProjectPolicyPathLengthBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectName := testutils.GenerateResourceName()
 	pathLengthTfNode := "betterado_repository_policy_max_path_length.test"
 	repoName := testutils.GenerateResourceName()

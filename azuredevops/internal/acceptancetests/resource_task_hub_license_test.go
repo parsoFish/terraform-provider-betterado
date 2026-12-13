@@ -33,6 +33,7 @@ resource "betterado_task_hub_license" "test" {
 // the test ends, as a safety net. It skips unless the operator opts in: the write
 // is how parallel jobs are purchased.
 func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv(taskHubLicenseOptInEnv) == "" {
 		t.Skip(taskHubLicenseOptInEnv + " not set: writing the licence of a hub changes what the organisation is billed")
 	}

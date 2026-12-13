@@ -60,6 +60,7 @@ func boardColumnsAccIDUnchanged(index int, want *string) resource.TestCheckFunc 
 // serial, and destroying the resource puts back the columns the board held before
 // (the destroy check reads them through the API; the test also restores them when it ends).
 func TestAccBoardColumns_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	prior := boardColumnsAccRestore(t, boardColumnsAccBoard)
 	var activeID string
 	resource.Test(t, resource.TestCase{

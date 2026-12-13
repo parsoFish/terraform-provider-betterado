@@ -214,6 +214,7 @@ resource "betterado_serviceendpoint_npm" "import" {
 // TestAccServiceEndpointNpm_authenticationValidation checks the plan-time rejection of a
 // configuration without, or with conflicting, authentication.
 func TestAccServiceEndpointNpm_authenticationValidation(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	cases := map[string]struct {
 		auth  string
 		match string

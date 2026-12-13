@@ -148,6 +148,7 @@ func profileAccCheckSettings(want profileAccSettings) resource.TestCheckFunc {
 // it. The values read at the start are also written back when the test ends, as a
 // safety net. It skips unless AZDO_TEST_ORG_WRITE_PROFILE is set.
 func TestAccProfile(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv(profileAccWriteEnv) == "" {
 		t.Skipf("Skip test due to %s not set: it changes the signed-in person's profile", profileAccWriteEnv)
 	}

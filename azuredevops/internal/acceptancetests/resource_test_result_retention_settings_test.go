@@ -49,6 +49,7 @@ func testResultRetentionAccRecord(t *testing.T, original *testResultRetentionAcc
 // checks that destroying the resource puts the original values back. It is serial:
 // two tests changing one project's singleton must never overlap.
 func TestAccTestResultRetentionSettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	tfNode := "betterado_test_result_retention_settings.test"
 	dsNode := "data.betterado_test_result_retention_settings.test"
 	var original testResultRetentionAccOriginal

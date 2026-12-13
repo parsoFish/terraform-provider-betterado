@@ -27,6 +27,7 @@ const releaseOrgPipelineSettingsPrereqEnv = "AZDO_TEST_RELEASE_ORG_PIPELINE_SETT
 // the settings, and checks that destroying the resource leaves the original value. The
 // original value is also restored from a t.Cleanup, whatever happens.
 func TestAccReleaseOrganizationPipelineSettings(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv(releaseOrgPipelineSettingsPrereqEnv) == "" {
 		t.Skip("Skip test due to " + releaseOrgPipelineSettingsPrereqEnv + " not set (needs an organization whose release settings route answers)")
 	}

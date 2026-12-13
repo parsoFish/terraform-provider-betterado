@@ -351,6 +351,7 @@ func resolveNotificationSelfIdentityDirect(t *testing.T) string {
 // place (the filter of a follow subscription cannot be updated), the subscription is imported, and
 // following a different work item replaces it.
 func TestAccNotificationSubscription_followArtifact(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live acceptance test")
 	}

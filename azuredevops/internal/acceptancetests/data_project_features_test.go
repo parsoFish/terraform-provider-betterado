@@ -17,6 +17,7 @@ import (
 // fixture project after a resource has disabled two of them, and checks every
 // state the data source reports against the live API.
 func TestAccDataProjectFeatures_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	testutils.PreCheck(t, nil)
 	projectID := resolveStandingDemoProjectID(t)
 	projectFeaturesAccRequireRestorable(t, projectID)

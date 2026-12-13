@@ -34,6 +34,7 @@ const (
 // process here is "allow" while that entry stands and "notset" once it is cleared, so a read after the
 // import differs from the state the apply left.
 func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_InheritedProcess(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	processName := testutils.GenerateResourceName()
 
 	resource.Test(t, resource.TestCase{
@@ -98,6 +99,7 @@ func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_InheritedPr
 // It writes to the Agile system process, which every process built on it inherits from: serial, see the
 // inherited process test above.
 func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_SystemProcess(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),

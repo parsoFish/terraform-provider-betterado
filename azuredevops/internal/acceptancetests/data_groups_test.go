@@ -54,6 +54,7 @@ func TestAccGroupsDataSource_Read_NoProject(t *testing.T) {
 }
 
 func TestAccGroupsDataSource_ProjectID_FiltersOutCollectionGroups(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	groupName := testutils.GenerateResourceName()
 
 	resource.Test(t, resource.TestCase{

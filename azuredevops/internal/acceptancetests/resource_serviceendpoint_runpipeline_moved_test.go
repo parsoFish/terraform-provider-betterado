@@ -16,6 +16,7 @@ import (
 // into auth_personal), and the next plan is empty. It skips as the other run pipeline tests do, when
 // the extension that contributes the azdoapi endpoint type is not declared installed.
 func TestAccServiceEndpointRunPipeline_movedFromAzureDevOps(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	requireSvcEpExtensionEnv(t, svcEpRunPipelineExtensionEnv, "azdoapi")
 	statemoveUseRegistryAddress(t)
 	name := testutils.GenerateResourceName()

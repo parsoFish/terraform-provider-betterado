@@ -195,6 +195,7 @@ func TestAccPolicyConfigurationDataSources_basic(t *testing.T) {
 }
 
 func TestAccPolicyConfigurationDataSources_notFound(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 
 	for name, tc := range map[string]struct {
@@ -238,6 +239,7 @@ func policyConfigurationAccClient() (*client.AggregatedClient, error) {
 
 // The service answers the revision list of a configuration that does not exist with an empty list, not a 404.
 func TestAccPolicyConfigurationDataSources_revisionsOfUnknownConfigurationIsEmpty(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	const node = "data.betterado_policy_configuration_revisions.test"
 

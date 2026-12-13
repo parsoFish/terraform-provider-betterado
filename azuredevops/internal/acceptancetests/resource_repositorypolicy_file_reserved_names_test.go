@@ -24,6 +24,7 @@ func TestAccRepositoryPolicyReservedNames(t *testing.T) {
 }
 
 func testAccRepoPolicyReservedNamesBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	reservedNameTfNode := "betterado_repository_policy_reserved_names.test"
 	repoName := testutils.GenerateResourceName()
@@ -79,6 +80,7 @@ func testAccRepoPolicyReservedNamesUpdate(t *testing.T) {
 }
 
 func testAccProjectPolicyReservedNamesBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectName := testutils.GenerateResourceName()
 	reservedNameTfNode := "betterado_repository_policy_reserved_names.test"
 	repoName := testutils.GenerateResourceName()

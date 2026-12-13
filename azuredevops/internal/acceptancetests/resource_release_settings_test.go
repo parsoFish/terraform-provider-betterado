@@ -59,11 +59,12 @@ func releaseSettingsAccRecord(t *testing.T) bool {
 // value the project had before the resource adopted its settings. Everything else the resource reports is read-only: it is asserted to be set,
 // and to equal what the service stores.
 func TestAccReleaseSettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	prior := releaseSettingsAccRecord(t)
 	tfNode := "betterado_release_settings.test"
 	dataNode := "data.betterado_release_settings.test"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkReleaseSettingsRestored(prior),

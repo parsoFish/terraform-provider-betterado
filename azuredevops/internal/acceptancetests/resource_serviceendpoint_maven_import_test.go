@@ -141,6 +141,7 @@ func TestAccServiceEndpointMaven_importBasicAuth(t *testing.T) {
 // is rejected at validate time, before any API call, unless exactly one
 // authentication block is set.
 func TestAccServiceEndpointMaven_authBlocksValidated(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	both := `
   authentication_token {
     token = "t"

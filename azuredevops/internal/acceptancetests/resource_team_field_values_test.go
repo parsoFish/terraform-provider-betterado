@@ -209,6 +209,7 @@ func teamFieldValuesAccCheckDestroyed(s *terraform.State) error {
 // children, and asserts what the service holds; then moves the default, flips
 // include_children and adds a third area path in place, and imports it.
 func TestAccTeamFieldValuesResource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	teamName, areaOne, areaTwo := testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()
 	tf := "betterado_team_field_values.test"
 	one, two := teamFieldValuesAccAreaPath(areaOne), teamFieldValuesAccAreaPath(areaTwo)
@@ -265,6 +266,7 @@ func TestAccTeamFieldValuesResource_basic(t *testing.T) {
 // TestAccTeamFieldValuesResource_defaultMustBeAValue asserts the provider rejects, at
 // plan time, a default that is not one of the area paths.
 func TestAccTeamFieldValuesResource_defaultMustBeAValue(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
@@ -401,6 +403,7 @@ data "betterado_team" "default" {
 // area paths of the fixture project's default team, replaces them, and destroys it: the
 // area paths the team owned are read back through the API.
 func TestAccTeamFieldValuesResource_restoresTheAdoptedAreaPaths(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	areaOne, areaTwo := testutils.GenerateResourceName(), testutils.GenerateResourceName()
 	var prior teamFieldValuesAccPrior
 	tf := "betterado_team_field_values.test"

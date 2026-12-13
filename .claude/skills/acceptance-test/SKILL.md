@@ -38,7 +38,15 @@ func TestAccThing_basic(t *testing.T) {
    (`ImportStateVerifyIgnore` only for what the service rewrites, with a comment saying which and why;
    `testutils.ComputeProjectQualifiedResourceImportID` for `<project_id>/<id>` import IDs).
 4. `CheckDestroy` asserts the object is gone, looked up through the API inside `testutils.EventuallyGone`.
-5. A test that cannot run skips with `t.Skipf` naming what it needs; the item is then "not live-verified".
+5. `resource.ParallelTest` is for a test that touches only what it made. A test that changes, or compares at two
+   moments, something that exists once (a setting of the organisation, of the fixture project or of its default
+   team, a project-wide policy or tag) uses `resource.Test` and calls `testutils.LockSharedObjects(t)` as its first
+   statement: the suite runs in several processes, and `resource.Test` alone orders tests only inside one.
+   `TestSerialTestsLockSharedObjects` checks the pair. An installed extension has `testutils.UseExtension`.
+6. The service's reads lag its writes. A resource waits in the provider (`utils/retry`, several reads in a row)
+   until reads show its write; a data source reports what it is answered, so its test first waits, in the step that
+   made the object, until the listing it reads has caught up (`checkGroupMembershipUpSettled`).
+7. A test that cannot run skips with `t.Skipf` naming what it needs; the item is then "not live-verified".
    A skip is never a pass.
 
 ## The project rules (rule 9)

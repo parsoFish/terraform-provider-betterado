@@ -51,11 +51,12 @@ func projectAvatarPNG(t *testing.T, c color.RGBA) (string, string) {
 // removes it again on destroy. The service serves no GET for the avatar, so the
 // read-back is the hash in state and the project still resolving.
 func TestAccProjectAvatar_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	tf := "betterado_project_avatar.test"
 	first, firstHash := projectAvatarPNG(t, color.RGBA{R: 200, G: 30, B: 30, A: 255})
 	second, secondHash := projectAvatarPNG(t, color.RGBA{R: 30, G: 30, B: 200, A: 255})
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkProjectAvatarProjectIntact,

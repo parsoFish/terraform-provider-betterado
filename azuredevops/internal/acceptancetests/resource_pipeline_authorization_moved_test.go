@@ -23,6 +23,7 @@ import (
 // move with no replacement and no change, the authorization stays on the service, and the next plan
 // is empty.
 func TestAccPipelineAuthorization_movedFromResourceAuthorization(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	statemoveUseRegistryAddress(t)
 	name := testutils.GenerateResourceName()
 	oldNode := "betterado_resource_authorization.test"
@@ -69,6 +70,7 @@ func TestAccPipelineAuthorization_movedFromResourceAuthorization(t *testing.T) {
 // plan is empty. The build definition is made through the API by the test (2.0.2 cannot create one
 // with its repository attribute) and removed when the test ends.
 func TestAccPipelineAuthorization_movedFromResourceAuthorization_onePipeline(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	statemoveUseRegistryAddress(t)
 	name := testutils.GenerateResourceName()
 	definitionID := pipelineAuthorizationMoveCreateDefinition(t)

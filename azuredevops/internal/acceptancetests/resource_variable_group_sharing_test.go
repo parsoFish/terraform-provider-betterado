@@ -25,6 +25,7 @@ const sharingOptInEnv = "AZDO_TEST_VARIABLE_GROUP_SHARING"
 // TestAccVariableGroup_updateKeepsSharedProjects verifies that updating a variable group that
 // was shared to another project (outside Terraform) does not unshare it.
 func TestAccVariableGroup_updateKeepsSharedProjects(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv(sharingOptInEnv) == "" {
 		t.Skipf("variable group sharing is not allowed in every organisation: %s not set", sharingOptInEnv)
 	}

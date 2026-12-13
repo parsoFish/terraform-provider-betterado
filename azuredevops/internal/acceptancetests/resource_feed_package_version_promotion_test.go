@@ -334,6 +334,7 @@ func TestAccFeedPackageVersionPromotion_universalNotPublished(t *testing.T) {
 // adds the version to the Prerelease view; the service cannot take it out
 // again, so use a package version whose view membership does not matter.
 func TestAccFeedPackageVersionPromotion_universal(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	feedID := os.Getenv("AZDO_TEST_UPACK_FEED_ID")
 	name := os.Getenv("AZDO_TEST_UPACK_PACKAGE")
 	version := os.Getenv("AZDO_TEST_UPACK_VERSION")

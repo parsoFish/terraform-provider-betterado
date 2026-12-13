@@ -17,6 +17,7 @@ import (
 )
 
 func TestAccGitRepoFile_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	tfRepoFileNode := "betterado_git_repository_file.test"
 
@@ -57,6 +58,7 @@ func TestAccGitRepoFile_basic(t *testing.T) {
 }
 
 func TestAccGitRepoFile_complete(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	tfRepoFileNode := "betterado_git_repository_file.test"
 
@@ -97,6 +99,7 @@ func TestAccGitRepoFile_complete(t *testing.T) {
 }
 
 func TestAccGitRepoFile_authorEmailPolicy(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	tfRepoFileNode := "betterado_git_repository_file.test"
 
@@ -137,6 +140,7 @@ func TestAccGitRepoFile_authorEmailPolicy(t *testing.T) {
 }
 
 func TestAccGitRepoFile_update(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	tfRepoFileNode := "betterado_git_repository_file.test"
 
@@ -202,6 +206,7 @@ func TestAccGitRepoFile_update(t *testing.T) {
 }
 
 func TestAccGitRepoFile_incorrectBranch(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 
 	resource.Test(t, resource.TestCase{

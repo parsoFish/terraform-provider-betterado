@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccServiceEndpointPermissions_SetPermissions(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectName := testutils.GenerateResourceName()
 	serviceEndpointName := testutils.GenerateResourceName()
 	config := hclServiceEndpointPermissions(projectName, serviceEndpointName, map[string]map[string]string{
@@ -99,6 +100,7 @@ func TestAccServiceEndpointPermissions_SetPermissions(t *testing.T) {
 }
 
 func TestAccServiceEndpointPermissions_UpdatePermissions(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectName := testutils.GenerateResourceName()
 	serviceEndpointName := testutils.GenerateResourceName()
 	config1 := hclServiceEndpointPermissions(projectName, serviceEndpointName, map[string]map[string]string{

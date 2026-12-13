@@ -63,6 +63,7 @@ resource "betterado_collection_avatar" "test" {
 // and reads it back, and it skips instead of writing when the prior avatar cannot
 // be read. It runs alone (LIVE_PARALLEL=1).
 func TestAccCollectionAvatar_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	live := collectionLiveClient(t)
 	own, err := live.GetCollection(context.Background())
 	if err != nil {

@@ -19,6 +19,7 @@ const teamsOrganisationOptInEnv = "AZDO_TEST_TEAMS_ORG_FIXTURE_ONLY"
 // TestAccTeams_DataSource_basic reads the teams of the betterado-standing-demo
 // fixture project, so that it references the standing-demo project GUID.
 func TestAccTeams_DataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}

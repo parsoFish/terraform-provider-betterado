@@ -161,6 +161,7 @@ func TestAccWorkitemtrackingprocessGroup_Move(t *testing.T) {
 
 // NOTE: This test might be flakey during refresh and/or import due to eventual consistent read
 func TestAccWorkitemtrackingprocessGroup_WithMultipleControlTypes(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	workItemTypeName := testutils.GenerateWorkItemTypeName()
 	processName := testutils.GenerateResourceName()
 	tfNode := "betterado_workitemtrackingprocess_group.test"

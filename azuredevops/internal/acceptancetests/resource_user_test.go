@@ -104,6 +104,7 @@ func TestAccUserResource_basic(t *testing.T) {
 // a user of the organisation. It is serial: it uses the same identity as the
 // other tests of this file.
 func TestAccUserResource_userID(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	email := os.Getenv(userResourceTestEnv)
 	if email == "" {
 		t.Skip("Skip test due to AZDO_TEST_AAD_USER_EMAIL not set")
@@ -146,6 +147,7 @@ func TestAccUserResource_userID(t *testing.T) {
 // AZDO_TEST_AAD_USER_PRINCIPAL_NAME names an operator-supplied identity that is
 // not yet a user of the organisation.
 func TestAccUserResource_principalName(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	upn := os.Getenv(userResourcePrincipalNameEnv)
 	if upn == "" {
 		t.Skip("Skip test due to AZDO_TEST_AAD_USER_PRINCIPAL_NAME not set")
@@ -189,6 +191,7 @@ func TestAccUserResource_principalName(t *testing.T) {
 // AZDO_TEST_AAD_USER_ORIGIN_ID and AZDO_TEST_AAD_USER_ORIGIN name an
 // operator-supplied identity that is not yet a user of the organisation.
 func TestAccUserResource_originID(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	originID, origin := os.Getenv(userResourceOriginIDEnv), os.Getenv(userResourceOriginEnv)
 	if originID == "" || origin == "" {
 		t.Skip("Skip test due to AZDO_TEST_AAD_USER_ORIGIN_ID or AZDO_TEST_AAD_USER_ORIGIN not set")
@@ -235,6 +238,7 @@ func TestAccUserResource_originID(t *testing.T) {
 // name two operator-supplied identities that are not yet users of the
 // organisation.
 func TestAccUserResource_updateMapping(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	email, mappedOriginID := os.Getenv(userResourceTestEnv), os.Getenv(userResourceMappingOriginIDEnv)
 	if email == "" || mappedOriginID == "" {
 		t.Skip("Skip test due to AZDO_TEST_AAD_USER_EMAIL or AZDO_TEST_AAD_USER_MAPPING_ORIGIN_ID not set")

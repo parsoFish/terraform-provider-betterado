@@ -38,11 +38,12 @@ const (
 // CheckDestroy reads the feature state back through the API and verifies destroy put back the
 // state the feature had before the resource adopted it.
 func TestAccFeatureFlag_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live acceptance test")
 	}
 	prior := featureFlagAccProjectPrior(t, featureFlagTestFeatureID)
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkFeatureFlagDestroyed(prior),
@@ -95,11 +96,12 @@ func TestAccFeatureFlag_basic(t *testing.T) {
 // state is recorded before the test and put back by destroy, which the check reads back through
 // the API (a safety net also restores it when the test ends).
 func TestAccFeatureFlag_organizationScope(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live acceptance test")
 	}
 	prior := featureFlagAccOrganizationPrior(t, featureFlagOrgTestFeatureID)
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkFeatureFlagOrganizationDestroyed(prior),

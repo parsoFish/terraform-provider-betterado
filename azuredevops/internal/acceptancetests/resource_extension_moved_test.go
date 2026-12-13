@@ -16,6 +16,7 @@ import (
 // built provider: the plan is a move with no replacement and no change, and the next plan is empty.
 // It uses the extension, and has the skip conditions, of the other TestAccExtension tests.
 func TestAccExtension_movedFromExtensionInstall(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	statemoveUseRegistryAddress(t)
 	old := hclExtensionInstallRelease202(extensionTestPublisher, extensionTestName)
 	moved := hclExtensionBasic(extensionTestPublisher, extensionTestName) + statemoveBlock("betterado_extension_install", "betterado_extension", "test")

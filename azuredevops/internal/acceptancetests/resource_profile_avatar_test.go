@@ -56,6 +56,7 @@ resource "betterado_profile_avatar" "me" {
 // user had is put back when the test ends; destroying the resource must put
 // the uploaded one back, which the destroy check reads through the API.
 func TestAccProfileAvatar_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv(profileAvatarWriteOptIn) == "" {
 		t.Skipf("%s not set: setting the signed-in user's avatar changes a real identity", profileAvatarWriteOptIn)
 	}

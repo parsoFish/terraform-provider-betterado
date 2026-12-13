@@ -12,6 +12,7 @@ import (
 const teamIterationCapacityAccDataNode = "data.betterado_team_iteration_capacity.test"
 
 func TestAccTeamIterationCapacity_dataSource(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	sprintName := testutils.GenerateResourceName()
 	config := hclTeamIterationCapacityAcc(sprintName, `
       activities = [
@@ -25,7 +26,7 @@ data "betterado_team_iteration_capacity" "test" {
   depends_on   = [betterado_team_iteration_capacity.test]
 }
 `
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamIterationCapacityAccCheckDestroyed,

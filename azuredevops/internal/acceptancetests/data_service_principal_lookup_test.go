@@ -78,6 +78,7 @@ data "betterado_service_principal" "test" {
 // Requires AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID (a Microsoft Entra backed
 // organization and an Entra service principal).
 func TestAccServicePrincipalDataSource_ByDescriptor(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	objectID := servicePrincipalObjectID(t)
 	byName := "data.betterado_service_principal.by_name"
 	byDescriptor := "data.betterado_service_principal.by_descriptor"

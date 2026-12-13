@@ -29,6 +29,7 @@ import (
 // publish_pipeline_metadata (which is not org-policy-locked) to demonstrate that
 // the resource can read and write pipeline settings on the fixture project.
 func TestAccProjectPipelineSettings_Enabled(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -49,7 +50,7 @@ func TestAccProjectPipelineSettings_Enabled(t *testing.T) {
 	originalPublish := before.PublishPipelineMetadata
 	publish := !*originalPublish
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkProjectPipelineSettingsPublishRestored(projectID, originalPublish),

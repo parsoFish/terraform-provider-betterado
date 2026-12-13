@@ -159,6 +159,7 @@ resource "betterado_workitemtrackingprocess_workitemtype_behavior" "test" {
 // race on the service, and one of them is left with is_default=false. Tests
 // that set is_default therefore never run beside each other.
 func TestAccWorkitemtrackingprocessWorkItemTypeBehavior_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	processName := testutils.GenerateResourceName()
 	witName := testutils.GenerateWorkItemTypeName()
 	tfNode := "betterado_workitemtrackingprocess_workitemtype_behavior.test"

@@ -277,6 +277,7 @@ resource "betterado_check_rest_api" "test" {
 
 // TestAccCheckRestAPI_validation proves the schema rejects, at plan time, what the service or the task would reject.
 func TestAccCheckRestAPI_validation(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	rejected := []struct {
 		name   string

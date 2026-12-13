@@ -64,6 +64,7 @@ func extensionIdempotentStep(config string) resource.TestStep {
 }
 
 func TestAccExtension_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	config := hclExtensionBasic(extensionTestPublisher, extensionTestName)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 extensionPreCheck(t),
@@ -91,6 +92,7 @@ func TestAccExtension_basic(t *testing.T) {
 }
 
 func TestAccExtension_complete(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	config := hclExtensionComplete(extensionTestPublisher, extensionTestName)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 extensionPreCheck(t),
@@ -115,6 +117,7 @@ func TestAccExtension_complete(t *testing.T) {
 }
 
 func TestAccExtension_update(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	disabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, true)
 	enabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, false)
 	resource.Test(t, resource.TestCase{
@@ -166,6 +169,7 @@ func TestAccExtension_update(t *testing.T) {
 // create, which needs a second call after the install), then enables it again. The scenario came
 // from the acceptance test of betterado_extension_install, removed in 3.0.0.
 func TestAccExtension_createDisabled(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	disabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, true)
 	enabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, false)
 	resource.Test(t, resource.TestCase{
@@ -206,6 +210,7 @@ func TestAccExtension_createDisabled(t *testing.T) {
 // The service installs and keeps the latest published version, so pinning that version is the one
 // pin that holds: it changes nothing, and it survives an import.
 func TestAccExtension_version(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	installedVersion := ""
 	steps := []resource.TestStep{
 		{
@@ -252,6 +257,7 @@ func TestAccExtension_version(t *testing.T) {
 // The service installs the latest version whatever is asked for, so the apply fails after it
 // has installed the extension. The identity is kept in state, so the test's destroy uninstalls it.
 func TestAccExtension_versionNotLatestIsRejected(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
@@ -271,6 +277,7 @@ func TestAccExtension_versionNotLatestIsRejected(t *testing.T) {
 // them anywhere (neither the installed extension nor its audit log carries them), so what the
 // service did with them cannot be read back.
 func TestAccExtension_uninstallReason(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	const (
 		firstReason  = "betterado acceptance test"
 		secondReason = "betterado acceptance test cleanup"
@@ -338,6 +345,7 @@ func TestAccExtension_blankIdentifiers(t *testing.T) {
 }
 
 func TestAccExtension_requireImportError(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	config := hclExtensionBasic(extensionTestPublisher, extensionTestName)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 extensionPreCheck(t),

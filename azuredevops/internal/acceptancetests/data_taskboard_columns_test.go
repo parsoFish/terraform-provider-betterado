@@ -19,6 +19,7 @@ const taskboardColumnsAccDataNode = "data.betterado_taskboard_columns.test"
 // holds. It writes nothing, so it holds whatever the team has: the process
 // defaults (no columns) or columns an earlier test customized.
 func TestAccTaskboardColumns_dataSource(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	config := taskboardColumnsAccDefaultTeam() + `
 data "betterado_taskboard_columns" "test" {
   project_id = data.betterado_project.project.id

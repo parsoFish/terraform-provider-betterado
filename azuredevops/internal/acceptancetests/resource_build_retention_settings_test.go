@@ -86,6 +86,7 @@ data "betterado_build_retention_settings" "test" {
 // against the API. Destroy puts the project's own values back; the test checks that, and restores
 // them itself should Terraform fail before.
 func TestAccBuildRetentionSettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	prior := build03AccRetentionPrior(t)
 	tf := "betterado_build_retention_settings.test"
 	ds := "data.betterado_build_retention_settings.test"
@@ -106,7 +107,7 @@ func TestAccBuildRetentionSettings_basic(t *testing.T) {
 		)
 	}
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkBuildRetentionSettingsRestored(prior),

@@ -107,6 +107,7 @@ const gitPullRequestReviewerDeclineEnv = "AZDO_TEST_DECLINE_PULL_REQUEST"
 // request somebody else created, declines it, undoes that and removes the reviewer again. The pull
 // request must not have the identity as a reviewer already: destroying removes it.
 func TestAccGitPullRequestReviewer_declined(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	target := os.Getenv(gitPullRequestReviewerDeclineEnv)
 	if target == "" {
 		t.Skip(gitPullRequestReviewerDeclineEnv + " not set")

@@ -74,6 +74,7 @@ func TestAccExtensionDataSource_builtIn(t *testing.T) {
 // TestAccExtensionDataSource_installed reads an extension this configuration installs, and the
 // data source holds the same values as the resource.
 func TestAccExtensionDataSource_installed(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 extensionPreCheck(t),
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),

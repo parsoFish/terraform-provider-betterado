@@ -20,6 +20,7 @@ import (
 // fixed by the credentials, so the tests of this resource run serially
 // (resource.Test): two avatars of the same subject cannot coexist.
 func TestAccGraphAvatar_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	descriptor := graphAvatarOwnDescriptor(t)
 	red := graphAvatarTestImage(t, color.RGBA{R: 200, A: 255})
 	blue := graphAvatarTestImage(t, color.RGBA{B: 200, A: 255})

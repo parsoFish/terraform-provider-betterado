@@ -15,9 +15,14 @@ import (
 	"time"
 )
 
-// orgResourceLockWait bounds the wait for another test's hold: longer than a test that holds
-// the lock takes, short enough to fail before the test binary's own timeout.
-const orgResourceLockWait = 12 * time.Minute
+// orgResourceLockWait bounds the wait for another test's hold. The lock is not fair: a process
+// that runs several holders in a row can take it again before a waiter looks, so the bound is
+// longer than all the holders of the suite together take (about 25 minutes for
+// LockSharedObjects), and short enough to fail before the test binary's own timeout.
+const orgResourceLockWait = 35 * time.Minute
+
+// sharedObjectsKey is the one lock key of LockSharedObjects.
+const sharedObjectsKey = "shared-objects"
 
 var orgResourceKeyPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
@@ -64,4 +69,21 @@ func LockOrgResource(t *testing.T, key string) {
 		t.Fatalf("LockOrgResource(%s): %v", key, err)
 	}
 	t.Cleanup(release)
+}
+
+// LockSharedObjects makes a test that uses resource.Test run alone among all such tests, in
+// every process of the run, until its cleanups have run. Those are the tests that change, or
+// compare at two moments, an object that exists once: a setting of the organisation, of the
+// fixture project or of its default team. resource.Test orders tests only inside one process,
+// and scripts/testacc.sh runs several.
+//
+// Call it as the first statement, before anything reads the value to put back. Never call it
+// in a test that uses resource.ParallelTest: it would hold the lock while it is paused.
+// TestSerialTestsLockSharedObjects checks both.
+func LockSharedObjects(t *testing.T) {
+	t.Helper()
+	if os.Getenv("TF_ACC") == "" {
+		return // the test is about to skip: it touches nothing
+	}
+	LockOrgResource(t, sharedObjectsKey)
 }

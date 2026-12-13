@@ -33,6 +33,7 @@ data "betterado_proxies" "one" {
 
 // TestAccProxies_DataSource_basic registers a proxy and lists it, unfiltered and by URL.
 func TestAccProxies_DataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	name := testutils.GenerateResourceName()
 	url := proxyTestURL(name)
 

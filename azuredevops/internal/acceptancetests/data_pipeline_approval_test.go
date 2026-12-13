@@ -15,6 +15,7 @@ import (
 // of a pipeline that deploys to an environment with an approval check, and the run stops at the
 // approval.
 func TestAccPipelineApprovalDataSource(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	name := testutils.GenerateResourceName()
 	me := pipelineApprovalAccCurrentUser(t)
 	infrastructure := pipelineApprovalAccInfrastructure(name, me)

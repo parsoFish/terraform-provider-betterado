@@ -35,6 +35,7 @@ const (
 // serial, and destroying the resource puts back the lanes the board held before (the
 // destroy check reads them through the API; the test also restores them when it ends).
 func TestAccBoardRows_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	prior := boardRowsAccRestore(t, boardRowsAccBoard)
 	var expediteID string
 	resource.Test(t, resource.TestCase{

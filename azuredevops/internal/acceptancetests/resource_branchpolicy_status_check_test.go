@@ -208,6 +208,7 @@ func TestAccBranchPolicyStatusCheck_invalidConfig(t *testing.T) {
 }
 
 func TestAccBranchPolicyStatusCheck_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	statusCheckTfNode := "betterado_branch_policy_status_check.p"
 	repoName := testutils.GenerateResourceName()
@@ -232,6 +233,7 @@ func TestAccBranchPolicyStatusCheck_basic(t *testing.T) {
 }
 
 func TestAccBranchPolicyStatusCheck_complete(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	statusCheckTfNode := "betterado_branch_policy_status_check.p"
 	repoName := testutils.GenerateResourceName()
@@ -260,6 +262,7 @@ func TestAccBranchPolicyStatusCheck_complete(t *testing.T) {
 }
 
 func TestAccBranchPolicyStatusCheckUpdate(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	statusCheckTfNode := "betterado_branch_policy_status_check.p"
 	repoName := testutils.GenerateResourceName()

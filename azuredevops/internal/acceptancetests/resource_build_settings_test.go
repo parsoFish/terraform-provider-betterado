@@ -118,6 +118,7 @@ func build04AccSettingsChecks(tf, ds string, v build04AccSettingsValues) resourc
 // checks the data source against the resource. Destroy puts the previous values back; the test
 // checks that, and restores them itself should Terraform fail before.
 func TestAccBuildSettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set")
 	}
@@ -127,7 +128,7 @@ func TestAccBuildSettings_basic(t *testing.T) {
 	ds := "data.betterado_build_settings.test"
 	first, second := build04AccSettingsStep(prior, false), build04AccSettingsStep(prior, true)
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkBuildSettingsRestored(prior),

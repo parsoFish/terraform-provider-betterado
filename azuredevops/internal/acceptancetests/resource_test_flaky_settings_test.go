@@ -41,6 +41,7 @@ func testFlakySettingsAccRecord(t *testing.T) *testflakysettings.FlakySettings {
 // destroying the resource puts the original settings back. It is serial: two tests
 // changing one project's singleton must never overlap.
 func TestAccTestFlakySettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	tfNode := "betterado_test_flaky_settings.test"
 	dsNode := "data.betterado_test_flaky_settings.test"
 	var original *testflakysettings.FlakySettings

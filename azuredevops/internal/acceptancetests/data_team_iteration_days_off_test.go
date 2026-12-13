@@ -12,6 +12,7 @@ import (
 // TestAccTeamIterationDaysOffDataSource_basic reads back the days off the test sets with the
 // resource, on an iteration of its own, and reads the days off of an iteration nothing changes.
 func TestAccTeamIterationDaysOffDataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	dataTF := "data.betterado_team_iteration_days_off.test"
 
 	config := hclTeamIterationDaysOffResource("/Iteration 2", "2026-12-24T00:00:00Z..2026-12-26T00:00:00Z") + `
@@ -33,7 +34,7 @@ data "betterado_team_iteration_days_off" "readonly" {
   iteration_id = data.betterado_iteration.readonly.id
 }
 `
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkTeamIterationDaysOffDestroyed,

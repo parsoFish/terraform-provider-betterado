@@ -148,6 +148,7 @@ func notificationUserSettingsAccOptedOut(subscriptionID, userID string, want boo
 // choice the user had when the resource adopted it (read back through the API). The prior choice
 // is also restored on cleanup, as a safety net.
 func TestAccNotificationSubscriptionUserSettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live acceptance test")
 	}

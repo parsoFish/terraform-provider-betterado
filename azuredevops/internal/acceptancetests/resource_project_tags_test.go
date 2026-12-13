@@ -29,6 +29,7 @@ func buildTestClient() (*client.AggregatedClient, error) {
 // TestAccProjectTags_basic operates on the betterado-standing-demo fixture project
 // so that it references the standing-demo project GUID.
 func TestAccProjectTags_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -74,6 +75,7 @@ func TestAccProjectTags_basic(t *testing.T) {
 // test: a project of its own would count against the organisation's project cap.
 // The tests share the fixture's tag set, so they run serially.
 func TestAccProjectTags_update(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -121,6 +123,7 @@ func TestAccProjectTags_update(t *testing.T) {
 }
 
 func TestAccProjectTags_requiresImportError(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}

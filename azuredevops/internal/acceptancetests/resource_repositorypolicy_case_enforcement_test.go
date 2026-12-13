@@ -25,6 +25,7 @@ func TestAccRepositoryPolicyCaseEnforcement(t *testing.T) {
 }
 
 func testAccRepoPolicyEnforceConsistentCaseBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	caseEnforceTfNode := "betterado_repository_policy_case_enforcement.test"
 	repoName := testutils.GenerateResourceName()
@@ -82,6 +83,7 @@ func testAccRepoPolicyEnforceConsistentCaseUpdate(t *testing.T) {
 }
 
 func testAccProjectPolicyEnforceConsistentCaseBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectName := testutils.GenerateResourceName()
 	caseEnforceTfNode := "betterado_repository_policy_case_enforcement.test"
 	repoName := testutils.GenerateResourceName()

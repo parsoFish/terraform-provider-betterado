@@ -186,6 +186,7 @@ func feedRecycleBinSupportWaitListed(projectID, feedID, name string, versions []
 // by feed id, by name filter with all versions, for another protocol (nothing),
 // and with only the latest version.
 func TestAccFeedRecycleBinPackagesDataSource_lists(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	feedName := testutils.GenerateResourceName()
 	pkgName := strings.ToLower(strings.ReplaceAll(testutils.GenerateResourceName(), "-", "."))
 	versions := []string{"1.0.0", "1.1.0"}

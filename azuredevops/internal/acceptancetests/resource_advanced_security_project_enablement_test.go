@@ -63,6 +63,7 @@ func advancedSecurityProjectPreCheck(t *testing.T, prior *advancedSecurityPrior)
 // nothing, and reads them back, imports them and destroys them. The settings are
 // per project, so the test is serial.
 func TestAccAdvancedSecurityProjectEnablement_disabled(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	var prior advancedSecurityPrior
 	node := "betterado_advanced_security_project_enablement.test"
 	config := hclAdvancedSecurityProjectEnablement(false, false)
@@ -95,6 +96,7 @@ func TestAccAdvancedSecurityProjectEnablement_disabled(t *testing.T) {
 // created while it runs, so it runs only when AZDO_TEST_ADVSEC_BILLING_OK is set
 // on an organisation with a linked Azure subscription.
 func TestAccAdvancedSecurityProjectEnablement_enabled(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv(advancedSecurityBillingEnvVar) == "" {
 		t.Skip("enabling Advanced Security bills the organisation: " + advancedSecurityBillingEnvVar + " not set")
 	}

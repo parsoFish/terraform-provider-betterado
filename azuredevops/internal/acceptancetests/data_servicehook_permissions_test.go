@@ -12,6 +12,7 @@ import (
 
 // The data source reads the token the resource test writes, so it runs serially with it.
 func TestAccServiceHookPermissionsDataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	const tfNode = "data.betterado_servicehook_permissions.test"
 
 	resource.Test(t, resource.TestCase{

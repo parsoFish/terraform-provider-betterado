@@ -14,6 +14,7 @@ import (
 // TestAccTeamIterationDataSource_basic reads an iteration the fixture project's default team has added and compares
 // each attribute with the service.
 func TestAccTeamIterationDataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	futureName := testutils.GenerateResourceName()
 	pastName := testutils.GenerateResourceName()
 	future, past := teamIterationAccDates()

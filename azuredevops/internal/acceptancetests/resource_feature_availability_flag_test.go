@@ -94,6 +94,7 @@ func featureAvailabilityFlagAccCheckRestored(email, prior string) resource.TestC
 // it back, imports it, updates it to Undefined and back, and checks that destroy
 // puts back the explicit state the flag had before the resource adopted it.
 func TestAccFeatureAvailabilityFlag_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	testutils.PreCheck(t, nil)
 	name, effective, prior := featureAvailabilityFlagAccPrecheckHostFlag(t)
 	resource.Test(t, resource.TestCase{
@@ -151,6 +152,7 @@ func TestAccFeatureAvailabilityFlag_invalidState(t *testing.T) {
 // level. It writes beyond the organization, so it runs only when
 // AZDO_TEST_FEATURE_FLAG_APPLICATION_LEVEL is set.
 func TestAccFeatureAvailabilityFlag_applicationLevel(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv(featureAvailabilityFlagAppLevelEnv) == "" {
 		t.Skipf("%s not set", featureAvailabilityFlagAppLevelEnv)
 	}
@@ -186,6 +188,7 @@ func TestAccFeatureAvailabilityFlag_applicationLevel(t *testing.T) {
 // when AZDO_TEST_FEATURE_FLAG_USER_EMAIL names a real user of the organization, and
 // puts that user's explicit state back to what it was.
 func TestAccFeatureAvailabilityFlag_userScoped(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	email := os.Getenv(featureAvailabilityFlagUserEmailEnv)
 	if email == "" {
 		t.Skipf("%s not set", featureAvailabilityFlagUserEmailEnv)

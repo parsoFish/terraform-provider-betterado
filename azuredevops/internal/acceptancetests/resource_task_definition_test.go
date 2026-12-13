@@ -78,6 +78,7 @@ resource "betterado_task_definition" "test" {
 // TestAccTaskDefinitionResource_upload uploads a custom task, changes the
 // package so that another version replaces it, and imports it.
 func TestAccTaskDefinitionResource_upload(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	taskID := uuid.New()
 	name := testutils.GenerateResourceName()
 	v1 := taskDefinitionAccPackage(t, taskID, name, "1.0.0", "first version")

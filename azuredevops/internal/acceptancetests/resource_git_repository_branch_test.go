@@ -15,6 +15,7 @@ import (
 )
 
 func TestAccGitRepositoryBranch_fromBranch(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	branchName := testutils.GenerateResourceName()
 	resNode := "betterado_git_repository_branch.test"
@@ -63,6 +64,7 @@ func TestAccGitRepositoryBranch_fromBranch(t *testing.T) {
 }
 
 func TestAccGitRepositoryBranch_fromCommit(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	branchName := testutils.GenerateResourceName()
 	resNode := "betterado_git_repository_branch.test"
@@ -100,6 +102,7 @@ func TestAccGitRepositoryBranch_fromCommit(t *testing.T) {
 }
 
 func TestAccGitRepositoryBranch_invalidRef(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	branchName := testutils.GenerateResourceName()
 
@@ -119,6 +122,7 @@ func TestAccGitRepositoryBranch_invalidRef(t *testing.T) {
 }
 
 func TestAccGitRepositoryBranch_requireImportError(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	gitRepoName := testutils.GenerateResourceName()
 	branchName := testutils.GenerateResourceName()
 

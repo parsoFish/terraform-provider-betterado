@@ -48,6 +48,7 @@ func checkBoardChartLive(tfNode, wantStart string, wantHideIn, wantHideOut bool)
 // clears the start date, and imports the chart. Destroying the resource puts back the settings the
 // chart held before the test, which the destroy check reads through the API.
 func TestAccBoardChartResource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	tf := "betterado_board_chart.test"
 	prior := boardChartAccRecord(t, boardChartAccResourceBoard)
 
@@ -59,7 +60,7 @@ func TestAccBoardChartResource_basic(t *testing.T) {
 	second := fmt.Sprintf("  start_date           = %q\n  hide_outgoing_column = true\n", secondStart)
 	third := "  hide_outgoing_column = true\n"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkBoardChartRestored(prior),

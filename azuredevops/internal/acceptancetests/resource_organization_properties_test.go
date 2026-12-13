@@ -193,10 +193,11 @@ func TestAccOrganizationProperties_restoreFilter(t *testing.T) {
 // and destroys. It touches nothing but its own property names: the whole bag as it
 // was before the test is read first and compared with the bag after destroy.
 func organizationPropertiesAccRun(t *testing.T, scope organization.Scope) {
+	testutils.LockSharedObjects(t)
 	keyA, keyB, keyC, keyS := testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()
 	var before map[string]string
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 			bag, err := organizationPropertiesAccBag(scope, organizationPropertiesAccWildcard)

@@ -59,6 +59,7 @@ func projectPropertiesSeed(t *testing.T, projectID string) {
 // the organisation's project cap). Only this test writes custom properties
 // there, and it removes them again on destroy.
 func TestAccProjectProperties_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -66,7 +67,7 @@ func TestAccProjectProperties_basic(t *testing.T) {
 	projectID := ResolveFixtureProjectID(t)
 	projectPropertiesSeed(t, projectID)
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkProjectPropertiesGone,

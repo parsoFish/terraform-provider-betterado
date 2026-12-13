@@ -114,6 +114,7 @@ func TestAccGroupDataSource_lookupKeys(t *testing.T) {
 // It needs an organisation connected to Entra with at least one Entra group
 // already materialised in it, so it only runs when AZDO_TEST_AAD_GROUP_NAME names one.
 func TestAccGroupDataSource_externalGroup(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	groupName := os.Getenv("AZDO_TEST_AAD_GROUP_NAME")
 	if groupName == "" {
 		t.Skip("AZDO_TEST_AAD_GROUP_NAME not set: needs an Entra-backed organisation with an Entra group materialised in it")
@@ -140,6 +141,7 @@ func TestAccGroupDataSource_externalGroup(t *testing.T) {
 // lookup finds the project's group and not a collection-level group of the same
 // name, even when the collection group has been made visible in the project.
 func TestAccGroupDataSource_ReadersResolvesWithProjectID(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	groupName := testutils.GenerateResourceName()
 
 	resource.Test(t, resource.TestCase{

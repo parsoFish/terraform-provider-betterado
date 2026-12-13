@@ -26,6 +26,7 @@ const deliveryPlansTF = "data.betterado_delivery_plans.test"
 // ends. Other tests may hold plans in the project at the same time, so the list
 // is searched by the generated name rather than counted.
 func TestAccDeliveryPlansDataSource_lists(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}

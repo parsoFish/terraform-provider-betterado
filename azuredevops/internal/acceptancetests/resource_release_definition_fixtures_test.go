@@ -22,6 +22,7 @@ import (
 // provider reads personal_access_token from the HCL block. Uses resource.Test
 // (not ParallelTest) because t.Setenv is incompatible with t.Parallel.
 func TestAccReleaseDefinition_providerHCLConfig(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	if orgURL == "" || pat == "" {

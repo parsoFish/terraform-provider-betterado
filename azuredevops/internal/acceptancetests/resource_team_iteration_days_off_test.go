@@ -61,6 +61,7 @@ func checkTeamIterationDaysOffLive(tfNode string, want ...string) resource.TestC
 // TestAccTeamIterationDaysOffResource_basic sets the days off of an iteration of the default team,
 // changes the list, and imports it.
 func TestAccTeamIterationDaysOffResource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	tf := "betterado_team_iteration_days_off.test"
 	var prior teamIterationDaysOffAccPrior
 	const (
@@ -69,7 +70,7 @@ func TestAccTeamIterationDaysOffResource_basic(t *testing.T) {
 		easter    = "2027-03-26T00:00:00Z..2027-03-29T00:00:00Z"
 	)
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamIterationDaysOffAccCheckRestored(&prior),

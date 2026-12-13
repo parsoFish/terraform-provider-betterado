@@ -110,6 +110,7 @@ func projectPipelineSettingsForksChecks(attrs []projectPipelineSettingsForksAttr
 // changes every other one back, imports, and proves that destroying the resource puts
 // every original value back. It skips unless gateEnv (when given) is set.
 func projectPipelineSettingsForksRun(t *testing.T, attrs []projectPipelineSettingsForksAttr, gateEnv string) {
+	testutils.LockSharedObjects(t)
 	t.Helper()
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")

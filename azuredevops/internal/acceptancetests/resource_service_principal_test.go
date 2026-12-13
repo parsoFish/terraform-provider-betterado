@@ -42,6 +42,7 @@ func servicePrincipalObjectID(t *testing.T) string {
 //
 // Requires AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID.
 func TestAccServicePrincipal_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	objectID := servicePrincipalObjectID(t)
 	groupA := testutils.GenerateResourceName()
 	groupB := testutils.GenerateResourceName()
@@ -104,6 +105,7 @@ func TestAccServicePrincipal_basic(t *testing.T) {
 // that has not been in the organization before: the service keeps the storage
 // key a service principal was first added with.
 func TestAccServicePrincipal_storageKey(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	objectID := servicePrincipalObjectID(t)
 	key := uuid.NewString()
 	tf := "betterado_service_principal.test"

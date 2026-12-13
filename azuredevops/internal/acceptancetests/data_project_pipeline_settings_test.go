@@ -37,6 +37,7 @@ var projectPipelineSettingsDataAttrs = append([]projectPipelineSettingsForksAttr
 // TestAccProjectPipelineSettings_dataSource reads the pipeline settings of the shared
 // fixture project and asserts every attribute against what the service serves.
 func TestAccProjectPipelineSettings_dataSource(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}

@@ -3,14 +3,18 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // TestAccGroupMembershipData_basic reads the members of a group (direction down,
@@ -55,6 +59,13 @@ func TestAccGroupMembershipData_up(t *testing.T) {
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
+			// The groups alone first: the group resource waits until the parent lists its
+			// member, but the child's own listing (direction up) catches up later, and a data
+			// source reports what the service answers.
+			{
+				Config: hclDataMemberShipUpGroups(parentName, childName),
+				Check:  checkGroupMembershipUpSettled("betterado_group.child", "betterado_group.parent"),
+			},
 			{
 				Config: hclDataMemberShipUp(parentName, childName),
 				Check: resource.ComposeTestCheckFunc(
@@ -83,6 +94,46 @@ func TestAccGroupMembershipData_up(t *testing.T) {
 			},
 		},
 	})
+}
+
+// groupMembershipUpStableReads is how many reads in a row must list the parent: replicas
+// catch up one at a time.
+const groupMembershipUpStableReads = 5
+
+// checkGroupMembershipUpSettled waits until the service lists the parent among the groups
+// the child belongs to.
+func checkGroupMembershipUpSettled(childNode, parentNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		child, parent := s.RootModule().Resources[childNode], s.RootModule().Resources[parentNode]
+		if child == nil || parent == nil {
+			return fmt.Errorf("%s or %s not found in state", childNode, parentNode)
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return err
+		}
+		subject, container := child.Primary.Attributes["descriptor"], parent.Primary.Attributes["descriptor"]
+		return retry.Until(context.Background(), retry.Options{
+			What:     fmt.Sprintf("%s to be listed among the groups of %s", parentNode, childNode),
+			Timeout:  2 * time.Minute,
+			Interval: 2 * time.Second,
+			Stable:   groupMembershipUpStableReads,
+		}, func(ctx context.Context) (bool, error) {
+			memberships, err := clients.GraphClient.ListMemberships(ctx, graph.ListMembershipsArgs{
+				SubjectDescriptor: &subject,
+				Direction:         &graph.GraphTraversalDirectionValues.Up,
+			})
+			if err != nil || memberships == nil {
+				return false, err
+			}
+			for _, m := range *memberships {
+				if m.ContainerDescriptor != nil && *m.ContainerDescriptor == container {
+					return true, nil
+				}
+			}
+			return false, nil
+		})
+	}
 }
 
 // checkGroupMembershipDataListHas asserts that the list attribute listAttr of the data
@@ -175,7 +226,7 @@ data "betterado_group_membership" "test" {
 `, groupName, SharedFixtureProjectName)
 }
 
-func hclDataMemberShipUp(parentName, childName string) string {
+func hclDataMemberShipUpGroups(parentName, childName string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "shared" {
   name = %[3]q
@@ -192,7 +243,11 @@ resource "betterado_group" "parent" {
 
   members = [betterado_group.child.descriptor]
 }
+`, parentName, childName, SharedFixtureProjectName)
+}
 
+func hclDataMemberShipUp(parentName, childName string) string {
+	return hclDataMemberShipUpGroups(parentName, childName) + `
 data "betterado_group_membership" "up" {
   group_descriptor = betterado_group.child.descriptor
   direction        = "up"
@@ -208,5 +263,5 @@ data "betterado_group_membership" "batch" {
 
   depends_on = [betterado_group.parent]
 }
-`, parentName, childName, SharedFixtureProjectName)
+`
 }

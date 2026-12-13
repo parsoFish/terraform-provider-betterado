@@ -93,6 +93,7 @@ func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
 // test asserts what Terraform records and that the service accepted each write;
 // it cannot read the settings back, and the resource cannot be imported.
 func TestAccTaskboardCardSettings_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
@@ -156,6 +157,7 @@ func TestAccTaskboardCardSettings_basic(t *testing.T) {
 // TestAccTaskboardCardSettings_rejectsACardWithoutATitle expects the plan-time
 // refusal of a work item type whose fields leave out System.Title.
 func TestAccTaskboardCardSettings_rejectsACardWithoutATitle(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}

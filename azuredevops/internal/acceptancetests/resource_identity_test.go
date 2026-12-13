@@ -172,6 +172,7 @@ func TestAccIdentityResource_basic(t *testing.T) {
 // identity named by AZDO_TEST_IDENTITY_ID, updates both, imports the resource and removes
 // it to see the settings cleared. Skipped unless the operator names an identity.
 func TestAccIdentityResource_settings(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	identityID := identityResourceOptIn(t)
 	name1 := testutils.GenerateResourceName()
 	name2 := testutils.GenerateResourceName()
@@ -241,6 +242,7 @@ func TestAccIdentityResource_settings(t *testing.T) {
 // TestAccIdentityResource_allowMetadataUpdate drives the same settings through the batch
 // identity update. Skipped unless the operator names an identity.
 func TestAccIdentityResource_allowMetadataUpdate(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	identityID := identityResourceOptIn(t)
 	name1 := testutils.GenerateResourceName()
 	name2 := testutils.GenerateResourceName()

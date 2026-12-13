@@ -53,6 +53,7 @@ resource "betterado_board_options" "test" {
 // project's default team, changes them, and imports the resource. The service has no read for the
 // options, so the checks assert the state and that the board is still there after the destroy.
 func TestAccBoardOptions_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	initial := boardOptionsAccFromEnv(t, boardOptionsAccEnvInitial)
 	updated := boardOptionsAccFromEnv(t, boardOptionsAccEnvUpdated)
 	tf := "betterado_board_options.test"

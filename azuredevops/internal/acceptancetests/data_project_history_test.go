@@ -28,6 +28,7 @@ data "betterado_project_history" "test" {
 // TestAccProjectHistory_DataSource_basic reads the project history from the
 // shared fixture project's current revision and finds the project's own row.
 func TestAccProjectHistory_DataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}

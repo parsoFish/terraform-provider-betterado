@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccTeamIterationCapacity_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	sprintName := testutils.GenerateResourceName()
 	dayOne := teamIterationCapacityAccDay(1) + "/" + teamIterationCapacityAccDay(2)
 	dayTwo := teamIterationCapacityAccDay(8) + "/" + teamIterationCapacityAccDay(9)
@@ -32,7 +33,7 @@ func TestAccTeamIterationCapacity_basic(t *testing.T) {
         { start = %q, end = %q },
       ]`, teamIterationCapacityAccDay(1), teamIterationCapacityAccDay(2), teamIterationCapacityAccDay(8), teamIterationCapacityAccDay(9))
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamIterationCapacityAccCheckDestroyed,
@@ -90,8 +91,9 @@ func TestAccTeamIterationCapacity_basic(t *testing.T) {
 // follow the capacities written, and that clearing a member's activities and
 // days off leaves the member listed with no capacity.
 func TestAccTeamIterationCapacity_totals(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	sprintName := testutils.GenerateResourceName()
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamIterationCapacityAccCheckDestroyed,
@@ -141,6 +143,7 @@ func TestAccTeamIterationCapacity_totals(t *testing.T) {
 // capacity before the resource exists, lets the resource adopt and overwrite it, and then
 // removes the resource: the capacity the member held is read back through the API.
 func TestAccTeamIterationCapacity_restoresTheAdoptedCapacity(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	sprintName := testutils.GenerateResourceName()
 	var prior teamIterationCapacityAccPrior
 	adopted := `
@@ -148,7 +151,7 @@ func TestAccTeamIterationCapacity_restoresTheAdoptedCapacity(t *testing.T) {
         { name = "Testing", capacity_per_day = 5 },
       ]`
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamIterationCapacityAccCheckRestored(&prior, true),

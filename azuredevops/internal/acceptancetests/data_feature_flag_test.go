@@ -25,6 +25,7 @@ const featureFlagDataTestFeatureID = "ms.vss-releaseManagement-web.selective-art
 // project scope after the resource set it, and at organization scope (scope_name
 // and scope_value omitted).
 func TestAccFeatureFlagDataSource_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	const (
 		projectNode = "data.betterado_feature_flag.project"
 		orgNode     = "data.betterado_feature_flag.organization"
@@ -34,7 +35,7 @@ func TestAccFeatureFlagDataSource_basic(t *testing.T) {
 	}
 	// The resource in the config adopts the feature; destroy must put its state back.
 	prior := featureFlagAccProjectPrior(t, featureFlagDataTestFeatureID)
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkFeatureFlagDestroyed(prior),

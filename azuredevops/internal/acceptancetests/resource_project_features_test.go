@@ -35,6 +35,7 @@ import (
 // silently leaves the state unchanged when the license is absent. artifacts and
 // boards are license-free and reliably toggle on any project type.
 func TestAccProjectFeatures_roundtrip(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	// Use the standing-demo fixture project so we always run against a controlled
 	// project with known feature configuration. Falls back to AZDO_TEST_EXISTING_PROJECT
 	// if set (for local dev overrides).

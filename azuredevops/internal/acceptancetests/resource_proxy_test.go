@@ -103,6 +103,7 @@ func checkProxyDestroyed(s *terraform.State) error {
 
 // TestAccProxy_basic registers a proxy, updates its descriptive fields and imports it.
 func TestAccProxy_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	name := testutils.GenerateResourceName()
 	url := proxyTestURL(name)
 	tfNode := "betterado_proxy.test"

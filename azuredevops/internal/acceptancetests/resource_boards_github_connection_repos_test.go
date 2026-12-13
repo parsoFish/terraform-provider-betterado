@@ -120,6 +120,7 @@ func boardsGithubReposAccCheckAttached(node, repoURL string, want bool) resource
 // repository on destroy. A connection is made in the portal with a GitHub
 // account, so the test needs one: it skips without both variables.
 func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	connection, repoURL := os.Getenv(boardsGithubAccConnectionEnv), os.Getenv(boardsGithubAccRepoEnv)
 	if connection == "" || repoURL == "" {
 		t.Skipf("%s and %s not set: a Boards GitHub connection needs a GitHub account and is made in the portal", boardsGithubAccConnectionEnv, boardsGithubAccRepoEnv)
@@ -183,6 +184,7 @@ func boardsGithubReposAccCheckReadsBack(project, connection string) resource.Tes
 // by reading the connection back. It needs a second GitHub repository
 // (AZDO_TEST_BOARDS_GITHUB_REPO_URL_2) next to the first.
 func TestAccBoardsGithubConnectionRepos_update(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	connection, repoURL, repoURL2 := os.Getenv(boardsGithubAccConnectionEnv), os.Getenv(boardsGithubAccRepoEnv), os.Getenv(boardsGithubRepoAccSecondEnv)
 	if connection == "" || repoURL == "" || repoURL2 == "" {
 		t.Skipf("%s, %s and %s not set: a Boards GitHub connection needs a GitHub account and is made in the portal", boardsGithubAccConnectionEnv, boardsGithubAccRepoEnv, boardsGithubRepoAccSecondEnv)

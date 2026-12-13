@@ -68,6 +68,7 @@ func collectionPropertiesReadLive(t *testing.T, key, value string) error {
 // keys are gone after destroy. It creates and removes exactly its own keys; the
 // bag's other contents are not read or changed.
 func TestAccCollectionProperties_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	keyA := testutils.GenerateResourceName()
 	keyB := testutils.GenerateResourceName()
 	keyS := testutils.GenerateResourceName()

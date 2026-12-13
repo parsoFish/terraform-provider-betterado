@@ -28,6 +28,7 @@ const (
 // what it set when it is destroyed.
 
 func TestAccServiceHookPermissions_SetPermissions(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
@@ -68,6 +69,7 @@ func TestAccServiceHookPermissions_SetPermissions(t *testing.T) {
 }
 
 func TestAccServiceHookPermissions_UpdatePermissions(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
@@ -122,6 +124,7 @@ func TestAccServiceHookPermissions_UpdatePermissions(t *testing.T) {
 }
 
 func TestAccServiceHookPermissions_replace(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),

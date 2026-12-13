@@ -75,6 +75,7 @@ resource "betterado_pipeline_approval" "reassigned" {
 // pipeline deploys to an environment with an approval check, and each queued run stops at its
 // approval before any agent is requested.
 func TestAccPipelineApproval(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	name := testutils.GenerateResourceName()
 	me := pipelineApprovalAccCurrentUser(t)
 	infrastructure := pipelineApprovalAccInfrastructure(name, me)

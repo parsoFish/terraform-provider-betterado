@@ -10,8 +10,9 @@ import (
 )
 
 func TestAccTeamMemberCapacity_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	var prior teamMemberCapacityAccPrior
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamMemberCapacityAccCheckRestored(&prior),
@@ -86,6 +87,7 @@ func TestAccTeamMemberCapacity_basic(t *testing.T) {
 // TestAccTeamMemberCapacity_daysOff sets days off with the activities, changes
 // them, and then clears both.
 func TestAccTeamMemberCapacity_daysOff(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	var prior teamMemberCapacityAccPrior
 	first := `
   activities = [
@@ -102,7 +104,7 @@ func TestAccTeamMemberCapacity_daysOff(t *testing.T) {
     { start = "2026-12-14T00:00:00Z", end = "2026-12-15T00:00:00Z" },
     { start = "2026-12-21T00:00:00Z", end = "2026-12-22T00:00:00Z" },
   ]`
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamMemberCapacityAccCheckRestored(&prior),

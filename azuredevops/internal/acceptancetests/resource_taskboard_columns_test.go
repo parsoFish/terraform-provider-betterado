@@ -32,6 +32,7 @@ const (
 )
 
 func TestAccTaskboardColumns_basic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	teamID, prior := taskboardColumnsAccRestore(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },

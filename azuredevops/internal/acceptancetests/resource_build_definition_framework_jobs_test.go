@@ -276,6 +276,7 @@ resource "betterado_build_definition" "classic" {
 // TestAccBuildDefinition_Framework_classicJobsValidation checks, at plan time, the rules the
 // provider enforces before any request reaches the service. It creates nothing.
 func TestAccBuildDefinition_Framework_classicJobsValidation(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	const agentJob = `
   jobs {
     name     = "A"

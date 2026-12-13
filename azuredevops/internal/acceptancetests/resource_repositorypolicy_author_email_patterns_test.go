@@ -24,6 +24,7 @@ func TestAccRepositoryPolicyAuthorEmailPatterns(t *testing.T) {
 }
 
 func testAccRepositoryPolicyAuthorEmailPatternsRepoPolicyBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	authorEmailTfNode := "betterado_repository_policy_author_email_pattern.test"
 	repoName := testutils.GenerateResourceName()
@@ -81,6 +82,7 @@ func testAccRepositoryPolicyAuthorEmailPatternsRepoPolicyUpdate(t *testing.T) {
 }
 
 func testAccRepositoryPolicyAuthorEmailPatternsProjectPolicyBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectName := testutils.GenerateResourceName()
 	authorEmailTfNode := "betterado_repository_policy_author_email_pattern.test"
 	repoName := testutils.GenerateResourceName()

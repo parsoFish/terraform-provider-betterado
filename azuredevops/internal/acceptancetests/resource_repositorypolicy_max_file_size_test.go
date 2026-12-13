@@ -25,6 +25,7 @@ func TestAccRepositoryPolicyFileSize(t *testing.T) {
 }
 
 func testAccRepoPolicyFileSizeBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectID := SharedFixtureProjectID(t)
 	fileSizeTfNode := "betterado_repository_policy_max_file_size.test"
 	repoName := testutils.GenerateResourceName()
@@ -82,6 +83,7 @@ func testAccRepoPolicyFileSizeUpdate(t *testing.T) {
 }
 
 func testAccProjectPolicyFileSizeBasic(t *testing.T) {
+	testutils.LockSharedObjects(t)
 	projectName := testutils.GenerateResourceName()
 	fileSizeTfNode := "betterado_repository_policy_max_file_size.test"
 	repoName := testutils.GenerateResourceName()
