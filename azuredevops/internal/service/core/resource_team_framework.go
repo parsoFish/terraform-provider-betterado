@@ -119,6 +119,8 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				ElementType: types.StringType,
 				Description: "Set of subject descriptors for team administrators.",
 				Validators: []validator.Set{
+					// A null element (an unset variable) would otherwise be read as an empty set.
+					setvalidator.NoNullValues(),
 					setvalidator.ValueStringsAre(
 						stringvalidator.LengthAtLeast(1),
 						stringvalidator.RegexMatches(teamNotBlankRegexp, "must not be whitespace-only"),
@@ -134,6 +136,8 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				ElementType: types.StringType,
 				Description: "Set of subject descriptors for team members.",
 				Validators: []validator.Set{
+					// A null element (an unset variable) would otherwise be read as an empty set.
+					setvalidator.NoNullValues(),
 					setvalidator.ValueStringsAre(
 						stringvalidator.LengthAtLeast(1),
 						stringvalidator.RegexMatches(teamNotBlankRegexp, "must not be whitespace-only"),

@@ -101,6 +101,8 @@ func (r *TeamAdministratorsResource) Schema(_ context.Context, _ resource.Schema
 				Description: "Set of subject descriptors to grant team administrator permissions.",
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
+					// A null element (an unset variable) would otherwise be read as an empty set.
+					setvalidator.NoNullValues(),
 					setvalidator.ValueStringsAre(
 						stringvalidator.LengthAtLeast(1),
 					),

@@ -101,6 +101,8 @@ func (r *TeamMembersResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Description: "Set of subject descriptors to add as team members.",
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
+					// A null element (an unset variable) would otherwise be read as an empty set.
+					setvalidator.NoNullValues(),
 					setvalidator.ValueStringsAre(
 						stringvalidator.LengthAtLeast(1),
 					),

@@ -80,6 +80,8 @@ func (r *ProjectTagsResource) Schema(_ context.Context, _ resource.SchemaRequest
 				ElementType: types.StringType,
 				Description: "Set of tag names to assign to the project.",
 				Validators: []validator.Set{
+					// A null element (an unset variable) would otherwise be read as an empty set.
+					setvalidator.NoNullValues(),
 					setvalidator.ValueStringsAre(
 						stringvalidator.LengthAtLeast(1),
 					),
