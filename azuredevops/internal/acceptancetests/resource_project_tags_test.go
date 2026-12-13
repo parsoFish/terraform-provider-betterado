@@ -6,16 +6,23 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // buildTestClient creates an AggregatedClient from environment variables.
@@ -35,6 +42,7 @@ func TestAccProjectTags_basic(t *testing.T) {
 	}
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
 
 	tfNode := "betterado_project_tags.test"
 	resource.Test(t, resource.TestCase{
@@ -81,6 +89,7 @@ func TestAccProjectTags_update(t *testing.T) {
 	}
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
 
 	tfNode := "betterado_project_tags.test"
 	resource.Test(t, resource.TestCase{
@@ -122,6 +131,37 @@ func TestAccProjectTags_update(t *testing.T) {
 	})
 }
 
+// TestAccProjectTags_refusesOtherTags creates the resource on a project that holds a tag the
+// configuration does not name: nothing is written, and the tag is named.
+func TestAccProjectTags_refusesOtherTags(t *testing.T) {
+	testutils.LockSharedObjects(t)
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkProjectTagsDestroyed,
+		Steps: []resource.TestStep{
+			{Config: hclProjectTagsBasic(projectID)},
+			{
+				Config: hclProjectTagsBasic(projectID) + fmt.Sprintf(`
+resource "betterado_project_tags" "other" {
+  project_id = %q
+  tags       = ["tag1"]
+  depends_on = [betterado_project_tags.test]
+}
+`, projectID),
+				ExpectError: regexp.MustCompile(`also\s+has:\s+tag2`),
+			},
+		},
+	})
+}
+
 func TestAccProjectTags_requiresImportError(t *testing.T) {
 	testutils.LockSharedObjects(t)
 	if os.Getenv("TF_ACC") == "" {
@@ -129,6 +169,7 @@ func TestAccProjectTags_requiresImportError(t *testing.T) {
 	}
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
 
 	tfNode := "betterado_project_tags.test"
 	resource.Test(t, resource.TestCase{
@@ -153,6 +194,53 @@ func TestAccProjectTags_requiresImportError(t *testing.T) {
 				),
 			},
 		},
+	})
+}
+
+// projectTagsTestNames are the tags the project tags tests set on the fixture project.
+var projectTagsTestNames = []string{"tag1", "tag2", "tag3", "alpha", "beta"}
+
+// clearProjectTagsTestNames removes the tests' own tags from the fixture project, now and when
+// the test ends, so that a run that was killed or failed does not fail every later one. A tag
+// of any other name is not the tests' to remove: it fails the test, which names it.
+func clearProjectTagsTestNames(t *testing.T, projectID string) {
+	t.Helper()
+	const prefix = "Microsoft.TeamFoundation.Project.Tag."
+	id, err := uuid.Parse(projectID)
+	if err != nil {
+		t.Fatalf("parsing the project id: %v", err)
+	}
+	clients, err := buildTestClient()
+	if err != nil {
+		t.Fatalf("build client: %v", err)
+	}
+	clearTags := func() error {
+		return retry.Until(context.Background(), retry.Options{
+			What: "the fixture project to hold no test tag", Interval: 2 * time.Second, Stable: 2,
+		}, func(ctx context.Context) (bool, error) {
+			props, err := clients.CoreClient.GetProjectProperties(ctx, core.GetProjectPropertiesArgs{ProjectId: &id, Keys: &[]string{prefix + "*"}})
+			if err != nil || props == nil || len(*props) == 0 {
+				return err == nil, err
+			}
+			ops := []webapi.JsonPatchOperation{}
+			for _, p := range *props {
+				name := strings.TrimPrefix(*p.Name, prefix)
+				if !slices.Contains(projectTagsTestNames, name) {
+					return false, fmt.Errorf("the fixture project has the tag %q, which no test sets", name)
+				}
+				t.Logf("removing the tag %q an earlier test left on the fixture project", name)
+				ops = append(ops, webapi.JsonPatchOperation{Op: &webapi.OperationValues.Remove, Path: converter.String("/" + *p.Name)})
+			}
+			return false, clients.CoreClient.SetProjectProperties(ctx, core.SetProjectPropertiesArgs{ProjectId: &id, PatchDocument: &ops})
+		})
+	}
+	if err := clearTags(); err != nil {
+		t.Fatalf("clearing the fixture project's test tags: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := clearTags(); err != nil {
+			t.Errorf("clearing the fixture project's test tags: %v", err)
+		}
 	})
 }
 

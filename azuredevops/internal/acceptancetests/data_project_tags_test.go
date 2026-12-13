@@ -21,6 +21,7 @@ func TestAccProjectTagsDataSource_basic(t *testing.T) {
 	}
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
+	clearProjectTagsTestNames(t, projectID)
 	dataNode := "data.betterado_project_tags.test"
 
 	resource.Test(t, resource.TestCase{
