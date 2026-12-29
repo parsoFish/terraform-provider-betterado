@@ -104,7 +104,7 @@ func TestReleaseDefinitionProject_nameAndIDAreOneProject(t *testing.T) {
 // TestReleaseDefinitionProject_anotherProjectReplaces: a different project still replaces, also one that does not exist
 // yet; a lookup that fails stops the plan, as a replacement cannot be undone.
 func TestReleaseDefinitionProject_anotherProjectReplaces(t *testing.T) {
-	for _, project := range []any{"Contoso", "Nowhere", "22222222-2222-2222-2222-222222222222", upgradetest.Unknown} {
+	for _, project := range []any{"Contoso", "Nowhere", "22222222-2222-2222-2222-222222222222"} {
 		_, s := releaseDefinitionLifecycleImported(t)
 		plan := s.Plan(releaseDefinitionLifecycleConfig(releaseDefinitionLifecycleProject(project)))
 		require.Empty(t, plan.Errors)
@@ -115,4 +115,21 @@ func TestReleaseDefinitionProject_anotherProjectReplaces(t *testing.T) {
 	plan := s.Plan(releaseDefinitionLifecycleConfig(releaseDefinitionLifecycleProject("Fabrikam")))
 	require.Len(t, plan.Errors, 1)
 	assert.Contains(t, plan.Errors[0], "Fabrikam")
+}
+
+// TestReleaseDefinitionProject_unknownWhenPlanning: a project_id that is not known yet (from a data source that waits for
+// another resource) does not replace a definition in which nothing else changes; with another change it does, as it may
+// turn out to be another project.
+func TestReleaseDefinitionProject_unknownWhenPlanning(t *testing.T) {
+	unknown := releaseDefinitionLifecycleProject(upgradetest.Unknown)
+	_, s := releaseDefinitionLifecycleImported(t)
+	plan := s.Plan(releaseDefinitionLifecycleConfig(unknown))
+	assert.True(t, plan.Empty(), "%s", plan)
+	assert.Empty(t, plan.Warnings)
+
+	plan = s.Plan(releaseDefinitionLifecycleConfig(unknown, releaseDefinitionLifecycleDescribe("changed")))
+	require.Empty(t, plan.Errors)
+	assert.Equal(t, []string{"project_id"}, plan.RequiresReplace)
+	require.Len(t, plan.Warnings, 1)
+	assert.Contains(t, plan.Warnings[0], "are lost")
 }

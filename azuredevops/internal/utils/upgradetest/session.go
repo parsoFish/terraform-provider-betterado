@@ -80,6 +80,20 @@ func (s *Session) Plan(config map[string]any) Result {
 	return s.last
 }
 
+// Resolve plans again once the values that were Unknown in the last plan are known, as Terraform does during the apply. A
+// known value of the last plan that is another one now is an error, as in Terraform core.
+func (s *Session) Resolve(config map[string]any) Result {
+	s.h.t.Helper()
+	first := s.last.Planned
+	s.Plan(config)
+	if len(s.last.Errors) == 0 {
+		for _, p := range inconsistencies("", first, s.last.Planned) {
+			s.last.Errors = append(s.last.Errors, "Provider produced inconsistent final plan: "+p)
+		}
+	}
+	return s.last
+}
+
 // Apply applies the last plan, without a refresh, as `terraform apply` does once the plan is confirmed. A result that
 // differs from a known planned value is an error, as in Terraform core.
 func (s *Session) Apply() Result {

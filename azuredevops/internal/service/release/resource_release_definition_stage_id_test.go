@@ -10,14 +10,32 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/upgradetest"
 )
+
+func releaseDefinitionStageWithSecret(name any, rank int) map[string]any {
+	return map[string]any{"name": name, "rank": rank, "variables": map[string]any{"TOKEN": map[string]any{"is_secret": true}}}
+}
+
+// releaseDefinitionTwoStages is an imported definition with the stages QA (31) and Prod (32), each with a secret TOKEN.
+func releaseDefinitionTwoStages(t *testing.T) (*releaseDefinitionLifecycleFake, *upgradetest.Session) {
+	t.Helper()
+	f, s := newReleaseDefinitionLifecycle(t)
+	env := func(id, rank int, name, secret string) releaseapi.ReleaseDefinitionEnvironment {
+		return releaseapi.ReleaseDefinitionEnvironment{
+			Id: &id, Rank: &rank, Name: &name,
+			Variables: &map[string]releaseapi.ConfigurationVariableValue{"TOKEN": {Value: &secret, IsSecret: converter.Bool(true)}},
+		}
+	}
+	f.stored.Environments = &[]releaseapi.ReleaseDefinitionEnvironment{env(31, 1, "QA", "qa"), env(32, 2, "Prod", "prod")}
+	require.Empty(t, s.Import(releaseDefinitionLifecycleImportID).Errors)
+	return f, s
+}
 
 // TestReleaseDefinitionUpdate_stagesKeepTheirIDs: a save sends each stage with the id it has on the service, matched by
 // name, so its stored secrets, permissions and history stay with it when stages are reordered, added or renamed.
 func TestReleaseDefinitionUpdate_stagesKeepTheirIDs(t *testing.T) {
-	stage := func(name string, rank int) map[string]any {
-		return map[string]any{"name": name, "rank": rank, "variables": map[string]any{"TOKEN": map[string]any{"is_secret": true}}}
-	}
+	stage := releaseDefinitionStageWithSecret
 	for name, tc := range map[string]struct {
 		stages  []any
 		sent    []any             // the ids sent, nil for none
@@ -28,19 +46,13 @@ func TestReleaseDefinitionUpdate_stagesKeepTheirIDs(t *testing.T) {
 		"one added in front":   {[]any{stage("Dev", 1), stage("QA", 2), stage("Prod", 3)}, []any{nil, 31.0, 32.0}, map[string]string{"QA": "qa", "Prod": "prod", "Dev": ""}},
 		"one removed":          {[]any{stage("Prod", 1)}, []any{32.0}, map[string]string{"Prod": "prod"}},
 		"renamed":              {[]any{stage("QA", 1), stage("Live", 2)}, []any{31.0, 32.0}, map[string]string{"QA": "qa", "Live": "prod"}},
-		"replaced and moved":   {[]any{stage("Prod", 1), stage("Live", 2)}, []any{32.0, nil}, map[string]string{"Prod": "prod", "Live": ""}},
+		"renamed and moved":    {[]any{stage("Prod", 1), stage("Live", 2)}, []any{32.0, 31.0}, map[string]string{"Prod": "prod", "Live": "qa"}},
+		"all renamed":          {[]any{stage("Live", 1), stage("Test", 2)}, []any{nil, nil}, map[string]string{"Live": "", "Test": ""}},
+		"renamed and added":    {[]any{stage("QA", 1), stage("Live", 2), stage("DR", 3)}, []any{31.0, nil, nil}, map[string]string{"QA": "qa", "Live": "", "DR": ""}},
 		"removed and replaced": {[]any{stage("Live", 1)}, []any{nil}, map[string]string{"Live": ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f, s := newReleaseDefinitionLifecycle(t)
-			env := func(id, rank int, name, secret string) releaseapi.ReleaseDefinitionEnvironment {
-				return releaseapi.ReleaseDefinitionEnvironment{
-					Id: &id, Rank: &rank, Name: &name,
-					Variables: &map[string]releaseapi.ConfigurationVariableValue{"TOKEN": {Value: &secret, IsSecret: converter.Bool(true)}},
-				}
-			}
-			f.stored.Environments = &[]releaseapi.ReleaseDefinitionEnvironment{env(31, 1, "QA", "qa"), env(32, 2, "Prod", "prod")}
-			require.Empty(t, s.Import(releaseDefinitionLifecycleImportID).Errors)
+			f, s := releaseDefinitionTwoStages(t)
 			config := releaseDefinitionLifecycleConfig(releaseDefinitionLifecycleDescribe("changed"), func(config, _, _ map[string]any) {
 				config["stages"] = tc.stages
 				delete(config, "artifact")
@@ -59,6 +71,46 @@ func TestReleaseDefinitionUpdate_stagesKeepTheirIDs(t *testing.T) {
 			}
 			settled := s.Plan(config)
 			assert.True(t, settled.Empty(), "%s", settled)
+		})
+	}
+}
+
+// TestReleaseDefinitionPlan_unknownStageName: a stage name that is not known when planning can turn out to be a kept, a
+// renamed or a new stage, so no id is planned that the final plan could contradict, and no secret is called new or lost.
+func TestReleaseDefinitionPlan_unknownStageName(t *testing.T) {
+	for name, tc := range map[string]struct {
+		first string // the name of the other stage
+		final string // what the unknown name turns out to be
+		sent  []any
+	}{
+		"a rename":                   {"QA", "Live", []any{31.0, 32.0}},
+		"the name it has":            {"QA", "Prod", []any{31.0, 32.0}},
+		"moved":                      {"Prod", "QA", []any{32.0, 31.0}},
+		"the other stage renamed":    {"Live", "Prod", []any{31.0, 32.0}},
+		"both renamed, no telling":   {"Live", "Test", []any{nil, nil}},
+		"the other renamed, swapped": {"Live", "QA", []any{32.0, 31.0}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, s := releaseDefinitionTwoStages(t)
+			config := func(second any) map[string]any {
+				return releaseDefinitionLifecycleConfig(releaseDefinitionLifecycleDescribe("changed"), func(config, _, _ map[string]any) {
+					config["stages"] = []any{releaseDefinitionStageWithSecret(tc.first, 1), releaseDefinitionStageWithSecret(second, 2)}
+					delete(config, "artifact")
+				})
+			}
+			plan := s.Plan(config(upgradetest.Unknown))
+			require.Empty(t, plan.Errors)
+			require.Len(t, plan.Warnings, 1)
+			assert.Contains(t, plan.Warnings[0], "Secret variables will be saved without a value: ")
+			assert.Contains(t, plan.Warnings[0], "TOKEN (stage 2, whose name is not known yet)")
+
+			require.Empty(t, s.Resolve(config(tc.final)).Errors)
+			require.Empty(t, s.Apply().Errors)
+			var ids []any
+			for _, env := range releaseDefinitionLifecycleLastSent(t, f)["environments"].([]any) {
+				ids = append(ids, env.(map[string]any)["id"])
+			}
+			assert.Equal(t, tc.sent, ids)
 		})
 	}
 }

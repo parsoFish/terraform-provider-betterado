@@ -41,12 +41,20 @@ func (r *releaseDefinitionFrameworkResource) ModifyPlan(ctx context.Context, req
 		return
 	}
 
-	// project_id may name the project of the state in another way. That is a change of the state only: the plan has
-	// to show it, because project_id is the configured value, but it neither replaces nor, alone, saves anything.
+	// project_id may name the project of the state in another way. That is a change of the state only: it neither
+	// replaces nor, alone, saves anything. The plan shows it once, so that the state takes the configured value
+	// and the plans after it need no lookup.
 	plan := req.Plan.Raw
 	planned, plannedKnown := releaseDefinitionProjectOf(plan)
 	prior, _ := releaseDefinitionProjectOf(req.State.Raw)
-	if !plannedKnown { // it may turn out to be another project
+	if !plannedKnown {
+		// A value that is not known yet is no reason by itself to replace the definition, which would delete its
+		// secrets: with nothing else to change it is planned as the prior one, and a change shows in the next plan.
+		if planIsNoOp(plan, req.State.Raw) {
+			resp.Plan.Raw = req.State.Raw.Copy()
+			return
+		}
+		// Something else changes, and it may turn out to be another project.
 		resp.RequiresReplace = append(resp.RequiresReplace, path.Root("project_id"))
 		resp.Diagnostics.Append(releaseDefinitionWarnVariables(ctx, req, true)...)
 		return
@@ -97,17 +105,14 @@ func releaseDefinitionPlanStageIDs(ctx context.Context, req resource.ModifyPlanR
 	if diags.HasError() || planned.IsUnknown() {
 		return diags
 	}
-	names, ids := releaseDefinitionStageNamesAndIDs(planned)
+	names, _ := releaseDefinitionStageNamesAndIDs(planned)
 	priorNames, priorIDs := releaseDefinitionStageNamesAndIDs(prior)
 	for i := range names {
-		id := types.Int64Unknown()
+		id := types.Int64Unknown() // also for a name that is not known yet: the final plan may pair it with any stage
 		if stage, ok := planned.Elements()[i].(types.Object); !ok || stage.IsUnknown() {
 			continue
 		}
 		if at := releaseDefinitionPriorStage(names, priorNames, i); at >= 0 {
-			if priorIDs[at] == ids[i] {
-				continue
-			}
 			id = types.Int64Value(priorIDs[at])
 		}
 		diags.Append(resp.Plan.SetAttribute(ctx, path.Root("stages").AtListIndex(i).AtName("id"), id)...)

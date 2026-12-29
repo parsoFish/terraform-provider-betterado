@@ -34,6 +34,13 @@ variable, so `terraform plan -generate-config-out` leaves it out of all of
 them. For a variable that is not a secret this means an empty string: put the
 values back before applying. The plan names each variable it would empty.
 
+~> **Note on renaming stages:** An update keeps the ID of each stage, and with
+it the stage's permissions, by name. When exactly one stage name is new and one
+is gone, that is taken as a rename. Removing one stage and adding another in the
+same update looks the same, so the new stage inherits the ID, secrets and
+permissions of the old one: use two updates to avoid that. When more names
+change at once, the stages with new names are saved as new ones.
+
 ## Example Usage
 
 ```terraform

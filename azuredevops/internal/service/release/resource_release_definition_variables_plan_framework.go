@@ -3,6 +3,7 @@ package release
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -12,18 +13,22 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// releaseDefinitionVariableScope is one set of variables: those of the definition (stage is "") or of a stage.
+// releaseDefinitionVariableScope is one set of variables: those of the definition (number is 0) or of a stage.
 type releaseDefinitionVariableScope struct {
-	stage string
-	vars  map[string]variableValueModel
+	stage  types.String
+	number int // of the stage, from 1; 0 for the definition
+	vars   map[string]variableValueModel
 }
 
 // label names a variable of the scope in a message.
 func (s releaseDefinitionVariableScope) label(name string) string {
-	if s.stage == "" {
+	switch {
+	case s.number == 0:
 		return name
+	case s.stage.IsUnknown():
+		return fmt.Sprintf("%s (stage %d, whose name is not known yet)", name, s.number)
 	}
-	return fmt.Sprintf("%s (stage %q)", name, s.stage)
+	return fmt.Sprintf("%s (stage %q)", name, s.stage.ValueString())
 }
 
 // attributeGetter is what a plan, a state and a configuration have in common.
@@ -41,12 +46,10 @@ func releaseDefinitionVariableScopes(ctx context.Context, from attributeGetter) 
 		return nil, diags
 	}
 	scopes := []releaseDefinitionVariableScope{{vars: releaseDefinitionVariableModels(vars)}}
-	for _, v := range stages.Elements() {
-		var scope releaseDefinitionVariableScope
+	names, _ := releaseDefinitionStageNamesAndIDs(stages)
+	for i, v := range stages.Elements() {
+		scope := releaseDefinitionVariableScope{stage: names[i], number: i + 1}
 		if stage, ok := v.(types.Object); ok {
-			if name, ok := stage.Attributes()["name"].(types.String); ok {
-				scope.stage = name.ValueString()
-			}
 			if stageVars, ok := stage.Attributes()["variables"].(types.Map); ok {
 				scope.vars = releaseDefinitionVariableModels(stageVars)
 			}
@@ -64,7 +67,7 @@ func releaseDefinitionPriorScope(planned, prior []releaseDefinitionVariableScope
 	if i == 0 {
 		return prior[0], true
 	}
-	stages := func(scopes []releaseDefinitionVariableScope) (names []string) {
+	stages := func(scopes []releaseDefinitionVariableScope) (names []types.String) {
 		for _, s := range scopes[1:] {
 			names = append(names, s.stage)
 		}
@@ -95,8 +98,9 @@ func releaseDefinitionWarnVariables(ctx context.Context, req resource.ModifyPlan
 	}
 
 	var notStored, wasPlain, wasKnown, unknown, emptied []string
+	unknownStage := slices.ContainsFunc(planned, func(s releaseDefinitionVariableScope) bool { return s.stage.IsUnknown() })
 	for i, scope := range planned {
-		before, _ := releaseDefinitionPriorScope(planned, prior, i)
+		before, found := releaseDefinitionPriorScope(planned, prior, i)
 		for name, v := range scope.vars {
 			if v.Value.IsUnknown() || v.IsSecret.IsUnknown() || v.Value.ValueString() != "" {
 				continue
@@ -104,6 +108,8 @@ func releaseDefinitionWarnVariables(ctx context.Context, req resource.ModifyPlan
 			was, existed := before.vars[name]
 			label := scope.label(name)
 			switch {
+			case v.IsSecret.ValueBool() && !isNew && !found && unknownStage: // it may be a stage there is, renamed
+				unknown = append(unknown, label)
 			case v.IsSecret.ValueBool() && (isNew || !existed):
 				notStored = append(notStored, label)
 			case v.IsSecret.ValueBool() && !was.IsSecret.ValueBool():
@@ -126,7 +132,7 @@ func releaseDefinitionWarnVariables(ctx context.Context, req resource.ModifyPlan
 			diags.AddWarning(summary, fmt.Sprintf(detail, strings.Join(names, ", ")))
 		}
 	}
-	lost := "These secret variables are new and the configuration sets no `value` for them, so they have no stored secret: %s. Set `value` for each of them."
+	lost := "These secret variables are new, or in a stage that is saved as a new one, and the configuration sets no `value` for them, so they have no stored secret: %s. Set `value` for each of them."
 	if isNew && len(prior) > 0 {
 		lost = "The release definition is replaced by a new one, which has no stored secret. The secrets of these variables are lost, " +
 			"because Terraform has no `value` for them: %s. Set `value` for each of them before applying."
