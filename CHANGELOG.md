@@ -9,6 +9,14 @@ is the date of its tag, shown on the
 [releases page](https://github.com/parsoFish/terraform-provider-betterado/releases). Headings
 of versions published before this rule keep the date they were written with.
 
+## [Unreleased]
+
+The `betterado_release_definition` fixes below were unit tested against a fake of the Azure DevOps API. They have not been verified against a live organisation.
+
+### Fixed
+
+* `betterado_release_definition`: an edit made in the portal to the value of a variable that is not a secret now shows in the plan, for pipeline and stage variables. Before, the value in state was kept for every variable, so the edit was hidden and the next save undid it. The first plan after upgrading can therefore show differences that were already there. The value of a secret is still kept from state, but no longer when the variable was plain before it became secret in the portal, because its value is then not known.
+
 ## [3.0.0]
 
 The API parity release, and the completed package: nothing in it is promised for a later version. Every area of the Azure DevOps API was compared with the provider from source, and each item found was implemented, shown not to be a gap, ruled out of scope or recorded as blocked. The provider goes from 141 resources and 60 data sources in 2.0.2 to 296 resources and 520 data sources. Every served type has a generated documentation page and an example that validates on its own. Coverage per area is in [`docs/gap-registry.md`](./docs/gap-registry.md); the item-level record of an area, with the test that covers each item, is `docs/<area>-parity.md`. Releases now carry the registry manifest, so the Terraform Registry lists the provider with protocol 6.0 (earlier versions were listed as 5.0).
