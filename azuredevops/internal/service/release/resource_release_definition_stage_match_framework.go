@@ -9,24 +9,43 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// releaseDefinitionPriorStage finds the prior stage that the planned stage at index i is: the one of the same name, or,
-// when no stage was added or removed, the one at the same place whose name is gone from the plan (a renamed stage).
-// It returns -1 for a new stage, and when it cannot tell.
-func releaseDefinitionPriorStage(planned, prior []string, i int) int {
-	if at := releaseDefinitionOnlyIndex(prior, planned[i]); at >= 0 {
+// releaseDefinitionPriorStage finds the prior stage that the planned stage at index i is: the one of the same name, or
+// the one it was renamed from, wherever it is in the list. A rename is seen only when the planned stage is the only one
+// with a new name and only one prior name is gone; removing a stage while adding another looks the same.
+// It returns -1 for a new stage and when it cannot tell, as with a name that is not known yet.
+func releaseDefinitionPriorStage(planned, prior []types.String, i int) int {
+	if planned[i].IsUnknown() {
+		return -1
+	}
+	if slices.Contains(prior, planned[i]) {
 		if releaseDefinitionOnlyIndex(planned, planned[i]) == i {
-			return at
+			return releaseDefinitionOnlyIndex(prior, planned[i])
 		}
 		return -1
 	}
-	if len(planned) == len(prior) && !slices.Contains(prior, planned[i]) && !slices.Contains(planned, prior[i]) {
-		return i
+	if slices.ContainsFunc(planned, types.String.IsUnknown) {
+		return -1
 	}
-	return -1
+	gone := -1
+	for at, name := range prior {
+		if slices.Contains(planned, name) {
+			continue
+		}
+		if gone >= 0 {
+			return -1
+		}
+		gone = at
+	}
+	for at, name := range planned {
+		if at != i && !slices.Contains(prior, name) {
+			return -1
+		}
+	}
+	return gone
 }
 
 // releaseDefinitionOnlyIndex is the index of the one element equal to name, -1 when there is none or more than one.
-func releaseDefinitionOnlyIndex(names []string, name string) int {
+func releaseDefinitionOnlyIndex(names []types.String, name types.String) int {
 	at := slices.Index(names, name)
 	if at >= 0 && slices.Contains(names[at+1:], name) {
 		return -1
@@ -35,15 +54,15 @@ func releaseDefinitionOnlyIndex(names []string, name string) int {
 }
 
 // releaseDefinitionStageNamesAndIDs lists the name and the id of each stage; 0 for an id that is not known.
-func releaseDefinitionStageNamesAndIDs(stages types.List) (names []string, ids []int64) {
+func releaseDefinitionStageNamesAndIDs(stages types.List) (names []types.String, ids []int64) {
 	for _, v := range stages.Elements() {
-		var name types.String
+		name := types.StringUnknown() // of a stage that is not known at all
 		var id types.Int64
-		if stage, ok := v.(types.Object); ok {
+		if stage, ok := v.(types.Object); ok && !stage.IsUnknown() {
 			name, _ = stage.Attributes()["name"].(types.String)
 			id, _ = stage.Attributes()["id"].(types.Int64)
 		}
-		names = append(names, name.ValueString())
+		names = append(names, name)
 		ids = append(ids, id.ValueInt64())
 	}
 	return names, ids
@@ -55,8 +74,10 @@ func releaseDefinitionSetStageIDs(envs, live *[]releaseapi.ReleaseDefinitionEnvi
 	if envs == nil || live == nil {
 		return
 	}
-	name := func(env releaseapi.ReleaseDefinitionEnvironment) string { return converter.ToString(env.Name, "") }
-	var planned, liveNames []string
+	name := func(env releaseapi.ReleaseDefinitionEnvironment) types.String {
+		return types.StringValue(converter.ToString(env.Name, ""))
+	}
+	var planned, liveNames []types.String
 	for _, env := range *envs {
 		planned = append(planned, name(env))
 	}
@@ -76,7 +97,7 @@ func releaseDefinitionSetStageIDs(envs, live *[]releaseapi.ReleaseDefinitionEnvi
 			continue
 		}
 		for _, l := range *live {
-			if l.Id != nil && int64(*l.Id) == stateIDs[at] && name(l) == stateNames[at] {
+			if l.Id != nil && int64(*l.Id) == stateIDs[at] && name(l).Equal(stateNames[at]) {
 				env.Id = l.Id
 			}
 		}

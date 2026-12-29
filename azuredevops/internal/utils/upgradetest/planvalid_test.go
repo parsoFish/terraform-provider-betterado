@@ -22,11 +22,14 @@ func TestPlanProblems(t *testing.T) {
 		})
 	}
 	unknown := tftypes.UnknownValue
+	none := tftypes.NewValue(typ, nil)
 
-	assert.Empty(t, planProblems(block, obj("a", nil), obj("a", "x")), "a computed attribute is the provider's")
-	assert.Empty(t, planProblems(block, obj("a", nil), obj("a", unknown)))
-	assert.NotEmpty(t, planProblems(block, obj("a", nil), obj("b", nil)), "a configured value must be planned as it is")
-	assert.NotEmpty(t, planProblems(block, obj(unknown, nil), obj("a", nil)), "an unknown configured value cannot be planned as known")
-	assert.NotEmpty(t, planProblems(block, obj("a", nil), obj(unknown, nil)), "a known configured value cannot be planned unknown")
-	assert.Empty(t, planProblems(block, obj(unknown, nil), obj(unknown, nil)))
+	assert.Empty(t, planProblems(block, none, obj("a", nil), obj("a", "x")), "a computed attribute is the provider's")
+	assert.Empty(t, planProblems(block, none, obj("a", nil), obj("a", unknown)))
+	assert.NotEmpty(t, planProblems(block, none, obj("a", nil), obj("b", nil)), "a configured value must be planned as it is")
+	assert.NotEmpty(t, planProblems(block, none, obj(unknown, nil), obj("a", nil)), "an unknown configured value cannot be planned as known")
+	assert.NotEmpty(t, planProblems(block, none, obj("a", nil), obj(unknown, nil)), "a known configured value cannot be planned unknown")
+	assert.Empty(t, planProblems(block, none, obj(unknown, nil), obj(unknown, nil)))
+	assert.Empty(t, planProblems(block, obj("a", nil), obj(unknown, nil), obj("a", nil)), "an unknown configured value can be planned as the prior one")
+	assert.NotEmpty(t, planProblems(block, obj("b", nil), obj(unknown, nil), obj("a", nil)), "but not as another one")
 }

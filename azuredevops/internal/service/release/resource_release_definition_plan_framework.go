@@ -41,17 +41,16 @@ func (r *releaseDefinitionFrameworkResource) ModifyPlan(ctx context.Context, req
 		return
 	}
 
-	// project_id may name the project of the state in another way. That is a change of the state only: the plan has
-	// to show it, because project_id is the configured value, but it neither replaces nor, alone, saves anything.
+	// project_id may name the project of the state in another way. That is a change of the state only: it neither
+	// replaces nor, alone, saves anything. The plan shows it once, so that the state takes the configured value
+	// and the plans after it need no lookup.
 	plan := req.Plan.Raw
 	planned, plannedKnown := releaseDefinitionProjectOf(plan)
 	prior, _ := releaseDefinitionProjectOf(req.State.Raw)
-	if !plannedKnown { // it may turn out to be another project
-		resp.RequiresReplace = append(resp.RequiresReplace, path.Root("project_id"))
-		resp.Diagnostics.Append(releaseDefinitionWarnVariables(ctx, req, true)...)
-		return
-	}
-	if planned != prior {
+	// A project that is not known yet never replaces: that would delete the definition and its secrets for what is most
+	// likely the same project. If it does turn out to be another one, the final plan replaces, and Terraform stops the
+	// apply because that is not what was planned, before anything was sent.
+	if plannedKnown && planned != prior {
 		same, err := r.sameProject(ctx, planned, prior)
 		if err != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Cannot tell whether the project changed",
@@ -81,7 +80,10 @@ func (r *releaseDefinitionFrameworkResource) ModifyPlan(ctx context.Context, req
 	// On any real change, leave the plan untouched so server-(re)assigned
 	// computed values are accepted at apply.
 	if planIsNoOp(plan, req.State.Raw) {
-		resp.Plan.Raw = releaseDefinitionWithProject(req.State.Raw, planned)
+		resp.Plan.Raw = req.State.Raw.Copy()
+		if plannedKnown {
+			resp.Plan.Raw = releaseDefinitionWithProject(resp.Plan.Raw, planned)
+		}
 		return
 	}
 	resp.Diagnostics.Append(releaseDefinitionPlanStageIDs(ctx, req, resp)...)
@@ -97,17 +99,14 @@ func releaseDefinitionPlanStageIDs(ctx context.Context, req resource.ModifyPlanR
 	if diags.HasError() || planned.IsUnknown() {
 		return diags
 	}
-	names, ids := releaseDefinitionStageNamesAndIDs(planned)
+	names, _ := releaseDefinitionStageNamesAndIDs(planned)
 	priorNames, priorIDs := releaseDefinitionStageNamesAndIDs(prior)
 	for i := range names {
-		id := types.Int64Unknown()
+		id := types.Int64Unknown() // also for a name that is not known yet: the final plan may pair it with any stage
 		if stage, ok := planned.Elements()[i].(types.Object); !ok || stage.IsUnknown() {
 			continue
 		}
 		if at := releaseDefinitionPriorStage(names, priorNames, i); at >= 0 {
-			if priorIDs[at] == ids[i] {
-				continue
-			}
 			id = types.Int64Value(priorIDs[at])
 		}
 		diags.Append(resp.Plan.SetAttribute(ctx, path.Root("stages").AtListIndex(i).AtName("id"), id)...)
