@@ -11,7 +11,7 @@ of versions published before this rule keep the date they were written with.
 
 ## [3.0.1]
 
-The `betterado_release_definition` fixes below were unit tested against a fake of the Azure DevOps API. Except where an entry says so, they have not been verified against a live organisation.
+Fixes for importing and updating `betterado_release_definition`, which could lose secrets, stage identity, artifact versions and portal edits, and a Go and dependency update that clears known vulnerabilities. Upgrade before importing an existing release pipeline. Each fix was unit tested against a fake of the Azure DevOps API. The acceptance tests of release definitions and their stage templates also passed against a live organisation, including an import followed by an update, but they do not exercise every case described below.
 
 ### Fixed
 

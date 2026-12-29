@@ -17,7 +17,7 @@ Importing only reads the pipeline. The risk is the first apply that changes some
 
 Use 3.0.1 or later, and set `version` in step 2 to at least that. With 3.0.0, follow every step below in full.
 
-Try the steps on a copy of a pipeline first. The behaviour of both was read from the provider's code and checked with Terraform 1.16.1 against a local stand-in for the Azure DevOps API. After 3.0.0, an import followed by an update was also checked against a live organisation.
+Try the steps on a copy of a pipeline first. The behaviour of both was read from the provider's code and checked with Terraform 1.16.1 against a local stand-in for the Azure DevOps API. For 3.0.1, an import followed by an update was also checked against a live organisation.
 
 ## 1. Before you start
 
