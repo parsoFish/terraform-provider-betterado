@@ -68,6 +68,30 @@ func releaseDefinitionStageNamesAndIDs(stages types.List) (names []types.String,
 	return names, ids
 }
 
+// releaseDefinitionWithTriggerIDs returns the stages with the ids of the definition and of the stage on each of their
+// triggers, as the service holds them. It fills them in only for a new stage: from a stage sent with its id, it drops a
+// trigger sent without them. A stage id that the configuration sets is kept.
+func releaseDefinitionWithTriggerIDs(envs *[]releaseapi.ReleaseDefinitionEnvironment, defID int) *[]releaseapi.ReleaseDefinitionEnvironment {
+	if envs == nil {
+		return nil
+	}
+	result := slices.Clone(*envs)
+	for i, env := range result {
+		if env.EnvironmentTriggers == nil {
+			continue
+		}
+		triggers := slices.Clone(*env.EnvironmentTriggers)
+		for t := range triggers {
+			triggers[t].ReleaseDefinitionId = &defID
+			if converter.ToInt(triggers[t].DefinitionEnvironmentId, 0) == 0 {
+				triggers[t].DefinitionEnvironmentId = env.Id
+			}
+		}
+		result[i].EnvironmentTriggers = &triggers
+	}
+	return &result
+}
+
 // releaseDefinitionSetStageIDs gives each stage about to be saved the id it has on the service. A stage sent without one
 // may be taken for a new stage, without the stored secrets, permissions and history of the one it replaces.
 func releaseDefinitionSetStageIDs(envs, live *[]releaseapi.ReleaseDefinitionEnvironment, state types.List) {

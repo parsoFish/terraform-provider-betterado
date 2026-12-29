@@ -10,14 +10,14 @@ Importing only reads the pipeline. The risk is the first apply that changes some
 
 | | 3.0.0 | After 3.0.0 |
 |---|---|---|
-| **Secret variables** without a value in your configuration | Sent as an empty string. The plan says nothing. | Sent without a value. The plan names them. Whether Azure DevOps then keeps the stored secret **has not been confirmed**. |
+| **Secret variables** without a value in your configuration | Sent as an empty string. The plan says nothing. | Sent without a value. The plan names them. Azure DevOps kept the stored secret in a [live check](#6-add-the-secret-values). |
 | **Plain variables** without a value, as in generated configuration | Emptied. | Emptied. The plan names them. |
 | **An artifact's default version** | Dropped. The plan says nothing. | Kept, unless the artifact is pointed at another source. |
 | **Stage IDs** | Not sent, so stages may be taken for new ones. | Sent, matched by stage name. |
 
 "After 3.0.0" means the first release after 3.0.0. Check that it is in the [changelog](https://github.com/parsoFish/terraform-provider-betterado/blob/main/CHANGELOG.md) under a version number, and set `version` in step 2 to at least that one. With 3.0.0, follow every step below in full.
 
-Try the steps on a copy of a pipeline first. The behaviour of both was read from the provider's code and checked with Terraform 1.16.1 against a local stand-in for the Azure DevOps API, not a live organisation.
+Try the steps on a copy of a pipeline first. The behaviour of both was read from the provider's code and checked with Terraform 1.16.1 against a local stand-in for the Azure DevOps API. After 3.0.0, an import followed by an update was also checked against a live organisation.
 
 ## 1. Before you start
 
@@ -124,9 +124,9 @@ Do not apply while it says `1 to change`. An emptied plain variable shows as `va
 Azure DevOps does not return secret values, so after an import the state holds an empty string for each secret. While your configuration has no value either, the two match and **the plan reports no difference**. The next change to anything else in the pipeline, even its description, saves every such secret too:
 
 * **3.0.0** sends `value = ""`, with nothing in the plan. Assume that this erases the stored secret.
-* **Later versions** send no value and warn in the plan, naming each secret. Azure DevOps may keep the stored secret, but this has not been confirmed. Assume that it can be lost.
+* **Later versions** send no value and warn in the plan, naming each secret. In a live check of one pipeline with one stage, Azure DevOps kept both the pipeline's and the stage's stored secret when only the description changed. Renaming or reordering stages was not part of that check.
 
-Neither has been tested against the live service. These do not help in any version:
+What 3.0.0 does has not been tested against the live service. These do not help in any version:
 
 * leaving `value` out, or setting it to `null` or `""`;
 * `ignore_changes = [variables]`: what is in state is sent instead;

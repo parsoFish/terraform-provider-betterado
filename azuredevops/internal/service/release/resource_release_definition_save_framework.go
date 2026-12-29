@@ -47,6 +47,7 @@ func (r *releaseDefinitionFrameworkResource) saveDefinition(ctx context.Context,
 	save := func(live *releaseapi.ReleaseDefinition) (*releaseapi.ReleaseDefinition, error) {
 		def.Artifacts, dropped = releaseDefinitionKeepDefaultVersions(planned, live.Artifacts, state.Artifact)
 		releaseDefinitionSetStageIDs(def.Environments, live.Environments, state.Stages)
+		def.Environments = releaseDefinitionWithTriggerIDs(def.Environments, defID)
 		return rc.UpdateReleaseDefinition(ctx, releaseapi.UpdateReleaseDefinitionArgs{ReleaseDefinition: def, Project: &projectID})
 	}
 

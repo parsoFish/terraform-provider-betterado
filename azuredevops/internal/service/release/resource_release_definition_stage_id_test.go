@@ -75,6 +75,36 @@ func TestReleaseDefinitionUpdate_stagesKeepTheirIDs(t *testing.T) {
 	}
 }
 
+// TestReleaseDefinitionUpdate_keepsStageTriggers: the service fills in the ids of a trigger only for a new stage and drops a
+// trigger without them from a stage it has, so a save that sends the id of a stage sends the ids of its triggers too.
+func TestReleaseDefinitionUpdate_keepsStageTriggers(t *testing.T) {
+	f, s := releaseDefinitionTwoStages(t)
+	config := releaseDefinitionLifecycleConfig(releaseDefinitionLifecycleDescribe("changed"), func(config, _, _ map[string]any) {
+		var stages []any
+		for i, name := range []string{"QA", "Prod", "New"} {
+			stage := releaseDefinitionStageWithSecret(name, i+1)
+			stage["environment_trigger"] = []any{map[string]any{"trigger_type": "rollbackRedeploy"}}
+			stages = append(stages, stage)
+		}
+		config["stages"] = stages
+		delete(config, "artifact")
+	})
+	require.Empty(t, s.Plan(config).Errors)
+	require.Empty(t, s.Apply().Errors)
+
+	sentStageIDs := []any{31.0, 32.0, nil}
+	for i := range 3 {
+		triggers := releaseDefinitionSentStage(t, releaseDefinitionLifecycleLastSent(t, f), i)["environmentTriggers"].([]any)
+		require.Len(t, triggers, 1)
+		assert.Equal(t, 12.0, triggers[0].(map[string]any)["releaseDefinitionId"], "sent for stage %d", i)
+		assert.Equal(t, sentStageIDs[i], triggers[0].(map[string]any)["definitionEnvironmentId"], "sent for stage %d", i)
+		assert.Len(t, *(*f.stored.Environments)[i].EnvironmentTriggers, 1, "stored for stage %d", i)
+		assert.Equal(t, 12, s.StateInt("stages", i, "environment_trigger", 0, "release_definition_id"), "in state for stage %d", i)
+	}
+	settled := s.Plan(config)
+	assert.True(t, settled.Empty(), "%s", settled)
+}
+
 // TestReleaseDefinitionPlan_unknownStageName: a stage name that is not known when planning can turn out to be a kept, a
 // renamed or a new stage, so no id is planned that the final plan could contradict, and no secret is called new or lost.
 func TestReleaseDefinitionPlan_unknownStageName(t *testing.T) {
