@@ -9,6 +9,12 @@ is the date of its tag, shown on the
 [releases page](https://github.com/parsoFish/terraform-provider-betterado/releases). Headings
 of versions published before this rule keep the date they were written with.
 
+## [Unreleased]
+
+### Security
+
+* Built with Go 1.26.12 and updated module dependencies. `govulncheck` reported 31 known vulnerabilities reachable from the 3.0.0 code, in the Go standard library and in modules, and now reports none.
+
 ## [3.0.0]
 
 The API parity release, and the completed package: nothing in it is promised for a later version. Every area of the Azure DevOps API was compared with the provider from source, and each item found was implemented, shown not to be a gap, ruled out of scope or recorded as blocked. The provider goes from 141 resources and 60 data sources in 2.0.2 to 296 resources and 520 data sources. Every served type has a generated documentation page and an example that validates on its own. Coverage per area is in [`docs/gap-registry.md`](./docs/gap-registry.md); the item-level record of an area, with the test that covers each item, is `docs/<area>-parity.md`. Releases now carry the registry manifest, so the Terraform Registry lists the provider with protocol 6.0 (earlier versions were listed as 5.0).
