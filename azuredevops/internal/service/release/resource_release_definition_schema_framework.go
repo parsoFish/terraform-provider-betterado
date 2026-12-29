@@ -27,11 +27,9 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 				MarkdownDescription: "Name of the release definition.",
 			},
 			"project_id": schema.StringAttribute{
-				Required:            true,
-				MarkdownDescription: "UUID of the project that owns this release definition.",
-				PlanModifiers: []planmodifier.String{
-					requiresReplace(),
-				},
+				Required: true,
+				// Another project forces replacement; ModifyPlan decides, as a name and a UUID can be one project.
+				MarkdownDescription: "UUID of the project that owns this release definition. Another project forces a new definition; the name of the same project does not.",
 			},
 			"path": schema.StringAttribute{
 				Optional:            true,
@@ -426,11 +424,13 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 							MarkdownDescription: "Whether this is the primary artifact.",
 						},
 						"definition_reference": schema.MapAttribute{
-							Optional:            true,
-							Computed:            true,
-							PlanModifiers:       []planmodifier.Map{useStateForUnknownMapModifier()},
-							ElementType:         types.StringType,
-							MarkdownDescription: "Key/value pairs describing the artifact source (user-set keys round-trip; API-computed keys are stripped).",
+							Optional:      true,
+							Computed:      true,
+							PlanModifiers: []planmodifier.Map{useStateForUnknownMapModifier()},
+							ElementType:   types.StringType,
+							MarkdownDescription: "Key/value pairs describing the artifact source (user-set keys round-trip; API-computed keys are stripped). " +
+								"The default version of the artifact is set with `defaultVersionType`, `defaultVersionBranch`, `defaultVersionSpecific` and `defaultVersionTags`. " +
+								"When these are not set they do not show in the plan, and an update keeps what the pipeline has, unless the artifact is pointed at another source.",
 						},
 						"is_retained": schema.BoolAttribute{
 							Computed:            true,

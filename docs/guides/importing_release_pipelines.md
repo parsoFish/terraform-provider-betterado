@@ -6,13 +6,18 @@ description: |-
 
 # betterado Provider: Importing Existing Classic Release Pipelines
 
-Importing only reads the pipeline. The risk is the first apply that changes something: the provider then saves the **whole** definition, built from your configuration and state. Three things can be lost in that save:
+Importing only reads the pipeline. The risk is the first apply that changes something: the provider then saves the **whole** definition, built from your configuration and state. What that save can lose depends on the version:
 
-* **Secret variables.** Any secret whose value is not in your configuration is sent as an empty string.
-* **Plain variables.** Generated configuration replaces their values with `null`, which means empty.
-* **An artifact's default version.** The provider neither reads it nor shows it in the plan.
+| | 3.0.0 | After 3.0.0 |
+|---|---|---|
+| **Secret variables** without a value in your configuration | Sent as an empty string. The plan says nothing. | Sent without a value. The plan names them. Azure DevOps kept the stored secret in a [live check](#6-add-the-secret-values). |
+| **Plain variables** without a value, as in generated configuration | Emptied. | Emptied. The plan names them. |
+| **An artifact's default version** | Dropped. The plan says nothing. | Kept, unless the artifact is pointed at another source. |
+| **Stage IDs** | Not sent, so stages may be taken for new ones. | Sent, matched by stage name. |
 
-Try the steps on a copy of a pipeline first. This guide describes provider 3.0.0. The behaviour was read from the provider's code and checked with Terraform 1.16.1 against a local stand-in for the Azure DevOps API, not a live organisation.
+"After 3.0.0" means the first release after 3.0.0. Check that it is in the [changelog](https://github.com/parsoFish/terraform-provider-betterado/blob/main/CHANGELOG.md) under a version number, and set `version` in step 2 to at least that one. With 3.0.0, follow every step below in full.
+
+Try the steps on a copy of a pipeline first. The behaviour of both was read from the provider's code and checked with Terraform 1.16.1 against a local stand-in for the Azure DevOps API. After 3.0.0, an import followed by an update was also checked against a live organisation.
 
 ## 1. Before you start
 
@@ -56,7 +61,7 @@ output "import_id" {
 
 Set the token in `AZDO_PERSONAL_ACCESS_TOKEN`, then run `terraform init` and `terraform apply`. This only reads. If two folders hold a pipeline of the same name, add `path`.
 
-!> **Use the project's ID, not its name.** The provider accepts `MyProject/12` and stores the name. If your configuration has the project's ID, the next plan is to destroy the pipeline and create a new one.
+!> **Use the project's ID, not its name.** 3.0.0 accepts `MyProject/12` and stores the name. If your configuration has the project's ID, the next plan is to destroy the pipeline and create a new one. Later versions store the ID, and do not replace a pipeline because `project_id` is written in the other way.
 
 ## 3. Generate the configuration
 
@@ -84,7 +89,7 @@ Alternatively, write the resource block yourself and run `terraform import bette
 
 | What you see | What to do |
 |---|---|
-| `value = null # sensitive` on a plain variable | Put the real value back. Every variable value is marked sensitive, so Terraform leaves them all out. If you skip this, the apply empties the variable. |
+| `value = null # sensitive` on a plain variable | Put the real value back. Every variable value is marked sensitive, so Terraform leaves them all out. If you skip this, the apply empties the variable. After 3.0.0, the plan warns and names each one. |
 | A variable with `is_secret = true` and no `value` | Leave it for now. See [step 6](#6-add-the-secret-values). |
 | `trigger_conditions` beside `branch_filters`, `tag_filter`, `use_build_definition_branch` and `create_release_on_build_tagging` in a `cd_artifact_trigger` | Keep `trigger_conditions` and delete the other four. They conflict, and only `trigger_conditions` can differ by branch. |
 | Empty lists and maps such as `schedule = []` | Harmless. Leaving a list out keeps what is in state; `[]` says there are none. To remove existing entries later, write `[]` rather than deleting the line. |
@@ -116,13 +121,16 @@ Do not apply while it says `1 to change`. An emptied plain variable shows as `va
 
 ## 6. Add the secret values
 
-Azure DevOps does not return secret values, so after an import the state holds an empty string for each secret. While your configuration has no value either, the two match and **the plan reports no difference**. The next change to anything else in the pipeline, even its description, sends every such secret with `value = ""`. Assume that this erases the stored secret: it has not been tested against the live service.
+Azure DevOps does not return secret values, so after an import the state holds an empty string for each secret. While your configuration has no value either, the two match and **the plan reports no difference**. The next change to anything else in the pipeline, even its description, saves every such secret too:
 
-These do not help:
+* **3.0.0** sends `value = ""`, with nothing in the plan. Assume that this erases the stored secret.
+* **Later versions** send no value and warn in the plan, naming each secret. In a live check of one pipeline with one stage, Azure DevOps kept both the pipeline's and the stage's stored secret when only the description changed. Renaming or reordering stages was not part of that check.
 
-* leaving `value` out, or setting it to `null`: both mean an empty string;
-* `ignore_changes = [variables]`: the empty string in state is sent instead;
-* deleting the variable from the `variables` map: the save then leaves the variable out.
+What 3.0.0 does has not been tested against the live service. These do not help in any version:
+
+* leaving `value` out, or setting it to `null` or `""`;
+* `ignore_changes = [variables]`: what is in state is sent instead;
+* deleting the variable from the `variables` map: the save then leaves the variable out, which deletes it.
 
 Before any other change, give every secret its real value, on the pipeline and on each stage:
 
@@ -142,20 +150,22 @@ variables = {
 }
 ```
 
-Deal with artifact default versions first (see the next section), because this apply saves the whole definition. The plan should show `+ value = (sensitive value)` for each secret. If one is missing from the plan, stop. After applying, `terraform plan` should report no changes.
+With 3.0.0, deal with artifact default versions first (see the next section), because this apply saves the whole definition. The plan should show `+ value = (sensitive value)` for each secret. If one is missing from the plan, or a warning names one, stop. After applying, `terraform plan` should report no changes.
 
 Secret values are stored in plain text in Terraform state, so restrict who can read it.
 
+A pipeline that is **replaced** is a new one, with no stored secret: only the values in your configuration are in it. After 3.0.0, the plan warns about this, but Terraform does not show the warning when you force the replacement with `-replace` or the resource is tainted.
+
 ## What the plan does not show
 
-* **Portal edits to variable values.** The provider keeps the value in state for every variable, secret or not. If somebody changes one in the portal, the plan says nothing and the next save puts the old value back. Change variables in Terraform only.
-* **Artifact default versions.** The `defaultVersionType`, `defaultVersionBranch`, `defaultVersionSpecific` and `defaultVersionTags` keys are dropped when the pipeline is read, so a save leaves them out with no warning. You can set them in `definition_reference` and they will be sent, but every later plan will show them being added again. If an artifact is pinned to a version or branch, test on a copy first.
+* **Portal edits to variable values.** 3.0.0 keeps the value in state for every variable, so an edit made in the portal does not show and the next save undoes it. Later versions show it for plain variables. No version can show it for a secret: change secrets in Terraform only.
+* **Artifact default versions.** These are the `defaultVersionType`, `defaultVersionBranch`, `defaultVersionSpecific` and `defaultVersionTags` keys. 3.0.0 leaves them out of a save with no warning; if you set them in `definition_reference` they are sent, but every later plan shows them being added again. If an artifact is pinned to a version or branch, test on a copy first. Later versions keep what the pipeline has, still without showing it. If you set the keys they are managed, with no repeated difference. If you point the artifact at another project or definition they are dropped, and the apply says so.
 * **Some trigger filters.** For a pull request trigger, only the first set of tags is read, and a save applies it to every target branch. For a container image trigger, only the first tag filter is read. If yours have more, a save changes them.
-* **Stage IDs.** A save does not send them. Whether Azure DevOps keeps the same IDs has not been confirmed. On your copy, compare `stages[*].id` before and after the first change, particularly if you set permissions on individual stages.
+* **Stage IDs.** 3.0.0 does not send them, and whether Azure DevOps then keeps them has not been confirmed. Later versions send each stage's ID, matched by name. A stage counts as renamed, and keeps its ID, when it is the only one with a new name and only one name is gone. If you remove one stage and add another, the new one therefore inherits the ID, secrets and permissions of the old one: do that in two applies. If you rename more than one, they are saved as new stages. On your copy, compare `stages[*].id` before and after the first change, particularly if you set permissions on individual stages.
 
 ## Other things to know
 
-* **Edits in the portal while you apply.** If the pipeline changed after Terraform read it, Azure DevOps rejects the save as an old copy. The provider then fetches the new revision number and saves your configuration once more, overwriting that edit. Agree that nobody edits in the portal, and plan again just before you apply.
+* **Edits in the portal while you apply.** If the pipeline changed after Terraform read it, Azure DevOps rejects the save as an old copy. 3.0.0 then fetches the new revision number and saves your configuration once more, overwriting that edit. Later versions stop with an error that names what changed and save nothing: plan again. Either way, agree that nobody edits in the portal, and plan again just before you apply.
 * **Tags.** Generated configuration lists the pipeline's tags. While `tags` is set, tags added in the portal are removed on the next apply. If you leave `tags` out, the provider keeps the ones that are there.
 * **`rollbackRedeploy` triggers.** Azure DevOps accepts one only on a stage that has already had a successful deployment, and otherwise returns `TF400898`. This matters when you reuse the generated configuration for a new pipeline: add the trigger after the first deployment.
 
@@ -183,7 +193,7 @@ The steps are the same, with these import IDs:
 
 | Resource | Import ID |
 |---|---|
-| `betterado_release_definition` | `projectID/definitionID` |
+| `betterado_release_definition` | `projectID/definitionID` (after 3.0.0, a project name also works) |
 | `betterado_task_group` | `projectID/taskGroupID` (a project name also works, and is resolved to its ID) |
 | `betterado_release_folder` | `projectID/\Folder\Subfolder` |
 

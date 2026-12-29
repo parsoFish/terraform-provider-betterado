@@ -18,6 +18,9 @@ import (
 
 // expandVariablesFramework converts a types.Map (MapNestedAttribute) of variableValueModel into
 // *map[string]releaseapi.ConfigurationVariableValue.
+//
+// A secret whose value is "" is one Terraform does not know (see flattenVariablesFramework). It is sent without a
+// value, as the service itself returns it, never as "", which would replace the stored secret with an empty one.
 func expandVariablesFramework(ctx context.Context, m types.Map) (*map[string]releaseapi.ConfigurationVariableValue, error) {
 	if m.IsNull() || m.IsUnknown() {
 		return nil, nil
@@ -28,22 +31,47 @@ func expandVariablesFramework(ctx context.Context, m types.Map) (*map[string]rel
 	}
 	result := make(map[string]releaseapi.ConfigurationVariableValue, len(models))
 	for name, v := range models {
-		result[name] = releaseapi.ConfigurationVariableValue{
+		variable := releaseapi.ConfigurationVariableValue{
 			Value:         converter.String(v.Value.ValueString()),
 			IsSecret:      converter.Bool(v.IsSecret.ValueBool()),
 			AllowOverride: converter.Bool(v.AllowOverride.ValueBool()),
 		}
+		if v.IsSecret.ValueBool() && v.Value.ValueString() == "" {
+			variable.Value = nil
+		}
+		result[name] = variable
 	}
 	return &result, nil
+}
+
+// releaseDefinitionVariableModels decodes a variables map. An entry that is not known yet is left out.
+func releaseDefinitionVariableModels(vars types.Map) map[string]variableValueModel {
+	models := map[string]variableValueModel{}
+	for name, v := range vars.Elements() {
+		obj, ok := v.(types.Object)
+		if !ok || obj.IsNull() || obj.IsUnknown() {
+			continue
+		}
+		attrs := obj.Attributes()
+		value, okValue := attrs["value"].(types.String)
+		isSecret, okSecret := attrs["is_secret"].(types.Bool)
+		allowOverride, okOverride := attrs["allow_override"].(types.Bool)
+		if okValue && okSecret && okOverride {
+			models[name] = variableValueModel{Value: value, IsSecret: isSecret, AllowOverride: allowOverride}
+		}
+	}
+	return models
 }
 
 // flattenVariablesFramework converts *map[string]releaseapi.ConfigurationVariableValue into a
 // types.Map (MapNestedAttribute).
 //
-// existingVars is the prior/plan-time map (before being overwritten by this call).
-// ADO never returns secret variable values; when is_secret=true and the API returns
-// an empty value, we preserve the existing value from existingVars so the provider
-// does not produce an inconsistent result (was <secret>, now "").
+// The value of a plain variable is the one the service holds, so that an edit made outside
+// Terraform shows in the plan. The service never returns the value of a secret: it is taken from
+// existingVars (the prior state on a read, the plan after a write), and only when the variable was
+// secret there too, because the value of a variable that has since become secret is not known.
+// A secret with no known value is "". Create and Update keep the planned value whatever this
+// returns (mergePlanComputed).
 func flattenVariablesFramework(vars *map[string]releaseapi.ConfigurationVariableValue, existingVars types.Map) (types.Map, diag.Diagnostics) {
 	elemType := types.ObjectType{AttrTypes: variableValueAttrTypes}
 	if vars == nil || len(*vars) == 0 {
@@ -51,50 +79,21 @@ func flattenVariablesFramework(vars *map[string]releaseapi.ConfigurationVariable
 		return empty, d
 	}
 
-	// Build a lookup of existing variable values keyed by variable name.
-	existingValsByName := map[string]string{}
-	if !existingVars.IsNull() && !existingVars.IsUnknown() {
-		for k, v := range existingVars.Elements() {
-			obj, ok := v.(types.Object)
-			if !ok {
-				continue
-			}
-			if valAttr, ok := obj.Attributes()["value"].(types.String); ok && !valAttr.IsNull() && !valAttr.IsUnknown() {
-				existingValsByName[k] = valAttr.ValueString()
-			}
-		}
-	}
-
+	existing := releaseDefinitionVariableModels(existingVars)
 	var diags diag.Diagnostics
 	objs := make(map[string]attr.Value, len(*vars))
 	for name, v := range *vars {
-		apiVal := ""
-		if v.Value != nil {
-			apiVal = *v.Value
-		}
-		isSecret := false
-		if v.IsSecret != nil {
-			isSecret = *v.IsSecret
-		}
-		allowOverride := false
-		if v.AllowOverride != nil {
-			allowOverride = *v.AllowOverride
-		}
-		// The variable `value` attribute is unconditionally Sensitive (write-only):
-		// the configured/planned value is the source of truth and the framework
-		// requires the post-apply value to match the plan EXACTLY. ADO does not
-		// faithfully echo variable values (it returns an empty value for secrets,
-		// and may normalise non-secret values), so always preserve the prior/plan
-		// value when this variable was present in config/state. Fall back to the
-		// API value only when there is no prior value (e.g. import).
-		val := apiVal
-		if existingVal, ok := existingValsByName[name]; ok {
-			val = existingVal
+		isSecret := converter.ToBool(v.IsSecret, false)
+		value := ""
+		if !isSecret {
+			value = converter.ToString(v.Value, "")
+		} else if prior, ok := existing[name]; ok && prior.IsSecret.ValueBool() {
+			value = prior.Value.ValueString()
 		}
 		obj, d := types.ObjectValue(variableValueAttrTypes, map[string]attr.Value{
-			"value":          types.StringValue(val),
+			"value":          types.StringValue(value),
 			"is_secret":      types.BoolValue(isSecret),
-			"allow_override": types.BoolValue(allowOverride),
+			"allow_override": types.BoolValue(converter.ToBool(v.AllowOverride, false)),
 		})
 		diags.Append(d...)
 		objs[name] = obj

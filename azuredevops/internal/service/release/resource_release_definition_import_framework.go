@@ -3,21 +3,37 @@ package release
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
+// ImportState imports a release definition by "<project id or name>/<definition id>". The state then holds
+// the project's ID in the form the service writes it, whatever form was given.
 func (r *releaseDefinitionFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// Import format: "<project_id>/<definition_id>"
-	idx := rdIndexOf(req.ID, "/")
-	if idx < 0 || idx == 0 || idx == len(req.ID)-1 {
+	projectID, definitionID, ok := strings.Cut(req.ID, "/")
+	if !ok || projectID == "" || definitionID == "" {
 		resp.Diagnostics.AddError(
 			"Invalid import ID",
-			fmt.Sprintf("Expected format: <project_id>/<definition_id>, got: %q", req.ID),
+			fmt.Sprintf("Expected format: <project id or name>/<definition id>, got: %q", req.ID),
 		)
 		return
 	}
+	if _, err := strconv.Atoi(definitionID); err != nil {
+		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("The definition id %q is not a number.", definitionID))
+		return
+	}
+	project, err := uuid.Parse(projectID)
+	if err != nil {
+		if project, err = r.projectIDByName(ctx, projectID); err != nil {
+			resp.Diagnostics.AddError("Error resolving the project", err.Error())
+			return
+		}
+	}
+	projectID = project.String()
 
 	// Populate a minimal model with typed null/empty values for every list and
 	// map attribute. The framework requires that all types.List / types.Map
@@ -26,8 +42,8 @@ func (r *releaseDefinitionFrameworkResource) ImportState(ctx context.Context, re
 	// "MISSING TYPE" during the post-import Read. The Read call that follows
 	// ImportState will overwrite these placeholders with real values.
 	model := releaseDefinitionModel{
-		ProjectID:         types.StringValue(req.ID[:idx]),
-		ID:                types.StringValue(req.ID[idx+1:]),
+		ProjectID:         types.StringValue(projectID),
+		ID:                types.StringValue(definitionID),
 		Name:              types.StringValue(""),
 		Path:              types.StringValue(`\`),
 		Description:       types.StringValue(""),

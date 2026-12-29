@@ -52,13 +52,13 @@ func releaseDefinitionApplyArtifactReferenceNames(artifact *releaseapi.Artifact,
 }
 
 // releaseDefinitionFlattenArtifactReferenceNames returns the names of the artifact source references
-// that are visible in definition_reference and have one. The service leaves most names empty
+// that have one, apart from the keys the service adds (existing holds the artifact's prior names). The service leaves most names empty
 // when the definition was written with ids only.
-func releaseDefinitionFlattenArtifactReferenceNames(artifact releaseapi.Artifact) (types.Map, diag.Diagnostics) {
+func releaseDefinitionFlattenArtifactReferenceNames(artifact releaseapi.Artifact, existing map[string]string) (types.Map, diag.Diagnostics) {
 	names := map[string]attr.Value{}
 	if artifact.DefinitionReference != nil {
 		for key, ref := range *artifact.DefinitionReference {
-			if apiComputedArtifactKeys[key] || ref.Name == nil || *ref.Name == "" {
+			if releaseDefinitionHiddenReference(key, existing) || ref.Name == nil || *ref.Name == "" {
 				continue
 			}
 			names[key] = types.StringValue(*ref.Name)

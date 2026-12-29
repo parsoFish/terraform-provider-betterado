@@ -390,7 +390,7 @@ func TestFrameworkReleaseDefinition_expandArtifact(t *testing.T) {
 	}
 
 	// Flatten and assert the computed keys are stripped
-	flatList, diags := flattenArtifactsFramework(&[]releaseapi.Artifact{a})
+	flatList, diags := flattenArtifactsFramework(&[]releaseapi.Artifact{a}, types.ListNull(types.ObjectType{AttrTypes: artifactAttrTypes}))
 	require.False(t, diags.HasError(), "flattenArtifactsFramework: %s", diags)
 	require.False(t, flatList.IsNull())
 

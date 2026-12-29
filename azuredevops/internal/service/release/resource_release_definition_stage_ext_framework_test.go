@@ -237,7 +237,7 @@ func TestReleaseDefinitionStage_flattenEnvironmentTriggerDefinition(t *testing.T
 
 func releaseDefinitionStageParityFlatten(t *testing.T, env releaseapi.ReleaseDefinitionEnvironment, existing types.List) stageModel {
 	t.Helper()
-	list, diags := flattenStagesFramework(context.Background(), []releaseapi.ReleaseDefinitionEnvironment{env}, existing)
+	list, diags := flattenStagesFramework(context.Background(), []releaseapi.ReleaseDefinitionEnvironment{env}, existing, flattenVariablesFramework)
 	require.False(t, diags.HasError(), "%s", diags)
 	var models []stageModel
 	require.False(t, list.ElementsAs(context.Background(), &models, false).HasError())
@@ -448,7 +448,7 @@ func releaseDefinitionStageParityObjectType(t *testing.T) attr.Type {
 
 func releaseDefinitionStageParityObject(t *testing.T, env releaseapi.ReleaseDefinitionEnvironment) types.Object {
 	t.Helper()
-	list, diags := flattenStagesFramework(context.Background(), []releaseapi.ReleaseDefinitionEnvironment{env}, types.ListNull(types.ObjectType{AttrTypes: stageAttrTypes}))
+	list, diags := flattenStagesFramework(context.Background(), []releaseapi.ReleaseDefinitionEnvironment{env}, types.ListNull(types.ObjectType{AttrTypes: stageAttrTypes}), flattenVariablesFramework)
 	require.False(t, diags.HasError(), "%s", diags)
 	return list.Elements()[0].(types.Object)
 }

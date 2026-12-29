@@ -20,6 +20,27 @@ automated. Omitting either block causes a `VS402877` validation error.
 trigger can only be added after the target environment has had at least one
 successful deployment. Adding it to a new environment causes ADO error `TF400898`.
 
+~> **Note on secret variables:** ADO never returns the value of a secret
+variable, so Terraform does not know it after an import, or when `value` is not
+set in the configuration. An update saves the whole definition. It sends such a
+secret without a value, never as an empty string, and the plan names it in a
+warning. ADO kept the stored secret when this was checked live after an import.
+Set `value` for each secret to be certain of what is stored. A definition that is
+replaced starts without any stored secret; a replacement forced with `-replace`
+or by a taint shows no warning about it.
+
+~> **Note on generated configuration:** `value` is sensitive for every
+variable, so `terraform plan -generate-config-out` leaves it out of all of
+them. For a variable that is not a secret this means an empty string: put the
+values back before applying. The plan names each variable it would empty.
+
+~> **Note on renaming stages:** An update keeps the ID of each stage, and with
+it the stage's permissions, by name. When exactly one stage name is new and one
+is gone, that is taken as a rename. Removing one stage and adding another in the
+same update looks the same, so the new stage inherits the ID, secrets and
+permissions of the old one: use two updates to avoid that. When more names
+change at once, the stages with new names are saved as new ones.
+
 ## Example Usage
 
 ```terraform
@@ -110,7 +131,7 @@ variable "build_definition_id" {
 ### Required
 
 - `name` (String) Name of the release definition.
-- `project_id` (String) UUID of the project that owns this release definition.
+- `project_id` (String) UUID of the project that owns this release definition. Another project forces a new definition; the name of the same project does not.
 - `stages` (Attributes List) List of deployment stages (mapped from ADO 'environments'). (see [below for nested schema](#nestedatt--stages))
 
 ### Optional
@@ -671,7 +692,7 @@ Optional:
 
 - `allow_override` (Boolean) Whether the variable can be overridden at release time.
 - `is_secret` (Boolean) Whether the variable is a secret.
-- `value` (String, Sensitive) Variable value. Marked sensitive because secret variables are write-only (ADO never returns secret values on read).
+- `value` (String, Sensitive) Variable value; unset is the same as an empty string. Sensitive for every variable, because ADO never returns the value of a secret.
 
 
 
@@ -684,7 +705,7 @@ Required:
 
 Optional:
 
-- `definition_reference` (Map of String) Key/value pairs describing the artifact source (user-set keys round-trip; API-computed keys are stripped).
+- `definition_reference` (Map of String) Key/value pairs describing the artifact source (user-set keys round-trip; API-computed keys are stripped). The default version of the artifact is set with `defaultVersionType`, `defaultVersionBranch`, `defaultVersionSpecific` and `defaultVersionTags`. When these are not set they do not show in the plan, and an update keeps what the pipeline has, unless the artifact is pointed at another source.
 - `definition_reference_names` (Map of String) Display names of the artifact source references, keyed like `definition_reference` (e.g. `definition`, `project`). Empty when the definition was written with ids only.
 - `is_primary` (Boolean) Whether this is the primary artifact.
 - `type` (String) Artifact type: Build, Git, GitHub, TFVC, PackageManagement, GitHubRelease, AzureContainerRepository, DockerHub or Jenkins (matched case-insensitively by the service).
@@ -813,7 +834,7 @@ Optional:
 
 - `allow_override` (Boolean) Whether the variable can be overridden at release time.
 - `is_secret` (Boolean) Whether the variable is a secret.
-- `value` (String, Sensitive) Variable value. Marked sensitive because secret variables are write-only (ADO never returns secret values on read).
+- `value` (String, Sensitive) Variable value; unset is the same as an empty string. Sensitive for every variable, because ADO never returns the value of a secret.
 
 
 <a id="nestedatt--created_by"></a>
@@ -837,7 +858,8 @@ Read-Only:
 
 ## Import
 
-Release definitions are imported using the `projectID/definitionID` format:
+Release definitions are imported using the `projectID/definitionID` format. A project name
+also works in place of the ID, and is resolved to the ID:
 
 ```shell
 terraform import betterado_release_definition.example 00000000-0000-0000-0000-000000000000/12

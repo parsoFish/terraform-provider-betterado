@@ -2,12 +2,17 @@ package release
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-// ModifyPlan pins the computed `revision` to its prior-state value on a no-op
+// ModifyPlan warns about variables whose value an update would lose (releaseDefinitionWarnVariables)
+// and pins the computed `revision` to its prior-state value on a no-op
 // plan, while leaving it unknown ("known after apply") on a genuine change.
 //
 // Why this is needed: `revision` is Computed with no plan modifier. The
@@ -28,9 +33,36 @@ import (
 // revision). On any real change it leaves `revision` unknown so the
 // server-incremented value is accepted at apply.
 func (r *releaseDefinitionFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	// Create (no prior state) or destroy (null plan): nothing to pin.
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+	if req.Plan.Raw.IsNull() { // destroy
 		return
+	}
+	if req.State.Raw.IsNull() { // create: nothing to pin
+		resp.Diagnostics.Append(releaseDefinitionWarnVariables(ctx, req, true)...)
+		return
+	}
+
+	// project_id may name the project of the state in another way. That is a change of the state only: it neither
+	// replaces nor, alone, saves anything. The plan shows it once, so that the state takes the configured value
+	// and the plans after it need no lookup.
+	plan := req.Plan.Raw
+	planned, plannedKnown := releaseDefinitionProjectOf(plan)
+	prior, _ := releaseDefinitionProjectOf(req.State.Raw)
+	// A project that is not known yet never replaces: that would delete the definition and its secrets for what is most
+	// likely the same project. If it does turn out to be another one, the final plan replaces, and Terraform stops the
+	// apply because that is not what was planned, before anything was sent.
+	if plannedKnown && planned != prior {
+		same, err := r.sameProject(ctx, planned, prior)
+		if err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Cannot tell whether the project changed",
+				fmt.Sprintf("project_id is %q and the state has %q. Another project would mean replacing the release definition, so the plan stops here: %s", planned, prior, err))
+			return
+		}
+		if !same {
+			resp.RequiresReplace = append(resp.RequiresReplace, path.Root("project_id"))
+			resp.Diagnostics.Append(releaseDefinitionWarnVariables(ctx, req, true)...)
+			return
+		}
+		plan = releaseDefinitionWithProject(plan, prior)
 	}
 
 	// The framework's plan gate (MarkComputedNilsAsUnknown) flips every
@@ -47,9 +79,39 @@ func (r *releaseDefinitionFrameworkResource) ModifyPlan(ctx context.Context, req
 	// plan back to prior state so the plan is empty and nothing is sent to ADO.
 	// On any real change, leave the plan untouched so server-(re)assigned
 	// computed values are accepted at apply.
-	if planIsNoOp(req.Plan.Raw, req.State.Raw) {
+	if planIsNoOp(plan, req.State.Raw) {
 		resp.Plan.Raw = req.State.Raw.Copy()
+		if plannedKnown {
+			resp.Plan.Raw = releaseDefinitionWithProject(resp.Plan.Raw, planned)
+		}
+		return
 	}
+	resp.Diagnostics.Append(releaseDefinitionPlanStageIDs(ctx, req, resp)...)
+	resp.Diagnostics.Append(releaseDefinitionWarnVariables(ctx, req, false)...)
+}
+
+// releaseDefinitionPlanStageIDs plans the id of each stage as the one an update sends for it (releaseDefinitionSetStageIDs):
+// the framework pairs a stage with its prior state by index, which is another stage once one was added or moved.
+func releaseDefinitionPlanStageIDs(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) diag.Diagnostics {
+	var planned, prior types.List
+	diags := req.Plan.GetAttribute(ctx, path.Root("stages"), &planned)
+	diags.Append(req.State.GetAttribute(ctx, path.Root("stages"), &prior)...)
+	if diags.HasError() || planned.IsUnknown() {
+		return diags
+	}
+	names, _ := releaseDefinitionStageNamesAndIDs(planned)
+	priorNames, priorIDs := releaseDefinitionStageNamesAndIDs(prior)
+	for i := range names {
+		id := types.Int64Unknown() // also for a name that is not known yet: the final plan may pair it with any stage
+		if stage, ok := planned.Elements()[i].(types.Object); !ok || stage.IsUnknown() {
+			continue
+		}
+		if at := releaseDefinitionPriorStage(names, priorNames, i); at >= 0 {
+			id = types.Int64Value(priorIDs[at])
+		}
+		diags.Append(resp.Plan.SetAttribute(ctx, path.Root("stages").AtListIndex(i).AtName("id"), id)...)
+	}
+	return diags
 }
 
 // planIsNoOp reports whether `plan` equals `state` everywhere `plan` carries a
