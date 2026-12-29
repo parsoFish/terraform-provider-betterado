@@ -22,6 +22,10 @@ The `betterado_release_definition` fixes below were unit tested against a fake o
 * `betterado_release_definition`: an update keeps the default version of an artifact (`defaultVersionType`, `defaultVersionBranch`, `defaultVersionSpecific`, `defaultVersionTags`) when `definition_reference` does not set it. Every update dropped it, with nothing in the plan. It is not carried over when the artifact is pointed at another project or definition; the apply then says so. A default version that the configuration does set no longer shows as a change on every plan, and an edit made to it in the portal does.
 * `betterado_release_definition`: an update no longer overwrites a change made to the pipeline between the plan and the apply. It fails, saves nothing, names what differs and asks for a new plan. It still goes ahead when only the revision number moved, unless the update sends the value of a secret, because the service does not say whether a secret changed.
 
+### Security
+
+* Built with Go 1.26.12 and updated module dependencies. `govulncheck` reported 31 known vulnerabilities reachable from the 3.0.0 code, in the Go standard library and in modules, and now reports none.
+
 ## [3.0.0]
 
 The API parity release, and the completed package: nothing in it is promised for a later version. Every area of the Azure DevOps API was compared with the provider from source, and each item found was implemented, shown not to be a gap, ruled out of scope or recorded as blocked. The provider goes from 141 resources and 60 data sources in 2.0.2 to 296 resources and 520 data sources. Every served type has a generated documentation page and an example that validates on its own. Coverage per area is in [`docs/gap-registry.md`](./docs/gap-registry.md); the item-level record of an area, with the test that covers each item, is `docs/<area>-parity.md`. Releases now carry the registry manifest, so the Terraform Registry lists the provider with protocol 6.0 (earlier versions were listed as 5.0).
