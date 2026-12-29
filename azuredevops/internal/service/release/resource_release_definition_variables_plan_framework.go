@@ -144,13 +144,13 @@ func releaseDefinitionWarnVariables(ctx context.Context, req resource.ModifyPlan
 	warn(wasKnown, "An empty value does not clear a stored secret",
 		"The value of these secret variables goes from one that Terraform has set to none: %s.\n\n"+
 			"Terraform never sends an empty secret, so this does not clear the secret that Azure DevOps has stored. To clear it, delete the "+
-			"variable from the configuration or set another value. To keep it, set `value`: what Azure DevOps does with a secret that is "+
-			"sent without a value has not been confirmed.")
+			"variable from the configuration or set another value. Azure DevOps kept the stored secret when this was checked after an import; "+
+			"to be certain of what is stored, set `value`.")
 	warn(unknown, "Secret variables will be saved without a value",
 		"Terraform does not know the value of these secret variables: %s. Azure DevOps never returns secret values, so this is "+
 			"the case after an import, and whenever `value` is unset or empty in the configuration.\n\n"+
-			"This update saves the whole release definition and sends these secrets with no value, not with an empty one. Whether Azure DevOps "+
-			"then keeps the secret it has stored has not been confirmed, so it may be lost. To be safe, set `value` for each of them, or keep them in a variable group.")
+			"This update saves the whole release definition and sends these secrets with no value, not with an empty one. Azure DevOps "+
+			"kept the stored secrets when this was checked after an import. To be certain of what is stored, set `value` for each of them, or keep them in a variable group.")
 	warn(emptied, "Variable values will be emptied",
 		"These variables have a value now, and the configuration sets no `value` for them, which means an empty string: %s.\n\n"+
 			"Configuration written by `terraform plan -generate-config-out` leaves out the value of every variable, because `value` is "+

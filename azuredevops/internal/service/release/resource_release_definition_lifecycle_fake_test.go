@@ -5,6 +5,7 @@ package release
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -26,8 +27,9 @@ const (
 
 // releaseDefinitionLifecycleFake holds one definition the way the service does: it masks secret values on read, refuses
 // a save of an old revision and replaces the whole definition on a save. A stage is the one that has the id sent: a stage
-// sent without one is new, gets a new id and has none of the secrets stored before. That a secret saved without a value keeps the
-// stored one, and one saved with "" is erased, is this fake's assumption, not observed behaviour of the live service.
+// sent without one is new, gets a new id and has none of the secrets stored before. The triggers of a new stage get the ids
+// of the definition and the stage; one sent without them on a stage it has is dropped, as seen live. That a secret saved without a value keeps the
+// stored one was seen live after an import; that one saved with "" is erased is this fake's assumption.
 type releaseDefinitionLifecycleFake struct {
 	releaseapi.Client
 	t      *testing.T
@@ -113,6 +115,16 @@ func (f *releaseDefinitionLifecycleFake) UpdateReleaseDefinition(_ context.Conte
 			require.Nil(f.t, env.Id, "a stage was sent with an id the service does not have")
 			f.lastStageID++
 			env.Id = converter.Int(f.lastStageID)
+			if env.EnvironmentTriggers != nil {
+				for t := range *env.EnvironmentTriggers {
+					(*env.EnvironmentTriggers)[t].ReleaseDefinitionId = f.stored.Id
+					(*env.EnvironmentTriggers)[t].DefinitionEnvironmentId = env.Id
+				}
+			}
+		} else if env.EnvironmentTriggers != nil {
+			*env.EnvironmentTriggers = slices.DeleteFunc(*env.EnvironmentTriggers, func(trigger releaseapi.EnvironmentTrigger) bool {
+				return trigger.DefinitionEnvironmentId == nil
+			})
 		}
 		keepSecrets(env.Variables, before)
 	}

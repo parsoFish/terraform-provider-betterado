@@ -24,7 +24,7 @@ func TestReleaseDefinitionVariables_importThenUpdateKeepsSecrets(t *testing.T) {
 	assert.Contains(t, plan.Warnings[0], "SIGNING_KEY")
 	assert.Contains(t, plan.Warnings[0], `DEPLOY_TOKEN (stage "Production")`)
 	assert.NotContains(t, plan.Warnings[0], "APP_ENV")
-	assert.Contains(t, plan.Warnings[0], "not been confirmed")
+	assert.Contains(t, plan.Warnings[0], "kept the stored secrets")
 
 	require.Empty(t, s.Apply().Errors)
 	body := releaseDefinitionLifecycleLastSent(t, f)
@@ -122,7 +122,7 @@ func TestReleaseDefinitionVariables_secretWarnings(t *testing.T) {
 		},
 		"unknown value": {
 			change: releaseDefinitionLifecycleDescribe("changed"),
-			want:   map[string]string{unknown: "SIGNING_KEY"}, say: "not been confirmed",
+			want:   map[string]string{unknown: "SIGNING_KEY"}, say: "kept the stored secrets",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
