@@ -16,13 +16,24 @@ import (
 // Artifacts expand/flatten
 // -------------------------------------------------------------------------
 
-// apiComputedArtifactKeys lists keys the ADO API injects that should be stripped on read-back.
-var apiComputedArtifactKeys = map[string]bool{
-	"artifactSourceDefinitionUrl": true,
-	"defaultVersionType":          true,
-	"defaultVersionBranch":        true,
-	"defaultVersionSpecific":      true,
-	"defaultVersionTags":          true,
+// releaseDefinitionDefaultVersionKeys are the definition_reference keys that choose the version a release uses by
+// default. The service adds them to an artifact written without them, so they are read back only for an
+// artifact that sets them; an update keeps the others (releaseDefinitionKeepDefaultVersions).
+var releaseDefinitionDefaultVersionKeys = map[string]bool{
+	releaseDefinitionVersionTypeKey: true,
+	"defaultVersionBranch":          true,
+	"defaultVersionSpecific":        true,
+	"defaultVersionTags":            true,
+}
+
+// releaseDefinitionHiddenReference reports whether a definition_reference key the service returned is kept out of the
+// state: the URL it computes, and a default version that existing, the artifact's prior map, does not have.
+func releaseDefinitionHiddenReference(key string, existing map[string]string) bool {
+	if releaseDefinitionDefaultVersionKeys[key] {
+		_, ok := existing[key]
+		return !ok
+	}
+	return key == "artifactSourceDefinitionUrl"
 }
 
 // expandArtifactsFramework converts types.List (ListNestedAttribute of artifactModel) into
@@ -68,13 +79,15 @@ func expandArtifactsFramework(ctx context.Context, list types.List) ([]releaseap
 	return result, nil
 }
 
-// flattenArtifactsFramework converts *[]releaseapi.Artifact into types.List, filtering API-computed
-// definition_reference keys. The user-configured keys are preserved as-is.
-func flattenArtifactsFramework(artifacts *[]releaseapi.Artifact) (types.List, diag.Diagnostics) {
+// flattenArtifactsFramework converts *[]releaseapi.Artifact into types.List, leaving out the
+// definition_reference keys the service adds. existing is the prior state on a read and the plan after a write.
+func flattenArtifactsFramework(artifacts *[]releaseapi.Artifact, existing types.List) (types.List, diag.Diagnostics) {
 	elemType := types.ObjectType{AttrTypes: artifactAttrTypes}
 	if artifacts == nil || len(*artifacts) == 0 {
 		return types.ListValueMust(elemType, []attr.Value{}), nil
 	}
+	existingRefs := releaseDefinitionArtifactMaps(existing, "definition_reference")
+	existingNames := releaseDefinitionArtifactMaps(existing, "definition_reference_names")
 	var diags diag.Diagnostics
 	objs := make([]attr.Value, 0, len(*artifacts))
 	for _, a := range *artifacts {
@@ -93,7 +106,7 @@ func flattenArtifactsFramework(artifacts *[]releaseapi.Artifact) (types.List, di
 		defRefVals := map[string]attr.Value{}
 		if a.DefinitionReference != nil {
 			for k, v := range *a.DefinitionReference {
-				if apiComputedArtifactKeys[k] {
+				if releaseDefinitionHiddenReference(k, existingRefs[alias]) {
 					continue
 				}
 				id := ""
@@ -105,7 +118,7 @@ func flattenArtifactsFramework(artifacts *[]releaseapi.Artifact) (types.List, di
 		}
 		defRef, d := types.MapValue(types.StringType, defRefVals)
 		diags.Append(d...)
-		refNames, d := releaseDefinitionFlattenArtifactReferenceNames(a)
+		refNames, d := releaseDefinitionFlattenArtifactReferenceNames(a, existingNames[alias])
 		diags.Append(d...)
 		isRetained := a.IsRetained != nil && *a.IsRetained
 

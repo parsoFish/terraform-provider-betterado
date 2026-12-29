@@ -65,7 +65,7 @@ func flattenReleaseDefinitionFramework(ctx context.Context, def *releaseapi.Rele
 	model.VariableGroups = defVarGroups
 
 	// Artifacts
-	defArtifacts, d := flattenArtifactsFramework(def.Artifacts)
+	defArtifacts, d := flattenArtifactsFramework(def.Artifacts, model.Artifact)
 	diags.Append(d...)
 	model.Artifact = defArtifacts
 

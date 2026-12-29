@@ -695,7 +695,7 @@ Required:
 
 Optional:
 
-- `definition_reference` (Map of String) Key/value pairs describing the artifact source (user-set keys round-trip; API-computed keys are stripped).
+- `definition_reference` (Map of String) Key/value pairs describing the artifact source (user-set keys round-trip; API-computed keys are stripped). The default version of the artifact is set with `defaultVersionType`, `defaultVersionBranch`, `defaultVersionSpecific` and `defaultVersionTags`. When these are not set they do not show in the plan, and an update keeps what the pipeline has, unless the artifact is pointed at another source.
 - `definition_reference_names` (Map of String) Display names of the artifact source references, keyed like `definition_reference` (e.g. `definition`, `project`). Empty when the definition was written with ids only.
 - `is_primary` (Boolean) Whether this is the primary artifact.
 - `type` (String) Artifact type: Build, Git, GitHub, TFVC, PackageManagement, GitHubRelease, AzureContainerRepository, DockerHub or Jenkins (matched case-insensitively by the service).

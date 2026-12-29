@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -183,9 +182,9 @@ func (r *releaseDefinitionFrameworkResource) Update(ctx context.Context, req res
 		def.Revision = &rev
 	}
 
-	updated, err := retryOnStaleRevision(ctx, r.client.ReleaseClient, def, projectID, defID)
-	if err != nil {
-		resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating release definition (ID: %d): %s", defID, err))
+	updated, diags := r.saveDefinition(ctx, def, projectID, defID, &state)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
@@ -235,6 +234,9 @@ func (r *releaseDefinitionFrameworkResource) Delete(ctx context.Context, req res
 // retryOnStaleRevision calls UpdateReleaseDefinition and, if the API returns a stale-revision
 // error (HTTP 400 with "old copy" in the message), re-reads the current revision via
 // GetReleaseDefinition and retries the update once. It returns the updated definition or an error.
+//
+// It takes over a newer revision without looking at what changed, so it is only for the save that follows a create,
+// where the definition is moments old. An update goes through saveDefinition, which looks.
 func retryOnStaleRevision(
 	ctx context.Context,
 	rc releaseapi.Client,
@@ -246,7 +248,7 @@ func retryOnStaleRevision(
 		ReleaseDefinition: def,
 		Project:           &projectID,
 	})
-	if err != nil && strings.Contains(err.Error(), "old copy") {
+	if releaseDefinitionIsStaleRevision(err) {
 		// Stale-revision conflict: re-read the live revision and retry once.
 		freshDef, readErr := rc.GetReleaseDefinition(ctx, releaseapi.GetReleaseDefinitionArgs{
 			Project:      &projectID,
