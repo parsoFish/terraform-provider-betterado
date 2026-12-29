@@ -19,7 +19,7 @@ import (
 // releaseDefinitionProcessRoundTrip reads an environment as the service would send it and writes it back.
 func releaseDefinitionProcessRoundTrip(t *testing.T, env releaseapi.ReleaseDefinitionEnvironment) releaseapi.ReleaseDefinitionEnvironment {
 	t.Helper()
-	list, diags := flattenStagesFramework(context.Background(), []releaseapi.ReleaseDefinitionEnvironment{env}, types.ListNull(types.ObjectType{AttrTypes: stageAttrTypes}))
+	list, diags := flattenStagesFramework(context.Background(), []releaseapi.ReleaseDefinitionEnvironment{env}, types.ListNull(types.ObjectType{AttrTypes: stageAttrTypes}), flattenVariablesFramework)
 	require.False(t, diags.HasError(), "%s", diags)
 	expanded, err := expandStagesFramework(context.Background(), list)
 	require.NoError(t, err)

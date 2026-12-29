@@ -323,6 +323,7 @@ func TestReleaseDefinitionUpdate_metaAttributesSurviveStaleResponse(t *testing.T
 
 	defID, rev, envID := 42, 2, 5
 	mockRelease := azdosdkmocks.NewMockReleaseClient(ctrl)
+	mockRelease.EXPECT().GetReleaseDefinition(gomock.Any(), gomock.Any()).Return(&releaseapi.ReleaseDefinition{Id: &defID, Revision: &rev}, nil)
 	var sent *releaseapi.ReleaseDefinition
 	mockRelease.EXPECT().UpdateReleaseDefinition(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args releaseapi.UpdateReleaseDefinitionArgs) (*releaseapi.ReleaseDefinition, error) {

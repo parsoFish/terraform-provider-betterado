@@ -14,7 +14,7 @@ func variableValueNestedAttributes() map[string]schema.Attribute {
 			Computed:            true,
 			Sensitive:           true,
 			Default:             staticString(""),
-			MarkdownDescription: "Variable value; unset means an empty string, or no value for a secret. Sensitive for every variable, because ADO never returns the value of a secret.",
+			MarkdownDescription: "Variable value; unset is the same as an empty string. Sensitive for every variable, because ADO never returns the value of a secret.",
 		},
 		"is_secret": schema.BoolAttribute{
 			Optional:            true,

@@ -24,7 +24,10 @@ successful deployment. Adding it to a new environment causes ADO error `TF400898
 variable, so Terraform does not know it after an import, or when `value` is not
 set in the configuration. An update saves the whole definition. It sends such a
 secret without a value, never as an empty string, and the plan names it in a
-warning. Set `value` for each secret to be certain of what is stored.
+warning. Whether ADO then keeps the stored secret has not been confirmed. Set
+`value` for each secret to be certain of what is stored. A definition that is
+replaced starts without any stored secret; a replacement forced with `-replace`
+or by a taint shows no warning about it.
 
 ~> **Note on generated configuration:** `value` is sensitive for every
 variable, so `terraform plan -generate-config-out` leaves it out of all of
@@ -121,7 +124,7 @@ variable "build_definition_id" {
 ### Required
 
 - `name` (String) Name of the release definition.
-- `project_id` (String) UUID of the project that owns this release definition.
+- `project_id` (String) UUID of the project that owns this release definition. Another project forces a new definition; the name of the same project does not.
 - `stages` (Attributes List) List of deployment stages (mapped from ADO 'environments'). (see [below for nested schema](#nestedatt--stages))
 
 ### Optional
@@ -682,7 +685,7 @@ Optional:
 
 - `allow_override` (Boolean) Whether the variable can be overridden at release time.
 - `is_secret` (Boolean) Whether the variable is a secret.
-- `value` (String, Sensitive) Variable value; unset means an empty string, or no value for a secret. Sensitive for every variable, because ADO never returns the value of a secret.
+- `value` (String, Sensitive) Variable value; unset is the same as an empty string. Sensitive for every variable, because ADO never returns the value of a secret.
 
 
 
@@ -824,7 +827,7 @@ Optional:
 
 - `allow_override` (Boolean) Whether the variable can be overridden at release time.
 - `is_secret` (Boolean) Whether the variable is a secret.
-- `value` (String, Sensitive) Variable value; unset means an empty string, or no value for a secret. Sensitive for every variable, because ADO never returns the value of a secret.
+- `value` (String, Sensitive) Variable value; unset is the same as an empty string. Sensitive for every variable, because ADO never returns the value of a secret.
 
 
 <a id="nestedatt--created_by"></a>

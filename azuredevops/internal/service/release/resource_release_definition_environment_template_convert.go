@@ -74,12 +74,51 @@ func expandReleaseEnvTemplate(ctx context.Context, model *releaseEnvTemplateMode
 		return nil, fmt.Errorf("the environment of a template must be known and set")
 	}
 
+	// The expansion leaves out the value of a secret that has none, to keep the one an existing definition has
+	// stored. A template is always created, so there is none to keep and the empty value is sent as configured.
+	if envs[0].Variables != nil {
+		for name, v := range *envs[0].Variables {
+			if v.Value == nil {
+				v.Value = converter.String("")
+				(*envs[0].Variables)[name] = v
+			}
+		}
+	}
+
 	tpl := &releaseapi.ReleaseDefinitionEnvironmentTemplate{
 		Name:        converter.String(model.Name.ValueString()),
 		Description: converter.String(model.Description.ValueString()),
 		Environment: &envs[0],
 	}
 	return tpl, nil
+}
+
+// releaseEnvTemplateFlattenVariables reads the variables of a template: the value in existing wins, for a secret and a
+// plain variable alike. A template cannot be edited, only replaced, so a value the service shows in another way than it
+// was written must not become a difference.
+func releaseEnvTemplateFlattenVariables(vars *map[string]releaseapi.ConfigurationVariableValue, existing types.Map) (types.Map, diag.Diagnostics) {
+	elemType := types.ObjectType{AttrTypes: variableValueAttrTypes}
+	objs := map[string]attr.Value{}
+	var diags diag.Diagnostics
+	if vars != nil {
+		prior := releaseDefinitionVariableModels(existing)
+		for name, v := range *vars {
+			value := converter.ToString(v.Value, "")
+			if p, ok := prior[name]; ok && !p.Value.IsNull() && !p.Value.IsUnknown() {
+				value = p.Value.ValueString()
+			}
+			obj, d := types.ObjectValue(variableValueAttrTypes, map[string]attr.Value{
+				"value":          types.StringValue(value),
+				"is_secret":      types.BoolValue(converter.ToBool(v.IsSecret, false)),
+				"allow_override": types.BoolValue(converter.ToBool(v.AllowOverride, false)),
+			})
+			diags.Append(d...)
+			objs[name] = obj
+		}
+	}
+	result, d := types.MapValue(elemType, objs)
+	diags.Append(d...)
+	return result, diags
 }
 
 func releaseEnvTemplateKnown(s types.String) bool { return !s.IsNull() && !s.IsUnknown() }
@@ -108,7 +147,7 @@ func flattenReleaseEnvTemplate(ctx context.Context, tpl *releaseapi.ReleaseDefin
 		model.IconTaskID = types.StringValue(tpl.IconTaskId.String())
 	}
 	if tpl.Environment != nil {
-		stages, d := flattenStagesFramework(ctx, []releaseapi.ReleaseDefinitionEnvironment{*tpl.Environment}, releaseEnvTemplateEnvironmentAsList(prior))
+		stages, d := flattenStagesFramework(ctx, []releaseapi.ReleaseDefinitionEnvironment{*tpl.Environment}, releaseEnvTemplateEnvironmentAsList(prior), releaseEnvTemplateFlattenVariables)
 		diags.Append(d...)
 		if !diags.HasError() {
 			env, d := releaseEnvTemplateEnvironmentFromList(stages)

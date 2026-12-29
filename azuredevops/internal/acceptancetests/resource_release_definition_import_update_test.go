@@ -21,7 +21,7 @@ import (
 
 // releaseDefinitionImportFixture creates, outside Terraform, a definition with a plain and a secret variable on the
 // pipeline and on its stage, and an artifact whose default version is the latest build of a branch.
-func releaseDefinitionImportFixture(t *testing.T, clients *client.AggregatedClient, fixture SharedFixtureResult, name string) int {
+func releaseDefinitionImportFixture(t *testing.T, clients *client.AggregatedClient, fixture SharedFixtureResult, name string) (definitionID, stageID int) {
 	t.Helper()
 	automated := &release.ReleaseDefinitionApprovals{Approvals: &[]release.ReleaseDefinitionApprovalStep{
 		{IsAutomated: converter.Bool(true), Rank: converter.Int(1)},
@@ -59,8 +59,8 @@ func releaseDefinitionImportFixture(t *testing.T, clients *client.AggregatedClie
 	if err != nil {
 		t.Fatalf("creating the definition to import: %v", err)
 	}
-	if created == nil || created.Id == nil {
-		t.Fatal("creating the definition to import returned no id")
+	if created == nil || created.Id == nil || created.Environments == nil || len(*created.Environments) != 1 || (*created.Environments)[0].Id == nil {
+		t.Fatal("creating the definition to import returned no id for it or its stage")
 	}
 	id := *created.Id
 	t.Cleanup(func() {
@@ -69,7 +69,7 @@ func releaseDefinitionImportFixture(t *testing.T, clients *client.AggregatedClie
 			t.Logf("cleanup: deleting release definition %d: %v", id, err)
 		}
 	})
-	return id
+	return id, *(*created.Environments)[0].Id
 }
 
 // releaseDefinitionImportConfig matches the definition of the fixture, without a value for either secret.
@@ -152,7 +152,7 @@ func TestAccReleaseDefinition_importThenUpdate(t *testing.T) {
 		t.Fatalf("reading the fixture project: %v", err)
 	}
 	name := testutils.GenerateResourceName()
-	id := releaseDefinitionImportFixture(t, clients, fixture, name)
+	id, stageID := releaseDefinitionImportFixture(t, clients, fixture, name)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -179,6 +179,17 @@ func TestAccReleaseDefinition_importThenUpdate(t *testing.T) {
 					resource.TestCheckResourceAttr(releaseDefinitionExtNode, "id", strconv.Itoa(id)),
 					resource.TestCheckResourceAttr(releaseDefinitionExtNode, "description", "changed by terraform"),
 					releaseDefinitionImportCheckLive,
+					// The stage is still the same one: its permissions, history and secrets hang on its id.
+					func(s *terraform.State) error {
+						def, err := releaseDefinitionExtLiveDefinition(s)
+						if err != nil {
+							return err
+						}
+						if got := converter.ToInt((*def.Environments)[0].Id, 0); got != stageID {
+							return fmt.Errorf("the update gave the stage id %d, it was %d", got, stageID)
+						}
+						return resource.TestCheckResourceAttr(releaseDefinitionExtNode, "stages.0.id", strconv.Itoa(stageID))(s)
+					},
 				),
 			},
 			{Config: releaseDefinitionImportConfig(name, fixture, "changed by terraform"), PlanOnly: true, ExpectNonEmptyPlan: false},

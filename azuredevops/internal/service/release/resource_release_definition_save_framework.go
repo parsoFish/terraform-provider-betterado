@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"sort"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -22,12 +25,13 @@ func releaseDefinitionIsStaleRevision(err error) bool {
 }
 
 // saveDefinition replaces the live definition with def, which was built from the plan. What a save would lose without
-// the plan showing it (the default versions of the artifacts) is first taken over from the live definition.
+// the plan showing it (the ids of the stages, the default versions of the artifacts) is first taken over from the live
+// definition.
 //
 // A revision newer than the one in state means that something saved the definition after Terraform read it. When that
-// changed nothing Terraform can see, the save is repeated with the new revision; else it is refused, because the
-// save would undo a change the plan did not show.
-func (r *releaseDefinitionFrameworkResource) saveDefinition(ctx context.Context, def *releaseapi.ReleaseDefinition, projectID string, defID int, state *releaseDefinitionModel) (*releaseapi.ReleaseDefinition, diag.Diagnostics) {
+// changed nothing Terraform can see, or only what the plan changes too, the save is repeated with the new revision;
+// else it is refused, because the save would undo a change the plan did not show.
+func (r *releaseDefinitionFrameworkResource) saveDefinition(ctx context.Context, def *releaseapi.ReleaseDefinition, projectID string, defID int, plan tfsdk.Plan, prior tfsdk.State, state *releaseDefinitionModel) (*releaseapi.ReleaseDefinition, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	rc := r.client.ReleaseClient
 	read := func() *releaseapi.ReleaseDefinition {
@@ -41,24 +45,21 @@ func (r *releaseDefinitionFrameworkResource) saveDefinition(ctx context.Context,
 	var dropped []string
 	planned := def.Artifacts
 	save := func(live *releaseapi.ReleaseDefinition) (*releaseapi.ReleaseDefinition, error) {
-		if live != nil {
-			def.Artifacts, dropped = releaseDefinitionKeepDefaultVersions(planned, live.Artifacts, state.Artifact)
-		}
+		def.Artifacts, dropped = releaseDefinitionKeepDefaultVersions(planned, live.Artifacts, state.Artifact)
+		releaseDefinitionSetStageIDs(def.Environments, live.Environments, state.Stages)
 		return rc.UpdateReleaseDefinition(ctx, releaseapi.UpdateReleaseDefinitionArgs{ReleaseDefinition: def, Project: &projectID})
 	}
 
-	var live *releaseapi.ReleaseDefinition
-	if planned != nil && len(*planned) > 0 {
-		if live = read(); diags.HasError() {
-			return nil, diags
-		}
+	live := read()
+	if live == nil {
+		return nil, diags
 	}
 	updated, err := save(live)
 	if releaseDefinitionIsStaleRevision(err) {
-		if live = read(); diags.HasError() {
+		if live = read(); live == nil {
 			return nil, diags
 		}
-		changed, d := releaseDefinitionChangedSince(ctx, live, projectID, state)
+		changed, d := releaseDefinitionConflicts(ctx, live, projectID, plan, prior, state)
 		diags.Append(d...)
 		if diags.HasError() {
 			return nil, diags
@@ -89,57 +90,93 @@ func (r *releaseDefinitionFrameworkResource) saveDefinition(ctx context.Context,
 	return updated, diags
 }
 
-// releaseDefinitionChangedSince names the attributes in which the live definition is not what the state holds. What the
-// service changes on its own or every save changes (revision, dates, last release, comment) is not compared, nor are the
-// tags, which are not saved with the definition.
-func releaseDefinitionChangedSince(ctx context.Context, live *releaseapi.ReleaseDefinition, projectID string, state *releaseDefinitionModel) ([]string, diag.Diagnostics) {
-	now := *state
-	diags := flattenReleaseDefinitionFramework(ctx, live, projectID, &now)
+// releaseDefinitionNotCompared are the attributes a newer revision may have changed without a conflict: what the service
+// or every save changes, what the provider decides, and the tags, which are not saved with the definition.
+var releaseDefinitionNotCompared = map[string]bool{
+	"id": true, "project_id": true, "revision": true, "comment": true, "tags": true, "force_delete": true, "source": true, "is_deleted": true,
+	"created_by": true, "created_on": true, "modified_by": true, "modified_on": true, "last_release_id": true,
+}
+
+// releaseDefinitionConflicts names the attributes in which the live definition has a change that neither the state nor
+// the plan has.
+func releaseDefinitionConflicts(ctx context.Context, live *releaseapi.ReleaseDefinition, projectID string, plan tfsdk.Plan, prior tfsdk.State, state *releaseDefinitionModel) ([]string, diag.Diagnostics) {
+	model := *state
+	diags := flattenReleaseDefinitionFramework(ctx, live, projectID, &model)
+	now := tfsdk.State{Schema: prior.Schema, Raw: prior.Raw}
+	diags.Append(now.Set(ctx, &model)...)
 	if diags.HasError() {
 		return nil, diags
 	}
-	var changed []string
-	for _, c := range []struct {
-		name string
-		same bool
-	}{
-		{"name", now.Name.Equal(state.Name)},
-		{"path", now.Path.Equal(state.Path)},
-		{"description", now.Description.Equal(state.Description)},
-		{"release_name_format", now.ReleaseNameFormat.Equal(state.ReleaseNameFormat)},
-		{"is_disabled", now.IsDisabled.Equal(state.IsDisabled)},
-		{"variables", now.Variables.Equal(state.Variables)},
-		{"variable_groups", now.VariableGroups.Equal(state.VariableGroups)},
-		{"artifact", now.Artifact.Equal(state.Artifact)},
-		{"triggers", now.Triggers.Equal(state.Triggers)},
-		{"properties", now.Properties.Equal(state.Properties)},
-		{"stages", releaseDefinitionSameStages(now.Stages, state.Stages)},
-	} {
-		if !c.same {
-			changed = append(changed, c.name)
+	var nowAttrs, priorAttrs, planAttrs map[string]tftypes.Value
+	for raw, into := range map[*tftypes.Value]*map[string]tftypes.Value{&now.Raw: &nowAttrs, &prior.Raw: &priorAttrs, &plan.Raw: &planAttrs} {
+		if err := raw.As(into); err != nil {
+			diags.AddError("Update error", fmt.Sprintf("comparing the release definition with the one read before: %s", err))
+			return nil, diags
 		}
 	}
+	var changed []string
+	for name, v := range nowAttrs {
+		if !releaseDefinitionNotCompared[name] && releaseDefinitionInConflict(v, priorAttrs[name], planAttrs[name]) {
+			changed = append(changed, name)
+		}
+	}
+	sort.Strings(changed)
 	return changed, diags
 }
 
-// releaseDefinitionSameStages compares two stage lists apart from the current release, which a deployment changes.
-func releaseDefinitionSameStages(a, b types.List) bool {
-	as, bs := a.Elements(), b.Elements()
-	if len(as) != len(bs) {
+// releaseDefinitionInConflict reports whether now differs from prior anywhere but where it is what is planned. Lists are
+// compared by element only while all three have the same length.
+func releaseDefinitionInConflict(now, prior, plan tftypes.Value) bool {
+	if now.Equal(prior) || (plan.IsFullyKnown() && now.Equal(plan)) {
 		return false
 	}
-	for i := range as {
-		x, okX := as[i].(types.Object)
-		y, okY := bs[i].(types.Object)
-		if !okX || !okY {
-			return false
+	if now.IsNull() || prior.IsNull() || plan.IsNull() || !plan.IsKnown() {
+		return true
+	}
+	switch typ := now.Type(); {
+	case typ.Is(tftypes.Object{}), typ.Is(tftypes.Map{}):
+		var n, s, p map[string]tftypes.Value
+		if now.As(&n) != nil || prior.As(&s) != nil || plan.As(&p) != nil {
+			return true
 		}
-		before := y.Attributes()
-		for name, v := range x.Attributes() {
-			if name != "current_release_id" && !v.Equal(before[name]) {
-				return false
+		for key := range s {
+			_, inNow := n[key]
+			_, inPlan := p[key]
+			if !inNow && inPlan {
+				return true // removed there, kept or changed here
 			}
 		}
+		for key, v := range n {
+			planned, inPlan := p[key]
+			before, inPrior := s[key]
+			switch {
+			case key == "current_release_id": // of a stage: a deployment changes it
+			case inPrior && !inPlan:
+				if !v.Equal(before) {
+					return true // changed there, removed here
+				}
+			case !inPrior && !inPlan:
+				return true
+			case !inPrior:
+				if !planned.IsFullyKnown() || !v.Equal(planned) {
+					return true
+				}
+			case releaseDefinitionInConflict(v, before, planned):
+				return true
+			}
+		}
+		return false
+	case typ.Is(tftypes.List{}):
+		var n, s, p []tftypes.Value
+		if now.As(&n) != nil || prior.As(&s) != nil || plan.As(&p) != nil || len(n) != len(s) || len(n) != len(p) {
+			return true
+		}
+		for i := range n {
+			if releaseDefinitionInConflict(n[i], s[i], p[i]) {
+				return true
+			}
+		}
+		return false
 	}
 	return true
 }

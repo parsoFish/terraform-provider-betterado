@@ -72,3 +72,37 @@ func TestReleaseDefinitionUpdate_concurrentDefaultVersionIsKept(t *testing.T) {
 	require.Empty(t, s.Apply().Errors)
 	assert.Equal(t, "950", releaseDefinitionSentReference(t, f, "defaultVersionSpecific"))
 }
+
+// TestReleaseDefinitionUpdate_sameEditIsNoConflict: somebody already made, outside Terraform, the change being applied.
+// It goes ahead. A second change made with it is still a conflict.
+func TestReleaseDefinitionUpdate_sameEditIsNoConflict(t *testing.T) {
+	for name, other := range map[string]bool{"same change": false, "and another": true} {
+		t.Run(name, func(t *testing.T) {
+			f, s := releaseDefinitionLifecycleImported(t)
+			require.Empty(t, s.Plan(releaseDefinitionLifecycleConfig(releaseDefinitionLifecycleNoSecrets)).Errors)
+			require.Empty(t, s.Apply().Errors)
+			require.Empty(t, s.Plan(releaseDefinitionLifecycleConfig(releaseDefinitionLifecycleNoSecrets, func(config, stage, _ map[string]any) {
+				config["description"] = "changed"
+				stage["variables"].(map[string]any)["REGION"] = map[string]any{"value": "use"}
+			})).Errors)
+			f.edit(func(def *releaseapi.ReleaseDefinition) {
+				def.Description = converter.String("changed")
+				vars := *(*def.Environments)[0].Variables
+				vars["REGION"] = releaseapi.ConfigurationVariableValue{Value: converter.String("use")}
+				if other {
+					vars["ADDED"] = releaseapi.ConfigurationVariableValue{Value: converter.String("portal")}
+				}
+			})
+			applied := s.Apply()
+			if !other {
+				require.Empty(t, applied.Errors)
+				assert.Equal(t, "changed", *f.stored.Description)
+				return
+			}
+			require.Len(t, applied.Errors, 1)
+			assert.Contains(t, applied.Errors[0], "stages")
+			assert.NotContains(t, applied.Errors[0], "description")
+			assert.Contains(t, *(*f.stored.Environments)[0].Variables, "ADDED")
+		})
+	}
+}

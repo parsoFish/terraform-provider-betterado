@@ -25,7 +25,8 @@ const (
 )
 
 // releaseDefinitionLifecycleFake holds one definition the way the service does: it masks secret values on read, refuses
-// a save of an old revision and replaces the whole definition on a save. That a secret saved without a value keeps the
+// a save of an old revision and replaces the whole definition on a save. A stage is the one that has the id sent: a stage
+// sent without one is new, gets a new id and has none of the secrets stored before. That a secret saved without a value keeps the
 // stored one, and one saved with "" is erased, is this fake's assumption, not observed behaviour of the live service.
 type releaseDefinitionLifecycleFake struct {
 	releaseapi.Client
@@ -33,6 +34,10 @@ type releaseDefinitionLifecycleFake struct {
 	stored releaseapi.ReleaseDefinition
 	sent   []map[string]any // the JSON body of each save
 	gets   int
+
+	lastStageID int
+	lookups     int // of a project
+	lookupErr   error
 }
 
 func releaseDefinitionLifecycleCopy[T any](t *testing.T, in T) T {
@@ -83,17 +88,33 @@ func (f *releaseDefinitionLifecycleFake) UpdateReleaseDefinition(_ context.Conte
 	}
 	next := releaseDefinitionLifecycleCopy(f.t, *args.ReleaseDefinition)
 	next.Revision = converter.Int(*f.stored.Revision + 1)
-	before := releaseDefinitionLifecycleVariables(&f.stored)
-	for i, vars := range releaseDefinitionLifecycleVariables(&next) {
-		if vars == nil || i >= len(before) || before[i] == nil {
-			continue
+	keepSecrets := func(vars, before *map[string]releaseapi.ConfigurationVariableValue) {
+		if vars == nil || before == nil {
+			return
 		}
 		for name, v := range *vars {
-			if converter.ToBool(v.IsSecret, false) && v.Value == nil {
-				v.Value = (*before[i])[name].Value
+			if was, ok := (*before)[name]; ok && converter.ToBool(v.IsSecret, false) && v.Value == nil && converter.ToBool(was.IsSecret, false) {
+				v.Value = was.Value
 				(*vars)[name] = v
 			}
 		}
+	}
+	keepSecrets(next.Variables, f.stored.Variables)
+	for i := range *next.Environments {
+		env := &(*next.Environments)[i]
+		var before *map[string]releaseapi.ConfigurationVariableValue
+		found := false
+		for _, was := range *f.stored.Environments {
+			if env.Id != nil && *env.Id == *was.Id {
+				before, found = was.Variables, true
+			}
+		}
+		if !found {
+			require.Nil(f.t, env.Id, "a stage was sent with an id the service does not have")
+			f.lastStageID++
+			env.Id = converter.Int(f.lastStageID)
+		}
+		keepSecrets(env.Variables, before)
 	}
 	f.stored = next
 	return f.masked(), nil
@@ -121,9 +142,14 @@ func releaseDefinitionLifecycleBody(t *testing.T, def *releaseapi.ReleaseDefinit
 type releaseDefinitionLifecycleCore struct {
 	core.Client
 	projects map[string]string // name to id
+	fake     *releaseDefinitionLifecycleFake
 }
 
 func (c releaseDefinitionLifecycleCore) GetProject(_ context.Context, args core.GetProjectArgs) (*core.TeamProject, error) {
+	c.fake.lookups++
+	if c.fake.lookupErr != nil {
+		return nil, c.fake.lookupErr
+	}
 	id, ok := c.projects[*args.ProjectId]
 	if !ok {
 		return nil, azuredevops.WrappedError{StatusCode: converter.Int(404), Message: converter.String("TF200016: The project does not exist.")}
@@ -139,7 +165,7 @@ func newReleaseDefinitionLifecycle(t *testing.T) (*releaseDefinitionLifecycleFak
 	ref := func(id, name string) releaseapi.ArtifactSourceReference {
 		return releaseapi.ArtifactSourceReference{Id: &id, Name: &name}
 	}
-	f := &releaseDefinitionLifecycleFake{t: t, stored: releaseapi.ReleaseDefinition{
+	f := &releaseDefinitionLifecycleFake{t: t, lastStageID: 40, stored: releaseapi.ReleaseDefinition{
 		Id: converter.Int(12), Revision: converter.Int(7), Name: converter.String("app-release"), Path: converter.String(`\`),
 		Description: converter.String("d"), ReleaseNameFormat: converter.String("Release-$(rev:r)"),
 		Variables: &map[string]releaseapi.ConfigurationVariableValue{
@@ -165,7 +191,9 @@ func newReleaseDefinitionLifecycle(t *testing.T) (*releaseDefinitionLifecycleFak
 	}}
 	agg := &client.AggregatedClient{
 		ReleaseClient: f,
-		CoreClient:    releaseDefinitionLifecycleCore{projects: map[string]string{"Fabrikam": releaseDefinitionLifecycleProjectID}},
+		CoreClient: releaseDefinitionLifecycleCore{fake: f, projects: map[string]string{
+			"Fabrikam": releaseDefinitionLifecycleProjectID, "Contoso": "22222222-2222-2222-2222-222222222222",
+		}},
 	}
 	return f, upgradetest.NewSession(t, NewReleaseDefinitionResource, agg)
 }

@@ -39,7 +39,7 @@ func releaseEnvTemplateTestEnvironment(t *testing.T, name string) types.Object {
 	t.Helper()
 	rank := 1
 	stages, diags := flattenStagesFramework(context.Background(),
-		[]releaseapi.ReleaseDefinitionEnvironment{{Name: &name, Rank: &rank}}, types.ListNull(releaseEnvTemplateEnvironmentType()))
+		[]releaseapi.ReleaseDefinitionEnvironment{{Name: &name, Rank: &rank}}, types.ListNull(releaseEnvTemplateEnvironmentType()), releaseEnvTemplateFlattenVariables)
 	require.False(t, diags.HasError(), "%s", diags)
 	env, diags := releaseEnvTemplateEnvironmentFromList(stages)
 	require.False(t, diags.HasError(), "%s", diags)
@@ -319,7 +319,7 @@ func TestReleaseEnvTemplate_ModifyPlanReplacesOnAnyRealChange(t *testing.T) {
 	envName := ""
 	stages, diags := flattenStagesFramework(context.Background(), []releaseapi.ReleaseDefinitionEnvironment{{
 		Name: &envName, Rank: &rank, RetentionPolicy: &releaseapi.EnvironmentRetentionPolicy{DaysToKeep: &days},
-	}}, types.ListNull(releaseEnvTemplateEnvironmentType()))
+	}}, types.ListNull(releaseEnvTemplateEnvironmentType()), releaseEnvTemplateFlattenVariables)
 	require.False(t, diags.HasError())
 	env, diags := releaseEnvTemplateEnvironmentFromList(stages)
 	require.False(t, diags.HasError())

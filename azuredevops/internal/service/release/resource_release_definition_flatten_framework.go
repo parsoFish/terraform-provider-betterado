@@ -47,7 +47,7 @@ func flattenReleaseDefinitionFramework(ctx context.Context, def *releaseapi.Rele
 
 	// Stages
 	if def.Environments != nil {
-		stagesList, d := flattenStagesFramework(ctx, *def.Environments, existingStages)
+		stagesList, d := flattenStagesFramework(ctx, *def.Environments, existingStages, flattenVariablesFramework)
 		diags.Append(d...)
 		model.Stages = stagesList
 	} else {
@@ -96,7 +96,10 @@ func flattenReleaseDefinitionFramework(ctx context.Context, def *releaseapi.Rele
 	return diags
 }
 
-func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefinitionEnvironment, existingStages types.List) (types.List, diag.Diagnostics) {
+// releaseDefinitionVariablesFlattener is how the variables of a stage are read; existing are those of the plan or prior state.
+type releaseDefinitionVariablesFlattener func(vars *map[string]releaseapi.ConfigurationVariableValue, existing types.Map) (types.Map, diag.Diagnostics)
+
+func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefinitionEnvironment, existingStages types.List, flattenVariables releaseDefinitionVariablesFlattener) (types.List, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	stageObjects := make([]attr.Value, 0, len(envs))
 
@@ -153,7 +156,7 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 			stageName = *env.Name
 		}
 		existingStageVars := existingStageVarsByName[stageName] // zero value (null map) if not found
-		stageVars, d := flattenVariablesFramework(env.Variables, existingStageVars)
+		stageVars, d := flattenVariables(env.Variables, existingStageVars)
 		diags.Append(d...)
 
 		// stage-level variable_groups

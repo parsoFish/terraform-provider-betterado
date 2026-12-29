@@ -9,11 +9,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 )
 
-// ImportState imports a release definition by "<project id or name>/<definition id>". The state always holds the
-// project's ID: with a name in it, a configuration that has the ID would plan to replace the definition.
+// ImportState imports a release definition by "<project id or name>/<definition id>". The state then holds
+// the project's ID in the form the service writes it, whatever form was given.
 func (r *releaseDefinitionFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	projectID, definitionID, ok := strings.Cut(req.ID, "/")
 	if !ok || projectID == "" || definitionID == "" {
@@ -27,22 +26,14 @@ func (r *releaseDefinitionFrameworkResource) ImportState(ctx context.Context, re
 		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("The definition id %q is not a number.", definitionID))
 		return
 	}
-	if _, err := uuid.Parse(projectID); err != nil {
-		if r.client == nil {
-			resp.Diagnostics.AddError("Client not configured", "betterado_release_definition import: provider client not yet wired")
+	project, err := uuid.Parse(projectID)
+	if err != nil {
+		if project, err = r.projectIDByName(ctx, projectID); err != nil {
+			resp.Diagnostics.AddError("Error resolving the project", err.Error())
 			return
 		}
-		project, err := r.client.CoreClient.GetProject(ctx, core.GetProjectArgs{ProjectId: &projectID})
-		if err != nil {
-			resp.Diagnostics.AddError("Error resolving the project", fmt.Sprintf("looking up project %q: %s", projectID, err))
-			return
-		}
-		if project == nil || project.Id == nil {
-			resp.Diagnostics.AddError("Error resolving the project", fmt.Sprintf("project %q was not found", projectID))
-			return
-		}
-		projectID = project.Id.String()
 	}
+	projectID = project.String()
 
 	// Populate a minimal model with typed null/empty values for every list and
 	// map attribute. The framework requires that all types.List / types.Map

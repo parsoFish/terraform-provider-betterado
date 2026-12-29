@@ -2,6 +2,7 @@ package upgradetest
 
 import (
 	"fmt"
+	"math/big"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -52,11 +53,26 @@ func (s *Session) Import(id string) Result {
 	return res
 }
 
-// Plan runs `terraform plan` for the configuration: a refresh of the state, then the plan.
+// Plan runs `terraform plan` for the configuration: a refresh of the state, then the plan. With no state it plans a create.
 func (s *Session) Plan(config map[string]any) Result {
-	s.h.t.Helper()
-	require.False(s.h.t, s.state.IsNull(), "Plan needs a state: call Import first")
+	t, ctx := s.h.t, s.h.t.Context()
+	t.Helper()
 	s.config = s.h.value(config)
+	if s.state.IsNull() {
+		s.last, s.planned = Result{}, applyInput{}
+		plan, err := s.h.server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+			TypeName: s.h.typeName, PriorState: s.h.dyn(s.state), Config: s.h.dyn(s.config),
+			ProposedNewState: s.h.dyn(proposedNew(s.h.block, s.state, s.config)),
+		})
+		require.NoError(t, err)
+		s.last.collect(plan.Diagnostics)
+		if len(s.last.Errors) == 0 {
+			s.planned = applyInput{plannedState: plan.PlannedState, plannedPrivate: plan.PlannedPrivate}
+			s.last.Planned, err = plan.PlannedState.Unmarshal(s.h.objType)
+			require.NoError(t, err)
+		}
+		return s.last
+	}
 	s.last, s.planned = s.h.run(s.state, s.config)
 	if len(s.last.Errors) == 0 {
 		s.state = s.last.Refreshed
@@ -94,6 +110,23 @@ func (s *Session) Apply() Result {
 
 // StateString returns a string of the state by its path, such as "variables", "KEY", "value"; list elements are ints.
 func (s *Session) StateString(steps ...any) string {
+	s.h.t.Helper()
+	var out string
+	require.NoError(s.h.t, s.stateValue(steps).As(&out))
+	return out
+}
+
+// StateInt is StateString for a whole number.
+func (s *Session) StateInt(steps ...any) int {
+	s.h.t.Helper()
+	var out *big.Float
+	require.NoError(s.h.t, s.stateValue(steps).As(&out))
+	require.NotNil(s.h.t, out, "null at %v", steps)
+	n, _ := out.Int64()
+	return int(n)
+}
+
+func (s *Session) stateValue(steps []any) tftypes.Value {
 	t := s.h.t
 	t.Helper()
 	v := s.state
@@ -111,9 +144,7 @@ func (s *Session) StateString(steps ...any) string {
 			require.Failf(t, "bad path step", "%T", step)
 		}
 	}
-	var out string
-	require.NoError(t, v.As(&out))
-	return out
+	return v
 }
 
 // inconsistencies lists the paths where a known planned value is not what the apply returned.

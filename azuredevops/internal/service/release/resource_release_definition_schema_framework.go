@@ -27,11 +27,9 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 				MarkdownDescription: "Name of the release definition.",
 			},
 			"project_id": schema.StringAttribute{
-				Required:            true,
-				MarkdownDescription: "UUID of the project that owns this release definition.",
-				PlanModifiers: []planmodifier.String{
-					requiresReplace(),
-				},
+				Required: true,
+				// Another project forces replacement; ModifyPlan decides, as a name and a UUID can be one project.
+				MarkdownDescription: "UUID of the project that owns this release definition. Another project forces a new definition; the name of the same project does not.",
 			},
 			"path": schema.StringAttribute{
 				Optional:            true,

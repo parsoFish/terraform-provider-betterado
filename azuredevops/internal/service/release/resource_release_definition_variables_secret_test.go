@@ -3,6 +3,7 @@
 package release
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,6 +24,7 @@ func TestReleaseDefinitionVariables_importThenUpdateKeepsSecrets(t *testing.T) {
 	assert.Contains(t, plan.Warnings[0], "SIGNING_KEY")
 	assert.Contains(t, plan.Warnings[0], `DEPLOY_TOKEN (stage "Production")`)
 	assert.NotContains(t, plan.Warnings[0], "APP_ENV")
+	assert.Contains(t, plan.Warnings[0], "not been confirmed")
 
 	require.Empty(t, s.Apply().Errors)
 	body := releaseDefinitionLifecycleLastSent(t, f)
@@ -61,5 +63,89 @@ func TestReleaseDefinitionVariables_configuredSecretIsSent(t *testing.T) {
 		assert.Equal(t, "newstage", releaseDefinitionSentVariable(t, releaseDefinitionSentStage(t, body, 0), "DEPLOY_TOKEN")["value"])
 		settled := s.Plan(config)
 		require.True(t, settled.Empty(), "%s", settled)
+	}
+}
+
+// TestReleaseDefinitionVariables_secretWarnings: the warning says what will happen to each secret, and never that a
+// value which is lost, or may be, is kept.
+func TestReleaseDefinitionVariables_secretWarnings(t *testing.T) {
+	const (
+		unknown   = "Secret variables will be saved without a value"
+		notStored = "Secret variables will be created without a value"
+		plain     = "Variables become secret without a value"
+		notClear  = "An empty value does not clear a stored secret"
+	)
+	noStageSecret := func(_, stage, _ map[string]any) {
+		delete(stage["variables"].(map[string]any), "DEPLOY_TOKEN")
+	}
+	known := releaseDefinitionLifecycleSetVariable("SIGNING_KEY", map[string]any{"is_secret": true, "value": "known"})
+	for name, tc := range map[string]struct {
+		create bool
+		before func(config, stage, artifact map[string]any) // applied first
+		change func(config, stage, artifact map[string]any)
+		want   map[string]string // summary to variable
+		say    string
+	}{
+		"create": {create: true, want: map[string]string{notStored: "SIGNING_KEY"}, say: "no stored secret"},
+		"replacement": {
+			change: releaseDefinitionLifecycleProject("Contoso"),
+			want:   map[string]string{notStored: "SIGNING_KEY"}, say: "are lost",
+		},
+		"replacement with a value in the state only": {
+			before: known, change: releaseDefinitionLifecycleProject("Contoso"),
+			want: map[string]string{notStored: "SIGNING_KEY"}, say: "are lost",
+		},
+		"new variable": {
+			before: known,
+			change: func(config, stage, artifact map[string]any) {
+				known(config, stage, artifact)
+				config["variables"].(map[string]any)["ADDED"] = map[string]any{"is_secret": true}
+			},
+			want: map[string]string{notStored: "ADDED"},
+		},
+		"plain to secret": {
+			before: known,
+			change: func(config, stage, artifact map[string]any) {
+				known(config, stage, artifact)
+				config["variables"].(map[string]any)["APP_ENV"] = map[string]any{"is_secret": true}
+			},
+			want: map[string]string{plain: "APP_ENV"}, say: "is lost",
+		},
+		"known value set to empty": {
+			before: known,
+			change: releaseDefinitionLifecycleSetVariable("SIGNING_KEY", map[string]any{"is_secret": true, "value": ""}),
+			want:   map[string]string{notClear: "SIGNING_KEY"}, say: "delete the variable",
+		},
+		"known value left out": {
+			before: known, change: func(_, _, _ map[string]any) {},
+			want: map[string]string{notClear: "SIGNING_KEY"}, say: "delete the variable",
+		},
+		"unknown value": {
+			change: releaseDefinitionLifecycleDescribe("changed"),
+			want:   map[string]string{unknown: "SIGNING_KEY"}, say: "not been confirmed",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, s := newReleaseDefinitionLifecycle(t)
+			if !tc.create {
+				require.Empty(t, s.Import(releaseDefinitionLifecycleImportID).Errors)
+			}
+			if tc.before != nil {
+				require.Empty(t, s.Plan(releaseDefinitionLifecycleConfig(noStageSecret, tc.before)).Errors)
+				require.Empty(t, s.Apply().Errors)
+			}
+			if tc.change == nil {
+				tc.change = func(_, _, _ map[string]any) {}
+			}
+			plan := s.Plan(releaseDefinitionLifecycleConfig(noStageSecret, tc.change))
+			require.Empty(t, plan.Errors)
+			require.Len(t, plan.Warnings, len(tc.want))
+			for summary, variable := range tc.want {
+				assert.True(t, strings.HasPrefix(plan.Warnings[0], summary+": "), plan.Warnings[0])
+				assert.Contains(t, plan.Warnings[0], variable)
+			}
+			assert.Contains(t, plan.Warnings[0], tc.say)
+			assert.NotContains(t, plan.Warnings[0], "expected to")
+		})
 	}
 }

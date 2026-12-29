@@ -24,7 +24,10 @@ successful deployment. Adding it to a new environment causes ADO error `TF400898
 variable, so Terraform does not know it after an import, or when `value` is not
 set in the configuration. An update saves the whole definition. It sends such a
 secret without a value, never as an empty string, and the plan names it in a
-warning. Set `value` for each secret to be certain of what is stored.
+warning. Whether ADO then keeps the stored secret has not been confirmed. Set
+`value` for each secret to be certain of what is stored. A definition that is
+replaced starts without any stored secret; a replacement forced with `-replace`
+or by a taint shows no warning about it.
 
 ~> **Note on generated configuration:** `value` is sensitive for every
 variable, so `terraform plan -generate-config-out` leaves it out of all of

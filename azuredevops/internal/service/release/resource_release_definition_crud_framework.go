@@ -163,6 +163,11 @@ func (r *releaseDefinitionFrameworkResource) Update(ctx context.Context, req res
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// The same project written in another way (see ModifyPlan) and nothing else: there is nothing to save.
+	if releaseDefinitionWithProject(req.Plan.Raw, state.ProjectID.ValueString()).Equal(req.State.Raw) {
+		resp.State.Raw = req.Plan.Raw
+		return
+	}
 	model.ID = state.ID
 
 	def, projectID, err := expandReleaseDefinitionFramework(ctx, &model)
@@ -182,7 +187,7 @@ func (r *releaseDefinitionFrameworkResource) Update(ctx context.Context, req res
 		def.Revision = &rev
 	}
 
-	updated, diags := r.saveDefinition(ctx, def, projectID, defID, &state)
+	updated, diags := r.saveDefinition(ctx, def, projectID, defID, req.Plan, req.State, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

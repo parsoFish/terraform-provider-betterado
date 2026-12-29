@@ -56,80 +56,98 @@ func releaseDefinitionVariableScopes(ctx context.Context, from attributeGetter) 
 	return scopes, diags
 }
 
-// releaseDefinitionPriorScope finds the state's variables for the planned scope at index i: the stage of the same name,
-// else the stage at the same place when its name is gone from the plan (a renamed stage).
-func releaseDefinitionPriorScope(planned, prior []releaseDefinitionVariableScope, i int) releaseDefinitionVariableScope {
+// releaseDefinitionPriorScope finds the state's variables for the planned scope at index i; ok is false for a new stage.
+func releaseDefinitionPriorScope(planned, prior []releaseDefinitionVariableScope, i int) (scope releaseDefinitionVariableScope, ok bool) {
+	if len(prior) == 0 {
+		return scope, false
+	}
 	if i == 0 {
-		return prior[0]
+		return prior[0], true
 	}
-	for _, s := range prior[1:] {
-		if s.stage == planned[i].stage {
-			return s
+	stages := func(scopes []releaseDefinitionVariableScope) (names []string) {
+		for _, s := range scopes[1:] {
+			names = append(names, s.stage)
 		}
+		return names
 	}
-	if i < len(prior) {
-		for _, s := range planned[1:] {
-			if s.stage == prior[i].stage {
-				return releaseDefinitionVariableScope{}
-			}
-		}
-		return prior[i]
+	at := releaseDefinitionPriorStage(stages(planned), stages(prior), i-1)
+	if at < 0 {
+		return scope, false
 	}
-	return releaseDefinitionVariableScope{}
+	return prior[at+1], true
 }
 
-// releaseDefinitionWarnVariables warns when the update being planned saves secrets whose value Terraform does not know,
-// and when it empties a value only because the configuration leaves `value` out. `value` is Sensitive for every
-// variable, so the plan itself hides both, and generated configuration leaves it out of every variable.
-func releaseDefinitionWarnVariables(ctx context.Context, req resource.ModifyPlanRequest) diag.Diagnostics {
+// releaseDefinitionWarnVariables warns about every secret that is saved without a value, saying what becomes of it, and
+// about every value that is emptied only because the configuration leaves `value` out. `value` is Sensitive for every
+// variable, so the plan itself hides both, and generated configuration leaves it out of every variable. isNew says that
+// the definition is created, also as a replacement, and so starts without any stored secret.
+func releaseDefinitionWarnVariables(ctx context.Context, req resource.ModifyPlanRequest, isNew bool) diag.Diagnostics {
 	planned, diags := releaseDefinitionVariableScopes(ctx, req.Plan)
-	prior, d := releaseDefinitionVariableScopes(ctx, req.State)
-	diags.Append(d...)
 	configured, d := releaseDefinitionVariableScopes(ctx, req.Config)
 	diags.Append(d...)
+	var prior []releaseDefinitionVariableScope
+	if !req.State.Raw.IsNull() {
+		prior, d = releaseDefinitionVariableScopes(ctx, req.State)
+		diags.Append(d...)
+	}
 	if diags.HasError() {
 		return diags
 	}
 
-	var unknown, emptied []string
+	var notStored, wasPlain, wasKnown, unknown, emptied []string
 	for i, scope := range planned {
-		before := releaseDefinitionPriorScope(planned, prior, i)
+		before, _ := releaseDefinitionPriorScope(planned, prior, i)
 		for name, v := range scope.vars {
 			if v.Value.IsUnknown() || v.IsSecret.IsUnknown() || v.Value.ValueString() != "" {
 				continue
 			}
-			if v.IsSecret.ValueBool() {
-				unknown = append(unknown, scope.label(name))
-				continue
-			}
-			if i >= len(configured) {
-				continue
-			}
-			if c, ok := configured[i].vars[name]; !ok || !c.Value.IsNull() {
-				continue
-			}
-			if was, ok := before.vars[name]; ok && (was.IsSecret.ValueBool() || was.Value.ValueString() != "") {
-				emptied = append(emptied, scope.label(name))
+			was, existed := before.vars[name]
+			label := scope.label(name)
+			switch {
+			case v.IsSecret.ValueBool() && (isNew || !existed):
+				notStored = append(notStored, label)
+			case v.IsSecret.ValueBool() && !was.IsSecret.ValueBool():
+				wasPlain = append(wasPlain, label)
+			case v.IsSecret.ValueBool() && was.Value.ValueString() != "":
+				wasKnown = append(wasKnown, label)
+			case v.IsSecret.ValueBool():
+				unknown = append(unknown, label)
+			case existed && (was.IsSecret.ValueBool() || was.Value.ValueString() != "") && i < len(configured):
+				if c, ok := configured[i].vars[name]; ok && c.Value.IsNull() {
+					emptied = append(emptied, label)
+				}
 			}
 		}
 	}
-	sort.Strings(unknown)
-	sort.Strings(emptied)
 
-	if len(unknown) > 0 {
-		diags.AddWarning("Secret variables will be saved without a value",
-			fmt.Sprintf("Terraform does not know the value of these secret variables: %s. Azure DevOps never returns secret values, so this is "+
-				"the case after an import, and whenever `value` is unset or empty in the configuration.\n\n"+
-				"This update saves the whole release definition and sends these secrets with no value, not with an empty one. Azure DevOps is expected "+
-				"to keep the secret it has stored. To be certain, set `value` for each of them, or keep them in a variable group.",
-				strings.Join(unknown, ", ")))
+	warn := func(names []string, summary, detail string) {
+		if len(names) > 0 {
+			sort.Strings(names)
+			diags.AddWarning(summary, fmt.Sprintf(detail, strings.Join(names, ", ")))
+		}
 	}
-	if len(emptied) > 0 {
-		diags.AddWarning("Variable values will be emptied",
-			fmt.Sprintf("These variables have a value now, and the configuration sets no `value` for them, which means an empty string: %s.\n\n"+
-				"Configuration written by `terraform plan -generate-config-out` leaves out the value of every variable, because `value` is "+
-				"sensitive. Set `value` to keep each one, or to \"\" to empty it without this warning.",
-				strings.Join(emptied, ", ")))
+	lost := "These secret variables are new and the configuration sets no `value` for them, so they have no stored secret: %s. Set `value` for each of them."
+	if isNew && len(prior) > 0 {
+		lost = "The release definition is replaced by a new one, which has no stored secret. The secrets of these variables are lost, " +
+			"because Terraform has no `value` for them: %s. Set `value` for each of them before applying."
 	}
+	warn(notStored, "Secret variables will be created without a value", lost)
+	warn(wasPlain, "Variables become secret without a value",
+		"These variables are not secret now and become secret, and the configuration sets no `value` for them: %s. "+
+			"Their present value is not sent, so assume that it is lost. Set `value` for each of them.")
+	warn(wasKnown, "An empty value does not clear a stored secret",
+		"The value of these secret variables goes from one that Terraform has set to none: %s.\n\n"+
+			"Terraform never sends an empty secret, so this does not clear the secret that Azure DevOps has stored. To clear it, delete the "+
+			"variable from the configuration or set another value. To keep it, set `value`: what Azure DevOps does with a secret that is "+
+			"sent without a value has not been confirmed.")
+	warn(unknown, "Secret variables will be saved without a value",
+		"Terraform does not know the value of these secret variables: %s. Azure DevOps never returns secret values, so this is "+
+			"the case after an import, and whenever `value` is unset or empty in the configuration.\n\n"+
+			"This update saves the whole release definition and sends these secrets with no value, not with an empty one. Whether Azure DevOps "+
+			"then keeps the secret it has stored has not been confirmed, so it may be lost. To be safe, set `value` for each of them, or keep them in a variable group.")
+	warn(emptied, "Variable values will be emptied",
+		"These variables have a value now, and the configuration sets no `value` for them, which means an empty string: %s.\n\n"+
+			"Configuration written by `terraform plan -generate-config-out` leaves out the value of every variable, because `value` is "+
+			"sensitive. Set `value` to keep each one, or to \"\" to empty it without this warning.")
 	return diags
 }
