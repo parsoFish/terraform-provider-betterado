@@ -263,13 +263,3 @@ func retryOnStaleRevision(
 	}
 	return updated, err
 }
-
-// rdIndexOf returns the index of the first occurrence of sub in s, or -1.
-func rdIndexOf(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
-}

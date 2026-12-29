@@ -3,20 +3,45 @@ package release
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 )
 
+// ImportState imports a release definition by "<project id or name>/<definition id>". The state always holds the
+// project's ID: with a name in it, a configuration that has the ID would plan to replace the definition.
 func (r *releaseDefinitionFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// Import format: "<project_id>/<definition_id>"
-	idx := rdIndexOf(req.ID, "/")
-	if idx < 0 || idx == 0 || idx == len(req.ID)-1 {
+	projectID, definitionID, ok := strings.Cut(req.ID, "/")
+	if !ok || projectID == "" || definitionID == "" {
 		resp.Diagnostics.AddError(
 			"Invalid import ID",
-			fmt.Sprintf("Expected format: <project_id>/<definition_id>, got: %q", req.ID),
+			fmt.Sprintf("Expected format: <project id or name>/<definition id>, got: %q", req.ID),
 		)
 		return
+	}
+	if _, err := strconv.Atoi(definitionID); err != nil {
+		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("The definition id %q is not a number.", definitionID))
+		return
+	}
+	if _, err := uuid.Parse(projectID); err != nil {
+		if r.client == nil {
+			resp.Diagnostics.AddError("Client not configured", "betterado_release_definition import: provider client not yet wired")
+			return
+		}
+		project, err := r.client.CoreClient.GetProject(ctx, core.GetProjectArgs{ProjectId: &projectID})
+		if err != nil {
+			resp.Diagnostics.AddError("Error resolving the project", fmt.Sprintf("looking up project %q: %s", projectID, err))
+			return
+		}
+		if project == nil || project.Id == nil {
+			resp.Diagnostics.AddError("Error resolving the project", fmt.Sprintf("project %q was not found", projectID))
+			return
+		}
+		projectID = project.Id.String()
 	}
 
 	// Populate a minimal model with typed null/empty values for every list and
@@ -26,8 +51,8 @@ func (r *releaseDefinitionFrameworkResource) ImportState(ctx context.Context, re
 	// "MISSING TYPE" during the post-import Read. The Read call that follows
 	// ImportState will overwrite these placeholders with real values.
 	model := releaseDefinitionModel{
-		ProjectID:         types.StringValue(req.ID[:idx]),
-		ID:                types.StringValue(req.ID[idx+1:]),
+		ProjectID:         types.StringValue(projectID),
+		ID:                types.StringValue(definitionID),
 		Name:              types.StringValue(""),
 		Path:              types.StringValue(`\`),
 		Description:       types.StringValue(""),

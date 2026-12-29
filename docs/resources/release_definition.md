@@ -848,7 +848,8 @@ Read-Only:
 
 ## Import
 
-Release definitions are imported using the `projectID/definitionID` format:
+Release definitions are imported using the `projectID/definitionID` format. A project name
+also works in place of the ID, and is resolved to the ID:
 
 ```shell
 terraform import betterado_release_definition.example 00000000-0000-0000-0000-000000000000/12
