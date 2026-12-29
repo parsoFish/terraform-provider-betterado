@@ -9,7 +9,7 @@ is the date of its tag, shown on the
 [releases page](https://github.com/parsoFish/terraform-provider-betterado/releases). Headings
 of versions published before this rule keep the date they were written with.
 
-## [Unreleased]
+## [3.0.1]
 
 The `betterado_release_definition` fixes below were unit tested against a fake of the Azure DevOps API. They have not been verified against a live organisation.
 

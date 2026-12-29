@@ -8,14 +8,14 @@ description: |-
 
 Importing only reads the pipeline. The risk is the first apply that changes something: the provider then saves the **whole** definition, built from your configuration and state. What that save can lose depends on the version:
 
-| | 3.0.0 | After 3.0.0 |
+| | 3.0.0 | 3.0.1 and later |
 |---|---|---|
 | **Secret variables** without a value in your configuration | Sent as an empty string. The plan says nothing. | Sent without a value. The plan names them. Whether Azure DevOps then keeps the stored secret **has not been confirmed**. |
 | **Plain variables** without a value, as in generated configuration | Emptied. | Emptied. The plan names them. |
 | **An artifact's default version** | Dropped. The plan says nothing. | Kept, unless the artifact is pointed at another source. |
 | **Stage IDs** | Not sent, so stages may be taken for new ones. | Sent, matched by stage name. |
 
-"After 3.0.0" means the first release after 3.0.0. Check that it is in the [changelog](https://github.com/parsoFish/terraform-provider-betterado/blob/main/CHANGELOG.md) under a version number, and set `version` in step 2 to at least that one. With 3.0.0, follow every step below in full.
+Use 3.0.1 or later, and set `version` in step 2 to at least that. With 3.0.0, follow every step below in full.
 
 Try the steps on a copy of a pipeline first. The behaviour of both was read from the provider's code and checked with Terraform 1.16.1 against a local stand-in for the Azure DevOps API, not a live organisation.
 
@@ -36,7 +36,7 @@ terraform {
   required_providers {
     betterado = {
       source  = "parsoFish/betterado"
-      version = "~> 3.0"
+      version = "~> 3.0, >= 3.0.1"
     }
   }
 }
@@ -89,7 +89,7 @@ Alternatively, write the resource block yourself and run `terraform import bette
 
 | What you see | What to do |
 |---|---|
-| `value = null # sensitive` on a plain variable | Put the real value back. Every variable value is marked sensitive, so Terraform leaves them all out. If you skip this, the apply empties the variable. After 3.0.0, the plan warns and names each one. |
+| `value = null # sensitive` on a plain variable | Put the real value back. Every variable value is marked sensitive, so Terraform leaves them all out. If you skip this, the apply empties the variable. From 3.0.1, the plan warns and names each one. |
 | A variable with `is_secret = true` and no `value` | Leave it for now. See [step 6](#6-add-the-secret-values). |
 | `trigger_conditions` beside `branch_filters`, `tag_filter`, `use_build_definition_branch` and `create_release_on_build_tagging` in a `cd_artifact_trigger` | Keep `trigger_conditions` and delete the other four. They conflict, and only `trigger_conditions` can differ by branch. |
 | Empty lists and maps such as `schedule = []` | Harmless. Leaving a list out keeps what is in state; `[]` says there are none. To remove existing entries later, write `[]` rather than deleting the line. |
@@ -154,7 +154,7 @@ With 3.0.0, deal with artifact default versions first (see the next section), be
 
 Secret values are stored in plain text in Terraform state, so restrict who can read it.
 
-A pipeline that is **replaced** is a new one, with no stored secret: only the values in your configuration are in it. After 3.0.0, the plan warns about this, but Terraform does not show the warning when you force the replacement with `-replace` or the resource is tainted.
+A pipeline that is **replaced** is a new one, with no stored secret: only the values in your configuration are in it. From 3.0.1, the plan warns about this, but Terraform does not show the warning when you force the replacement with `-replace` or the resource is tainted.
 
 ## What the plan does not show
 
@@ -193,7 +193,7 @@ The steps are the same, with these import IDs:
 
 | Resource | Import ID |
 |---|---|
-| `betterado_release_definition` | `projectID/definitionID` (after 3.0.0, a project name also works) |
+| `betterado_release_definition` | `projectID/definitionID` (from 3.0.1, a project name also works) |
 | `betterado_task_group` | `projectID/taskGroupID` (a project name also works, and is resolved to its ID) |
 | `betterado_release_folder` | `projectID/\Folder\Subfolder` |
 
