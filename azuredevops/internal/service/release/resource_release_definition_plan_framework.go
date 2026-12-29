@@ -7,7 +7,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-// ModifyPlan pins the computed `revision` to its prior-state value on a no-op
+// ModifyPlan warns about variables whose value an update would lose (releaseDefinitionWarnVariables)
+// and pins the computed `revision` to its prior-state value on a no-op
 // plan, while leaving it unknown ("known after apply") on a genuine change.
 //
 // Why this is needed: `revision` is Computed with no plan modifier. The
@@ -49,7 +50,9 @@ func (r *releaseDefinitionFrameworkResource) ModifyPlan(ctx context.Context, req
 	// computed values are accepted at apply.
 	if planIsNoOp(req.Plan.Raw, req.State.Raw) {
 		resp.Plan.Raw = req.State.Raw.Copy()
+		return
 	}
+	resp.Diagnostics.Append(releaseDefinitionWarnVariables(ctx, req)...)
 }
 
 // planIsNoOp reports whether `plan` equals `state` everywhere `plan` carries a

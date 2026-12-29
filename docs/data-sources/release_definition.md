@@ -586,7 +586,7 @@ Read-Only:
 
 - `allow_override` (Boolean) Whether the variable can be overridden at release time.
 - `is_secret` (Boolean) Whether the variable is a secret.
-- `value` (String, Sensitive) Variable value. Marked sensitive because secret variables are write-only (ADO never returns secret values on read).
+- `value` (String, Sensitive) Variable value; unset means an empty string, or no value for a secret. Sensitive for every variable, because ADO never returns the value of a secret.
 
 
 
@@ -703,4 +703,4 @@ Read-Only:
 
 - `allow_override` (Boolean) Whether the variable can be overridden at release time.
 - `is_secret` (Boolean) Whether the variable is a secret.
-- `value` (String, Sensitive) Variable value. Marked sensitive because secret variables are write-only (ADO never returns secret values on read).
+- `value` (String, Sensitive) Variable value; unset means an empty string, or no value for a secret. Sensitive for every variable, because ADO never returns the value of a secret.

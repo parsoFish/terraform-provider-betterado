@@ -18,6 +18,9 @@ import (
 
 // expandVariablesFramework converts a types.Map (MapNestedAttribute) of variableValueModel into
 // *map[string]releaseapi.ConfigurationVariableValue.
+//
+// A secret whose value is "" is one Terraform does not know (see flattenVariablesFramework). It is sent without a
+// value, as the service itself returns it, never as "", which would replace the stored secret with an empty one.
 func expandVariablesFramework(ctx context.Context, m types.Map) (*map[string]releaseapi.ConfigurationVariableValue, error) {
 	if m.IsNull() || m.IsUnknown() {
 		return nil, nil
@@ -28,11 +31,15 @@ func expandVariablesFramework(ctx context.Context, m types.Map) (*map[string]rel
 	}
 	result := make(map[string]releaseapi.ConfigurationVariableValue, len(models))
 	for name, v := range models {
-		result[name] = releaseapi.ConfigurationVariableValue{
+		variable := releaseapi.ConfigurationVariableValue{
 			Value:         converter.String(v.Value.ValueString()),
 			IsSecret:      converter.Bool(v.IsSecret.ValueBool()),
 			AllowOverride: converter.Bool(v.AllowOverride.ValueBool()),
 		}
+		if v.IsSecret.ValueBool() && v.Value.ValueString() == "" {
+			variable.Value = nil
+		}
+		result[name] = variable
 	}
 	return &result, nil
 }

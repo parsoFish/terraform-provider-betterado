@@ -20,6 +20,17 @@ automated. Omitting either block causes a `VS402877` validation error.
 trigger can only be added after the target environment has had at least one
 successful deployment. Adding it to a new environment causes ADO error `TF400898`.
 
+~> **Note on secret variables:** ADO never returns the value of a secret
+variable, so Terraform does not know it after an import, or when `value` is not
+set in the configuration. An update saves the whole definition. It sends such a
+secret without a value, never as an empty string, and the plan names it in a
+warning. Set `value` for each secret to be certain of what is stored.
+
+~> **Note on generated configuration:** `value` is sensitive for every
+variable, so `terraform plan -generate-config-out` leaves it out of all of
+them. For a variable that is not a secret this means an empty string: put the
+values back before applying. The plan names each variable it would empty.
+
 ## Example Usage
 
 ```terraform
@@ -671,7 +682,7 @@ Optional:
 
 - `allow_override` (Boolean) Whether the variable can be overridden at release time.
 - `is_secret` (Boolean) Whether the variable is a secret.
-- `value` (String, Sensitive) Variable value. Marked sensitive because secret variables are write-only (ADO never returns secret values on read).
+- `value` (String, Sensitive) Variable value; unset means an empty string, or no value for a secret. Sensitive for every variable, because ADO never returns the value of a secret.
 
 
 
@@ -813,7 +824,7 @@ Optional:
 
 - `allow_override` (Boolean) Whether the variable can be overridden at release time.
 - `is_secret` (Boolean) Whether the variable is a secret.
-- `value` (String, Sensitive) Variable value. Marked sensitive because secret variables are write-only (ADO never returns secret values on read).
+- `value` (String, Sensitive) Variable value; unset means an empty string, or no value for a secret. Sensitive for every variable, because ADO never returns the value of a secret.
 
 
 <a id="nestedatt--created_by"></a>
