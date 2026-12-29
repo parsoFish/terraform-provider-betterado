@@ -59,6 +59,8 @@ func planAttrProblems(a *tfprotov6.SchemaAttribute, path string, config, planned
 		return nil // the provider decides
 	case a.NestedType != nil && a.Computed:
 		return nil // nested computed parts are not told apart here
+	case a.NestedType != nil && config.IsKnown() && !config.IsNull() && planned.IsKnown() && !planned.IsNull():
+		return planNestedAttrProblems(a.NestedType, path, config, planned)
 	case !config.IsKnown():
 		if planned.IsKnown() {
 			return []string{fmt.Sprintf("%s: configured value is not known yet, planned value is %s", path, planned)}
@@ -70,4 +72,42 @@ func planAttrProblems(a *tfprotov6.SchemaAttribute, path string, config, planned
 		return []string{fmt.Sprintf("%s: planned value %s does not match config value %s", path, planned, config)}
 	}
 	return nil
+}
+
+// planNestedAttrProblems checks each object of a nested attribute that is not computed itself: its computed parts are
+// the provider's to fill. The elements of a set cannot be matched, so only their number is checked.
+func planNestedAttrProblems(obj *tfprotov6.SchemaObject, path string, config, planned tftypes.Value) []string {
+	block := &tfprotov6.SchemaBlock{Attributes: obj.Attributes}
+	switch obj.Nesting {
+	case tfprotov6.SchemaObjectNestingModeSingle:
+		return planBlockProblems(block, path+".", config, planned)
+	case tfprotov6.SchemaObjectNestingModeMap:
+		ce, pe := entries(config), entries(planned)
+		if len(ce) != len(pe) {
+			return []string{fmt.Sprintf("%s: planned %d elements, configured %d", path, len(pe), len(ce))}
+		}
+		var out []string
+		for k, c := range ce {
+			p, ok := pe[k]
+			if !ok {
+				out = append(out, fmt.Sprintf("%s[%q]: configured element is not planned", path, k))
+				continue
+			}
+			out = append(out, planBlockProblems(block, fmt.Sprintf("%s[%q].", path, k), c, p)...)
+		}
+		return out
+	default:
+		ce, pe := elements(config), elements(planned)
+		if len(ce) != len(pe) {
+			return []string{fmt.Sprintf("%s: planned %d elements, configured %d", path, len(pe), len(ce))}
+		}
+		if obj.Nesting == tfprotov6.SchemaObjectNestingModeSet {
+			return nil
+		}
+		var out []string
+		for i := range ce {
+			out = append(out, planBlockProblems(block, fmt.Sprintf("%s[%d].", path, i), ce[i], pe[i])...)
+		}
+		return out
+	}
 }
