@@ -47,19 +47,10 @@ func (r *releaseDefinitionFrameworkResource) ModifyPlan(ctx context.Context, req
 	plan := req.Plan.Raw
 	planned, plannedKnown := releaseDefinitionProjectOf(plan)
 	prior, _ := releaseDefinitionProjectOf(req.State.Raw)
-	if !plannedKnown {
-		// A value that is not known yet is no reason by itself to replace the definition, which would delete its
-		// secrets: with nothing else to change it is planned as the prior one, and a change shows in the next plan.
-		if planIsNoOp(plan, req.State.Raw) {
-			resp.Plan.Raw = req.State.Raw.Copy()
-			return
-		}
-		// Something else changes, and it may turn out to be another project.
-		resp.RequiresReplace = append(resp.RequiresReplace, path.Root("project_id"))
-		resp.Diagnostics.Append(releaseDefinitionWarnVariables(ctx, req, true)...)
-		return
-	}
-	if planned != prior {
+	// A project that is not known yet never replaces: that would delete the definition and its secrets for what is most
+	// likely the same project. If it does turn out to be another one, the final plan replaces, and Terraform stops the
+	// apply because that is not what was planned, before anything was sent.
+	if plannedKnown && planned != prior {
 		same, err := r.sameProject(ctx, planned, prior)
 		if err != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Cannot tell whether the project changed",
@@ -89,7 +80,10 @@ func (r *releaseDefinitionFrameworkResource) ModifyPlan(ctx context.Context, req
 	// On any real change, leave the plan untouched so server-(re)assigned
 	// computed values are accepted at apply.
 	if planIsNoOp(plan, req.State.Raw) {
-		resp.Plan.Raw = releaseDefinitionWithProject(req.State.Raw, planned)
+		resp.Plan.Raw = req.State.Raw.Copy()
+		if plannedKnown {
+			resp.Plan.Raw = releaseDefinitionWithProject(resp.Plan.Raw, planned)
+		}
 		return
 	}
 	resp.Diagnostics.Append(releaseDefinitionPlanStageIDs(ctx, req, resp)...)
